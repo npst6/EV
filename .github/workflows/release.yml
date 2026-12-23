@@ -14,14 +14,14 @@ jobs:
     name: macOS EV.app & DMG
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Menu-Bar EV.app and DMG
         run: |
           chmod +x macos/EVMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
           ./macos/EVMenuBarApp/build_menubar_app.sh
           ./packaging/macos/build_dmg.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: EV-macos
           path: dist/EV-macos-*.dmg
@@ -30,7 +30,7 @@ jobs:
     name: Windows DLL + MSIX Staging
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build adapter-win release & EV.exe
         run: cargo build --release -p adapter-win --bins --lib
@@ -44,7 +44,7 @@ jobs:
           Copy-Item packaging/windows/AppxManifest.xml dist/EV-windows/
           Copy-Item LICENSE-MIT, LICENSE-APACHE, NOTICE dist/EV-windows/
           Compress-Archive -Path dist/EV-windows/* -DestinationPath dist/EV-windows-x64.zip -Force
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: EV-windows
           path: dist/EV-windows-x64.zip
@@ -53,7 +53,7 @@ jobs:
     name: Linux Shared Lib + Store Metadata
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build adapter-linux release & ev-ime-daemon
         run: cargo build --release -p adapter-linux --bins --lib
@@ -71,7 +71,7 @@ jobs:
           cp packaging/linux/snapcraft.yaml dist/EV-linux/
           cp LICENSE-MIT LICENSE-APACHE NOTICE dist/EV-linux/
           tar -czf dist/EV-linux-x86_64.tar.gz -C dist EV-linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: EV-linux
           path: |
@@ -84,7 +84,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: artifacts
       - name: Compute SHA256SUMS
