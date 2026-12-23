@@ -46,3 +46,10 @@ Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắ
 ## 10. Luật Trung Thực & Phản Biện Liên Tục
 - Không bao giờ báo "xong" nếu chưa chạy lệnh kiểm chứng thực tế.
 - Sau mỗi mốc phát hành, cập nhật `docs/OPTIMIZATION_PROPOSALS.md` và chủ động chỉ ra nhược điểm thật sự còn tồn tại.
+
+## 11. Luật Tối Ưu Tài Nguyên Tuyệt Đối (Dung lượng · RAM · CPU · GPU/VGA)
+Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu đồng thời 4 tài nguyên trước khi kết thúc (không chờ nhắc):
+- **Dung lượng (Disk/Binary):** Dữ liệu từ điển lớn phải dùng cấu trúc nén nhị phân không relocation (`Bloom filter` / `include_bytes!`, tuyệt đối không sinh hàng chục nghìn `&str`). Khóa trần tự động tại Cổng 9 `verify.sh`: `en_dict.bin + vn_dict.bin ≤ 300 KB`, `docs/ev_wasm.wasm ≤ 450 KB`, `EV.app ≤ 1.0 MB` (`opt-level = "z"`, `lto = true`, `-Osize`, `-dead_strip`, `strip`).
+- **RAM:** Giải phóng toàn bộ cửa sổ Cài đặt (`prefsWindow = nil`) khi đóng; dùng `URLSessionConfiguration.ephemeral` (0 cache SQLite); giữ `phys_footprint` macOS chạy nền `≤ 15 MB` và lõi mobile `≤ 256 KiB`.
+- **CPU:** Cấm tuyệt đối IPC/đọc-ghi đĩa đồng bộ trên main thread hoặc trong hook phím; chỉ vẽ lại đúng thành phần thay đổi; độ trễ xử lý phím lõi Rust **P99 < 50 µs** (`O(1)` tra từ điển).
+- **GPU / VGA:** Không lồng nhiều lớp `NSVisualEffectView` / `CAGradientLayer` / `shadow` thừa; cache trạng thái để không vẽ lại icon định kỳ; hủy mọi timer khi đóng cửa sổ để **0% tải GPU khi chạy nền**.

@@ -60,11 +60,25 @@ grep -q "SHA256SUMS.txt" scripts/install-windows.ps1 || { echo "FAIL: install-wi
 grep -q "SHA256SUMS.txt" scripts/install-linux.sh || { echo "FAIL: install-linux.sh missing SHA-256 check"; exit 1; }
 echo "LINKS_OK"
 
-echo "==> [8/8] Zero external competitor references & SPDX header check"
+echo "==> [8/9] Zero external competitor references & SPDX header check"
 if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wasm' ':!*.bin' ':!*.png' ':!*.icns' ':!*.ico' ':!*.dmg' ':!scripts/verify.sh' ':!docs/DEVELOPMENT_RULES.md' ':!packaging/ios/EVKeyboardViewController.swift' ':!packaging/ios/Info.plist' >/dev/null 2>&1; then
     echo "FAIL: Found external IME reference in repository"
     exit 1
 fi
 echo "CLEAN_OK"
 
-echo "PASS: All 8 EV verification gates green."
+echo "==> [9/9] Resource Size Budget Gate (dicts <= 300 KB, WASM <= 450 KB)"
+python3 - <<'PY'
+import pathlib, sys
+en_sz = pathlib.Path("crates/core-ime/src/en_dict.bin").stat().st_size
+vn_sz = pathlib.Path("crates/core-ime/src/vn_dict.bin").stat().st_size
+wasm_sz = pathlib.Path("docs/ev_wasm.wasm").stat().st_size
+dict_total = en_sz + vn_sz
+if dict_total > 300 * 1024:
+    sys.exit(f"FAIL: Dictionary blobs too large ({dict_total} bytes > 300 KB)")
+if wasm_sz > 450 * 1024:
+    sys.exit(f"FAIL: docs/ev_wasm.wasm too large ({wasm_sz} bytes > 450 KB)")
+print(f"BUDGET_OK (dicts={dict_total // 1024} KB, wasm={wasm_sz // 1024} KB)")
+PY
+
+echo "PASS: All 9 EV verification gates green."
