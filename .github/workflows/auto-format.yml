@@ -1,0 +1,41 @@
+name: Tự động sắp xếp và định dạng mã nguồn
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-format
+  cancel-in-progress: true
+
+jobs:
+  auto-format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Cài đặt rustfmt
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+
+      - name: Tự động sắp xếp và định dạng Rust (cargo fmt)
+        run: cargo fmt --all
+
+      - name: Tự động commit bằng tiếng Việt nếu mã nguồn thay đổi
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "Nguyen Phuc Son Tung"
+            git config user.email "npst66@gmail.com"
+            git add -A
+            git commit -m "style: tự động sắp xếp và định dạng mã nguồn Rust [skip ci]"
+            git push origin main
+          else
+            echo "Mã nguồn đã được sắp xếp gọn gàng."
+          fi

@@ -15,13 +15,14 @@ private struct EVMenuConfig: Codable {
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
+    var autoUpdate: Bool = true
     var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, macroEnabled
-        case badgeStyle, remoteMode, toggleHotkey, macros, bypassApps
+        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, macros, bypassApps
     }
 
     init() {}
@@ -35,6 +36,7 @@ private struct EVMenuConfig: Codable {
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
         macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
         bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
@@ -73,6 +75,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var watchdogTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
+    private var isRemoteBrowserCached: Bool = false
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
 
@@ -92,6 +95,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         setupStatusBar()
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
+        if config.autoUpdate {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+                self?.checkForUpdates(silent: true)
+            }
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -261,6 +269,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func syncFocus(bundleId: String) {
         activeBundleId = bundleId
+        isRemoteBrowserCached = isBrowserRemoteTabActive()
         guard let h = handle else { return }
         bundleId.withCString { bPtr in
             "CGEventTap".withCString { cPtr in
@@ -383,9 +392,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if config.bypassApps.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }) {
             return Unmanaged.passUnretained(event)
         }
-        // Auto-detect browser-based Remote Desktop tabs (Chrome Remote Desktop, noVNC, Guacamole)
-        // when in default PassThroughToRemote mode so `0x2A` never leaks `\` over WebRTC.
-        if config.remoteMode == 0 && isBrowserRemoteTabActive() {
+        // Auto-detect browser-based Remote Desktop tabs (cached on focus change — zero IPC in CGEventTap!)
+        if config.remoteMode == 0 && isRemoteBrowserCached {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -460,7 +468,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // Pace multi-backspace & UTF-16 injection slightly so Chromium/Electron IPC never reorders
         // synthetic backspaces against incoming physical keys (prevents `rồi` + fast key -> `ồiy`).
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        for i in 0..<backspaces {
+        for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
                 down.flags = []
@@ -470,15 +478,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
-            if i + 1 < backspaces {
-                usleep(600)
-            }
         }
         if backspaces > 0 {
-            usleep(1800)
+            usleep(800)
         }
-        let units = Array(text.utf16)
-        for (i, unit) in units.enumerated() {
+        for unit in text.utf16 {
             var ch = unit
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
@@ -490,9 +494,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
-            }
-            if i + 1 < units.count {
-                usleep(400)
             }
         }
     }
@@ -515,6 +516,76 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func isNewerVersion(_ remote: String, than local: String) -> Bool {
+        let r = remote.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").compactMap { Int($0) }
+        let l = local.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").compactMap { Int($0) }
+        let n = max(r.count, l.count)
+        for i in 0..<n {
+            let rv = i < r.count ? r[i] : 0
+            let lv = i < l.count ? l[i] : 0
+            if rv != lv { return rv > lv }
+        }
+        return false
+    }
+
+    private func checkForUpdates(silent: Bool) {
+        guard let url = URL(string: "https://api.github.com/repos/npst6/EV/releases/latest") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.setValue("EV-AutoUpdater", forHTTPHeaderField: "User-Agent")
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+            guard let self = self else { return }
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
+            guard err == nil,
+                  let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tagName = json["tag_name"] as? String else {
+                if !silent {
+                    DispatchQueue.main.async {
+                        let alert = NSAlert()
+                        alert.messageText = "Không kiểm tra được cập nhật"
+                        alert.informativeText = "Vui lòng kiểm tra kết nối mạng hoặc tải trực tiếp từ GitHub Releases."
+                        alert.addButton(withTitle: "Đóng")
+                        alert.runModal()
+                    }
+                }
+                return
+            }
+
+            DispatchQueue.main.async {
+                if self.isNewerVersion(tagName, than: currentVer) {
+                    let alert = NSAlert()
+                    alert.messageText = "Đã có phiên bản EV mới (\(tagName))"
+                    alert.informativeText = "Phiên bản hiện tại: v\(currentVer). Bạn có muốn tự động tải và cài đặt ngay không?"
+                    alert.addButton(withTitle: "Cập nhật tự động ngay")
+                    alert.addButton(withTitle: "Để sau")
+                    NSApp.activate(ignoringOtherApps: true)
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        self.runAutoUpdateInstaller()
+                    }
+                } else if !silent {
+                    let alert = NSAlert()
+                    alert.messageText = "EV đang ở bản mới nhất"
+                    alert.informativeText = "Bạn đang dùng EV v\(currentVer) (mới nhất trên GitHub: \(tagName))."
+                    alert.addButton(withTitle: "OK")
+                    NSApp.activate(ignoringOtherApps: true)
+                    alert.runModal()
+                }
+            }
+        }.resume()
+    }
+
+    private func runAutoUpdateInstaller() {
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+        proc.arguments = [
+            "-c",
+            "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash"
+        ]
+        try? proc.run()
+    }
+
     @objc private func openPreferences() {
         let initial = EVPrefsState(
             enabled: config.vietnameseEnabled,
@@ -525,6 +596,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             macroEnabled: config.macroEnabled,
             badgeStyle: config.badgeStyle,
             remoteMode: config.remoteMode,
+            autoUpdate: config.autoUpdate,
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
             bypassApps: config.bypassApps
@@ -540,6 +612,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.macroEnabled = st.macroEnabled
                 self.config.badgeStyle = st.badgeStyle
                 self.config.remoteMode = st.remoteMode
+                self.config.autoUpdate = st.autoUpdate
                 self.config.toggleHotkey = st.toggleHotkey
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
@@ -554,7 +627,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             },
             onExportDiag: { [weak self] in self?.exportDiagnostics() },
-            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) }
+            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) },
+            onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) }
         )
         self.prefsWindow = controller
         controller.showWindow(nil)

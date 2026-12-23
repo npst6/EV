@@ -93,6 +93,23 @@ def sync_citation_version(ver: str) -> None:
         )
         if updated != ctext:
             cargo.write_text(updated, encoding="utf-8")
+    for rel in ("macos/EVMenuBarApp/Info.plist", "macos/VietImeApp/Info.plist"):
+        plist = ROOT / rel
+        if plist.exists():
+            ptext = plist.read_text(encoding="utf-8")
+            updated = re.sub(
+                r"(<key>CFBundleShortVersionString</key>\s*<string>)[^<]+(</string>)",
+                rf"\g<1>{ver}\g<2>",
+                ptext,
+            )
+            if updated != ptext:
+                plist.write_text(updated, encoding="utf-8")
+    idx = ROOT / "docs/index.html"
+    if idx.exists():
+        itext = idx.read_text(encoding="utf-8")
+        updated = re.sub(r"EV v\d+\.\d+\.\d+", f"EV v{ver}", itext)
+        if updated != itext:
+            idx.write_text(updated, encoding="utf-8")
 
 
 def generate_readme() -> str:

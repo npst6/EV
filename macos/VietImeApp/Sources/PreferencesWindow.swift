@@ -13,6 +13,7 @@ struct EVPrefsState {
     var macroEnabled: Bool
     var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = Colored badge
     var remoteMode: UInt8 // 0 = PassThroughToRemote, 1 = LocalSafeCommit
+    var autoUpdate: Bool
     var toggleHotkey: String
     var macros: [String: String]
     var bypassApps: [String]
@@ -80,6 +81,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var onApply: ((EVPrefsState) -> Void)?
     private var onExportDiag: (() -> Void)?
     private var onConvertClipboard: ((UInt8) -> Void)?
+    private var onCheckUpdates: (() -> Void)?
 
     private var sidebarButtons: [SidebarItemButton] = []
     private var detailContainer: NSView?
@@ -94,6 +96,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var launchAtLoginSwitch: NSSwitch?
     private var badgeStylePopUp: NSPopUpButton?
     private var remoteModePopUp: NSPopUpButton?
+    private var autoUpdateSwitch: NSSwitch?
 
     private var macroKeyField: NSTextField?
     private var macroValField: NSTextField?
@@ -111,12 +114,14 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         state: EVPrefsState,
         onApply: @escaping (EVPrefsState) -> Void,
         onExportDiag: @escaping () -> Void = {},
-        onConvertClipboard: @escaping (UInt8) -> Void = { _ in }
+        onConvertClipboard: @escaping (UInt8) -> Void = { _ in },
+        onCheckUpdates: @escaping () -> Void = {}
     ) {
         self.state = state
         self.onApply = onApply
         self.onExportDiag = onExportDiag
         self.onConvertClipboard = onConvertClipboard
+        self.onCheckUpdates = onCheckUpdates
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = NSWindow(
@@ -279,7 +284,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.8.0 · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.8.1 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
@@ -584,14 +589,17 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
         let axBtn = NSButton(title: "Mở Accessibility…", target: self, action: #selector(openAccessibility)); axBtn.bezelStyle = .rounded
         let diagBtn = NSButton(title: "Xuất Desktop…", target: self, action: #selector(exportDiagClicked)); diagBtn.bezelStyle = .rounded
-        let updBtn = NSButton(title: "Kiểm tra…", target: self, action: #selector(checkUpdatesClicked)); updBtn.bezelStyle = .rounded
+        let autoUpdSw = NSSwitch(); autoUpdSw.state = state.autoUpdate ? .on : .off; autoUpdSw.target = self; autoUpdSw.action = #selector(generalChanged)
+        self.autoUpdateSwitch = autoUpdSw
+        let updBtn = NSButton(title: "Kiểm tra ngay", target: self, action: #selector(checkUpdatesClicked)); updBtn.bezelStyle = .rounded
+        let updCtrl = NSStackView(views: [autoUpdSw, updBtn]); updCtrl.orientation = .horizontal; updCtrl.spacing = 8
 
         let card1 = makeCard(rows: [
             makeRow(title: "Tự khởi động cùng hệ thống", subtitle: "Tự mở nền khi đăng nhập macOS", control: loginSw),
             makeRow(title: "Biểu tượng thanh menu", control: badgePop),
             makeRow(title: "Quyền Trợ năng (Accessibility)", control: axBtn),
             makeRow(title: "Log chẩn đoán ẩn danh", subtitle: "Ẩn ký tự hoàn toàn, không gửi mạng", control: diagBtn),
-            makeRow(title: "Cập nhật phiên bản mới", subtitle: "Mở trang phát hành GitHub (chỉ khi bạn bấm)", control: updBtn),
+            makeRow(title: "Tự động cập nhật (Auto-Update)", subtitle: "Kiểm tra bản mới từ GitHub Releases", control: updCtrl),
         ])
         page.addArrangedSubview(card1)
         card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -637,6 +645,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         state.launchAtLogin = (launchAtLoginSwitch?.state == .on)
         state.badgeStyle = UInt8(max(0, badgeStylePopUp?.indexOfSelectedItem ?? 0))
         state.remoteMode = UInt8(max(0, remoteModePopUp?.indexOfSelectedItem ?? 0))
+        state.autoUpdate = (autoUpdateSwitch?.state == .on)
         let hkIdx = max(0, min(hotkeyPopUp?.indexOfSelectedItem ?? 0, hotkeys.count - 1))
         state.toggleHotkey = hotkeys[hkIdx]
         onApply?(state)
@@ -686,9 +695,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     }
 
     @objc private func checkUpdatesClicked() {
-        if let url = URL(string: "https://github.com/npst6/EV/releases/latest") {
-            NSWorkspace.shared.open(url)
-        }
+        onCheckUpdates?()
     }
 
     private func showToast(_ msg: String) {

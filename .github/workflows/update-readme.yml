@@ -1,4 +1,4 @@
-name: Auto-Update README
+name: Tự động cập nhật README
 
 on:
   push:
@@ -22,20 +22,20 @@ jobs:
           fetch-depth: 0
           ref: main
 
-      - name: Fetch all tags
+      - name: Lấy toàn bộ tag phiên bản
         run: git fetch --tags --force
 
-      - name: Regenerate README.md and CITATION.cff
+      - name: Đồng bộ README.md, CITATION.cff, Cargo.toml, Info.plist và website
         run: python3 scripts/update-readme.py
 
-      - name: Commit updated README if changed
+      - name: Tự động commit bằng tiếng Việt nếu có thay đổi
         run: |
-          if ! git diff --quiet README.md CITATION.cff; then
+          if ! git diff --quiet README.md CITATION.cff Cargo.toml docs/index.html macos/; then
             git config user.name "Nguyen Phuc Son Tung"
             git config user.email "npst66@gmail.com"
-            git add README.md CITATION.cff
-            git commit -m "docs: auto-update README.md and CITATION.cff [skip ci]"
+            git add README.md CITATION.cff Cargo.toml docs/index.html macos/EVMenuBarApp/Info.plist macos/VietImeApp/Info.plist
+            git commit -m "docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci]"
             git push origin main
           else
-            echo "README.md is already up to date."
+            echo "README.md và các tệp phiên bản đã đồng bộ."
           fi

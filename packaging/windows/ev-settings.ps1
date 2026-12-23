@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # Native Windows Settings GUI for EV (zero external dependencies; reads/writes %APPDATA%\EV\config.json)
 
