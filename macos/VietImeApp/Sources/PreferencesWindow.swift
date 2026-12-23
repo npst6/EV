@@ -50,31 +50,118 @@ enum EVL10n {
     }
 }
 
-/// Dynamic Apple grouped settings card that automatically adapts to Light & Dark Mode.
+/// Apple Liquid Glass grouped settings card: translucent glass surface + specular rim + subtle depth shadow.
+/// Automatically adapts to Light/Dark Mode and respects macOS Reduce Transparency.
 private final class AppleGroupedCardView: NSView {
+    private let glassEffect = NSVisualEffectView()
+    private let sheenLayer = CAGradientLayer()
+
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 12
+        layer?.cornerRadius = 14
         layer?.masksToBounds = false
+
+        glassEffect.blendingMode = .withinWindow
+        glassEffect.material = .contentBackground
+        glassEffect.state = .active
+        glassEffect.wantsLayer = true
+        glassEffect.layer?.cornerRadius = 14
+        glassEffect.layer?.masksToBounds = true
+        glassEffect.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(glassEffect)
+
+        // Subtle top-to-bottom specular Liquid Glass sheen
+        sheenLayer.cornerRadius = 14
+        sheenLayer.startPoint = CGPoint(x: 0.5, y: 1.0)
+        sheenLayer.endPoint = CGPoint(x: 0.5, y: 0.0)
+        glassEffect.layer?.addSublayer(sheenLayer)
+
+        NSLayoutConstraint.activate([
+            glassEffect.topAnchor.constraint(equalTo: topAnchor),
+            glassEffect.bottomAnchor.constraint(equalTo: bottomAnchor),
+            glassEffect.leadingAnchor.constraint(equalTo: leadingAnchor),
+            glassEffect.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        sheenLayer.frame = bounds
+    }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let reduceTrans = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+            glassEffect.isHidden = reduceTrans
+
+            if reduceTrans {
+                layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
+            } else {
+                layer?.backgroundColor = (isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.065)
+                    : NSColor(calibratedWhite: 1.0, alpha: 0.62)
+                ).cgColor
+            }
+
+            // Liquid Glass luminous rim
+            layer?.borderWidth = isDark ? 0.75 : 0.6
+            layer?.borderColor = (isDark
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.16)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.85)
+            ).cgColor
+
+            // Soft ambient depth shadow (outer ring contrast in Light Mode)
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = isDark ? 0.24 : 0.065
+            layer?.shadowRadius = isDark ? 10 : 8
+            layer?.shadowOffset = CGSize(width: 0, height: -2)
+
+            // Specular top sheen gradient
+            sheenLayer.colors = isDark
+                ? [
+                    NSColor(calibratedWhite: 1.0, alpha: 0.07).cgColor,
+                    NSColor(calibratedWhite: 1.0, alpha: 0.01).cgColor,
+                ]
+                : [
+                    NSColor(calibratedWhite: 1.0, alpha: 0.55).cgColor,
+                    NSColor(calibratedWhite: 1.0, alpha: 0.12).cgColor,
+                ]
+        }
+    }
+}
+
+/// Floating Liquid Glass sidebar panel (concentric 14pt corners + specular rim).
+private final class LiquidGlassSidebarPanel: NSVisualEffectView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .sidebar
+        blendingMode = .behindWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.masksToBounds = true
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
     override func updateLayer() {
+        super.updateLayer()
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.backgroundColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.055)
-                : NSColor.controlBackgroundColor
-            ).cgColor
-            layer?.borderWidth = isDark ? 0.75 : 0.5
+            layer?.borderWidth = 0.65
             layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.11)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.09)
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.14)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.72)
             ).cgColor
         }
     }
@@ -123,12 +210,12 @@ private final class AppleSidebarRow: NSControl {
         self.target = target
         self.action = action
         self.wantsLayer = true
-        self.layer?.cornerRadius = 8
+        self.layer?.cornerRadius = 9
         self.translatesAutoresizingMaskIntoConstraints = false
         self.heightAnchor.constraint(equalToConstant: 34).isActive = true
 
         badgeView.wantsLayer = true
-        badgeView.layer?.cornerRadius = 5.5
+        badgeView.layer?.cornerRadius = 6
         badgeView.translatesAutoresizingMaskIntoConstraints = false
 
         if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
@@ -194,16 +281,22 @@ private final class AppleSidebarRow: NSControl {
 
     private func updateAppearance() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if isSelectedItem {
-                layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-                badgeView.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
+                // Liquid Glass luminous accent pill
+                layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(isDark ? 0.85 : 0.92).cgColor
+                layer?.borderWidth = 0.6
+                layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: isDark ? 0.28 : 0.45).cgColor
+                badgeView.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.24).cgColor
                 iconView.contentTintColor = .white
                 titleLabel.textColor = .white
                 titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
             } else {
                 layer?.backgroundColor = isHovered
-                    ? NSColor.labelColor.withAlphaComponent(0.06).cgColor
+                    ? NSColor.labelColor.withAlphaComponent(isDark ? 0.09 : 0.055).cgColor
                     : NSColor.clear.cgColor
+                layer?.borderWidth = isHovered ? 0.5 : 0
+                layer?.borderColor = NSColor(calibratedWhite: 1.0, alpha: isDark ? 0.12 : 0.5).cgColor
                 badgeView.layer?.backgroundColor = badgeColor.cgColor
                 iconView.contentTintColor = .white
                 titleLabel.textColor = .labelColor
@@ -283,7 +376,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
-        win.backgroundColor = .underPageBackgroundColor
+        win.isOpaque = false
+        win.backgroundColor = .clear
         win.center()
         super.init(window: win)
         EVL10n.applyAppearance(state.appearanceMode)
@@ -331,22 +425,20 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // 1. Left translucent Apple sidebar (macOS System Settings proportions: 192pt)
-        let sidebar = NSVisualEffectView()
-        sidebar.material = .sidebar
-        sidebar.blendingMode = .behindWindow
-        sidebar.state = .active
+        // 0. Full-window vibrant Liquid Glass backdrop canvas
+        let windowBackdrop = NSVisualEffectView()
+        windowBackdrop.material = .underWindowBackground
+        windowBackdrop.blendingMode = .behindWindow
+        windowBackdrop.state = .active
+        windowBackdrop.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(windowBackdrop)
+
+        // 1. Floating concentric Liquid Glass sidebar panel (inset 8pt, cornerRadius 14pt)
+        let sidebar = LiquidGlassSidebarPanel()
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(sidebar)
 
-        // Hairline vertical divider
-        let vDivider = NSView()
-        vDivider.wantsLayer = true
-        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.6).cgColor
-        vDivider.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(vDivider)
-
-        // 2. Right calm under-page detail canvas
+        // 2. Right detail area floating over the vibrant backdrop
         let detail = NSView()
         detail.wantsLayer = true
         detail.translatesAutoresizingMaskIntoConstraints = false
@@ -354,19 +446,19 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.detailContainer = detail
 
         NSLayoutConstraint.activate([
-            sidebar.topAnchor.constraint(equalTo: content.topAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 192),
+            windowBackdrop.topAnchor.constraint(equalTo: content.topAnchor),
+            windowBackdrop.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            windowBackdrop.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            windowBackdrop.trailingAnchor.constraint(equalTo: content.trailingAnchor),
 
-            vDivider.topAnchor.constraint(equalTo: content.topAnchor),
-            vDivider.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            vDivider.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            vDivider.widthAnchor.constraint(equalToConstant: 0.5),
+            sidebar.topAnchor.constraint(equalTo: content.topAnchor, constant: 8),
+            sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -8),
+            sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 8),
+            sidebar.widthAnchor.constraint(equalToConstant: 190),
 
             detail.topAnchor.constraint(equalTo: content.topAnchor),
             detail.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            detail.leadingAnchor.constraint(equalTo: vDivider.trailingAnchor),
+            detail.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 4),
             detail.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
 
