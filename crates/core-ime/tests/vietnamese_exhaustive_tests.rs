@@ -330,6 +330,7 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     use core_ime::autocorrect_vietnamese_word;
 
     let direct_cases: &[(&str, &str)] = &[
+        // Transposed codas
         ("địhn", "định"),
         ("mìhn", "mình"),
         ("chíhn", "chính"),
@@ -338,6 +339,21 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
         ("đườgn", "đường"),
         ("cáhc", "cách"),
         ("sáhc", "sách"),
+        // Transposed onsets
+        ("htế", "thế"),
+        ("htật", "thật"),
+        ("hcào", "chào"),
+        ("hkông", "không"),
+        ("hnà", "nhà"),
+        ("hniều", "nhiều"),
+        ("hpải", "phải"),
+        ("gnười", "người"),
+        ("hgế", "ghế"),
+        ("rtên", "trên"),
+        ("rtường", "trường"),
+        ("uqá", "quá"),
+        ("igá", "giá"),
+        // Doubled letters & diacritic + plain base
         ("tấtt", "tất"),
         ("đượcc", "được"),
         ("kkhông", "không"),
@@ -345,8 +361,18 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
         ("rồii", "rồi"),
         ("luôon", "luôn"),
         ("tiếeng", "tiếng"),
+        // Vietnamese g/gh & ng/ngh orthography
+        ("ngĩ", "nghĩ"),
+        ("ngề", "nghề"),
+        ("gế", "ghế"),
+        ("gép", "ghép"),
+        ("nghày", "ngày"),
+        ("nghười", "người"),
+        ("ghỗ", "gỗ"),
+        // Case preservation
         ("ĐỊHN", "ĐỊNH"),
         ("KHÔGN", "KHÔNG"),
+        ("Htế", "Thế"),
     ];
     for &(bad, good) in direct_cases {
         assert_eq!(
