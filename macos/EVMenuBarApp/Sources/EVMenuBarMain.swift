@@ -83,13 +83,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
-        let size = NSSize(width: 21, height: 15)
+        let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: false) { rect in
-            let pillRect = NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2)
-            let path = NSBezierPath(roundedRect: pillRect, xRadius: 3.5, yRadius: 3.5)
-
             let letter = vietnamese ? "V" : "E"
-            let font = NSFont.systemFont(ofSize: 11, weight: .bold)
+            let font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: NSColor.black,
@@ -100,24 +97,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 x: (rect.width - textSize.width) / 2.0,
                 y: (rect.height - textSize.height) / 2.0 - 0.5
             )
-
-            if vietnamese {
-                // Solid monochrome badge with knock-out 'V' (matches Apple native Input Menu icons)
-                NSColor.black.setFill()
-                path.fill()
-                NSGraphicsContext.current?.compositingOperation = .destinationOut
-                attrStr.draw(at: origin)
-                NSGraphicsContext.current?.compositingOperation = .sourceOver
-            } else {
-                // Crisp outline badge with monochrome 'E'
-                path.lineWidth = 1.25
-                NSColor.black.setStroke()
-                path.stroke()
-                attrStr.draw(at: origin)
-            }
+            attrStr.draw(at: origin)
             return true
         }
-        // Native macOS template image: automatically matches menu-bar Light/Dark monochrome icons
+        // Native monochrome template glyph: pure white on Dark menu bar, pure black on Light menu bar.
         img.isTemplate = true
         return img
     }
@@ -186,6 +169,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let diagItem = NSMenuItem(title: "Xuất log chẩn đoán ẩn danh (Desktop)", action: #selector(exportDiagnostics), keyEquivalent: "")
         diagItem.target = self
         menu.addItem(diagItem)
+
+        let loginItem = NSMenuItem(title: "Khởi động cùng macOS", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
+        loginItem.target = self
+        loginItem.state = isLaunchAtLoginEnabled() ? .on : .off
+        menu.addItem(loginItem)
 
         menu.addItem(NSMenuItem.separator())
 
@@ -454,6 +442,35 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let json = String(cString: ptr)
         let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/ev-diagnostics.json")
         try? json.write(to: outURL, atomically: true, encoding: .utf8)
+    }
+
+    private var launchAgentURL: URL {
+        URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.EV.plist")
+    }
+
+    private func isLaunchAtLoginEnabled() -> Bool {
+        FileManager.default.fileExists(atPath: launchAgentURL.path)
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let fm = FileManager.default
+        if isLaunchAtLoginEnabled() {
+            try? fm.removeItem(at: launchAgentURL)
+        } else {
+            let dir = launchAgentURL.deletingLastPathComponent()
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            let plist: [String: Any] = [
+                "Label": "io.github.npst6.EV",
+                "ProgramArguments": ["/Applications/EV.app/Contents/MacOS/EV"],
+                "RunAtLoad": true,
+                "KeepAlive": false,
+            ]
+            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                try? data.write(to: launchAgentURL, options: .atomic)
+            }
+        }
+        rebuildMenu()
     }
 
     @objc private func quitApp() {
