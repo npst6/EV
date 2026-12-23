@@ -1,0 +1,48 @@
+# Luật Phát Triển & Cổng Nghiệm Thu Bắt Buộc — EV
+
+Mọi thay đổi mã nguồn, giao diện, bộ cài hoặc phát hành trên **EV** bắt buộc tuân thủ 10 luật cứng dưới đây. Không có ngoại lệ.
+
+## 1. Luật Định Nghĩa Hoàn Thành (Definition of Done — DoD)
+Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa mãn:
+1. Có bài kiểm thử thất bại trước khi sửa (**Red-Before-Fix**) và xanh sau khi sửa.
+2. Qua trọn bộ **8 cổng tự động** của `./scripts/verify.sh` và **100% mutation kill** của `./scripts/mutate-core.sh`.
+3. Chạy được thực tế cho người dùng cuối (có icon, có lối tắt, tự khởi chạy, không thoát ngầm) — nếu chưa chạy tay trên máy thật của OS đích thì **bắt buộc ghi rõ `UNVERIFIED_ON_HOST`**.
+
+## 2. Luật Không Bỏ Sót Đa Nền Tảng (3-OS Parity Gate)
+Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắt buộc kiểm tra đồng bộ cả 3 OS:
+- **macOS:** `EV.app` + `AppIcon-1024.png` + `PreferencesWindow.swift` + `install-macos.sh` + `EV-macos-arm64.dmg`.
+- **Windows:** `EV.exe` (Tray + `WH_KEYBOARD_LL`) + `EV.ico` + `ev-settings.ps1` + `install-windows.ps1` + `EV-windows-x64.zip`.
+- **Linux:** `ev-ime-daemon` + `ev.png` + `ev-settings` + `ev.desktop` + `install-linux.sh` + `EV-linux-x86_64.tar.gz` + `.deb`.
+
+## 3. Luật An Toàn Tuyệt Đối Cho Lõi Rust
+- Cấm `unwrap()`, `expect()`, `panic!()` trong toàn bộ `crates/*/src/**`.
+- Cấm mọi thư viện mạng/telemetry trong `Cargo.toml`.
+- Mọi biên `extern "C"` và OS hook callback bắt buộc bọc `std::panic::catch_unwind` + kiểm tra con trỏ `NULL` + chú thích `// SAFETY:`.
+
+## 4. Luật Ngôn Ngữ Tiếng Việt & Từ Điển (Zero False-Corruption)
+- Mọi âm tiết trong `VN_VALID_SYLLABLES` (17.678 âm tiết) **không bao giờ** bị `autocorrect_vietnamese_word` làm hỏng.
+- Mọi từ điển ngoại lệ Tiếng Anh (`COMMON_EN_EXCEPTIONS`) chỉ tra ở **ranh giới từ (`Space`/dấu câu)** để không cướp tiền tố tiếng Việt (`trên`, `sông`).
+- Mọi lỗi tiếng Việt mới phát hiện phải thêm ngay vào `vietnamese_exhaustive_tests.rs` và `docs/LESSONS.md`.
+
+## 5. Luật Remote Desktop & Bảo Mật
+- Mặc định `PassThroughToRemote` khi cửa sổ là Remote/VM (chống đụng 2 bộ gõ); `SafeCommit` không bao giờ rò `Backspace` sang máy đích.
+- Ô mật khẩu (`IsSecureEventInputEnabled` / `ES_PASSWORD` / `isSecureTextEntry`) luôn luôn `PassThrough`.
+
+## 6. Luật Không Chặn `CGEventTap` / Hook Callback
+- Tuyệt đối cấm gọi IPC nặng (`AXUIElementCopyAttributeValue`) hay sleep dài trong hot path của keyboard hook; mọi trạng thái cửa sổ/tab phải cache theo sự kiện (`AXObserver` / `didActivateApplication`).
+
+## 7. Luật Liên Kết Tải & Phát Hành
+- Mọi link tải trên `docs/index.html` bắt buộc trỏ thẳng `/releases/latest/download/<tệp>` và được kiểm chứng `HTTP 200`.
+- `scripts/install-windows.ps1` bắt buộc bật `TLS 1.2` + `-UseBasicParsing`.
+
+## 8. Luật Bản Quyền & Độc Lập Dự Án
+- Mọi tệp mã nguồn mới bắt buộc có header `SPDX-License-Identifier: MIT OR Apache-2.0` + `Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>`.
+- Tuyệt đối không nhắc hay sao chép từ dự án/bộ gõ khác.
+
+## 9. Luật Tự Động Hóa & Commit Tiếng Việt
+- Mọi commit bắt buộc viết bằng **tiếng Việt rõ ràng** (`feat:`, `fix:`, `docs:`, `style:`, `chore:`).
+- Phiên bản `Cargo.toml`, `Info.plist`, `CITATION.cff`, `README.md`, `docs/index.html` đồng bộ tự động qua `scripts/update-readme.py`.
+
+## 10. Luật Trung Thực & Phản Biện Liên Tục
+- Không bao giờ báo "xong" nếu chưa chạy lệnh kiểm chứng thực tế.
+- Sau mỗi mốc phát hành, cập nhật `docs/OPTIMIZATION_PROPOSALS.md` và chủ động chỉ ra nhược điểm thật sự còn tồn tại.
