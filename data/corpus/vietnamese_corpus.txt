@@ -124,3 +124,35 @@ tuwj ddoongj kieemr tra caapj nhaajt qua github releases maf khoong thu thaapj d
 toois uwu hoas booj nhows duwowis hai trawm nawm muwoi saus kilobyte treen ddieejn thoaij|tối ưu hoá bộ nhớ dưới hai trăm năm mươi sáu kilobyte trên điện thoại
 chuyeenr ddooir bangr max unicode sang tcvn3 vaf vni windows ngay treen clipboard|chuyển đổi bảng mã unicode sang tcvn3 và vni windows ngay trên clipboard
 kieemr toans doanh thu coong nowj toofn kho vaf baso caso taif chinhs chinhs xacs|kiểm toán doanh thu công nợ tồn kho và báo cáo tài chính chính xác
+
+# Ca dao, thành ngữ, thơ văn & từ vựng mở rộng (Miền Bắc - Trung - Nam, Kỹ thuật, Pháp lý, Y tế)
+baauf owi thuwowng laays bis cufng|bầu ơi thương lấy bí cùng
+tuy rawngf khacs gioongs nhuwng chung mootj gianf|tuy rằng khác giống nhưng chung một giàn
+nhieeux ddieeuf phur laays gias guwowng|nhiễu điều phủ lấy giá gương
+nguwoif trong mootj nuwowcs phair thuwowng nhau cufng|người trong một nước phải thương nhau cùng
+con nguwoif cos toor cos toong|con người có tổ có tông
+nhuw caay cos cooij nhuw soong cos nguoonf|như cây có cội như sông có nguồn
+ai owi chows bor ruoongj hoang|ai ơi chớ bỏ ruộng hoang
+bao nhieeu taacs ddaats taacs vangf baays nhieeu|bao nhiêu tấc đất tấc vàng bấy nhiêu
+caay ngay khoong sowj cheets dduwngs|cây ngay không sợ chết đứng
+ddois cho sachj rachs cho thowm|đói cho sạch rách cho thơm
+gaafn muwcj thif dden gaafn ddenf thif rangj|gần mực thì đen gần đèn thì rạng
+khoong thaayf ddoos mayf lamf neen|không thầy đố mày làm nên
+mootj con nguwaj ddau car tauf bor cor|một con ngựa đau cả tàu bỏ cỏ
+toots goox hown toots nuwowcs sown|tốt gỗ hơn tốt nước sơn
+uoons caay tuwf thu[r conf non|uốn cây từ thuở còn non
+dayj con tuwf thu[r con conf thow ngaay|dạy con từ thuở con còn thơ ngây
+vuwowtj qua muoon vanf thuwr thachs ddeer ddatj dduwowcj thanhf coong|vượt qua muôn vàn thử thách để đạt được thành công
+phuwowng ans toois uwu hoas hieeuj suaats heej thoongs vaf giamr ddooj treex|phương án tối ưu hoá hiệu suất hệ thống và giảm độ trễ
+baor maajt thoong tin cas nhaan laf nguyeen tawcs hangf ddaauf cuar EV|bảo mật thông tin cá nhân là nguyên tắc hàng đầu của EV
+quyeenf tacs giar vaf giaays pheps max nguoonf mowr dduwowcj coong boos minh bachj|quyền tác giả và giấy phép mã nguồn mở được công bố minh bạch
+chuyeenr ddooir soos doanh nghieejp giups tieets kieejm thowif gian vaf chi phis|chuyển đổi số doanh nghiệp giúp tiết kiệm thời gian và chi phí
+thieets kees giao dieejn toois gianr tinh tees vaf thaan thieejn vowis nguwoif dungf|thiết kế giao diện tối giản tinh tế và thân thiện với người dùng
+suwj keets howpj giuwax toocs ddooj cuar rust vaf trair nghieejm gox muwowtj maf|sự kết hợp giữa tốc độ của rust và trải nghiệm gõ mượt mà
+kieen trif luyeejn taapj mooxi ngayf sex taoj neen suwj khacs bieejt lowns|kiên trì luyện tập mỗi ngày sẽ tạo nên sự khác biệt lớn
+tinh thaafn tuwj hocj pharn bieejn vaf cair tieens lieen tucj khoong nguwngf|tinh thần tự học phản biện và cải tiến liên tục không ngừng
+khucs quanh ngoawnf ngoeof treen ddeof cao khieesn nguwoif ddi theem phaanf caarn trongj|khúc quanh ngoằn ngoèo trên đèo cao khiến người đi thêm phần cẩn trọng
+nhuwngx giai ddieeuj du duwowng vang vongj giuwax ddeem khuya tinhx lawngj|những giai điệu du dương vang vọng giữa đêm khuya tĩnh lặng
+aam thanh raoj ruwcj cuar muaf xuaan ddang veef treen khawps neor dduwowngf|âm thanh rạo rực của mùa xuân đang về trên khắp nẻo đường
+nhuwngx nguwoif banj chaan thanhf luoon ddoongf hanhf cufng nhau qua bao nawm thangs|những người bạn chân thành luôn đồng hành cùng nhau qua bao năm tháng
+tinhf yeeu quee huwowng ddaats nuwowcs saau ddaamj trong tim mooxi nguwoif vieetj nam|tình yêu quê hương đất nước sâu đậm trong tim mỗi người việt nam
