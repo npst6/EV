@@ -77,6 +77,8 @@ pub struct LayoutConfig {
     pub max_backspaces_cap: usize,
     /// Enable automatic raw-ASCII restore for English/code/URL tokens.
     pub smart_restore: bool,
+    /// Enable deterministic Vietnamese fast-typing auto-correction (transposed codas/onsets, doubled chars, g/gh, ng/ngh).
+    pub auto_correct: bool,
     /// Hard RAM ceiling in bytes for offline dictionary/macro store (critical for iOS 30–50MB extension cap).
     pub max_dict_bytes: usize,
     /// Explicit user opt-in for clipboard fallback (never used in secure input).
@@ -94,6 +96,7 @@ impl Default for LayoutConfig {
             tone_placement: TonePlacement::Modern,
             max_backspaces_cap: 16,
             smart_restore: true,
+            auto_correct: true,
             max_dict_bytes: 512 * 1024, // 512 KiB safe default for iOS Keyboard Extension
             clipboard_fallback_allowed: false,
             max_lag_ms: 250,

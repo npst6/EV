@@ -74,6 +74,11 @@ void vietime_mac_set_remote_policy(
     uint8_t policy
 );
 
+void vietime_mac_set_auto_correct(
+    VietImeMacHandle *handle,
+    uint8_t enabled
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -404,7 +404,7 @@ impl VietImeEngine {
         let mut final_text = self.rendered.clone();
         if let Some(expanded) = self.dictionary.lookup(&self.raw_ascii) {
             final_text = expanded.to_owned();
-        } else if self.config.smart_restore && !self.reverted_raw {
+        } else if self.config.auto_correct && !self.reverted_raw {
             if let Some(corrected) = autocorrect_vietnamese_word(&final_text) {
                 final_text = corrected;
             }
@@ -425,6 +425,7 @@ impl VietImeEngine {
 
         let sep = match event.key {
             KeyCode::Space => Some(' '),
+            KeyCode::Char(c) => Some(c),
             _ => None,
         };
 

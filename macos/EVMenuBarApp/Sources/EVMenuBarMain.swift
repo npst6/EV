@@ -12,6 +12,7 @@ private struct EVMenuConfig: Codable {
     var modernTone: UInt8 = 1
     var vietnameseEnabled: Bool = true
     var smartRestore: Bool = true
+    var autoCorrect: Bool = true
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -21,7 +22,7 @@ private struct EVMenuConfig: Codable {
     var bypassApps: [String] = []
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
         case badgeStyle, remoteMode, autoUpdate, toggleHotkey, macros, bypassApps
     }
 
@@ -33,6 +34,7 @@ private struct EVMenuConfig: Codable {
         modernTone = try c.decodeIfPresent(UInt8.self, forKey: .modernTone) ?? 1
         vietnameseEnabled = try c.decodeIfPresent(Bool.self, forKey: .vietnameseEnabled) ?? true
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
+        autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -85,6 +87,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let h = h {
             vietime_mac_set_legacy_mode(h, 1)
             vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
+            vietime_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
             vietime_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
             if config.macroEnabled {
@@ -593,6 +596,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             method: config.method,
             modernTone: config.modernTone != 0,
             smartRestore: config.smartRestore,
+            autoCorrect: config.autoCorrect,
             macroEnabled: config.macroEnabled,
             badgeStyle: config.badgeStyle,
             remoteMode: config.remoteMode,
@@ -609,6 +613,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.method = st.method
                 self.config.modernTone = st.modernTone ? 1 : 0
                 self.config.smartRestore = st.smartRestore
+                self.config.autoCorrect = st.autoCorrect
                 self.config.macroEnabled = st.macroEnabled
                 self.config.badgeStyle = st.badgeStyle
                 self.config.remoteMode = st.remoteMode
@@ -619,6 +624,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.setLaunchAtLogin(st.launchAtLogin)
                 if let h = self.handle {
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
+                    vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
                 self.applyAndSave()

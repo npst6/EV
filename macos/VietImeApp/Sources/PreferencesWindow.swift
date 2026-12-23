@@ -10,6 +10,7 @@ struct EVPrefsState {
     var method: UInt8
     var modernTone: Bool
     var smartRestore: Bool
+    var autoCorrect: Bool
     var macroEnabled: Bool
     var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = Colored badge
     var remoteMode: UInt8 // 0 = PassThroughToRemote, 1 = LocalSafeCommit
@@ -92,6 +93,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var hotkeyPopUp: NSPopUpButton?
     private var modernToneSwitch: NSSwitch?
     private var smartRestoreSwitch: NSSwitch?
+    private var autoCorrectSwitch: NSSwitch?
     private var macroEnabledSwitch: NSSwitch?
     private var launchAtLoginSwitch: NSSwitch?
     private var badgeStylePopUp: NSPopUpButton?
@@ -284,7 +286,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.8.1 · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.9.0 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
@@ -463,9 +465,13 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let srSw = NSSwitch(); srSw.state = state.smartRestore ? .on : .off; srSw.target = self; srSw.action = #selector(generalChanged)
         self.smartRestoreSwitch = srSw
 
+        let acSw = NSSwitch(); acSw.state = state.autoCorrect ? .on : .off; acSw.target = self; acSw.action = #selector(generalChanged)
+        self.autoCorrectSwitch = acSw
+
         let card2 = makeCard(rows: [
             makeRow(title: "Đặt dấu kiểu mới", subtitle: "Bật: hoà, khoẻ, thuý · Tắt: hòa, khỏe, thúy", control: toneSw),
             makeRow(title: "Smart Restore thông minh", subtitle: "Tự giữ nguyên từ tiếng Anh, code, URL", control: srSw),
+            makeRow(title: "Tự động sửa lỗi chính tả", subtitle: "Tự sửa đảo phím (địhn→định), lặp chữ, g/gh", control: acSw),
         ])
         page.addArrangedSubview(card2)
         card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -641,6 +647,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         state.method = UInt8(max(0, methodPopUp?.indexOfSelectedItem ?? 0))
         state.modernTone = (modernToneSwitch?.state == .on)
         state.smartRestore = (smartRestoreSwitch?.state == .on)
+        state.autoCorrect = (autoCorrectSwitch?.state == .on)
         state.macroEnabled = (macroEnabledSwitch?.state == .on)
         state.launchAtLogin = (launchAtLoginSwitch?.state == .on)
         state.badgeStyle = UInt8(max(0, badgeStylePopUp?.indexOfSelectedItem ?? 0))

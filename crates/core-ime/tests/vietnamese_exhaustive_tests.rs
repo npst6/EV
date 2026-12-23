@@ -405,4 +405,49 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
         committed,
         ime_protocol::ImeAction::CommitComposition { ref text, .. } if text == "định "
     ));
+
+    // Auto-correct ALSO works cleanly on sentence punctuation (`.`, `,`, `?`, `!`) in LegacyInject
+    let mut leg = VietImeEngine::new(LayoutConfig::default());
+    let leg_focus = FocusContext {
+        focus_epoch: 1,
+        app_id: "test.app".to_owned(),
+        class_name: "TestView".to_owned(),
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut screen = String::new();
+    for (s, ch) in (1u64..).zip("ddijhn. khoogn,".chars()) {
+        let key = if ch == ' ' {
+            KeyCode::Space
+        } else {
+            KeyCode::Char(ch)
+        };
+        match leg.process_event(&leg_focus, &ev(s, key)) {
+            ime_protocol::ImeAction::PassThrough => screen.push(ch),
+            ime_protocol::ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                for _ in 0..backspaces {
+                    screen.pop();
+                }
+                screen.push_str(&text);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(screen, "định. không,");
+
+    // Respect `auto_correct: false` toggle
+    let mut eng_off = VietImeEngine::new(LayoutConfig {
+        auto_correct: false,
+        ..LayoutConfig::default()
+    });
+    for (s, ch) in (1u64..).zip("ddijhn".chars()) {
+        let _ = eng_off.process_event(&focus, &ev(s, KeyCode::Char(ch)));
+    }
+    let unchanged = eng_off.process_event(&focus, &ev(99, KeyCode::Space));
+    assert!(matches!(
+        unchanged,
+        ime_protocol::ImeAction::CommitComposition { ref text, .. } if text == "địhn "
+    ));
 }

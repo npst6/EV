@@ -79,10 +79,20 @@ $cbRemote.Location = New-Object System.Drawing.Point(190, 162)
 $cbRemote.Width = 210
 
 $btnUpdate = New-Object System.Windows.Forms.Button
-$btnUpdate.Text = "Kiểm tra cập nhật…"
+$btnUpdate.Text = "Cập nhật tự động…"
 $btnUpdate.Location = New-Object System.Drawing.Point(20, 224)
-$btnUpdate.Size = New-Object System.Drawing.Size(150, 32)
-$btnUpdate.Add_Click({ Start-Process "https://github.com/npst6/EV/releases/latest" })
+$btnUpdate.Size = New-Object System.Drawing.Size(160, 32)
+$btnUpdate.Add_Click({
+    try {
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/npst6/EV/releases/latest" -Headers @{ "User-Agent" = "EV-AutoUpdater" } -TimeoutSec 8
+        $ans = [System.Windows.Forms.MessageBox]::Show("Phiên bản mới nhất trên GitHub: $($rel.tag_name). Bạn có muốn tự động tải và cập nhật ngay không?", "EV Auto-Update", "YesNo")
+        if ($ans -eq "Yes") {
+            Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex`""
+        }
+    } catch {
+        Start-Process "https://github.com/npst6/EV/releases/latest"
+    }
+})
 
 $btnSave = New-Object System.Windows.Forms.Button
 $btnSave.Text = "Lưu cài đặt"

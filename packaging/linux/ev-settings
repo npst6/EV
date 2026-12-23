@@ -94,13 +94,34 @@ def main() -> None:
         CFG_PATH.write_text(json.dumps(out, indent=2), encoding="utf-8")
         messagebox.showinfo("EV", "Đã lưu cấu hình EV.")
 
+    def check_update() -> None:
+        import subprocess
+        import urllib.request
+        try:
+            req = urllib.request.Request(
+                "https://api.github.com/repos/npst6/EV/releases/latest",
+                headers={"User-Agent": "EV-AutoUpdater"},
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                tag = data.get("tag_name", "latest")
+            if messagebox.askyesno(
+                "EV Auto-Update",
+                f"Phiên bản mới nhất trên GitHub: {tag}.\nBạn có muốn tự động tải và cập nhật ngay không?",
+            ):
+                subprocess.Popen(
+                    [
+                        "/bin/bash",
+                        "-c",
+                        "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash",
+                    ]
+                )
+        except Exception:
+            webbrowser.open("https://github.com/npst6/EV/releases/latest")
+
     btn_row = ttk.Frame(frm)
     btn_row.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(18, 8))
-    ttk.Button(
-        btn_row,
-        text="Kiểm tra cập nhật…",
-        command=lambda: webbrowser.open("https://github.com/npst6/EV/releases/latest"),
-    ).pack(side="left")
+    ttk.Button(btn_row, text="Cập nhật tự động…", command=check_update).pack(side="left")
     ttk.Button(btn_row, text="Lưu cài đặt", command=save).pack(side="right")
 
     ttk.Label(
