@@ -96,6 +96,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         setupStatusBar()
+        if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
+            setLaunchAtLogin(true)
+            config.save()
+        }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
         if config.autoUpdate {
@@ -188,7 +192,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu(title: "EV")
 
         let toggleItem = NSMenuItem(
-            title: config.vietnameseEnabled ? "Đang bật: Tiếng Việt [V]" : "Đang bật: Tiếng Anh [E]",
+            title: config.vietnameseEnabled ? "Tiếng Việt [V]" : "Tiếng Anh [E]",
             action: #selector(toggleVietnamese),
             keyEquivalent: ""
         )
@@ -198,7 +202,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         if !AXIsProcessTrusted() {
             let axItem = NSMenuItem(
-                title: "⚠ Cấp quyền Trợ năng (Accessibility) để gõ…",
+                title: "⚠ Cấp quyền Trợ năng (Accessibility)…",
                 action: #selector(openAccessibilitySettings),
                 keyEquivalent: ""
             )
@@ -208,36 +212,32 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        let telexItem = NSMenuItem(title: "Kiểu gõ: Telex (mở rộng)", action: #selector(selectTelex), keyEquivalent: "")
+        let methodNames = ["Telex", "VNI", "VIQR"]
+        let curMethodName = methodNames[Int(min(config.method, 2))]
+        let methodParent = NSMenuItem(title: "Kiểu gõ: \(curMethodName)", action: nil, keyEquivalent: "")
+        let methodSub = NSMenu(title: "Kiểu gõ")
+
+        let telexItem = NSMenuItem(title: "Telex (mở rộng)", action: #selector(selectTelex), keyEquivalent: "")
         telexItem.target = self
         telexItem.state = config.method == 0 ? .on : .off
-        menu.addItem(telexItem)
+        methodSub.addItem(telexItem)
 
-        let vniItem = NSMenuItem(title: "Kiểu gõ: VNI", action: #selector(selectVni), keyEquivalent: "")
+        let vniItem = NSMenuItem(title: "VNI", action: #selector(selectVni), keyEquivalent: "")
         vniItem.target = self
         vniItem.state = config.method == 1 ? .on : .off
-        menu.addItem(vniItem)
+        methodSub.addItem(vniItem)
 
-        let viqrItem = NSMenuItem(title: "Kiểu gõ: VIQR", action: #selector(selectViqr), keyEquivalent: "")
+        let viqrItem = NSMenuItem(title: "VIQR", action: #selector(selectViqr), keyEquivalent: "")
         viqrItem.target = self
         viqrItem.state = config.method == 2 ? .on : .off
-        menu.addItem(viqrItem)
+        methodSub.addItem(viqrItem)
 
-        menu.addItem(NSMenuItem.separator())
+        methodParent.submenu = methodSub
+        menu.addItem(methodParent)
 
-        let toneItem = NSMenuItem(title: "Đặt dấu kiểu mới (hoà, khoẻ, thuý)", action: #selector(toggleTone), keyEquivalent: "")
-        toneItem.target = self
-        toneItem.state = config.modernTone != 0 ? .on : .off
-        menu.addItem(toneItem)
-
-        let prefsItem = NSMenuItem(title: "Cài đặt EV (Gõ tắt, Bypass, Phím tắt)…", action: #selector(openPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: "Cài đặt EV…", action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
-
-        let loginItem = NSMenuItem(title: "Khởi động cùng macOS", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
-        loginItem.target = self
-        loginItem.state = isLaunchAtLoginEnabled() ? .on : .off
-        menu.addItem(loginItem)
 
         menu.addItem(NSMenuItem.separator())
 
