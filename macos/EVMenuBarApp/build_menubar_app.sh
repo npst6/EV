@@ -36,7 +36,13 @@ swiftc \
 
 echo "==> [4/4] Code signing & validating plist..."
 plutil -lint "$CONTENTS_DIR/Info.plist"
-SIGN_ID="${CODESIGN_IDENTITY:--}"
+if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+    SIGN_ID="$CODESIGN_IDENTITY"
+elif security find-identity -v -p codesigning 2>/dev/null | grep -q '"EV Local Dev"'; then
+    SIGN_ID="EV Local Dev"
+else
+    SIGN_ID="-"
+fi
 if [ "$SIGN_ID" = "-" ]; then
     codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/VietImeApp/EV.entitlements" "$APP_DIR"
 else

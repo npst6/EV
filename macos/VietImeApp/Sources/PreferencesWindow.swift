@@ -286,7 +286,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.9.2 · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.9.4 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false

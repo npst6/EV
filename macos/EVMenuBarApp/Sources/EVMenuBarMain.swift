@@ -78,6 +78,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private var isRemoteBrowserCached: Bool = false
+    private var axObserver: AXObserver?
+    private var axObservedPid: pid_t = 0
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
 
@@ -269,12 +271,59 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private func syncFocus(bundleId: String) {
         activeBundleId = bundleId
         isRemoteBrowserCached = isBrowserRemoteTabActive()
+        attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         guard let h = handle else { return }
         bundleId.withCString { bPtr in
             "CGEventTap".withCString { cPtr in
                 _ = vietime_mac_focus_changed(h, bPtr, cPtr)
             }
         }
+    }
+
+    private func detachBrowserTitleObserver() {
+        if let obs = axObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+            axObserver = nil
+            axObservedPid = 0
+        }
+    }
+
+    private func attachBrowserTitleObserverIfNeeded(bundleId: String) {
+        let browsers = [
+            "com.google.Chrome",
+            "com.apple.Safari",
+            "company.thebrowser.Browser",
+            "com.brave.Browser",
+            "com.microsoft.edgemac",
+            "org.mozilla.firefox",
+        ]
+        guard AXIsProcessTrusted(),
+              browsers.contains(where: { $0.caseInsensitiveCompare(bundleId) == .orderedSame }),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            detachBrowserTitleObserver()
+            return
+        }
+        if axObservedPid == pid && axObserver != nil {
+            return
+        }
+        detachBrowserTitleObserver()
+
+        var observer: AXObserver?
+        let cb: AXObserverCallback = { _, _, _, refcon in
+            guard let refcon = refcon else { return }
+            let delegate = Unmanaged<EVMenuBarAppDelegate>.fromOpaque(refcon).takeUnretainedValue()
+            delegate.isRemoteBrowserCached = delegate.isBrowserRemoteTabActive()
+        }
+        guard AXObserverCreate(pid, cb, &observer) == .success, let obs = observer else {
+            return
+        }
+        let appElem = AXUIElementCreateApplication(pid)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(obs, appElem, kAXTitleChangedNotification as CFString, refcon)
+        AXObserverAddNotification(obs, appElem, kAXFocusedWindowChangedNotification as CFString, refcon)
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+        self.axObserver = obs
+        self.axObservedPid = pid
     }
 
     private func startEventTap(promptIfUntrusted: Bool) {
