@@ -10,6 +10,7 @@
 //! so English words, code identifiers, and URLs are never altered.
 
 use crate::tables::{decompose_vowel, Tone};
+use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
 fn match_case(template: char, lower_target: char) -> char {
     if template.is_uppercase() {
@@ -34,6 +35,10 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         return None;
     }
     if !word.chars().all(char::is_alphabetic) {
+        return None;
+    }
+    // Never touch any syllable that is already a valid Vietnamese dictionary syllable!
+    if is_valid_vietnamese_syllable(word) {
         return None;
     }
 

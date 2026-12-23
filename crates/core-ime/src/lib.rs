@@ -13,8 +13,10 @@ pub mod en_dict_generated;
 pub mod engine;
 pub mod smart_restore;
 pub mod tables;
+pub mod vn_dict_generated;
 
 pub use autocorrect::autocorrect_vietnamese_word;
+pub use vn_dict_generated::is_valid_vietnamese_syllable;
 
 pub use charset::{tcvn3_to_unicode, unicode_to_tcvn3, unicode_to_vni_windows};
 pub use dictionary::{BoundedDictionary, DictError};

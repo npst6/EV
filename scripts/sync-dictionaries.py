@@ -1,15 +1,189 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Synchronize EV offline Vietnamese & English dictionaries into Rust zero-dep tables."""
+"""Synchronize EV offline English (12,000+) & Vietnamese (6,500+ syllables) dictionaries into Rust zero-dep tables."""
 
 from __future__ import annotations
 
 import pathlib
+import unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 EN_SRC = ROOT / "data" / "corpus" / "english_exceptions.txt"
 EN_RS = ROOT / "crates" / "core-ime" / "src" / "en_dict_generated.rs"
+VN_SRC = ROOT / "data" / "corpus" / "vietnamese_dictionary.txt"
+VN_RS = ROOT / "crates" / "core-ime" / "src" / "vn_dict_generated.rs"
+
+# 12 Vietnamese vowel bases x 6 tones (ngang, sắc, huyền, hỏi, ngã, nặng)
+VOWELS = {
+    "a": "aáàảãạ",
+    "ă": "ăắằẳẵặ",
+    "â": "âấầẩẫậ",
+    "e": "eéèẻẽẹ",
+    "ê": "êếềểễệ",
+    "i": "iíìỉĩị",
+    "o": "oóòỏõọ",
+    "ô": "ôốồổỗộ",
+    "ơ": "ơớờởỡợ",
+    "u": "uúùủũụ",
+    "ư": "ưứừửữự",
+    "y": "yýỳỷỹỵ",
+}
+
+# Standard Vietnamese onsets
+ONSETS = [
+    "", "b", "c", "ch", "d", "đ", "g", "gh", "gi", "h", "k", "kh",
+    "l", "m", "n", "ng", "ngh", "nh", "p", "ph", "qu", "r", "s",
+    "t", "th", "tr", "v", "x",
+]
+
+# (rime_string, tone_target_index, is_stop_coda)
+# Covers all standard Vietnamese vowel nuclei + valid codas (`c, ch, m, n, ng, nh, p, t`)
+RIMES: list[tuple[str, int, bool]] = [
+    # Open single vowels
+    ("a", 0, False), ("e", 0, False), ("ê", 0, False), ("i", 0, False),
+    ("o", 0, False), ("ô", 0, False), ("ơ", 0, False), ("u", 0, False),
+    ("ư", 0, False), ("y", 0, False),
+    # Diphthongs & triphthongs (open)
+    ("ai", 0, False), ("ao", 0, False), ("au", 0, False), ("ay", 0, False),
+    ("âu", 0, False), ("ây", 0, False), ("eo", 0, False), ("êu", 0, False),
+    ("ia", 0, False), ("iêu", 1, False), ("iu", 0, False),
+    ("oa", 1, False), ("oai", 1, False), ("oao", 1, False), ("oay", 1, False),
+    ("oe", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
+    ("ơi", 0, False), ("ua", 0, False), ("uây", 1, False), ("uê", 1, False),
+    ("ui", 0, False), ("uôi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
+    ("ươi", 1, False), ("ươu", 1, False), ("ưu", 0, False),
+    ("uy", 1, False), ("uya", 1, False), ("uyu", 1, False), ("yêu", 1, False),
+    # Closed single vowels (sonorant codas: m, n, ng, nh)
+    ("am", 0, False), ("an", 0, False), ("ang", 0, False), ("anh", 0, False),
+    ("ăm", 0, False), ("ăn", 0, False), ("ăng", 0, False),
+    ("âm", 0, False), ("ân", 0, False), ("âng", 0, False),
+    ("em", 0, False), ("en", 0, False), ("eng", 0, False),
+    ("êm", 0, False), ("ên", 0, False), ("ênh", 0, False),
+    ("im", 0, False), ("in", 0, False), ("inh", 0, False),
+    ("om", 0, False), ("on", 0, False), ("ong", 0, False),
+    ("ôm", 0, False), ("ôn", 0, False), ("ông", 0, False),
+    ("ơm", 0, False), ("ơn", 0, False),
+    ("um", 0, False), ("un", 0, False), ("ung", 0, False),
+    ("ưng", 0, False), ("ưn", 0, False), ("yn", 0, False),
+    # Closed single vowels (stop codas: c, ch, p, t -> sắc & nặng only!)
+    ("ac", 0, True), ("ach", 0, True), ("ap", 0, True), ("at", 0, True),
+    ("ăc", 0, True), ("ăp", 0, True), ("ăt", 0, True),
+    ("âc", 0, True), ("âp", 0, True), ("ât", 0, True),
+    ("ec", 0, True), ("ep", 0, True), ("et", 0, True),
+    ("êch", 0, True), ("êp", 0, True), ("êt", 0, True),
+    ("ich", 0, True), ("ip", 0, True), ("it", 0, True),
+    ("oc", 0, True), ("op", 0, True), ("ot", 0, True),
+    ("ôc", 0, True), ("ôp", 0, True), ("ôt", 0, True),
+    ("ơp", 0, True), ("ơt", 0, True),
+    ("uc", 0, True), ("up", 0, True), ("ut", 0, True),
+    ("ưc", 0, True), ("ưt", 0, True),
+    # Closed diphthongs (sonorant codas)
+    ("iêm", 1, False), ("iên", 1, False), ("iêng", 1, False),
+    ("yêm", 1, False), ("yên", 1, False), ("yêng", 1, False),
+    ("oam", 1, False), ("oan", 1, False), ("oang", 1, False), ("oanh", 1, False),
+    ("oăm", 1, False), ("oăn", 1, False), ("oăng", 1, False),
+    ("oen", 1, False),
+    ("uân", 1, False), ("uâng", 1, False), ("uên", 1, False), ("uênh", 1, False),
+    ("uôm", 1, False), ("uôn", 1, False), ("uông", 1, False),
+    ("ươm", 1, False), ("ươn", 1, False), ("ương", 1, False),
+    ("uyên", 2, False), ("uyn", 1, False), ("uynh", 1, False),
+    # Closed diphthongs (stop codas -> sắc & nặng only!)
+    ("iêc", 1, True), ("iêp", 1, True), ("iêt", 1, True), ("yêt", 1, True),
+    ("oac", 1, True), ("oach", 1, True), ("oap", 1, True), ("oat", 1, True),
+    ("oăc", 1, True), ("oăt", 1, True), ("oet", 1, True),
+    ("uât", 1, True), ("uêch", 1, True), ("uêt", 1, True),
+    ("uôc", 1, True), ("uôt", 1, True),
+    ("ươc", 1, True), ("ươp", 1, True), ("ươt", 1, True),
+    ("uych", 1, True), ("uyp", 1, True), ("uyt", 1, True), ("uyêt", 2, True),
+]
+
+
+def valid_onset_rime(onset: str, rime: str) -> bool:
+    first = rime[0]
+    front = first in ("e", "ê", "i", "y")
+    if onset == "c" and front:
+        return False
+    if onset == "k" and not front:
+        return False
+    if onset == "g" and first in ("e", "ê", "i"):
+        return False
+    if onset == "gh" and first not in ("e", "ê", "i"):
+        return False
+    if onset == "ng" and first in ("e", "ê", "i"):
+        return False
+    if onset == "ngh" and first not in ("e", "ê", "i"):
+        return False
+    if onset == "qu" and first in ("o", "ô", "ơ", "u", "ư"):
+        return False
+    if onset == "gi" and first in ("i", "y"):
+        return False
+    if first == "y" and onset not in ("", "h", "k", "l", "m", "qu", "s", "t", "th", "tr", "v"):
+        return False
+    return True
+
+
+def sync_vietnamese_dictionary() -> int:
+    syllables: set[str] = set()
+    for onset in ONSETS:
+        for rime, t_idx, is_stop in RIMES:
+            if not valid_onset_rime(onset, rime):
+                continue
+            tones = (1, 5) if is_stop else (0, 1, 2, 3, 4, 5)
+            base_v = rime[t_idx]
+            if base_v not in VOWELS:
+                continue
+            for t in tones:
+                toned_v = VOWELS[base_v][t]
+                word = onset + rime[:t_idx] + toned_v + rime[t_idx + 1 :]
+                syllables.add(unicodedata.normalize("NFC", word))
+                # Also include classic tone variant for open `oa`, `oe`, `uy`
+                if rime in ("oa", "oe", "uy") and t != 0:
+                    v0 = rime[0]
+                    classic_w = onset + VOWELS[v0][t] + rime[1:]
+                    syllables.add(unicodedata.normalize("NFC", classic_w))
+
+    # Also include every Vietnamese word from data/corpus/vietnamese_corpus.txt
+    corpus = ROOT / "data" / "corpus" / "vietnamese_corpus.txt"
+    if corpus.exists():
+        for line in corpus.read_text(encoding="utf-8").splitlines():
+            if "|" in line and not line.strip().startswith("#"):
+                _, exp = line.split("|", 1)
+                for w in exp.split():
+                    wl = unicodedata.normalize("NFC", w.strip().lower())
+                    if wl and not wl.isascii() and wl.isalpha():
+                        syllables.add(wl)
+
+    sorted_vn = sorted(syllables)
+    VN_SRC.write_text(
+        f"# Từ điển âm tiết Tiếng Việt chuẩn cho EV ({len(sorted_vn)} âm tiết NFC hợp lệ)\n"
+        "# Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.\n"
+        + "\n".join(sorted_vn)
+        + "\n",
+        encoding="utf-8",
+    )
+
+    items = "\n".join(f'    "{w}",' for w in sorted_vn)
+    VN_RS.write_text(
+        "// SPDX-License-Identifier: MIT OR Apache-2.0\n"
+        "// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>\n"
+        "// AUTO-GENERATED by scripts/sync-dictionaries.py — DO NOT EDIT MANUALLY.\n\n"
+        "#![forbid(unsafe_code)]\n"
+        "#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]\n\n"
+        f"/// Sorted offline Vietnamese valid-syllable dictionary ({len(sorted_vn)} NFC syllables) for O(log N) lookup.\n"
+        f"pub const VN_VALID_SYLLABLES: &[&str] = &[\n{items}\n];\n\n"
+        "/// Returns `true` if `word` (case-insensitive) is a valid Vietnamese syllable.\n"
+        "#[must_use]\n"
+        "pub fn is_valid_vietnamese_syllable(word: &str) -> bool {\n"
+        "    if word.is_empty() {\n"
+        "        return false;\n"
+        "    }\n"
+        "    let lower = word.to_lowercase();\n"
+        "    VN_VALID_SYLLABLES.binary_search(&lower.as_str()).is_ok()\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    return len(sorted_vn)
 
 
 def sync_english_exceptions() -> int:
@@ -22,7 +196,6 @@ def sync_english_exceptions() -> int:
             words.add(line)
 
     sorted_words = sorted(words)
-    # Keep source file cleanly sorted & deduplicated
     EN_SRC.write_text(
         "# Từ điển ngoại lệ Tiếng Anh & Thuật ngữ công nghệ cho Smart Restore của EV\n"
         "# Mỗi dòng 1 từ chữ thường; scripts/sync-dictionaries.py tự sắp xếp, lọc trùng và sinh mã Rust.\n"
@@ -46,8 +219,9 @@ def sync_english_exceptions() -> int:
 
 
 def main() -> None:
-    count = sync_english_exceptions()
-    print(f"Đã đồng bộ {count} từ điển ngoại lệ Tiếng Anh vào {EN_RS.relative_to(ROOT)}")
+    en_count = sync_english_exceptions()
+    vn_count = sync_vietnamese_dictionary()
+    print(f"Đã đồng bộ {en_count} từ Tiếng Anh & {vn_count} âm tiết Tiếng Việt vào lõi Rust.")
 
 
 if __name__ == "__main__":
