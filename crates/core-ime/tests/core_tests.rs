@@ -81,6 +81,50 @@ fn golden_telex_core_qu_gi_and_tones() {
     // Late horn after tone (`thuoswng` -> `thướng`, `nguoifw` -> `người`)
     assert_eq!(type_word(&mut eng, &focus, "thuoswng"), "thướng");
     assert_eq!(type_word(&mut eng, &focus, "nguoifw"), "người");
+
+    // `oa + w` -> `oă` (`hoặc`, `ngoặc`, `xoắn`) and `qu + a + w` -> `quă` (`quặn`, `quăng`)
+    // while `ua + w` -> `ưa` (`cưa`, `mưa`, `chưa`)
+    assert_eq!(type_word(&mut eng, &focus, "hoawcj"), "hoặc");
+    assert_eq!(type_word(&mut eng, &focus, "hoacwj"), "hoặc");
+    assert_eq!(type_word(&mut eng, &focus, "hoacjw"), "hoặc");
+    assert_eq!(type_word(&mut eng, &focus, "ngoacwj"), "ngoặc");
+    assert_eq!(type_word(&mut eng, &focus, "xoansw"), "xoắn");
+    assert_eq!(type_word(&mut eng, &focus, "quawnj"), "quặn");
+    assert_eq!(type_word(&mut eng, &focus, "quangw"), "quăng");
+    assert_eq!(type_word(&mut eng, &focus, "cuaw"), "cưa");
+    assert_eq!(type_word(&mut eng, &focus, "muaw"), "mưa");
+
+    // Sentence punctuation after Vietnamese words MUST NOT trigger Smart Restore back to ASCII
+    let legacy_focus = FocusContext {
+        focus_epoch: 2,
+        app_id: "com.apple.TextEdit".to_owned(),
+        class_name: "NSTextView".to_owned(),
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut legacy_eng = VietImeEngine::new(LayoutConfig::default());
+    let mut screen = String::new();
+    for (seq, ch) in (1u64..).zip("dduwowcj. khoong: nhes? vieetj/anh".chars()) {
+        let key = if ch == ' ' {
+            KeyCode::Space
+        } else {
+            KeyCode::Char(ch)
+        };
+        let ev = make_event(2, seq, key, 5);
+        match legacy_eng.process_event(&legacy_focus, &ev) {
+            ImeAction::PassThrough => screen.push(ch),
+            ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                for _ in 0..backspaces {
+                    screen.pop();
+                }
+                screen.push_str(&text);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(screen, "được. không: nhé? việt/anh");
 }
 
 #[test]

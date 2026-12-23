@@ -454,28 +454,17 @@ impl VietImeEngine {
     fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
         // Any new typed character clears post-space recall of the prior word.
         self.last_committed = None;
-        // Non-word punctuation breaks syllable cleanly (preserve URL/code connectors & Telex `[`/`]` brackets).
-        if !ch.is_ascii_alphanumeric()
-            && !matches!(
-                ch,
-                '\'' | '^'
-                    | '('
-                    | '+'
-                    | '.'
-                    | '?'
-                    | '~'
-                    | '`'
-                    | ':'
-                    | '/'
-                    | '_'
-                    | '@'
-                    | '-'
-                    | '['
-                    | ']'
-                    | '{'
-                    | '}'
-            )
-        {
+        let is_viqr_mod = self.config.method == InputMethod::Viqr
+            && matches!(ch, '\'' | '^' | '(' | '+' | '.' | '?' | '~' | '`');
+        let is_telex_bracket =
+            self.config.method == InputMethod::Telex && matches!(ch, '[' | ']' | '{' | '}');
+        // Only treat `.` `/` `:` `_` `@` `-` as URL/code connectors while the word is still pure ASCII;
+        // once Vietnamese diacritics exist, punctuation ends the Vietnamese word cleanly (`được.`, `việt/anh`, `không:`).
+        let is_ascii_connector = self.rendered.is_ascii()
+            && !self.rendered.is_empty()
+            && matches!(ch, '.' | ':' | '/' | '_' | '@' | '-');
+
+        if !ch.is_ascii_alphanumeric() && !is_viqr_mod && !is_telex_bracket && !is_ascii_connector {
             return self.handle_boundary(focus, event);
         }
 
@@ -873,6 +862,19 @@ impl VietImeEngine {
 
         for idx in (0..chars.len()).rev() {
             if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                // `qu` is a consonant digraph in Vietnamese (`quặn`, `quăng`, `quắt`) — never horn `u` -> `ư` after `q`.
+                if base == VowelBase::U && idx > 0 && chars[idx - 1].eq_ignore_ascii_case(&'q') {
+                    continue;
+                }
+                // `oa` takes breve on `a` (`hoặc`, `xoắn`, `ngoặc`, `khoắc`) — `ơa` does not exist in Vietnamese.
+                if base == VowelBase::O
+                    && idx + 1 < chars.len()
+                    && decompose_vowel(chars[idx + 1]).is_some_and(|(next_b, _, _)| {
+                        matches!(next_b, VowelBase::A | VowelBase::ABreve | VowelBase::ACirc)
+                    })
+                {
+                    continue;
+                }
                 let next = match base {
                     VowelBase::O => Some(VowelBase::OHorn),
                     VowelBase::U => Some(VowelBase::UHorn),
