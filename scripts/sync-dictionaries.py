@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Synchronize EV offline English (12,000+) & Vietnamese (6,500+ syllables) dictionaries into Rust zero-dep tables."""
+"""Synchronize EV offline English (12,000+) & Vietnamese (21,000+ syllables) dictionaries into Rust zero-dep tables."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 EN_SRC = ROOT / "data" / "corpus" / "english_exceptions.txt"
 EN_RS = ROOT / "crates" / "core-ime" / "src" / "en_dict_generated.rs"
 VN_SRC = ROOT / "data" / "corpus" / "vietnamese_dictionary.txt"
+VN_WORDS = ROOT / "data" / "corpus" / "vietnamese_words.txt"
 VN_RS = ROOT / "crates" / "core-ime" / "src" / "vn_dict_generated.rs"
 
 # 12 Vietnamese vowel bases x 6 tones (ngang, sắc, huyền, hỏi, ngã, nặng)
@@ -51,7 +52,8 @@ RIMES: list[tuple[str, int, bool]] = [
     ("oa", 1, False), ("oai", 1, False), ("oao", 1, False), ("oay", 1, False),
     ("oe", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
     ("ơi", 0, False), ("ua", 0, False), ("uây", 1, False), ("uê", 1, False),
-    ("ui", 0, False), ("uôi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
+    ("uêu", 1, False), ("ui", 0, False), ("uôi", 1, False), ("uơ", 1, False),
+    ("uơi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
     ("ươi", 1, False), ("ươu", 1, False), ("ưu", 0, False),
     ("uy", 1, False), ("uya", 1, False), ("uyu", 1, False), ("yêu", 1, False),
     # Closed single vowels (sonorant codas: m, n, ng, nh)
@@ -63,7 +65,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("im", 0, False), ("in", 0, False), ("inh", 0, False),
     ("om", 0, False), ("on", 0, False), ("ong", 0, False),
     ("ôm", 0, False), ("ôn", 0, False), ("ông", 0, False),
-    ("ơm", 0, False), ("ơn", 0, False),
+    ("ơm", 0, False), ("ơn", 0, False), ("ơng", 0, False),
     ("um", 0, False), ("un", 0, False), ("ung", 0, False),
     ("ưng", 0, False), ("ưn", 0, False), ("yn", 0, False),
     # Closed single vowels (stop codas: c, ch, p, t -> sắc & nặng only!)
@@ -75,7 +77,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("ich", 0, True), ("ip", 0, True), ("it", 0, True),
     ("oc", 0, True), ("op", 0, True), ("ot", 0, True),
     ("ôc", 0, True), ("ôp", 0, True), ("ôt", 0, True),
-    ("ơp", 0, True), ("ơt", 0, True),
+    ("ơc", 0, True), ("ơp", 0, True), ("ơt", 0, True),
     ("uc", 0, True), ("up", 0, True), ("ut", 0, True),
     ("ưc", 0, True), ("ưt", 0, True),
     # Closed diphthongs (sonorant codas)
@@ -83,17 +85,19 @@ RIMES: list[tuple[str, int, bool]] = [
     ("yêm", 1, False), ("yên", 1, False), ("yêng", 1, False),
     ("oam", 1, False), ("oan", 1, False), ("oang", 1, False), ("oanh", 1, False),
     ("oăm", 1, False), ("oăn", 1, False), ("oăng", 1, False),
-    ("oen", 1, False),
+    ("oem", 1, False), ("oen", 1, False), ("oeng", 1, False), ("oên", 1, False),
+    ("oong", 1, False),
     ("uân", 1, False), ("uâng", 1, False), ("uên", 1, False), ("uênh", 1, False),
     ("uôm", 1, False), ("uôn", 1, False), ("uông", 1, False),
     ("ươm", 1, False), ("ươn", 1, False), ("ương", 1, False),
-    ("uyên", 2, False), ("uyn", 1, False), ("uynh", 1, False),
+    ("uyên", 2, False), ("uym", 1, False), ("uyn", 1, False), ("uynh", 1, False),
     # Closed diphthongs (stop codas -> sắc & nặng only!)
     ("iêc", 1, True), ("iêp", 1, True), ("iêt", 1, True), ("yêt", 1, True),
     ("oac", 1, True), ("oach", 1, True), ("oap", 1, True), ("oat", 1, True),
-    ("oăc", 1, True), ("oăt", 1, True), ("oet", 1, True),
+    ("oăc", 1, True), ("oăp", 1, True), ("oăt", 1, True),
+    ("oec", 1, True), ("oep", 1, True), ("oet", 1, True), ("ooc", 1, True),
     ("uât", 1, True), ("uêch", 1, True), ("uêt", 1, True),
-    ("uôc", 1, True), ("uôt", 1, True),
+    ("uôc", 1, True), ("uôp", 1, True), ("uôt", 1, True),
     ("ươc", 1, True), ("ươp", 1, True), ("ươt", 1, True),
     ("uych", 1, True), ("uyp", 1, True), ("uyt", 1, True), ("uyêt", 2, True),
 ]
@@ -114,9 +118,10 @@ def valid_onset_rime(onset: str, rime: str) -> bool:
         return False
     if onset == "ngh" and first not in ("e", "ê", "i"):
         return False
-    if onset == "qu" and first in ("o", "ô", "ơ", "u", "ư"):
+    # `qu` combines with `a, ă, â, e, ê, i, y, ô (quốc/quốn/quột), ơ (quơ/quờ)`
+    if onset == "qu" and first in ("o", "u", "ư"):
         return False
-    if onset == "gi" and first in ("i", "y"):
+    if onset == "gi" and first == "y":
         return False
     if first == "y" and onset not in ("", "h", "k", "l", "m", "qu", "s", "t", "th", "tr", "v"):
         return False
@@ -133,17 +138,19 @@ def sync_vietnamese_dictionary() -> int:
             base_v = rime[t_idx]
             if base_v not in VOWELS:
                 continue
+            # Vietnamese orthography: `gi` + rime starting with `i` merges the two `i`s (`gì`, `gìn`, `giếng`, `giết`)
+            eff_onset = "g" if (onset == "gi" and rime.startswith("i")) else onset
             for t in tones:
                 toned_v = VOWELS[base_v][t]
-                word = onset + rime[:t_idx] + toned_v + rime[t_idx + 1 :]
+                word = eff_onset + rime[:t_idx] + toned_v + rime[t_idx + 1 :]
                 syllables.add(unicodedata.normalize("NFC", word))
-                # Also include classic tone variant for open `oa`, `oe`, `uy`
-                if rime in ("oa", "oe", "uy") and t != 0:
+                # Also include classic tone variant for open `oa`, `oe`, `uy`, `uơ`
+                if rime in ("oa", "oe", "uy", "uơ") and t != 0:
                     v0 = rime[0]
-                    classic_w = onset + VOWELS[v0][t] + rime[1:]
+                    classic_w = eff_onset + VOWELS[v0][t] + rime[1:]
                     syllables.add(unicodedata.normalize("NFC", classic_w))
 
-    # Also include every Vietnamese word from data/corpus/vietnamese_corpus.txt
+    # Also include every Vietnamese syllable from data/corpus/vietnamese_corpus.txt
     corpus = ROOT / "data" / "corpus" / "vietnamese_corpus.txt"
     if corpus.exists():
         for line in corpus.read_text(encoding="utf-8").splitlines():
@@ -153,6 +160,17 @@ def sync_vietnamese_dictionary() -> int:
                     wl = unicodedata.normalize("NFC", w.strip().lower())
                     if wl and not wl.isascii() and wl.isalpha():
                         syllables.add(wl)
+
+    # Also include every Vietnamese syllable from data/corpus/vietnamese_words.txt
+    if VN_WORDS.exists():
+        for line in VN_WORDS.read_text(encoding="utf-8").splitlines():
+            clean = line.strip()
+            if not clean or clean.startswith("#"):
+                continue
+            for token in clean.replace("-", " ").replace("/", " ").split():
+                wl = unicodedata.normalize("NFC", token.strip(".,;:!?()\"'").lower())
+                if wl and not wl.isascii() and wl.isalpha():
+                    syllables.add(wl)
 
     sorted_vn = sorted(syllables)
     VN_SRC.write_text(

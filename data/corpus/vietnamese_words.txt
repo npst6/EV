@@ -1,0 +1,934 @@
+# Kho từ vựng Tiếng Việt đa lĩnh vực cho EV (Từ ghép, Từ láy, Thành ngữ, Hán-Việt, Địa danh, Chuyên ngành)
+# Mọi âm tiết tiếng Việt trong tệp này đều được scripts/sync-dictionaries.py nạp vào VN_VALID_SYLLABLES.
+
+# 1. 63 Tỉnh thành & Địa danh nổi tiếng Việt Nam
+Hà Nội
+Hồ Chí Minh
+Hải Phòng
+Đà Nẵng
+Cần Thơ
+An Giang
+Bà Rịa Vũng Tàu
+Bắc Giang
+Bắc Kạn
+Bạc Liêu
+Bắc Ninh
+Bến Tre
+Bình Định
+Bình Dương
+Bình Phước
+Bình Thuận
+Cà Mau
+Cao Bằng
+Đắk Lắk
+Đắk Nông
+Điện Biên
+Đồng Nai
+Đồng Tháp
+Gia Lai
+Hà Giang
+Hà Nam
+Hà Tĩnh
+Hải Dương
+Hậu Giang
+Hòa Bình
+Hưng Yên
+Khánh Hòa
+Kiên Giang
+Kon Tum
+Lai Châu
+Lâm Đồng
+Lạng Sơn
+Lào Cai
+Long An
+Nam Định
+Nghệ An
+Ninh Bình
+Ninh Thuận
+Phú Thọ
+Phú Yên
+Quảng Bình
+Quảng Nam
+Quảng Ngãi
+Quảng Ninh
+Quảng Trị
+Sóc Trăng
+Sơn La
+Tây Ninh
+Thái Bình
+Thái Nguyên
+Thanh Hóa
+Thừa Thiên Huế
+Tiền Giang
+Trà Vinh
+Tuyên Quang
+Vĩnh Long
+Vĩnh Phúc
+Yên Bái
+Hoàng Sa
+Trường Sa
+Phú Quốc
+Côn Đảo
+Vịnh Hạ Long
+Phong Nha Kẻ Bàng
+Tràng An
+Hội An
+Mỹ Sơn
+Cố Đô Huế
+Đà Lạt
+Sa Pa
+Fansipan
+Mộc Châu
+Tam Đảo
+Ba Vì
+Cát Bà
+Lý Sơn
+Cù Lao Chàm
+Mũi Né
+Nha Trang
+Quy Nhơn
+Tuy Hòa
+Phan Thiết
+Đất Mũi
+Châu Đốc
+Rạch Giá
+Hà Tiên
+Sa Đéc
+Cái Răng
+Mỹ Tho
+Bến Ninh Kiều
+Thăng Long
+Đông Đô
+Đại Việt
+Âu Lạc
+Văn Lang
+Lạc Hồng
+Sông Hồng
+Sông Cửu Long
+Sông Hương
+Sông Hàn
+Sông Đà
+Sông Mã
+Sông Lam
+Sông Thu Bồn
+Sông Đồng Nai
+Sông Sài Gòn
+Đèo Hải Vân
+Đèo Ngang
+Đèo Pha Đin
+Đèo Mã Pí Lèng
+Đèo Ô Quy Hồ
+Đèo Khau Phạ
+Hồ Hoàn Kiếm
+Hồ Tây
+Hồ Ba Bể
+Hồ Xuân Hương
+Hồ Tuyền Lâm
+Hồ Trị An
+Hồ Dầu Tiếng
+
+# 2. Quốc gia, Lịch sử & Hán-Việt trang trọng
+Tổ quốc
+Quốc gia
+Quốc kỳ
+Quốc ca
+Quốc huy
+Quốc hội
+Quốc phòng
+Quốc tế
+Quốc ngữ
+Quốc lộ
+Quốc khánh
+Quốc sách
+Quốc thái dân an
+Độc lập
+Tự do
+Hạnh phúc
+Chủ quyền
+Toàn vẹn lãnh thổ
+Hiến pháp
+Pháp luật
+Công lý
+Dân chủ
+Văn minh
+Truyền thống
+Lịch sử
+Di sản
+Văn hiến
+Nghìn năm văn hiến
+Hào khí Đông A
+Bình Ngô Đại Cáo
+Nam Quốc Sơn Hà
+Truyện Kiều
+Lục Vân Tiên
+Chinh Phụ Ngâm
+Cung Oán Ngâm Khúc
+Quốc Âm Thi Tập
+Hồng Đức Quốc Âm Thi Tập
+Nhật Ký Trong Tù
+Tuyên Ngôn Độc Lập
+Anh hùng liệt sĩ
+Nghĩa đồng bào
+Uống nước nhớ nguồn
+Ăn quả nhớ kẻ trồng cây
+Tôn sư trọng đạo
+Hiếu thảo
+Nhân nghĩa
+Lễ trí tín
+Trung hiếu
+Cần kiệm liêm chính
+Chí công vô tư
+Đoàn kết
+Tương thân tương ái
+Lá lành đùm lá rách
+Kính lão đắc thọ
+Kính trên nhường dưới
+Hòa bình
+Hữu nghị
+Hợp tác
+Phát triển bền vững
+Cộng đồng
+Xã hội
+Nhân văn
+Triết học
+Đạo đức
+Mỹ học
+Logic học
+Ngôn ngữ học
+Âm vị học
+Từ vựng học
+Ngữ pháp học
+Ngữ nghĩa học
+Chính tả
+Biện chứng
+Duy vật
+Duy tâm
+Khách quan
+Chủ quan
+Thực tiễn
+Lý luận
+Phương pháp luận
+Tư duy phản biện
+Sáng tạo
+Đổi mới
+Cách mạng
+Cải cách
+Hội nhập
+Toàn cầu hóa
+Hiện đại hóa
+Công nghiệp hóa
+
+# 3. Từ láy giàu hình ảnh & âm thanh (Toàn bộ hệ thống từ láy khó)
+lấp lánh
+long lanh
+lung linh
+lóng lánh
+lập lòe
+loang loáng
+loáng thoáng
+lờ mờ
+mờ ảo
+mơ màng
+mênh mông
+mênh mang
+man mác
+bát ngát
+bạt ngàn
+thăm thẳm
+vời vợi
+chơi vơi
+cheo leo
+chênh vênh
+khấp khểnh
+khúc khuỷu
+ngoằn ngoèo
+quanh co
+gập ghềnh
+lởm chởm
+lổn nhổn
+ngổn ngang
+bừa bộn
+ngăn nắp
+gọn gàng
+sạch sẽ
+tinh tươm
+tươm tất
+chỉn chu
+chu đáo
+cẩn thận
+tỉ mỉ
+kỹ lưỡng
+thận trọng
+điềm đạm
+đĩnh đạc
+khoan thai
+ung dung
+thung dung
+thong thả
+nhàn nhã
+thảnh thơi
+bình thản
+bình tĩnh
+lặng lẽ
+êm đềm
+êm ả
+dịu dàng
+đằm thắm
+duyên dáng
+thướt tha
+yểu điệu
+mềm mại
+uyển chuyển
+nhịp nhàng
+nhẹ nhàng
+thanh thoát
+thoăn thoắt
+nhanh nhẹn
+hoạt bát
+linh hoạt
+khẩn trương
+vội vã
+vội vàng
+hấp tấp
+cuống cuồng
+luống cuống
+lúng túng
+bối rối
+ngập ngừng
+do dự
+lưỡng lự
+băn khoăn
+trăn trở
+trằn trọc
+thấp thỏm
+phấp phỏng
+lo âu
+lo lắng
+hoang mang
+hốt hoảng
+hoảng hốt
+khiếp sợ
+run rẩy
+lẩy bẩy
+lảo đảo
+loạng choạng
+chệnh choạng
+lững thững
+lếch thếch
+nhếch nhác
+xộc xệch
+lôi thôi
+lếch thếch
+bập bềnh
+dập dềnh
+lênh đênh
+trôi nổi
+chập chờn
+ập òa
+nức nở
+sụt sùi
+thút thít
+rưng rưng
+ngậm ngùi
+bùi ngùi
+xót xa
+đau đớn
+thương tiếc
+lưu luyến
+bịn rịn
+vấn vương
+bâng khuâng
+xao xuyến
+xốn xang
+rạo rực
+háo hức
+hớn hở
+phấn khởi
+mừng rỡ
+rạng rỡ
+rực rỡ
+lộng lẫy
+huy hoàng
+tráng lệ
+nguy nga
+khang trang
+bề thế
+đồ sộ
+hùng vĩ
+trùng điệp
+nhấp nhô
+uốn lượn
+róc rách
+rì rào
+rì rầm
+thì thầm
+thủ thỉ
+rủ rỉ
+tỉ tê
+tí tách
+lách tách
+lộp bộp
+lào xào
+xào xạc
+xôn xao
+ồn ào
+ầm ĩ
+ầm ầm
+đùng đoàng
+loảng xoảng
+leng keng
+lích kích
+cọt kẹt
+kẽo kẹt
+kêu ca
+phàn nàn
+cằn nhằn
+làu bàu
+lẩm bẩm
+lầm bầm
+lắp bắp
+ấp úng
+ngắc ngứ
+mập mờ
+mấp mô
+lấp ló
+thấp thoáng
+lấp liếm
+lờ đờ
+lờ phờ
+phờ phạc
+tiều tụy
+hốc hác
+gầy guộc
+khẳng khiu
+xanh xao
+vàng vọt
+nhợt nhạt
+nhạt nhẽo
+lạnh lẽo
+lạnh lùng
+khô khan
+cứng nhắc
+cộc cằn
+thô lỗ
+lỗ mãng
+ngổ ngáo
+ngang ngược
+bướng bỉnh
+cứng đầu
+lì lợm
+ngoan cố
+kiên cường
+bất khuất
+dũng cảm
+gan dạ
+can đảm
+quả cảm
+hiên ngang
+ngạo nghễ
+kiêu hãnh
+tự hào
+khiêm tốn
+nhún nhường
+hiền lành
+hiền hậu
+nhân hậu
+đôn hậu
+chất phác
+thật thà
+chân thành
+ngay thẳng
+thẳng thắn
+bộc trực
+sòng phẳng
+minh bạch
+rõ ràng
+rành mạch
+khúc chiết
+súc tích
+ngắn gọn
+trọn vẹn
+hoàn hảo
+tuyệt vời
+tuyệt diệu
+tinh tế
+tinh xảo
+tinh vi
+điêu luyện
+thuần thục
+thành thạo
+sắc sảo
+nhạy bén
+thông minh
+sáng suốt
+minh mẫn
+uyên bác
+uyên thâm
+sâu sắc
+thấu đáo
+toàn diện
+triệt để
+căn bản
+cốt lõi
+trọng yếu
+thiết yếu
+cấp thiết
+cấp bách
+nguy cấp
+khẩn cấp
+nghiêm trọng
+nghiêm ngặt
+nghiêm minh
+nghiêm túc
+chặt chẽ
+vững chắc
+bền bỉ
+dẻo dai
+kiên trì
+nhẫn nại
+chịu khó
+chăm chỉ
+siêng năng
+cần cù
+tận tụy
+tận tâm
+nhiệt huyết
+nhiệt tình
+năng nổ
+hăng hái
+sôi nổi
+nhộn nhịp
+tấp nập
+đông đúc
+sầm uất
+trù phú
+thịnh vượng
+phồn vinh
+giàu có
+sung túc
+ấm no
+bình yên
+yên bình
+thanh bình
+tĩnh lặng
+yên tĩnh
+vắng vẻ
+hiu quạnh
+đìu hiu
+hoang vắng
+hoang sơ
+mộc mạc
+giản dị
+bình dị
+đơn sơ
+tối giản
+hiện đại
+sang trọng
+lịch lãm
+thanh lịch
+nhã nhặn
+lễ phép
+lịch sự
+ân cần
+chu toàn
+nồng hậu
+nồng nhiệt
+nồng nàn
+đậm đà
+đượm đà
+ngọt ngào
+thơm ngát
+thơm lừng
+thơm phức
+ngào ngạt
+nức mũi
+béo ngậy
+giòn rụm
+giòn tan
+mềm mịn
+dẻo quẹo
+cay xè
+chua loét
+mặn chát
+đắng ngắt
+chát xít
+tươi tắn
+tươi rói
+mơn mởn
+non tơ
+xanh mướt
+xanh rì
+xanh biếc
+xanh thẫm
+đỏ rực
+đỏ thẫm
+đỏ au
+vàng ươm
+vàng óng
+vàng rực
+trắng muốt
+trắng tinh
+trắng xóa
+đen nhánh
+đen kịt
+đen thui
+tím ngắt
+tím biếc
+hồng hào
+nâu sẫm
+xám xịt
+bạc phếch
+nhoè nhoẹt
+nhoèm nhoẹp
+loằng ngoằng
+ngoặp lấy
+xoắn ốc
+xoăn tít
+quặn thắt
+quằn quại
+quờ quạng
+huơ tay
+khuều xuống
+thuở xưa
+thuở ấy
+tháng giêng
+giếng nước
+giữ gìn
+giết giặc
+giễu cợt
+xoong nồi
+boong tàu
+quần soóc
+rơ moóc
+cái xoẻng
+xẻng xúc
+
+# 4. Công nghệ Thông tin, Kỹ thuật Phần mềm & Khoa học Dữ liệu
+bộ gõ tiếng Việt
+bảng mã Unicode
+chuẩn dựng sẵn
+tổ hợp phím
+phím tắt
+bộ nhớ đệm
+tràn bộ đệm
+độ trễ
+tốc độ phản hồi
+hiệu suất
+tối ưu hóa
+trình biên dịch
+mã nguồn mở
+mã máy
+hợp ngữ
+ngôn ngữ lập trình
+kiến trúc phần mềm
+hệ điều hành
+nhân hệ điều hành
+trình điều khiển
+tiến trình
+luồng xử lý
+đa luồng
+bất đồng bộ
+đồng bộ hóa
+khóa tương hỗ
+chống xung đột
+cơ chế hàng đợi
+ngăn xếp
+cây nhị phân
+bảng băm
+tìm kiếm nhị phân
+độ phức tạp thuật toán
+cấu trúc dữ liệu
+cơ sở dữ liệu
+truy vấn
+chỉ mục
+giao dịch
+tính nguyên tử
+nhất quán
+cô lập
+bền vững
+sao lưu
+phục hồi
+khôi phục dữ liệu
+mã hóa đầu cuối
+chữ ký số
+chứng chỉ số
+xác thực hai yếu tố
+kiểm soát truy cập
+phân quyền
+tường lửa
+bảo mật thông tin
+an toàn thông tin
+lỗ hổng bảo mật
+kiểm thử đơn vị
+kiểm thử tích hợp
+kiểm thử hồi quy
+kiểm thử đột biến
+độ phủ mã nguồn
+tích hợp liên tục
+triển khai liên tục
+phát hành phiên bản
+nhật ký thay đổi
+quản lý phiên bản
+nhánh phát triển
+gộp mã nguồn
+rà soát mã nguồn
+tái cấu trúc mã
+nợ kỹ thuật
+giao diện lập trình ứng dụng
+giao diện người dùng
+trải nghiệm người dùng
+thiết kế đáp ứng
+chế độ sáng tối
+biểu tượng ứng dụng
+khay hệ thống
+thanh trình đơn
+cửa sổ cài đặt
+tự khởi động cùng hệ thống
+tự động cập nhật
+điều khiển máy tính từ xa
+máy ảo
+mạng cục bộ
+mạng diện rộng
+đám mây
+điện toán biên
+trí tuệ nhân tạo
+học máy
+học sâu
+mạng nơ ron
+xử lý ngôn ngữ tự nhiên
+thị giác máy tính
+nhận dạng giọng nói
+dữ liệu lớn
+phân tích dữ liệu
+trực quan hóa dữ liệu
+cảm biến
+vi điều khiển
+mạch tích hợp
+bán dẫn
+năng lượng tái tạo
+tự động hóa
+
+# 5. Kinh tế, Tài chính, Kế toán & Quản trị Doanh nghiệp
+doanh thu
+lợi nhuận
+chi phí
+giá vốn hàng bán
+biên lợi nhuận
+dòng tiền
+công nợ phải thu
+công nợ phải trả
+tồn kho
+kiểm kê kho
+nhập kho
+xuất kho
+chuyển kho
+điều chỉnh tồn kho
+phiếu thu
+phiếu chi
+hóa đơn điện tử
+chứng từ kế toán
+sổ cái
+sổ nhật ký chung
+bảng cân đối kế toán
+báo cáo kết quả kinh doanh
+báo cáo lưu chuyển tiền tệ
+báo cáo tài chính
+khóa sổ kế toán
+kiểm toán độc lập
+kiểm toán nội bộ
+thuế giá trị gia tăng
+thuế thu nhập doanh nghiệp
+thuế thu nhập cá nhân
+khấu hao tài sản cố định
+tài sản ngắn hạn
+tài sản dài hạn
+vốn chủ sở hữu
+vốn lưu động
+vốn điều lệ
+cổ phiếu
+trái phiếu
+chứng khoán
+đầu tư tài chính
+quản trị rủi ro
+thanh khoản
+lãi suất
+tỷ giá hối đoái
+lạm phát
+tăng trưởng kinh tế
+tổng sản phẩm quốc nội
+chuỗi cung ứng
+hậu cần
+vận tải
+xuất khẩu
+nhập khẩu
+hải quan
+thương mại điện tử
+bán lẻ
+bán sỉ
+nhà cung cấp
+khách hàng thân thiết
+chăm sóc khách hàng
+bảo hành
+đổi trả hàng hóa
+khuyến mãi
+chiết khấu
+hoa hồng
+hợp đồng kinh tế
+điều khoản thanh toán
+bảo lãnh ngân hàng
+chuyển khoản
+thanh toán không dùng tiền mặt
+mã QR thanh toán
+quản trị nhân sự
+tuyển dụng
+đào tạo nội bộ
+đánh giá hiệu suất
+lương thưởng
+bảo hiểm xã hội
+bảo hiểm y tế
+bảo hiểm thất nghiệp
+phúc lợi nhân viên
+chiến lược kinh doanh
+kế hoạch hành động
+mục tiêu then chốt
+chỉ số đo lường hiệu quả
+chuyển đổi số doanh nghiệp
+khởi nghiệp đổi mới sáng tạo
+
+# 6. Y tế, Sức khỏe & Đời sống
+sức khỏe cộng đồng
+khám chữa bệnh
+chẩn đoán hình ảnh
+xét nghiệm máu
+huyết áp
+nhịp tim
+đường huyết
+miễn dịch
+vắc xin
+kháng sinh
+kháng viêm
+giảm đau
+hạ sốt
+dinh dưỡng hợp lý
+thực phẩm sạch
+an toàn vệ sinh thực phẩm
+thể dục thể thao
+chạy bộ
+bơi lội
+đạp xe
+giấc ngủ sâu
+sức khỏe tinh thần
+cân bằng cuộc sống
+phòng bệnh hơn chữa bệnh
+cấp cứu
+hồi sức tích cực
+phẫu thuật
+vật lý trị liệu
+y học cổ truyền
+châm cứu
+bấm huyệt
+thảo dược
+
+# 7. Pháp luật, Hành chính & Giáo dục
+căn cước công dân
+giấy khai sinh
+giấy chứng nhận quyền sử dụng đất
+hợp đồng lao động
+thỏa thuận bảo mật
+quyền tác giả
+quyền sở hữu trí tuệ
+bằng sáng chế
+nhãn hiệu hàng hóa
+giấy phép mã nguồn mở
+tranh chấp dân sự
+trọng tài thương mại
+hòa giải
+khiếu nại
+tố cáo
+công chứng
+chứng thực
+ủy quyền
+thừa kế
+di chúc
+hôn nhân và gia đình
+giáo dục phổ thông
+giáo dục đại học
+nghiên cứu khoa học
+luận văn thạc sĩ
+luận án tiến sĩ
+học bổng
+thư viện số
+học tập suốt đời
+phương pháp giảng dạy
+kỹ năng mềm
+tư duy logic
+ngoại ngữ
+tin học ứng dụng
+
+# 8. Ẩm thực, Văn hóa & Đời sống 3 miền (Bắc - Trung - Nam)
+phở bò
+phở gà
+bún chả
+bún thang
+bún đậu mắm tôm
+bún bò Huế
+mì Quảng
+cao lầu
+bánh mì Sài Gòn
+cơm tấm sườn bì chả
+hủ tiếu Nam Vang
+bánh xèo
+bánh khọt
+bánh cuốn
+bánh chưng
+bánh tét
+bánh dày
+bánh cốm
+bánh pía
+bánh bèo
+bánh nậm
+bánh lọc
+bánh ít lá gai
+bánh tráng trộn
+gỏi cuốn
+nem rán
+chả giò
+chả cá Lã Vọng
+cá kho tộ
+canh chua cá lóc
+lẩu mắm
+lẩu thái
+chè khúc bạch
+chè hạt sen
+cà phê sữa đá
+cà phê trứng
+trà sen Tây Hồ
+trà đá vỉa hè
+nước mía
+sinh tố bơ
+áo dài truyền thống
+nón lá
+trống đồng Đông Sơn
+nhã nhạc cung đình Huế
+ca trù
+quan họ Bắc Ninh
+đờn ca tài tử
+cồng chiêng Tây Nguyên
+múa rối nước
+tranh Đông Hồ
+gốm Bát Tràng
+lụa Vạn Phúc
+Tết Nguyên Đán
+Tết Trung Thu
+Tết Đoan Ngọ
+Giỗ Tổ Hùng Vương
+lễ hội chùa Hương
+hoa đào
+hoa mai
+hoa sen
+hoa phượng vĩ
+hoa sữa Hà Nội
+hoa ban Tây Bắc
+hoa dã quỳ Đà Lạt
+cây tre Việt Nam
+cây đa giếng nước sân đình

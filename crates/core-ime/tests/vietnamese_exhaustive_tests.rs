@@ -796,3 +796,26 @@ fn exhaustive_all_vietnamese_rimes_zero_autocorrect_and_smart_restore_corruption
         errors.join("\n")
     );
 }
+
+#[test]
+fn expanded_vietnamese_dictionary_contains_critical_orthography_syllables() {
+    use core_ime::autocorrect::autocorrect_vietnamese_word;
+    use core_ime::vn_dict_generated::is_valid_vietnamese_syllable;
+
+    let required = [
+        "quốc", "gì", "gìn", "giếng", "giết", "giêng", "giễu", "thuở", "huơ", "quơ", "xoong",
+        "soóc", "ngoặp", "nhoèm", "xoẻng", "tuýp", "khuều", "rơ", "moóc", "ưu", "lưu", "cứu",
+        "hoặc", "quặn", "khuỷu", "nguyễn",
+    ];
+    for word in required {
+        assert!(
+            is_valid_vietnamese_syllable(word),
+            "VN_VALID_SYLLABLES missing real Vietnamese syllable: {word:?}"
+        );
+        assert_eq!(
+            autocorrect_vietnamese_word(word),
+            None,
+            "autocorrect MUST NOT mutate valid Vietnamese syllable: {word:?}"
+        );
+    }
+}
