@@ -162,6 +162,16 @@ Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://gith
 
 {release_rows}
 
+## Ủng hộ tác giả (Donate)
+
+Nếu **EV** giúp bạn gõ tiếng Việt mượt hơn mỗi ngày, bạn có thể mời tác giả một ly cà phê để duy trì và phát triển dự án mã nguồn mở này:
+
+- **Ngân hàng:** Cake by VPBank (Cake Bank)
+- **Số tài khoản:** `0964401998`
+- **Chủ tài khoản:** `NGUYEN PHUC SON TUNG`
+
+<img src="https://img.vietqr.io/image/CAKE-0964401998-compact2.png?addInfo=Ung%20ho%20EV&accountName=NGUYEN%20PHUC%20SON%20TUNG" alt="VietQR Donate EV - Cake Bank 0964401998" width="220" />
+
 ## Bản quyền & Pháp lý
 
 - [COPYRIGHT](COPYRIGHT) — Tuyên bố quyền tác giả đầy đủ (`Copyright © {year} Nguyen Phuc Son Tung`)
