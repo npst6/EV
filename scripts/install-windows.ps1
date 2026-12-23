@@ -1,16 +1,24 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
 $Repo = "npst6/EV"
 $Archive = "EV-windows-x64.zip"
 $InstallDir = Join-Path $env:LOCALAPPDATA "EV"
 $TmpZip = Join-Path $env:TEMP $Archive
 
 Write-Host "==> Downloading $Archive from GitHub Releases ($Repo)..."
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip
+Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing
 
 Write-Host "==> Extracting to $InstallDir..."
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
+
+# Ensure Windows Settings GUI script is available locally
+$GuiPath = Join-Path $InstallDir "ev-settings.ps1"
+if (-not (Test-Path $GuiPath)) {
+    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/$Repo/main/packaging/windows/ev-settings.ps1" -OutFile $GuiPath -UseBasicParsing
+}
 
 # Create Start Menu shortcut so EV appears immediately in Windows Search / Start Menu
 $ExePath = Join-Path $InstallDir "EV.exe"

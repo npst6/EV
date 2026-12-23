@@ -680,7 +680,7 @@
           <button class="copy-btn" id="copy-btn" type="button">Sao chép</button>
         </div>
         <p class="install-note" id="install-note">
-          Tự cài vào <strong>/Applications/EV.app</strong> và mở ngay biểu tượng <strong>V / E</strong> trên thanh menu — hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest">EV-macos-arm64.dmg</a>.
+          Tự cài vào <strong>/Applications/EV.app</strong> và mở ngay biểu tượng <strong>V / E</strong> trên thanh menu — hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg">EV-macos-arm64.dmg</a>.
         </p>
       </div>
     </section>
@@ -774,15 +774,15 @@
     const OS_DATA = {
       macos: {
         cmd: "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash",
-        note: 'Tự cài vào <strong>/Applications/EV.app</strong> và mở ngay biểu tượng <strong>V / E</strong> trên thanh menu — hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest">EV-macos-arm64.dmg</a>.'
+        note: 'Tự cài vào <strong>/Applications/EV.app</strong> và mở ngay biểu tượng <strong>V / E</strong> trên thanh menu — hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg">EV-macos-arm64.dmg</a>.'
       },
       windows: {
         cmd: "irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex",
-        note: 'Hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest">EV-windows-x64.zip</a> (gồm <code>EV.exe</code>, <code>adapter_win.dll</code>, <code>AppxManifest.xml</code>).'
+        note: 'Hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest/download/EV-windows-x64.zip">EV-windows-x64.zip</a> (gồm <code>EV.exe</code>, <code>ev-settings.ps1</code>, <code>adapter_win.dll</code>, <code>AppxManifest.xml</code>).'
       },
       linux: {
         cmd: "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash",
-        note: 'Hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest">EV-linux-x86_64.tar.gz</a> (gồm <code>ev-ime-daemon</code>, <code>ibus-engine-ev</code>, gói <code>.deb</code>).'
+        note: 'Hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.tar.gz">EV-linux-x86_64.tar.gz</a> (gồm <code>ev-ime-daemon</code>, <code>ev-settings</code>, <code>ibus-engine-ev</code>, gói <code>.deb</code>).'
       }
     };
     const cmdEl = document.getElementById("install-cmd");
