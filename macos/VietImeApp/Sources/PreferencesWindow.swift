@@ -284,6 +284,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var statusIconView: NSImageView?
     private var statusLabel: NSTextField?
     private var statusTimer: Timer?
+    private var lastTrustedState: Bool?
 
     private func L(_ vi: String, _ en: String) -> String {
         EVL10n.t(state.uiLanguage, vi: vi, en: en)
@@ -332,8 +333,12 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         }
     }
 
-    private func refreshAccessibilityStatus() {
+    private func refreshAccessibilityStatus(force: Bool = false) {
         let trusted = AXIsProcessTrusted()
+        if !force, lastTrustedState == trusted {
+            return
+        }
+        lastTrustedState = trusted
         statusLabel?.stringValue = trusted
             ? L("Đang hoạt động", "Active")
             : L("Chờ cấp quyền", "Needs Access")
@@ -473,7 +478,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
         stack.addArrangedSubview(brandRow)
         stack.setCustomSpacing(20, after: brandRow)
-        refreshAccessibilityStatus()
+        refreshAccessibilityStatus(force: true)
 
         let navSpecs: [(String, String, NSColor)] = [
             (L("Cơ bản", "General"), "keyboard.fill", .systemBlue),

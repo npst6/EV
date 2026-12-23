@@ -65,11 +65,16 @@ private struct EVMenuConfig: Codable {
         return decoded
     }
 
+    private static let ioQueue = DispatchQueue(label: "io.github.npst6.ev.config-io", qos: .utility)
+
     func save() {
-        let dir = Self.fileURL.deletingLastPathComponent()
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        if let data = try? JSONEncoder().encode(self) {
-            try? data.write(to: Self.fileURL, options: .atomic)
+        let snapshot = self
+        Self.ioQueue.async {
+            let dir = Self.fileURL.deletingLastPathComponent()
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: Self.fileURL, options: .atomic)
+            }
         }
     }
 }
@@ -284,8 +289,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.syncFocus(bundleId: self.activeBundleId)
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self else { return }
-            self.syncFocus(bundleId: self.activeBundleId)
+            guard let self = self, let h = self.handle else { return }
+            // Fast path (<1us): only reset composing word in Rust engine on mouse click;
+            // NEVER run synchronous Accessibility IPC (AXUIElement) on every click!
+            self.activeBundleId.withCString { bPtr in
+                "MouseClick".withCString { cPtr in
+                    _ = vietime_mac_focus_changed(h, bPtr, cPtr)
+                }
+            }
         }
     }
 
@@ -673,6 +684,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openPreferences() {
+        if let existing = self.prefsWindow {
+            existing.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         let initial = EVPrefsState(
             enabled: config.vietnameseEnabled,
             launchAtLogin: isLaunchAtLoginEnabled(),
@@ -694,6 +710,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             state: initial,
             onApply: { [weak self] st in
                 guard let self = self else { return }
+                let oldAppearance = self.config.appearanceMode
+                let oldEnabled = self.config.vietnameseEnabled
+                let oldMethod = self.config.method
+                let oldBadge = self.config.badgeStyle
+                let oldLang = self.config.uiLanguage
+                let oldLaunch = self.isLaunchAtLoginEnabled()
+                let oldMacros = self.config.macros
+
                 self.config.vietnameseEnabled = st.enabled
                 self.config.method = st.method
                 self.config.modernTone = st.modernTone ? 1 : 0
@@ -708,15 +732,27 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.appearanceMode = st.appearanceMode
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
-                EVL10n.applyAppearance(st.appearanceMode)
-                self.setLaunchAtLogin(st.launchAtLogin)
+
+                if oldAppearance != st.appearanceMode {
+                    EVL10n.applyAppearance(st.appearanceMode)
+                }
+                if oldLaunch != st.launchAtLogin {
+                    self.setLaunchAtLogin(st.launchAtLogin)
+                }
                 if let h = self.handle {
+                    vietime_mac_set_config(h, self.config.method, self.config.modernTone)
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
                     vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
-                self.applyAndSave()
-                if st.macroEnabled {
+                self.config.save()
+                if oldEnabled != st.enabled || oldBadge != st.badgeStyle {
+                    self.updateStatusIcon()
+                }
+                if oldEnabled != st.enabled || oldMethod != st.method || oldLang != st.uiLanguage {
+                    self.rebuildMenu()
+                }
+                if st.macroEnabled && oldMacros != st.macros {
                     self.loadMacrosIntoEngine()
                 }
             },
@@ -760,20 +796,23 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
-        let fm = FileManager.default
-        if !enabled {
-            try? fm.removeItem(at: launchAgentURL)
-        } else {
-            let dir = launchAgentURL.deletingLastPathComponent()
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            let plist: [String: Any] = [
-                "Label": "io.github.npst6.EV",
-                "ProgramArguments": ["/Applications/EV.app/Contents/MacOS/EV"],
-                "RunAtLoad": true,
-                "KeepAlive": false,
-            ]
-            if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
-                try? data.write(to: launchAgentURL, options: .atomic)
+        let url = launchAgentURL
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            if !enabled {
+                try? fm.removeItem(at: url)
+            } else {
+                let dir = url.deletingLastPathComponent()
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let plist: [String: Any] = [
+                    "Label": "io.github.npst6.EV",
+                    "ProgramArguments": ["/Applications/EV.app/Contents/MacOS/EV"],
+                    "RunAtLoad": true,
+                    "KeepAlive": false,
+                ]
+                if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                    try? data.write(to: url, options: .atomic)
+                }
             }
         }
     }
