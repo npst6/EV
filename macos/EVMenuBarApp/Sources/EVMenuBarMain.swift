@@ -639,7 +639,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         req.timeoutInterval = 8
         req.setValue("EV-AutoUpdater", forHTTPHeaderField: "User-Agent")
 
-        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+        // Use an ephemeral URLSession (zero disk/SQLite cache) and invalidate immediately after completion
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        let session = URLSession(configuration: cfg)
+        session.dataTask(with: req) { [weak self] data, _, err in
+            defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
             let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.7"
             let curLang = self.config.uiLanguage
@@ -786,7 +792,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             },
             onExportDiag: { [weak self] in self?.exportDiagnostics() },
             onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) },
-            onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) }
+            onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) },
+            onWindowClose: { [weak self] in self?.prefsWindow = nil }
         )
         self.prefsWindow = controller
         controller.showWindow(nil)

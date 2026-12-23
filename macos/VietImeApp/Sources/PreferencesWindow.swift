@@ -244,12 +244,13 @@ private final class AppleSidebarRow: NSControl {
 }
 
 /// Authentic macOS Sequoia/Tahoe System Settings window for EV (Bilingual VI/EN + Light/Dark/System).
-final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
+final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
     private var onExportDiag: (() -> Void)?
     private var onConvertClipboard: ((UInt8) -> Void)?
     private var onCheckUpdates: (() -> Void)?
+    private var onWindowClose: (() -> Void)?
 
     private var selectedTabIndex: Int = 0
     private var sidebarRows: [AppleSidebarRow] = []
@@ -296,13 +297,15 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         onApply: @escaping (EVPrefsState) -> Void,
         onExportDiag: @escaping () -> Void = {},
         onConvertClipboard: @escaping (UInt8) -> Void = { _ in },
-        onCheckUpdates: @escaping () -> Void = {}
+        onCheckUpdates: @escaping () -> Void = {},
+        onWindowClose: @escaping () -> Void = {}
     ) {
         self.state = state
         self.onApply = onApply
         self.onExportDiag = onExportDiag
         self.onConvertClipboard = onConvertClipboard
         self.onCheckUpdates = onCheckUpdates
+        self.onWindowClose = onWindowClose
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = NSWindow(
@@ -318,9 +321,16 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         win.backgroundColor = .underPageBackgroundColor
         win.center()
         super.init(window: win)
+        win.delegate = self
         EVL10n.applyAppearance(state.appearanceMode)
         buildWindow()
         startStatusPolling()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        statusTimer?.invalidate()
+        statusTimer = nil
+        onWindowClose?()
     }
 
     deinit {
