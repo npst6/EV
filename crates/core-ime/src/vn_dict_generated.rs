@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Sorted offline Vietnamese valid-syllable dictionary (19503 NFC syllables) for O(log N) lookup.
+/// Sorted offline Vietnamese valid-syllable dictionary (19509 NFC syllables) for O(log N) lookup.
 pub const VN_VALID_SYLLABLES: &[&str] = &[
     "a",
     "ai",
@@ -457,6 +457,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "búa",
     "búc",
     "búi",
+    "búk",
     "búm",
     "bún",
     "búng",
@@ -5401,6 +5402,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "iệp",
     "iệt",
     "iệu",
+    "jút",
     "ke",
     "kem",
     "ken",
@@ -6224,6 +6226,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "kiệp",
     "kiệt",
     "kiệu",
+    "krông",
     "ky",
     "kyn",
     "kyêm",
@@ -11320,6 +11323,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "piệp",
     "piệt",
     "piệu",
+    "plây",
     "po",
     "poa",
     "poai",
@@ -11455,6 +11459,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "poọc",
     "poọng",
     "poỏng",
+    "prông",
     "pu",
     "pua",
     "pui",
@@ -11836,6 +11841,7 @@ pub const VN_VALID_SYLLABLES: &[&str] = &[
     "pậu",
     "pậy",
     "pắc",
+    "pắk",
     "pắm",
     "pắn",
     "pắng",

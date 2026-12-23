@@ -748,7 +748,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             ),
             makeRow(
                 title: L("Smart Restore thông minh", "Smart English Restore"),
-                subtitle: L("Tự giữ nguyên 54.952 từ tiếng Anh, mã nguồn, URL", "Preserves 54,952 English words, code identifiers & URLs"),
+                subtitle: L("Tự giữ nguyên 149.366 từ tiếng Anh, mã nguồn, URL", "Preserves 149,366 English words, code identifiers & URLs"),
                 control: srSw
             ),
             makeRow(

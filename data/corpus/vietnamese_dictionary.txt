@@ -1,4 +1,4 @@
-# Từ điển âm tiết Tiếng Việt chuẩn cho EV (19503 âm tiết NFC hợp lệ)
+# Từ điển âm tiết Tiếng Việt chuẩn cho EV (19509 âm tiết NFC hợp lệ)
 # Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.
 a
 ai
@@ -450,6 +450,7 @@ bú
 búa
 búc
 búi
+búk
 búm
 bún
 búng
@@ -5394,6 +5395,7 @@ iệng
 iệp
 iệt
 iệu
+jút
 ke
 kem
 ken
@@ -6217,6 +6219,7 @@ kiệng
 kiệp
 kiệt
 kiệu
+krông
 ky
 kyn
 kyêm
@@ -11313,6 +11316,7 @@ piệng
 piệp
 piệt
 piệu
+plây
 po
 poa
 poai
@@ -11448,6 +11452,7 @@ poện
 poọc
 poọng
 poỏng
+prông
 pu
 pua
 pui
@@ -11829,6 +11834,7 @@ pật
 pậu
 pậy
 pắc
+pắk
 pắm
 pắn
 pắng
