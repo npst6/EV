@@ -1,0 +1,14 @@
+[package]
+name = "ime-protocol"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Cross-platform Vietnamese IME protocol types, epoch/seq tokens, commit modes, and redacted ring buffer"
+
+[dependencies]
+
+[lints]
+workspace = true

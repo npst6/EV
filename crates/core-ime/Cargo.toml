@@ -1,0 +1,15 @@
+[package]
+name = "core-ime"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Zero-dependency Vietnamese IME state machine with snapshot undo, epoch/backspace guard, smart restore, and bounded offline dictionary"
+
+[dependencies]
+ime-protocol = { path = "../ime-protocol" }
+
+[lints]
+workspace = true

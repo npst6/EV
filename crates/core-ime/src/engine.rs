@@ -1,0 +1,745 @@
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! Core Vietnamese IME state machine (`VietImeEngine`).
+//!
+//! Guarantees:
+//! - Zero `unsafe`, zero `unwrap`/`expect`/`panic`.
+//! - Snapshot history stack for exact Backspace/Undo (never guesses backspace counts).
+//! - Two-way `focus_epoch` + `seq` guard and `max_backspaces_cap`.
+//! - Smart Restore + `RevertRaw` + per-app conflict auto-yield + `RedactedRingBuffer`.
+
+use std::collections::BTreeSet;
+
+use ime_protocol::{
+    CommitMode, ConflictSignal, DiagnosticEntry, EpochToken, FocusContext, ImeAction, InputEvent,
+    InputMethod, KeyCode, LayoutConfig, RedactedRingBuffer, ResetReason,
+};
+
+use crate::dictionary::BoundedDictionary;
+use crate::smart_restore::should_smart_restore;
+use crate::tables::{
+    compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
+    toggle_d_stroke, Tone, VowelBase,
+};
+
+/// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
+pub const MAX_WORD_CHARS: usize = 64;
+
+/// Immutable snapshot of word composition state after each keystroke.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct WordSnapshot {
+    raw_ascii: String,
+    rendered: String,
+    reverted_raw: bool,
+}
+
+/// Pure, zero-dependency Vietnamese IME engine.
+#[derive(Debug, Clone)]
+pub struct VietImeEngine {
+    config: LayoutConfig,
+    state_epoch: u64,
+    last_seq: u64,
+    history: Vec<WordSnapshot>,
+    raw_ascii: String,
+    rendered: String,
+    reverted_raw: bool,
+    bypassed_apps: BTreeSet<String>,
+    dictionary: BoundedDictionary,
+    diagnostics: RedactedRingBuffer<128>,
+}
+
+impl VietImeEngine {
+    #[must_use]
+    pub fn new(config: LayoutConfig) -> Self {
+        let max_dict = config.max_dict_bytes;
+        Self {
+            config,
+            state_epoch: 0,
+            last_seq: 0,
+            history: Vec::with_capacity(MAX_WORD_CHARS),
+            raw_ascii: String::with_capacity(MAX_WORD_CHARS),
+            rendered: String::with_capacity(MAX_WORD_CHARS),
+            reverted_raw: false,
+            bypassed_apps: BTreeSet::new(),
+            dictionary: BoundedDictionary::new(max_dict),
+            diagnostics: RedactedRingBuffer::new(),
+        }
+    }
+
+    #[must_use]
+    pub const fn config(&self) -> &LayoutConfig {
+        &self.config
+    }
+
+    pub fn set_config(&mut self, config: LayoutConfig) {
+        self.config = config;
+    }
+
+    #[must_use]
+    pub fn dictionary_mut(&mut self) -> &mut BoundedDictionary {
+        &mut self.dictionary
+    }
+
+    #[must_use]
+    pub fn current_rendered(&self) -> &str {
+        &self.rendered
+    }
+
+    #[must_use]
+    pub fn current_raw(&self) -> &str {
+        &self.raw_ascii
+    }
+
+    #[must_use]
+    pub const fn state_epoch(&self) -> u64 {
+        self.state_epoch
+    }
+
+    #[must_use]
+    pub fn diagnostic_snapshot(&self) -> Vec<DiagnosticEntry> {
+        self.diagnostics.snapshot()
+    }
+
+    #[must_use]
+    fn app_profile_key(focus: &FocusContext) -> String {
+        let mut key = String::with_capacity(focus.app_id.len() + focus.class_name.len() + 1);
+        key.push_str(&focus.app_id);
+        key.push('|');
+        key.push_str(&focus.class_name);
+        key
+    }
+
+    #[must_use]
+    pub fn is_app_bypassed(&self, focus: &FocusContext) -> bool {
+        self.bypassed_apps.contains(&Self::app_profile_key(focus))
+    }
+
+    /// Record an external OS/editor conflict signal; automatically yields per `app_id + class_name`
+    /// on preedit overlap, duplicate characters, or swallowed tones.
+    pub fn report_conflict(
+        &mut self,
+        focus: &FocusContext,
+        epoch: EpochToken,
+        signal: ConflictSignal,
+    ) -> ImeAction {
+        self.diagnostics.push(
+            DiagnosticEntry {
+                epoch,
+                scan_code: 0,
+                virtual_key: 0,
+                commit_mode: focus.commit_mode,
+                rtt_ms: match signal {
+                    ConflictSignal::HighLatencyMs(ms) => ms,
+                    _ => 0,
+                },
+                conflict: signal,
+                redacted_key: '*',
+            },
+            true,
+        );
+        self.reset_word();
+        self.state_epoch = focus.focus_epoch;
+
+        match signal {
+            ConflictSignal::PreeditOverlap
+            | ConflictSignal::DuplicateChar
+            | ConflictSignal::SwallowedTone => {
+                self.bypassed_apps.insert(Self::app_profile_key(focus));
+                ImeAction::YieldToApp {
+                    app_id: focus.app_id.clone(),
+                    class_name: focus.class_name.clone(),
+                    reason: ResetReason::ConflictAutoYield,
+                    epoch,
+                }
+            }
+            ConflictSignal::HighLatencyMs(_) => ImeAction::ResetWord {
+                reason: ResetReason::LagThresholdExceeded,
+                epoch,
+            },
+            ConflictSignal::EpochDrift => ImeAction::ResetWord {
+                reason: ResetReason::EpochMismatch,
+                epoch,
+            },
+            ConflictSignal::ClipboardSequenceMismatch | ConflictSignal::None => {
+                ImeAction::ResetWord {
+                    reason: ResetReason::WordBoundary,
+                    epoch,
+                }
+            }
+        }
+    }
+
+    /// Clear current word buffer and snapshot history.
+    pub fn reset_word(&mut self) {
+        self.history.clear();
+        self.raw_ascii.clear();
+        self.rendered.clear();
+        self.reverted_raw = false;
+    }
+
+    /// Core pure transition: `(state_epoch, focus_epoch, event) -> ImeAction`.
+    pub fn process_event(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
+        // 1. Ignore our own synthetic injected keystrokes to prevent infinite hook loops.
+        if event.is_synthetic {
+            return ImeAction::NoOp;
+        }
+
+        // 2. Always record redacted diagnostic telemetry (never stores raw text).
+        let lag_exceeded = event.rtt_ms > self.config.max_lag_ms;
+        let epoch_mismatch = self.state_epoch != 0
+            && (event.epoch.focus_epoch != self.state_epoch
+                || focus.focus_epoch != self.state_epoch);
+
+        self.diagnostics.push(
+            DiagnosticEntry {
+                epoch: event.epoch,
+                scan_code: event.scan_code,
+                virtual_key: event.virtual_key,
+                commit_mode: focus.commit_mode,
+                rtt_ms: event.rtt_ms,
+                conflict: if epoch_mismatch {
+                    ConflictSignal::EpochDrift
+                } else if lag_exceeded {
+                    ConflictSignal::HighLatencyMs(event.rtt_ms)
+                } else {
+                    ConflictSignal::None
+                },
+                redacted_key: '*',
+            },
+            true,
+        );
+
+        // 3. Instant hotkeys (always honored regardless of lag/bypass).
+        match event.key {
+            KeyCode::HotkeyPanicReset => {
+                self.reset_word();
+                self.state_epoch = focus.focus_epoch;
+                self.last_seq = event.epoch.seq;
+                return ImeAction::ResetWord {
+                    reason: ResetReason::PanicHotkey,
+                    epoch: event.epoch,
+                };
+            }
+            KeyCode::HotkeyToggleAppBypass => {
+                let key = Self::app_profile_key(focus);
+                if self.bypassed_apps.contains(&key) {
+                    self.bypassed_apps.remove(&key);
+                    self.reset_word();
+                    return ImeAction::ResetWord {
+                        reason: ResetReason::AppBypassToggled,
+                        epoch: event.epoch,
+                    };
+                }
+                self.bypassed_apps.insert(key);
+                self.reset_word();
+                return ImeAction::YieldToApp {
+                    app_id: focus.app_id.clone(),
+                    class_name: focus.class_name.clone(),
+                    reason: ResetReason::AppBypassToggled,
+                    epoch: event.epoch,
+                };
+            }
+            KeyCode::HotkeyRevertRaw => {
+                return self.handle_revert_raw(focus, event);
+            }
+            _ => {}
+        }
+
+        // 4. Secure input / PassThrough / bypassed app -> never touch keystrokes.
+        if focus.is_secure_input
+            || focus.commit_mode == CommitMode::PassThrough
+            || self.is_app_bypassed(focus)
+        {
+            self.reset_word();
+            self.state_epoch = focus.focus_epoch;
+            self.last_seq = event.epoch.seq;
+            return ImeAction::PassThrough;
+        }
+
+        // 5. Two-way Epoch Guard: any focus change resets word & cancels stale backspaces.
+        if self.state_epoch == 0 {
+            self.state_epoch = focus.focus_epoch;
+        } else if event.epoch.focus_epoch != focus.focus_epoch {
+            // Stale event from a previous focus epoch arrived late: drop safely.
+            self.reset_word();
+            self.state_epoch = focus.focus_epoch;
+            return ImeAction::ResetWord {
+                reason: ResetReason::EpochMismatch,
+                epoch: event.epoch,
+            };
+        } else if focus.focus_epoch != self.state_epoch {
+            self.reset_word();
+            self.state_epoch = focus.focus_epoch;
+        }
+
+        // 6. Lag Guard: if RTT exceeds threshold while composing in legacy/remote mode, reset cleanly.
+        if lag_exceeded && !self.rendered.is_empty() {
+            self.reset_word();
+            self.last_seq = event.epoch.seq;
+            return ImeAction::ResetWord {
+                reason: ResetReason::LagThresholdExceeded,
+                epoch: event.epoch,
+            };
+        }
+
+        // 7. Command modifiers (Ctrl/Alt/Meta) break word context cleanly.
+        if event.modifiers.has_command_modifier() {
+            self.reset_word();
+            self.last_seq = event.epoch.seq;
+            return ImeAction::PassThrough;
+        }
+
+        self.last_seq = event.epoch.seq;
+
+        match event.key {
+            KeyCode::Backspace => self.handle_backspace(focus, event),
+            KeyCode::Space | KeyCode::Enter | KeyCode::Tab => self.handle_boundary(focus, event),
+            KeyCode::Escape | KeyCode::Navigation | KeyCode::Other => {
+                let had_word = !self.rendered.is_empty();
+                self.reset_word();
+                if had_word && focus.commit_mode == CommitMode::Composition {
+                    ImeAction::ResetWord {
+                        reason: ResetReason::WordBoundary,
+                        epoch: event.epoch,
+                    }
+                } else {
+                    ImeAction::PassThrough
+                }
+            }
+            KeyCode::Char(ch) => self.handle_char(focus, event, ch),
+            KeyCode::HotkeyRevertRaw
+            | KeyCode::HotkeyToggleAppBypass
+            | KeyCode::HotkeyPanicReset => ImeAction::NoOp,
+        }
+    }
+
+    fn handle_revert_raw(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
+        if self.raw_ascii.is_empty() || self.rendered == self.raw_ascii {
+            self.reverted_raw = true;
+            return ImeAction::NoOp;
+        }
+        let prev = self.rendered.clone();
+        self.rendered = self.raw_ascii.clone();
+        self.reverted_raw = true;
+        self.push_snapshot();
+        self.emit_delta(focus, event, &prev)
+    }
+
+    fn handle_backspace(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
+        if self.rendered.is_empty() {
+            return ImeAction::PassThrough;
+        }
+
+        // Pop current snapshot and restore exact prior snapshot (no blind guessing).
+        let prev_rendered = self.rendered.clone();
+        let _ = self.history.pop();
+        if let Some(last) = self.history.last().cloned() {
+            self.raw_ascii = last.raw_ascii;
+            self.rendered = last.rendered;
+            self.reverted_raw = last.reverted_raw;
+        } else {
+            self.reset_word();
+        }
+
+        match focus.commit_mode {
+            CommitMode::Composition => ImeAction::UpdatePreedit {
+                cursor_chars: self.rendered.chars().count(),
+                text: self.rendered.clone(),
+                epoch: event.epoch,
+            },
+            CommitMode::LegacyInject => {
+                // If backspace only removed 1 trailing char, let the OS handle it natively!
+                let prev_count = prev_rendered.chars().count();
+                let next_count = self.rendered.chars().count();
+                if prev_count == next_count + 1 && prev_rendered.starts_with(&self.rendered) {
+                    ImeAction::PassThrough
+                } else {
+                    self.emit_legacy_delta(event, &prev_rendered)
+                }
+            }
+            CommitMode::SafeCommit => ImeAction::PassThrough,
+            CommitMode::PassThrough => ImeAction::PassThrough,
+        }
+    }
+
+    fn handle_boundary(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
+        if self.rendered.is_empty() {
+            return ImeAction::PassThrough;
+        }
+
+        // Macro expansion check on word boundary (offline bounded dictionary).
+        let mut final_text = self.rendered.clone();
+        if let Some(expanded) = self.dictionary.lookup(&self.raw_ascii) {
+            final_text = expanded.to_owned();
+        }
+
+        let prev = self.rendered.clone();
+        self.reset_word();
+
+        let sep = match event.key {
+            KeyCode::Space => Some(' '),
+            _ => None,
+        };
+
+        match focus.commit_mode {
+            CommitMode::Composition => {
+                if let Some(s) = sep {
+                    final_text.push(s);
+                }
+                ImeAction::CommitComposition {
+                    text: final_text,
+                    epoch: event.epoch,
+                }
+            }
+            CommitMode::SafeCommit => {
+                if let Some(s) = sep {
+                    final_text.push(s);
+                }
+                ImeAction::SafeCommitText {
+                    text: final_text,
+                    epoch: event.epoch,
+                }
+            }
+            CommitMode::LegacyInject => {
+                if final_text != prev {
+                    if let Some(s) = sep {
+                        final_text.push(s);
+                    }
+                    self.emit_legacy_replace_text(event, &prev, final_text)
+                } else {
+                    ImeAction::PassThrough
+                }
+            }
+            CommitMode::PassThrough => ImeAction::PassThrough,
+        }
+    }
+
+    fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
+        // Non-word punctuation breaks syllable cleanly (preserve URL/code connectors for Smart Restore).
+        if !ch.is_ascii_alphanumeric()
+            && !matches!(
+                ch,
+                '\'' | '^' | '(' | '+' | '.' | '?' | '~' | '`' | ':' | '/' | '_' | '@' | '-'
+            )
+        {
+            return self.handle_boundary(focus, event);
+        }
+
+        if self.raw_ascii.chars().count() >= MAX_WORD_CHARS {
+            self.reset_word();
+            return ImeAction::PassThrough;
+        }
+
+        let prev_rendered = self.rendered.clone();
+        self.raw_ascii.push(ch);
+
+        if self.reverted_raw {
+            self.rendered.push(ch);
+        } else {
+            let transformed = self.apply_key_to_rendered(ch);
+            if !transformed {
+                self.rendered.push(ch);
+            }
+            if self.config.smart_restore && should_smart_restore(&self.raw_ascii, &self.rendered) {
+                self.rendered = self.raw_ascii.clone();
+                self.reverted_raw = true;
+            }
+        }
+
+        self.push_snapshot();
+        self.emit_delta(focus, event, &prev_rendered)
+    }
+
+    fn push_snapshot(&mut self) {
+        if self.history.len() >= MAX_WORD_CHARS {
+            self.history.remove(0);
+        }
+        self.history.push(WordSnapshot {
+            raw_ascii: self.raw_ascii.clone(),
+            rendered: self.rendered.clone(),
+            reverted_raw: self.reverted_raw,
+        });
+    }
+
+    fn emit_delta(&mut self, focus: &FocusContext, event: &InputEvent, prev_rendered: &str) -> ImeAction {
+        match focus.commit_mode {
+            CommitMode::Composition => ImeAction::UpdatePreedit {
+                cursor_chars: self.rendered.chars().count(),
+                text: self.rendered.clone(),
+                epoch: event.epoch,
+            },
+            CommitMode::SafeCommit => ImeAction::NoOp, // buffered until boundary in SafeCommit
+            CommitMode::LegacyInject => self.emit_legacy_delta(event, prev_rendered),
+            CommitMode::PassThrough => ImeAction::PassThrough,
+        }
+    }
+
+    fn emit_legacy_delta(&mut self, event: &InputEvent, prev_rendered: &str) -> ImeAction {
+        let next = self.rendered.clone();
+        self.emit_legacy_replace_text(event, prev_rendered, next)
+    }
+
+    fn emit_legacy_replace_text(
+        &mut self,
+        event: &InputEvent,
+        prev_rendered: &str,
+        next_text: String,
+    ) -> ImeAction {
+        let prev_chars: Vec<char> = prev_rendered.chars().collect();
+        let next_chars: Vec<char> = next_text.chars().collect();
+        let common = prev_chars
+            .iter()
+            .zip(next_chars.iter())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let backspaces = prev_chars.len().saturating_sub(common);
+
+        // Hard Backspace Cap Guard: never emit destructive cross-word/cross-line backspaces.
+        if backspaces > self.config.max_backspaces_cap {
+            self.reset_word();
+            return ImeAction::ResetWord {
+                reason: ResetReason::BackspaceCapExceeded,
+                epoch: event.epoch,
+            };
+        }
+
+        let suffix: String = next_chars.into_iter().skip(common).collect();
+        if backspaces == 0 && suffix.chars().count() == 1 && prev_chars.len() + 1 == common + 1 {
+            // Pure single ASCII append with no transformation -> let OS type natively if ASCII.
+            if suffix.is_ascii() {
+                return ImeAction::PassThrough;
+            }
+        }
+
+        ImeAction::LegacyReplace {
+            backspaces,
+            text: suffix,
+            epoch: event.epoch,
+        }
+    }
+
+    /// Apply Vietnamese Telex / VNI / VIQR transformation rule for `ch` onto `self.rendered`.
+    /// Returns `true` if `ch` was consumed as a diacritic/tone modifier.
+    fn apply_key_to_rendered(&mut self, ch: char) -> bool {
+        if self.rendered.is_empty() {
+            return false;
+        }
+        let mut chars: Vec<char> = self.rendered.chars().collect();
+        let applied = match self.config.method {
+            InputMethod::Telex => self.apply_telex(&mut chars, ch),
+            InputMethod::Vni => self.apply_vni(&mut chars, ch),
+            InputMethod::Viqr => self.apply_viqr(&mut chars, ch),
+        };
+        if applied {
+            self.rendered = chars.into_iter().collect();
+        }
+        applied
+    }
+
+    fn apply_telex(&self, chars: &mut [char], ch: char) -> bool {
+        let lower = ch.to_ascii_lowercase();
+        match lower {
+            // Tone keys
+            's' => self.apply_tone(chars, Tone::Acute),
+            'f' => self.apply_tone(chars, Tone::Grave),
+            'r' => self.apply_tone(chars, Tone::Hook),
+            'x' => self.apply_tone(chars, Tone::Tilde),
+            'j' => self.apply_tone(chars, Tone::Dot),
+            'z' => self.remove_tone(chars),
+            // Double-d -> đ
+            'd' => self.apply_d_stroke(chars),
+            // Circumflex: aa->â, ee->ê, oo->ô
+            'a' => self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc),
+            'e' => self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc),
+            'o' => self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc),
+            // Horn/breve: aw->ă, ow->ơ, uw->ư, uow->ươ
+            'w' => self.apply_horn_breve(chars),
+            _ => false,
+        }
+    }
+
+    fn apply_vni(&self, chars: &mut [char], ch: char) -> bool {
+        match ch {
+            '1' => self.apply_tone(chars, Tone::Acute),
+            '2' => self.apply_tone(chars, Tone::Grave),
+            '3' => self.apply_tone(chars, Tone::Hook),
+            '4' => self.apply_tone(chars, Tone::Tilde),
+            '5' => self.apply_tone(chars, Tone::Dot),
+            '0' => self.remove_tone(chars),
+            '6' => {
+                self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc)
+                    || self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc)
+                    || self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc)
+            }
+            '7' => self.apply_horn_only(chars),
+            '8' => self.apply_breve_only(chars),
+            '9' => self.apply_d_stroke(chars),
+            _ => false,
+        }
+    }
+
+    fn apply_viqr(&self, chars: &mut [char], ch: char) -> bool {
+        match ch {
+            '\'' => self.apply_tone(chars, Tone::Acute),
+            '`' => self.apply_tone(chars, Tone::Grave),
+            '?' => self.apply_tone(chars, Tone::Hook),
+            '~' => self.apply_tone(chars, Tone::Tilde),
+            '.' => self.apply_tone(chars, Tone::Dot),
+            '^' => {
+                self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc)
+                    || self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc)
+                    || self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc)
+            }
+            '+' => self.apply_horn_only(chars),
+            '(' => self.apply_breve_only(chars),
+            'd' | 'D' => self.apply_d_stroke(chars),
+            _ => false,
+        }
+    }
+
+    fn apply_d_stroke(&self, chars: &mut [char]) -> bool {
+        // Only transform leading `d`/`D` (onset) or `đ`/`Đ` toggle.
+        if let Some(&first) = chars.first() {
+            if let Some(toggled) = toggle_d_stroke(first) {
+                chars[0] = toggled;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn apply_circumflex(&self, chars: &mut [char], plain: VowelBase, circ: VowelBase) -> bool {
+        let mut changed = false;
+        for idx in (0..chars.len()).rev() {
+            if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                if base == plain {
+                    chars[idx] = compose_vowel(circ, tone, upper);
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if changed {
+            self.relocate_existing_tone(chars);
+        }
+        changed
+    }
+
+    fn apply_horn_breve(&self, chars: &mut [char]) -> bool {
+        if self.apply_horn_only(chars) {
+            return true;
+        }
+        self.apply_breve_only(chars)
+    }
+
+    fn apply_horn_only(&self, chars: &mut [char]) -> bool {
+        // Handle `uo` -> `ươ` pair atomically.
+        let vowels = find_vowel_nucleus_indices(chars);
+        if vowels.len() >= 2 {
+            let i0 = vowels[0];
+            let i1 = vowels[1];
+            if let (Some((b0, t0, u0)), Some((b1, t1, u1))) =
+                (decompose_vowel(chars[i0]), decompose_vowel(chars[i1]))
+            {
+                if (b0 == VowelBase::U || b0 == VowelBase::UHorn)
+                    && (b1 == VowelBase::O || b1 == VowelBase::OHorn)
+                    && !(b0 == VowelBase::UHorn && b1 == VowelBase::OHorn)
+                {
+                    chars[i0] = compose_vowel(VowelBase::UHorn, t0, u0);
+                    chars[i1] = compose_vowel(VowelBase::OHorn, t1, u1);
+                    self.relocate_existing_tone(chars);
+                    return true;
+                }
+            }
+        }
+
+        for idx in (0..chars.len()).rev() {
+            if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                let next = match base {
+                    VowelBase::O => Some(VowelBase::OHorn),
+                    VowelBase::U => Some(VowelBase::UHorn),
+                    _ => None,
+                };
+                if let Some(target_base) = next {
+                    chars[idx] = compose_vowel(target_base, tone, upper);
+                    self.relocate_existing_tone(chars);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn apply_breve_only(&self, chars: &mut [char]) -> bool {
+        for idx in (0..chars.len()).rev() {
+            if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                if base == VowelBase::A {
+                    chars[idx] = compose_vowel(VowelBase::ABreve, tone, upper);
+                    self.relocate_existing_tone(chars);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn apply_tone(&self, chars: &mut [char], new_tone: Tone) -> bool {
+        let Some(target_idx) = select_tone_target(chars, self.config.tone_placement) else {
+            return false;
+        };
+        // Clear any existing tone on other vowels first.
+        let mut existing_same = false;
+        for ch in chars.iter_mut() {
+            if let Some((base, tone, upper)) = decompose_vowel(*ch) {
+                if tone == new_tone {
+                    existing_same = true;
+                }
+                if tone != Tone::None {
+                    *ch = compose_vowel(base, Tone::None, upper);
+                }
+            }
+        }
+        // Double-pressing the same tone key removes the tone (classic Vietnamese IME toggle).
+        if existing_same {
+            return true;
+        }
+        if let Some((base, _, upper)) = decompose_vowel(chars[target_idx]) {
+            chars[target_idx] = compose_vowel(base, new_tone, upper);
+            return true;
+        }
+        false
+    }
+
+    fn remove_tone(&self, chars: &mut [char]) -> bool {
+        let mut removed = false;
+        for ch in chars.iter_mut() {
+            if let Some((base, tone, upper)) = decompose_vowel(*ch) {
+                if tone != Tone::None {
+                    *ch = compose_vowel(base, Tone::None, upper);
+                    removed = true;
+                }
+            }
+        }
+        removed
+    }
+
+    fn relocate_existing_tone(&self, chars: &mut [char]) {
+        let mut active_tone = Tone::None;
+        for ch in chars.iter_mut() {
+            if let Some((base, tone, upper)) = decompose_vowel(*ch) {
+                if tone != Tone::None {
+                    active_tone = tone;
+                    *ch = compose_vowel(base, Tone::None, upper);
+                }
+            }
+        }
+        if active_tone != Tone::None {
+            if let Some(target_idx) = select_tone_target(chars, self.config.tone_placement) {
+                if let Some((base, _, upper)) = decompose_vowel(chars[target_idx]) {
+                    chars[target_idx] = compose_vowel(base, active_tone, upper);
+                }
+            }
+        }
+    }
+}

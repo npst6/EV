@@ -1,0 +1,318 @@
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![allow(unsafe_code)]
+
+//! Panic-safe C-ABI FFI bridge for linking `adapter-mac` into a Swift / Objective-C
+//! macOS `IMKInputController` bundle (`libadapter_mac.a` / `libadapter_mac.dylib`).
+//!
+//! Safety guarantees:
+//! - Every `extern "C"` entry point wraps execution in `std::panic::catch_unwind` so a Rust
+//!   panic can NEVER unwind across FFI into Objective-C/Swift.
+//! - All raw pointer parameters are null-checked before dereferencing.
+//! - Strings returned to C/Swift MUST be freed via `vietime_mac_free_string`.
+
+use std::ffi::{c_char, CStr, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::ptr;
+
+use ime_protocol::{ConflictSignal, InputMethod, LayoutConfig, TonePlacement};
+
+use crate::imk_controller::{MacImkDirective, MacImkSession, MacKeyEvent};
+
+/// Opaque session handle owned by Swift/ObjC `IMKInputController`.
+#[derive(Debug)]
+pub struct VietImeMacHandle {
+    session: MacImkSession,
+}
+
+/// C-ABI directive kind returned by `vietime_mac_handle_key`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VietImeMacActionKind {
+    PassThrough = 0,
+    HandledNoOp = 1,
+    SetMarkedText = 2,
+    InsertText = 3,
+    UnmarkText = 4,
+    YieldToApp = 5,
+}
+
+/// C-ABI result struct returned by `vietime_mac_handle_key` and `vietime_mac_report_conflict`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct VietImeMacResult {
+    pub kind: VietImeMacActionKind,
+    /// Heap-allocated UTF-8 NUL-terminated string (or NULL). Caller MUST free via `vietime_mac_free_string`.
+    pub text_utf8: *mut c_char,
+    pub cursor_chars: usize,
+    pub focus_epoch: u64,
+    pub seq: u64,
+}
+
+impl VietImeMacResult {
+    const fn pass_through() -> Self {
+        Self {
+            kind: VietImeMacActionKind::PassThrough,
+            text_utf8: ptr::null_mut(),
+            cursor_chars: 0,
+            focus_epoch: 0,
+            seq: 0,
+        }
+    }
+}
+
+fn to_c_string_ptr(text: &str) -> *mut c_char {
+    // Strip interior NUL bytes defensively so `CString::new` never fails on arbitrary input.
+    let sanitized: String = text.chars().filter(|&c| c != '\0').collect();
+    match CString::new(sanitized) {
+        Ok(cstr) => cstr.into_raw(),
+        Err(_) => ptr::null_mut(),
+    }
+}
+
+fn directive_to_ffi(directive: MacImkDirective) -> VietImeMacResult {
+    match directive {
+        MacImkDirective::PassThrough => VietImeMacResult::pass_through(),
+        MacImkDirective::HandledNoOp => VietImeMacResult {
+            kind: VietImeMacActionKind::HandledNoOp,
+            text_utf8: ptr::null_mut(),
+            cursor_chars: 0,
+            focus_epoch: 0,
+            seq: 0,
+        },
+        MacImkDirective::SetMarkedText {
+            text,
+            cursor_chars,
+            epoch,
+        } => VietImeMacResult {
+            kind: VietImeMacActionKind::SetMarkedText,
+            text_utf8: to_c_string_ptr(&text),
+            cursor_chars,
+            focus_epoch: epoch.focus_epoch,
+            seq: epoch.seq,
+        },
+        MacImkDirective::InsertText { text, epoch } => VietImeMacResult {
+            kind: VietImeMacActionKind::InsertText,
+            text_utf8: to_c_string_ptr(&text),
+            cursor_chars: 0,
+            focus_epoch: epoch.focus_epoch,
+            seq: epoch.seq,
+        },
+        MacImkDirective::UnmarkText { epoch, .. } => VietImeMacResult {
+            kind: VietImeMacActionKind::UnmarkText,
+            text_utf8: ptr::null_mut(),
+            cursor_chars: 0,
+            focus_epoch: epoch.focus_epoch,
+            seq: epoch.seq,
+        },
+        MacImkDirective::YieldToApp {
+            bundle_id, epoch, ..
+        } => VietImeMacResult {
+            kind: VietImeMacActionKind::YieldToApp,
+            text_utf8: to_c_string_ptr(&bundle_id),
+            cursor_chars: 0,
+            focus_epoch: epoch.focus_epoch,
+            seq: epoch.seq,
+        },
+    }
+}
+
+/// Create a new macOS IMK session.
+/// `method`: 0 = Telex, 1 = VNI, 2 = VIQR.
+/// `modern_tone`: non-zero = Modern (`hoà`), 0 = Classic (`hòa`).
+#[no_mangle]
+pub extern "C" fn vietime_mac_new(method: u8, modern_tone: u8) -> *mut VietImeMacHandle {
+    let res = catch_unwind(|| {
+        let input_method = match method {
+            1 => InputMethod::Vni,
+            2 => InputMethod::Viqr,
+            _ => InputMethod::Telex,
+        };
+        let tone_placement = if modern_tone == 0 {
+            TonePlacement::Classic
+        } else {
+            TonePlacement::Modern
+        };
+        let cfg = LayoutConfig {
+            method: input_method,
+            tone_placement,
+            ..LayoutConfig::default()
+        };
+        Box::into_raw(Box::new(VietImeMacHandle {
+            session: MacImkSession::new(cfg),
+        }))
+    });
+    res.unwrap_or(ptr::null_mut())
+}
+
+/// Destroy a session created by `vietime_mac_new`. Safe to call with NULL.
+///
+/// # Safety
+/// `handle` must be either NULL or a valid pointer previously returned by `vietime_mac_new`
+/// that has not yet been freed, with no concurrent access from another thread.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_free(handle: *mut VietImeMacHandle) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` was allocated by `Box::into_raw` in `vietime_mac_new`
+        // and caller transfers exclusive ownership back to Rust for deallocation.
+        unsafe {
+            drop(Box::from_raw(handle));
+        }
+    }));
+}
+
+/// Update input method (`0 = Telex`, `1 = VNI`, `2 = VIQR`) and tone placement (`0 = Classic`, non-zero = Modern).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_config(
+    handle: *mut VietImeMacHandle,
+    method: u8,
+    modern_tone: u8,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        let h = unsafe { &mut *handle };
+        let input_method = match method {
+            1 => InputMethod::Vni,
+            2 => InputMethod::Viqr,
+            _ => InputMethod::Telex,
+        };
+        let tone_placement = if modern_tone == 0 {
+            TonePlacement::Classic
+        } else {
+            TonePlacement::Modern
+        };
+        let mut cfg = h.session.engine().config().clone();
+        cfg.method = input_method;
+        cfg.tone_placement = tone_placement;
+        h.session.set_config(cfg);
+    }));
+}
+
+/// Free a UTF-8 string returned inside `VietImeMacResult::text_utf8`. Safe to call with NULL.
+///
+/// # Safety
+/// `ptr_str` must be either NULL or a pointer previously returned in `VietImeMacResult::text_utf8`
+/// that has not yet been freed.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_free_string(ptr_str: *mut c_char) {
+    if ptr_str.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `ptr_str` was created by `CString::into_raw` inside `to_c_string_ptr`.
+        unsafe {
+            drop(CString::from_raw(ptr_str));
+        }
+    }));
+}
+
+/// Notify the session that the active macOS client or focus changed; returns new `focus_epoch`.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+/// Non-null `bundle_id_utf8` / `client_class_utf8` must be valid NUL-terminated C strings.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_focus_changed(
+    handle: *mut VietImeMacHandle,
+    bundle_id_utf8: *const c_char,
+    client_class_utf8: *const c_char,
+) -> u64 {
+    if handle.is_null() {
+        return 0;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        let h = unsafe { &mut *handle };
+        let bundle = if bundle_id_utf8.is_null() {
+            ""
+        } else {
+            // SAFETY: Non-null NUL-terminated C string valid for the duration of this call.
+            unsafe { CStr::from_ptr(bundle_id_utf8) }
+                .to_str()
+                .unwrap_or("")
+        };
+        let class_name = if client_class_utf8.is_null() {
+            ""
+        } else {
+            // SAFETY: Non-null NUL-terminated C string valid for the duration of this call.
+            unsafe { CStr::from_ptr(client_class_utf8) }
+                .to_str()
+                .unwrap_or("")
+        };
+        h.session.on_focus_changed(bundle, class_name)
+    }));
+    res.unwrap_or(0)
+}
+
+/// Process a macOS `NSEvent` keystroke.
+/// `unicode_scalar`: Unicode code point (0 if none).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_handle_key(
+    handle: *mut VietImeMacHandle,
+    key_code: u16,
+    modifier_flags: u64,
+    unicode_scalar: u32,
+    timestamp_ms: u64,
+    rtt_ms: u32,
+    is_synthetic: u8,
+) -> VietImeMacResult {
+    if handle.is_null() {
+        return VietImeMacResult::pass_through();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        let h = unsafe { &mut *handle };
+        let unicode_char = if unicode_scalar == 0 {
+            None
+        } else {
+            char::from_u32(unicode_scalar)
+        };
+        let ev = MacKeyEvent {
+            key_code,
+            modifier_flags,
+            unicode_char,
+            timestamp_ms,
+            rtt_ms,
+            is_synthetic: is_synthetic != 0,
+        };
+        directive_to_ffi(h.session.handle_key(&ev))
+    }));
+    res.unwrap_or_else(|_| VietImeMacResult::pass_through())
+}
+
+/// Report a client conflict (`1 = PreeditOverlap`, `2 = DuplicateChar`, `3 = SwallowedTone`).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_report_conflict(
+    handle: *mut VietImeMacHandle,
+    conflict_code: u8,
+) -> VietImeMacResult {
+    if handle.is_null() {
+        return VietImeMacResult::pass_through();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        let h = unsafe { &mut *handle };
+        let signal = match conflict_code {
+            1 => ConflictSignal::PreeditOverlap,
+            2 => ConflictSignal::DuplicateChar,
+            3 => ConflictSignal::SwallowedTone,
+            _ => ConflictSignal::None,
+        };
+        directive_to_ffi(h.session.report_conflict(signal))
+    }));
+    res.unwrap_or_else(|_| VietImeMacResult::pass_through())
+}

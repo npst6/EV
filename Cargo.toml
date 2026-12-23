@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ime-protocol",
+    "crates/core-ime",
+    "crates/diag-harness",
+    "crates/adapter-mac",
+    "crates/adapter-win",
+    "crates/adapter-linux",
+    "crates/adapter-mobile",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Nguyen Phuc Son Tung <npst66@gmail.com>"]
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/npst6/EV"
+homepage = "https://github.com/npst6/EV"
+rust-version = "1.75"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "warn"
+unimplemented = "deny"

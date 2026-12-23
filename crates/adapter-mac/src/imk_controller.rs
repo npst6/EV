@@ -1,0 +1,317 @@
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! Pure-Rust macOS Input Method Kit (IMK) session controller.
+//!
+//! Zero `unsafe` code: translates macOS `NSEvent` keyCode + modifier flags + client bundle ID
+//! into `ime_protocol` events, enforces `focus_epoch` monotonicity on client/view transitions,
+//! auto-switches to `SafeCommit` for known remote-desktop apps, and yields immediately when
+//! macOS Secure Event Input is active.
+
+use core_ime::VietImeEngine;
+use ime_protocol::{
+    CommitMode, ConflictSignal, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode,
+    KeyModifiers, LayoutConfig, ResetReason,
+};
+
+use crate::secure_input::{MacCarbonSecureInput, SecureInputDetector};
+
+/// Standard macOS virtual key codes (`HIToolbox/Events.h`).
+pub const KVK_RETURN: u16 = 0x24;
+pub const KVK_TAB: u16 = 0x30;
+pub const KVK_SPACE: u16 = 0x31;
+pub const KVK_DELETE: u16 = 0x33;
+pub const KVK_ESCAPE: u16 = 0x35;
+pub const KVK_FORWARD_DELETE: u16 = 0x75;
+pub const KVK_LEFT_ARROW: u16 = 0x7B;
+pub const KVK_RIGHT_ARROW: u16 = 0x7C;
+pub const KVK_DOWN_ARROW: u16 = 0x7D;
+pub const KVK_UP_ARROW: u16 = 0x7E;
+pub const KVK_HOME: u16 = 0x73;
+pub const KVK_END: u16 = 0x77;
+pub const KVK_PAGE_UP: u16 = 0x74;
+pub const KVK_PAGE_DOWN: u16 = 0x79;
+
+/// Standard `NSEventModifierFlags` bitmasks (AppKit).
+pub const NS_MOD_SHIFT: u64 = 1 << 17;
+pub const NS_MOD_CONTROL: u64 = 1 << 18;
+pub const NS_MOD_OPTION: u64 = 1 << 19;
+pub const NS_MOD_COMMAND: u64 = 1 << 20;
+
+/// Known macOS remote-desktop / screen-share client bundle IDs where `SafeCommit` is preferred.
+const REMOTE_DESKTOP_BUNDLES: [&str; 7] = [
+    "com.microsoft.rdc.macos",
+    "com.microsoft.rdc.osx",
+    "com.carriez.flutter_hbb",
+    "com.philandro.anydesk",
+    "com.teamviewer.TeamViewer",
+    "com.realvnc.vncviewer",
+    "com.apple.ScreenSharing",
+];
+
+/// Returns `true` if `bundle_id` belongs to a known remote desktop / VM / screen-share client.
+#[must_use]
+pub fn is_remote_desktop_bundle(bundle_id: &str) -> bool {
+    REMOTE_DESKTOP_BUNDLES
+        .iter()
+        .any(|known| bundle_id.eq_ignore_ascii_case(known))
+}
+
+/// Normalized macOS keystroke passed from `IMKInputController::handleEvent(_:client:)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MacKeyEvent {
+    pub key_code: u16,
+    pub modifier_flags: u64,
+    /// First Unicode scalar from `NSEvent.characters` (if any).
+    pub unicode_char: Option<char>,
+    pub timestamp_ms: u64,
+    pub rtt_ms: u32,
+    pub is_synthetic: bool,
+}
+
+/// Concrete directive for the Swift/ObjC `IMKInputController` host to execute on `IMKTextInput`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MacImkDirective {
+    /// Return `false` from `handleEvent` so macOS / target app processes the keystroke natively.
+    PassThrough,
+    /// Return `true` from `handleEvent` without mutating client text.
+    HandledNoOp,
+    /// Call `client.setMarkedText(text, selectionRange: (cursor_chars, 0), replacementRange: NSNotFound)`.
+    SetMarkedText {
+        text: String,
+        cursor_chars: usize,
+        epoch: EpochToken,
+    },
+    /// Call `client.insertText(text, replacementRange: NSNotFound)` (clears marked text atomically).
+    InsertText {
+        text: String,
+        epoch: EpochToken,
+    },
+    /// Call `client.setMarkedText("", ...)` / clear composition without injecting text.
+    UnmarkText {
+        reason: ResetReason,
+        epoch: EpochToken,
+    },
+    /// Auto-yielded or bypassed for this app; clear composition and return `false` (`PassThrough`).
+    YieldToApp {
+        bundle_id: String,
+        reason: ResetReason,
+        epoch: EpochToken,
+    },
+}
+
+/// Translate macOS `NSEvent` modifiers into `ime_protocol::KeyModifiers`.
+#[must_use]
+pub const fn translate_mac_modifiers(flags: u64) -> KeyModifiers {
+    KeyModifiers {
+        shift: (flags & NS_MOD_SHIFT) != 0,
+        ctrl: (flags & NS_MOD_CONTROL) != 0,
+        alt: (flags & NS_MOD_OPTION) != 0,
+        meta: (flags & NS_MOD_COMMAND) != 0,
+    }
+}
+
+/// Translate macOS `kVK_*` keyCode + `NSEvent.characters` into `ime_protocol::KeyCode`.
+#[must_use]
+pub fn translate_mac_key(key_code: u16, modifiers: KeyModifiers, unicode_char: Option<char>) -> KeyCode {
+    // Instant hotkeys:
+    // - Ctrl+Option+Z -> RevertRaw
+    // - Ctrl+Option+B -> ToggleAppBypass
+    // - Ctrl+Option+Esc -> PanicReset
+    if modifiers.ctrl && modifiers.alt && !modifiers.meta {
+        if key_code == KVK_ESCAPE {
+            return KeyCode::HotkeyPanicReset;
+        }
+        if let Some(ch) = unicode_char {
+            match ch.to_ascii_lowercase() {
+                'z' => return KeyCode::HotkeyRevertRaw,
+                'b' => return KeyCode::HotkeyToggleAppBypass,
+                _ => {}
+            }
+        }
+    }
+
+    match key_code {
+        KVK_DELETE => KeyCode::Backspace,
+        KVK_RETURN => KeyCode::Enter,
+        KVK_TAB => KeyCode::Tab,
+        KVK_SPACE => KeyCode::Space,
+        KVK_ESCAPE => KeyCode::Escape,
+        KVK_LEFT_ARROW
+        | KVK_RIGHT_ARROW
+        | KVK_UP_ARROW
+        | KVK_DOWN_ARROW
+        | KVK_HOME
+        | KVK_END
+        | KVK_PAGE_UP
+        | KVK_PAGE_DOWN
+        | KVK_FORWARD_DELETE => KeyCode::Navigation,
+        _ => match unicode_char {
+            Some(ch) if !ch.is_control() => KeyCode::Char(ch),
+            _ => KeyCode::Other,
+        },
+    }
+}
+
+/// Stateful macOS IMK session wrapping `VietImeEngine` and a `SecureInputDetector`.
+#[derive(Debug)]
+pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
+    engine: VietImeEngine,
+    secure_detector: D,
+    focus: FocusContext,
+    next_seq: u64,
+}
+
+impl MacImkSession<MacCarbonSecureInput> {
+    #[must_use]
+    pub fn new(config: LayoutConfig) -> Self {
+        Self::with_detector(config, MacCarbonSecureInput)
+    }
+}
+
+impl<D: SecureInputDetector> MacImkSession<D> {
+    #[must_use]
+    pub fn with_detector(config: LayoutConfig, secure_detector: D) -> Self {
+        Self {
+            engine: VietImeEngine::new(config),
+            secure_detector,
+            focus: FocusContext {
+                focus_epoch: 1,
+                app_id: String::new(),
+                class_name: "IMKTextInput".to_owned(),
+                is_secure_input: false,
+                is_remote_session: false,
+                commit_mode: CommitMode::Composition,
+            },
+            next_seq: 1,
+        }
+    }
+
+    #[must_use]
+    pub const fn focus_epoch(&self) -> u64 {
+        self.focus.focus_epoch
+    }
+
+    #[must_use]
+    pub fn active_bundle_id(&self) -> &str {
+        &self.focus.app_id
+    }
+
+    #[must_use]
+    pub fn current_preedit(&self) -> &str {
+        self.engine.current_rendered()
+    }
+
+    #[must_use]
+    pub const fn engine(&self) -> &VietImeEngine {
+        &self.engine
+    }
+
+    /// Update input method / tone placement live (e.g., from macOS Input Method menu).
+    pub fn set_config(&mut self, config: LayoutConfig) {
+        self.engine.reset_word();
+        self.engine.set_config(config);
+    }
+
+    /// Called on `IMKInputController::activateServer(_:)` / client switch / mouse caret move.
+    /// Monotonically bumps `focus_epoch` and resets any uncommitted syllable cleanly.
+    pub fn on_focus_changed(&mut self, bundle_id: &str, client_class: &str) -> u64 {
+        self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
+        self.focus.app_id = bundle_id.to_owned();
+        self.focus.class_name = if client_class.is_empty() {
+            "IMKTextInput".to_owned()
+        } else {
+            client_class.to_owned()
+        };
+        let is_remote = is_remote_desktop_bundle(bundle_id);
+        self.focus.is_remote_session = is_remote;
+        self.focus.commit_mode = if is_remote {
+            CommitMode::SafeCommit
+        } else {
+            CommitMode::Composition
+        };
+        self.focus.is_secure_input = self.secure_detector.is_secure_input_enabled();
+        self.engine.reset_word();
+        self.focus.focus_epoch
+    }
+
+    /// Called on `IMKInputController::commitComposition(_:)` or `deactivateServer(_:)`.
+    /// Returns any buffered preedit text that should be flushed via `insertText`, then resets.
+    pub fn flush_and_deactivate(&mut self) -> Option<String> {
+        let pending = self.engine.current_rendered().to_owned();
+        self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
+        self.engine.reset_word();
+        if pending.is_empty() {
+            None
+        } else {
+            Some(pending)
+        }
+    }
+
+    /// Handle a single macOS key-down event from `IMKInputController::handleEvent(_:client:)`.
+    pub fn handle_key(&mut self, event: &MacKeyEvent) -> MacImkDirective {
+        // Re-check macOS Secure Event Input on every keystroke (password field may activate mid-app).
+        self.focus.is_secure_input = self.secure_detector.is_secure_input_enabled();
+
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.saturating_add(1);
+
+        let modifiers = translate_mac_modifiers(event.modifier_flags);
+        let key = translate_mac_key(event.key_code, modifiers, event.unicode_char);
+
+        let input_event = InputEvent {
+            epoch: EpochToken::new(self.focus.focus_epoch, seq),
+            timestamp_ms: event.timestamp_ms,
+            rtt_ms: event.rtt_ms,
+            scan_code: event.key_code,
+            virtual_key: event.key_code,
+            key,
+            modifiers,
+            is_synthetic: event.is_synthetic,
+        };
+
+        let action = self.engine.process_event(&self.focus, &input_event);
+        Self::map_action(action)
+    }
+
+    /// Report an IMK client conflict (e.g. Electron/Chrome canvas preedit overlap or duplicate char).
+    pub fn report_conflict(&mut self, signal: ConflictSignal) -> MacImkDirective {
+        let seq = self.next_seq;
+        self.next_seq = self.next_seq.saturating_add(1);
+        let epoch = EpochToken::new(self.focus.focus_epoch, seq);
+        let action = self.engine.report_conflict(&self.focus, epoch, signal);
+        Self::map_action(action)
+    }
+
+    fn map_action(action: ImeAction) -> MacImkDirective {
+        match action {
+            ImeAction::NoOp => MacImkDirective::HandledNoOp,
+            ImeAction::PassThrough => MacImkDirective::PassThrough,
+            ImeAction::UpdatePreedit {
+                text,
+                cursor_chars,
+                epoch,
+            } => MacImkDirective::SetMarkedText {
+                text,
+                cursor_chars,
+                epoch,
+            },
+            ImeAction::CommitComposition { text, epoch }
+            | ImeAction::SafeCommitText { text, epoch }
+            | ImeAction::LegacyReplace { text, epoch, .. } => {
+                MacImkDirective::InsertText { text, epoch }
+            }
+            ImeAction::ResetWord { reason, epoch } => MacImkDirective::UnmarkText { reason, epoch },
+            ImeAction::YieldToApp {
+                app_id,
+                reason,
+                epoch,
+                ..
+            } => MacImkDirective::YieldToApp {
+                bundle_id: app_id,
+                reason,
+                epoch,
+            },
+        }
+    }
+}

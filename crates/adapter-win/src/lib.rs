@@ -1,0 +1,20 @@
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! `adapter-win`: Windows TSF-first + controlled `LegacyInject` + UIPI/Elevation + Clipboard-sequence guard.
+//!
+//! - `win_controller` (`#[forbid(unsafe_code)]`): TSF/IMM32/LegacyInject mode negotiation, UIPI
+//!   elevation degradation detection, `focus_epoch` + `max_backspaces_cap` double-check before injection,
+//!   remote-desktop (`mstsc`, `RustDesk`, `AnyDesk`, `TeamViewer`) `SafeCommit` auto-switch,
+//!   and `GetClipboardSequenceNumber`-guarded clipboard fallback.
+//! - `win_os`: OS probe trait (`WinOsProbe`) + Win32 SDK contract (`UNVERIFIED_ON_HOST` when built on macOS).
+//! - `ffi`: panic-safe C-ABI (`catch_unwind` + null-pointer guards) for C++/WinRT TSF COM DLL host.
+
+pub mod ffi;
+pub mod win_controller;
+pub mod win_os;
+
+pub use win_controller::{
+    is_remote_win_process, ClipboardFallbackPlan, WinDirective, WinFocusInfo, WinKeyEvent,
+    WinSession,
+};
+pub use win_os::{WinElevationState, WinOsProbe, WinHostStubProbe};

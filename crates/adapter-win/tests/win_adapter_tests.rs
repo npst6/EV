@@ -1,0 +1,178 @@
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::ffi::{CStr, CString};
+use std::ptr;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::Arc;
+
+use adapter_win::ffi::{
+    vietime_win_focus_changed, vietime_win_free, vietime_win_free_string, vietime_win_handle_key,
+    vietime_win_new, VietImeWinActionKind,
+};
+use adapter_win::win_controller::VK_SPACE;
+use adapter_win::{
+    WinDirective, WinElevationState, WinFocusInfo, WinKeyEvent, WinOsProbe, WinSession,
+};
+use ime_protocol::{CommitMode, EpochToken, KeyModifiers, LayoutConfig};
+
+#[derive(Debug, Clone)]
+struct MockWinProbe {
+    uipi_blocked: Arc<AtomicBool>,
+    password: Arc<AtomicBool>,
+    clip_seq: Arc<AtomicU32>,
+}
+
+impl WinOsProbe for MockWinProbe {
+    fn elevation_state(&self, _hwnd: u64) -> WinElevationState {
+        if self.uipi_blocked.load(Ordering::SeqCst) {
+            WinElevationState::BlockedByUipi
+        } else {
+            WinElevationState::SameIntegrity
+        }
+    }
+
+    fn clipboard_sequence_number(&self) -> u32 {
+        self.clip_seq.load(Ordering::SeqCst)
+    }
+
+    fn is_password_control(&self, _hwnd: u64, _class_name: &str) -> bool {
+        self.password.load(Ordering::SeqCst)
+    }
+}
+
+fn key_ch(ch: char, ts: u64) -> WinKeyEvent {
+    WinKeyEvent {
+        scan_code: 0,
+        virtual_key: 0,
+        unicode_char: Some(ch),
+        modifiers: KeyModifiers::default(),
+        timestamp_ms: ts,
+        rtt_ms: 4,
+        is_synthetic: false,
+    }
+}
+
+#[test]
+fn win_tsf_and_uipi_and_rdp_and_clipboard_guards() {
+    let uipi = Arc::new(AtomicBool::new(false));
+    let password = Arc::new(AtomicBool::new(false));
+    let clip_seq = Arc::new(AtomicU32::new(42));
+    let probe = MockWinProbe {
+        uipi_blocked: Arc::clone(&uipi),
+        password: Arc::clone(&password),
+        clip_seq: Arc::clone(&clip_seq),
+    };
+
+    let mut session = WinSession::with_probe(
+        LayoutConfig {
+            clipboard_fallback_allowed: true,
+            ..LayoutConfig::default()
+        },
+        probe,
+    );
+
+    // 1. TSF app -> Composition mode
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 100,
+        process_name: "notepad.exe".to_owned(),
+        class_name: "RichEditD2DPT".to_owned(),
+        tsf_available: true,
+    });
+    assert_eq!(session.active_commit_mode(), CommitMode::Composition);
+    let mut last = WinDirective::PassThrough;
+    for (i, ch) in "vieetj".chars().enumerate() {
+        last = session.handle_key(&key_ch(ch, (i as u64 + 1) * 10));
+    }
+    assert!(matches!(
+        last,
+        WinDirective::TsfUpdateComposition { ref text, .. } if text == "việt"
+    ));
+
+    // 2. Elevated Admin window without TSF -> UIPI warning & PassThrough
+    uipi.store(true, Ordering::SeqCst);
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 200,
+        process_name: "cmd.exe".to_owned(),
+        class_name: "ConsoleWindowClass".to_owned(),
+        tsf_available: false,
+    });
+    assert!(matches!(
+        session.handle_key(&key_ch('a', 100)),
+        WinDirective::UipiElevatedPassThrough { hwnd: 200, .. }
+    ));
+
+    // 3. RDP (mstsc.exe) -> SafeCommit
+    uipi.store(false, Ordering::SeqCst);
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 300,
+        process_name: "mstsc.exe".to_owned(),
+        class_name: "TscShellContainerClass".to_owned(),
+        tsf_available: false,
+    });
+    assert_eq!(session.active_commit_mode(), CommitMode::SafeCommit);
+    for (i, ch) in "hoaf".chars().enumerate() {
+        assert_eq!(session.handle_key(&key_ch(ch, 200 + i as u64 * 10)), WinDirective::HandledNoOp);
+    }
+    let commit = session.handle_key(&WinKeyEvent {
+        scan_code: 0,
+        virtual_key: VK_SPACE,
+        unicode_char: Some(' '),
+        modifiers: KeyModifiers::default(),
+        timestamp_ms: 300,
+        rtt_ms: 5,
+        is_synthetic: false,
+    });
+    assert!(matches!(
+        commit,
+        WinDirective::SafeCommitUnicode { ref text, .. } if text == "hoà "
+    ));
+
+    // 4. Clipboard fallback checks sequence_number & blocks password fields
+    let plan = session.plan_clipboard_fallback("việt", EpochToken::new(4, 1));
+    assert!(matches!(plan, Some(ref p) if p.expected_seq_before == 42));
+    clip_seq.store(43, Ordering::SeqCst);
+    assert!(session.can_restore_clipboard(43));
+    clip_seq.store(44, Ordering::SeqCst); // user copied something else!
+    assert!(!session.can_restore_clipboard(43));
+
+    password.store(true, Ordering::SeqCst);
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 400,
+        process_name: "chrome.exe".to_owned(),
+        class_name: "PasswordEdit".to_owned(),
+        tsf_available: true,
+    });
+    assert!(session.plan_clipboard_fallback("secret", EpochToken::new(5, 1)).is_none());
+}
+
+#[test]
+#[allow(unsafe_code)]
+fn win_ffi_roundtrip_and_null_safety() {
+    // SAFETY: Testing NULL guards.
+    unsafe {
+        vietime_win_free(ptr::null_mut());
+        vietime_win_free_string(ptr::null_mut());
+        assert_eq!(vietime_win_focus_changed(ptr::null_mut(), 0, ptr::null(), ptr::null(), 1), 0);
+    }
+    let h = vietime_win_new(0, 1);
+    assert!(!h.is_null());
+    if let (Ok(p), Ok(c)) = (CString::new("notepad.exe"), CString::new("Edit")) {
+        // SAFETY: Valid handle + C strings.
+        let ep = unsafe { vietime_win_focus_changed(h, 1, p.as_ptr(), c.as_ptr(), 1) };
+        assert_eq!(ep, 2);
+    }
+    let mut last = String::new();
+    for (i, ch) in "tieengs".chars().enumerate() {
+        // SAFETY: Live handle with exclusive access.
+        let r = unsafe { vietime_win_handle_key(h, 0, 0, ch as u32, 0, (i as u64 + 1) * 10, 2, 0) };
+        assert_eq!(r.kind, VietImeWinActionKind::TsfUpdateComposition);
+        assert!(!r.text_utf8.is_null());
+        // SAFETY: Non-null C string allocated by `vietime_win_handle_key`.
+        last = unsafe { CStr::from_ptr(r.text_utf8) }.to_string_lossy().into_owned();
+        // SAFETY: Freed once.
+        unsafe { vietime_win_free_string(r.text_utf8) };
+    }
+    assert_eq!(last, "tiếng");
+    // SAFETY: Freed once.
+    unsafe { vietime_win_free(h) };
+}

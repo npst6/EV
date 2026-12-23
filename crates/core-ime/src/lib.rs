@@ -1,0 +1,16 @@
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! `core-ime`: Zero-dependency Vietnamese Input Method Engine.
+
+pub mod dictionary;
+pub mod engine;
+pub mod smart_restore;
+pub mod tables;
+
+pub use dictionary::{BoundedDictionary, DictError};
+pub use engine::{VietImeEngine, MAX_WORD_CHARS};
+pub use tables::{
+    compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
+    toggle_d_stroke, Tone, VowelBase,
+};

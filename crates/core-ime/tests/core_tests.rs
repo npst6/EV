@@ -1,0 +1,253 @@
+#![forbid(unsafe_code)]
+
+use core_ime::{BoundedDictionary, DictError, VietImeEngine, MAX_WORD_CHARS};
+use ime_protocol::{
+    CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, InputMethod, KeyCode,
+    KeyModifiers, LayoutConfig, ResetReason, TonePlacement,
+};
+
+fn make_event(epoch: u64, seq: u64, key: KeyCode, rtt_ms: u32) -> InputEvent {
+    InputEvent {
+        epoch: EpochToken::new(epoch, seq),
+        timestamp_ms: seq * 20,
+        rtt_ms,
+        scan_code: 0,
+        virtual_key: 0,
+        key,
+        modifiers: KeyModifiers::default(),
+        is_synthetic: false,
+    }
+}
+
+fn type_word(engine: &mut VietImeEngine, focus: &FocusContext, raw: &str) -> String {
+    let mut seq = 1u64;
+    for ch in raw.chars() {
+        let ev = make_event(focus.focus_epoch, seq, KeyCode::Char(ch), 5);
+        let _ = engine.process_event(focus, &ev);
+        seq += 1;
+    }
+    let out = engine.current_rendered().to_owned();
+    let _ = engine.process_event(focus, &make_event(focus.focus_epoch, seq, KeyCode::Space, 5));
+    out
+}
+
+#[test]
+fn golden_telex_core_qu_gi_and_tones() {
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+
+    assert_eq!(type_word(&mut eng, &focus, "vieetj"), "việt");
+    assert_eq!(type_word(&mut eng, &focus, "tieengs"), "tiếng");
+    assert_eq!(type_word(&mut eng, &focus, "dduwowngf"), "đường");
+    assert_eq!(type_word(&mut eng, &focus, "quas"), "quá");
+    assert_eq!(type_word(&mut eng, &focus, "quar"), "quả");
+    assert_eq!(type_word(&mut eng, &focus, "gias"), "giá");
+    assert_eq!(type_word(&mut eng, &focus, "gif"), "gì");
+    assert_eq!(type_word(&mut eng, &focus, "nguyeenx"), "nguyễn");
+    assert_eq!(type_word(&mut eng, &focus, "Dda"), "Đa");
+}
+
+#[test]
+fn golden_vni_and_tone_placement_modern_vs_classic() {
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+
+    // Modern (kiểu mới): hoà, khoẻ, thuý (tone on 2nd vowel)
+    let mut modern = VietImeEngine::new(LayoutConfig {
+        method: InputMethod::Telex,
+        tone_placement: TonePlacement::Modern,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(type_word(&mut modern, &focus, "hoaf"), "hoà");
+    assert_eq!(type_word(&mut modern, &focus, "khoer"), "khoẻ");
+    assert_eq!(type_word(&mut modern, &focus, "thuys"), "thuý");
+
+    // Classic (kiểu cũ): hòa, khỏe, thúy (tone on 1st vowel)
+    let mut classic = VietImeEngine::new(LayoutConfig {
+        method: InputMethod::Telex,
+        tone_placement: TonePlacement::Classic,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(type_word(&mut classic, &focus, "hoaf"), "hòa");
+    assert_eq!(type_word(&mut classic, &focus, "khoer"), "khỏe");
+    assert_eq!(type_word(&mut classic, &focus, "thuys"), "thúy");
+
+    // VNI
+    let mut vni = VietImeEngine::new(LayoutConfig {
+        method: InputMethod::Vni,
+        tone_placement: TonePlacement::Modern,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(type_word(&mut vni, &focus, "vie6t5"), "việt");
+    assert_eq!(type_word(&mut vni, &focus, "d9uo7ng2"), "đường");
+}
+
+#[test]
+fn smart_restore_and_revert_raw_block_retransform() {
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+
+    // Smart Restore for English / code / URL
+    assert_eq!(type_word(&mut eng, &focus, "struct"), "struct");
+    assert_eq!(type_word(&mut eng, &focus, "useState"), "useState");
+    assert_eq!(type_word(&mut eng, &focus, "https://a.vn"), "https://a.vn");
+
+    // Manual RevertRaw blocks re-transformation until word boundary
+    let mut seq = 100u64;
+    for ch in "vieetj".chars() {
+        let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char(ch), 5));
+        seq += 1;
+    }
+    assert_eq!(eng.current_rendered(), "việt");
+    let action = eng.process_event(&focus, &make_event(1, seq, KeyCode::HotkeyRevertRaw, 5));
+    seq += 1;
+    assert_eq!(eng.current_rendered(), "vieetj");
+    assert!(matches!(action, ImeAction::UpdatePreedit { ref text, .. } if text == "vieetj"));
+
+    // Typing additional keys after RevertRaw stays raw ASCII
+    let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char('s'), 5));
+    assert_eq!(eng.current_rendered(), "vieetjs");
+}
+
+#[test]
+fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
+    // 1. Exact snapshot backspace
+    let comp_focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    for (i, ch) in "vieetj".chars().enumerate() {
+        let _ = eng.process_event(&comp_focus, &make_event(1, (i + 1) as u64, KeyCode::Char(ch), 5));
+    }
+    assert_eq!(eng.current_rendered(), "việt");
+    let _ = eng.process_event(&comp_focus, &make_event(1, 10, KeyCode::Backspace, 5));
+    assert_eq!(eng.current_rendered(), "viêt");
+
+    // 2. Epoch mismatch cancels pending composition and never emits legacy backspaces
+    let legacy_focus = FocusContext {
+        focus_epoch: 2,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let stale_ev = make_event(1, 11, KeyCode::Char('s'), 5);
+    let act = eng.process_event(&legacy_focus, &stale_ev);
+    assert!(matches!(
+        act,
+        ImeAction::ResetWord {
+            reason: ResetReason::EpochMismatch,
+            ..
+        }
+    ));
+    assert_eq!(eng.current_rendered(), "");
+
+    // 3. Hard max_backspaces_cap guard
+    let mut capped = VietImeEngine::new(LayoutConfig {
+        max_backspaces_cap: 1,
+        ..LayoutConfig::default()
+    });
+    let mut seq = 1u64;
+    for ch in "nguyeen".chars() {
+        let _ = capped.process_event(&legacy_focus, &make_event(2, seq, KeyCode::Char(ch), 5));
+        seq += 1;
+    }
+    // Adding 'x' wants to rewrite `ên` -> `ễn` (needs 2 backspaces > cap 1) -> ResetWord
+    let res = capped.process_event(&legacy_focus, &make_event(2, seq, KeyCode::Char('x'), 5));
+    assert!(matches!(
+        res,
+        ImeAction::ResetWord {
+            reason: ResetReason::BackspaceCapExceeded,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn bounded_dictionary_enforces_hard_ram_ceiling() {
+    let mut dict = BoundedDictionary::new(140);
+    assert!(dict.insert("khc".to_owned(), "KHC Gear Store".to_owned()).is_ok());
+    let err = dict.insert(
+        "longkey".to_owned(),
+        "this value pushes memory strictly above 140 bytes".to_owned(),
+    );
+    assert_eq!(err, Err(DictError::MemoryLimitExceeded));
+    assert!(dict.used_bytes() <= dict.max_bytes());
+}
+
+#[test]
+fn property_based_random_fuzz_10k_steps_zero_panics_and_invariants() {
+    let mut eng = VietImeEngine::new(LayoutConfig {
+        max_backspaces_cap: 12,
+        ..LayoutConfig::default()
+    });
+    let alphabet: Vec<char> = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:/"
+        .chars()
+        .collect();
+    let mut seed: u64 = 0x5EED_CAFE_BABE_1234;
+    let mut next_u64 = || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed
+    };
+
+    let mut focus_epoch = 1u64;
+    for seq in 1..=10_000u64 {
+        let r = next_u64();
+        if r % 97 == 0 {
+            focus_epoch += 1;
+        }
+        let mode = match r % 4 {
+            0 => CommitMode::Composition,
+            1 => CommitMode::LegacyInject,
+            2 => CommitMode::SafeCommit,
+            _ => CommitMode::PassThrough,
+        };
+        let focus = FocusContext {
+            focus_epoch,
+            app_id: "fuzz.app".to_owned(),
+            class_name: "Edit".to_owned(),
+            is_secure_input: r % 131 == 0,
+            is_remote_session: mode == CommitMode::SafeCommit,
+            commit_mode: mode,
+        };
+        let key = match r % 15 {
+            0 => KeyCode::Backspace,
+            1 => KeyCode::Space,
+            2 => KeyCode::HotkeyRevertRaw,
+            3 => KeyCode::HotkeyPanicReset,
+            4 => KeyCode::Navigation,
+            _ => KeyCode::Char(alphabet[(r as usize) % alphabet.len()]),
+        };
+        let ev_epoch = if r % 89 == 0 {
+            focus_epoch.saturating_sub(1)
+        } else {
+            focus_epoch
+        };
+        let ev = make_event(ev_epoch, seq, key, (r % 320) as u32);
+        let action = eng.process_event(&focus, &ev);
+
+        // Invariant 1: word length never exceeds MAX_WORD_CHARS
+        assert!(eng.current_raw().chars().count() <= MAX_WORD_CHARS);
+        // Invariant 2: LegacyReplace NEVER exceeds max_backspaces_cap
+        if let ImeAction::LegacyReplace { backspaces, .. } = action {
+            assert!(backspaces <= 12);
+        }
+        // Invariant 3: Secure input NEVER emits text or backspaces
+        if focus.is_secure_input && !matches!(key, KeyCode::HotkeyPanicReset | KeyCode::HotkeyRevertRaw) {
+            assert_eq!(action, ImeAction::PassThrough);
+        }
+    }
+}
