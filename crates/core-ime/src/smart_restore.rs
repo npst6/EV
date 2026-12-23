@@ -123,12 +123,37 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
             .copied()
             .filter(|c| c.is_alphabetic())
             .collect();
-        if let Some(first_coda) = coda.chars().next() {
-            if !matches!(first_coda, 'c' | 'm' | 'n' | 'p' | 't') {
-                return true;
-            }
-            if coda.len() >= 2 && !matches!(coda.as_str(), "ch" | "ng" | "nh") {
-                return true;
+        let has_vn_diacritic = !rendered.is_ascii();
+        let lower_raw_tail = raw_ascii.to_ascii_lowercase();
+        let is_en_sh_th =
+            coda == "h" && (lower_raw_tail.ends_with("sh") || lower_raw_tail.ends_with("th"));
+        // Allow unambiguous Vietnamese fast-typing transposed/doubled codas (`địhn`, `khôgn`, `cáhc`, `tấtt`, `đượcc`)
+        // to pass through to `autocorrect_vietnamese_word` on Space instead of reverting to raw ASCII.
+        let is_recoverable_vn_typo = has_vn_diacritic
+            && !is_en_sh_th
+            && matches!(
+                coda.as_str(),
+                "h" | "g"
+                    | "hn"
+                    | "gn"
+                    | "hc"
+                    | "tt"
+                    | "cc"
+                    | "nn"
+                    | "mm"
+                    | "pp"
+                    | "nhh"
+                    | "ngg"
+                    | "chh"
+            );
+        if !is_recoverable_vn_typo {
+            if let Some(first_coda) = coda.chars().next() {
+                if !matches!(first_coda, 'c' | 'm' | 'n' | 'p' | 't') {
+                    return true;
+                }
+                if coda.len() >= 2 && !matches!(coda.as_str(), "ch" | "ng" | "nh") {
+                    return true;
+                }
             }
         }
     }

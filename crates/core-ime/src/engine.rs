@@ -19,6 +19,7 @@ use ime_protocol::{
     InputMethod, KeyCode, LayoutConfig, RedactedRingBuffer, ResetReason,
 };
 
+use crate::autocorrect::autocorrect_vietnamese_word;
 use crate::dictionary::BoundedDictionary;
 use crate::smart_restore::should_smart_restore;
 use crate::tables::{
@@ -398,10 +399,15 @@ impl VietImeEngine {
             return ImeAction::PassThrough;
         }
 
-        // Macro expansion check on word boundary (offline bounded dictionary).
+        // Macro expansion check on word boundary (offline bounded dictionary),
+        // followed by deterministic Vietnamese fast-typing auto-correction.
         let mut final_text = self.rendered.clone();
         if let Some(expanded) = self.dictionary.lookup(&self.raw_ascii) {
             final_text = expanded.to_owned();
+        } else if self.config.smart_restore && !self.reverted_raw {
+            if let Some(corrected) = autocorrect_vietnamese_word(&final_text) {
+                final_text = corrected;
+            }
         }
 
         let prev = self.rendered.clone();

@@ -324,3 +324,59 @@ fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
     let _ = eng.process_event(&legacy, &ev(seq, KeyCode::Char('f')));
     assert_eq!(eng.current_rendered(), "nhà");
 }
+
+#[test]
+fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
+    use core_ime::autocorrect_vietnamese_word;
+
+    let direct_cases: &[(&str, &str)] = &[
+        ("địhn", "định"),
+        ("mìhn", "mình"),
+        ("chíhn", "chính"),
+        ("khôgn", "không"),
+        ("cũgn", "cũng"),
+        ("đườgn", "đường"),
+        ("cáhc", "cách"),
+        ("sáhc", "sách"),
+        ("tấtt", "tất"),
+        ("đượcc", "được"),
+        ("kkhông", "không"),
+        ("nàyy", "này"),
+        ("rồii", "rồi"),
+        ("luôon", "luôn"),
+        ("tiếeng", "tiếng"),
+        ("ĐỊHN", "ĐỊNH"),
+        ("KHÔGN", "KHÔNG"),
+    ];
+    for &(bad, good) in direct_cases {
+        assert_eq!(
+            autocorrect_vietnamese_word(bad).as_deref(),
+            Some(good),
+            "autocorrect failed for {bad}"
+        );
+    }
+    // Pure ASCII / English words are NEVER touched by Vietnamese autocorrect
+    assert_eq!(autocorrect_vietnamese_word("hello"), None);
+    assert_eq!(autocorrect_vietnamese_word("build"), None);
+    assert_eq!(autocorrect_vietnamese_word("class"), None);
+
+    // End-to-end typing in Composition mode: `ddijhn ` -> `định `, `khoogn ` -> `không `
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        app_id: "test.app".to_owned(),
+        class_name: "TestView".to_owned(),
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut seq = 1u64;
+    for ch in "ddijhn".chars() {
+        let _ = eng.process_event(&focus, &ev(seq, KeyCode::Char(ch)));
+        seq += 1;
+    }
+    let committed = eng.process_event(&focus, &ev(seq, KeyCode::Space));
+    assert!(matches!(
+        committed,
+        ime_protocol::ImeAction::CommitComposition { ref text, .. } if text == "định "
+    ));
+}

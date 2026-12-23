@@ -6,11 +6,14 @@
 
 //! `core-ime`: Zero-dependency Vietnamese Input Method Engine.
 
+pub mod autocorrect;
 pub mod charset;
 pub mod dictionary;
 pub mod engine;
 pub mod smart_restore;
 pub mod tables;
+
+pub use autocorrect::autocorrect_vietnamese_word;
 
 pub use charset::{tcvn3_to_unicode, unicode_to_tcvn3, unicode_to_vni_windows};
 pub use dictionary::{BoundedDictionary, DictError};
