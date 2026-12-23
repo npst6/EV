@@ -275,6 +275,14 @@
               <td>Câm phím ở app quyền Admin (Windows UIPI)</td>
               <td>Ưu tiên TSF in-process (miễn nhiễm UIPI) &amp; báo rõ thay vì nuốt phím.</td>
             </tr>
+            <tr>
+              <td><strong>iPhone (iOS mặc định &amp; bàn phím thứ 3):</strong> Auto-Correct phá chữ, thiếu Telex mở rộng, đòi <em>Full Access</em> hoặc bị iOS Jetsam giết app (tràn RAM)</td>
+              <td><code>RequestsOpenAccess = false</code> (không đòi Full Access), trần từ điển cứng <strong>256 KiB</strong> chống Jetsam OOM, tự <code>PassThrough</code> ở <code>isSecureTextEntry</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Android (Gboard / Samsung / LabanKey):</strong> Samsung hay mất/nhảy dấu trên WebView; Gboard/LabanKey nặng RAM, có telemetry hoặc quảng cáo</td>
+              <td>Lõi Rust zero-dep siêu nhẹ, <strong>0 quyền mạng · 0 telemetry · 0 quảng cáo</strong>, <code>setComposingText</code> chuẩn + Snapshot Undo &amp; Smart Restore.</td>
+            </tr>
           </tbody>
         </table>
       </div>
