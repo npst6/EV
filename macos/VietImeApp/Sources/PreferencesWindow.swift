@@ -120,7 +120,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 660, height: 470),
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 396),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -181,7 +181,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             sidebar.topAnchor.constraint(equalTo: content.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 190),
+            sidebar.widthAnchor.constraint(equalToConstant: 156),
 
             vDivider.topAnchor.constraint(equalTo: content.topAnchor),
             vDivider.bottomAnchor.constraint(equalTo: content.bottomAnchor),
@@ -202,16 +202,20 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             buildAppsPage(),
             buildSystemPage(),
         ]
-        for v in tabViews {
+        for (idx, v) in tabViews.enumerated() {
             v.translatesAutoresizingMaskIntoConstraints = false
             v.isHidden = true
             detail.addSubview(v)
-            NSLayoutConstraint.activate([
-                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 28),
-                v.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -20),
-                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 24),
-                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -24),
-            ])
+            var constraints = [
+                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 18),
+                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 18),
+                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -18),
+            ]
+            if idx == 1 || idx == 2 {
+                // Table pages fill cleanly down to the bottom margin with zero dead gap
+                constraints.append(v.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -16))
+            }
+            NSLayoutConstraint.activate(constraints)
         }
         selectTab(0)
     }
@@ -275,19 +279,19 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.6.6 · Rust · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.6.8 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(footerLbl)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 44),
-            stack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12),
+            stack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 38),
+            stack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 10),
+            stack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -10),
 
-            footerLbl.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
-            footerLbl.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16),
+            footerLbl.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -12),
+            footerLbl.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 14),
         ])
     }
 
@@ -297,11 +301,11 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let s = NSStackView()
         s.orientation = .vertical
         s.alignment = .leading
-        s.spacing = 2
+        s.spacing = 1
         let t = NSTextField(labelWithString: title)
-        t.font = NSFont.systemFont(ofSize: 20, weight: .bold)
+        t.font = NSFont.systemFont(ofSize: 17, weight: .bold)
         let sub = NSTextField(labelWithString: subtitle)
-        sub.font = NSFont.systemFont(ofSize: 12)
+        sub.font = NSFont.systemFont(ofSize: 11.5)
         sub.textColor = .secondaryLabelColor
         s.addArrangedSubview(t)
         s.addArrangedSubview(sub)
@@ -311,7 +315,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func makeCard(rows: [NSView]) -> NSView {
         let card = NSView()
         card.wantsLayer = true
-        card.layer?.cornerRadius = 11
+        card.layer?.cornerRadius = 10
         card.layer?.borderWidth = 1
         card.layer?.borderColor = NSColor.separatorColor.cgColor
         card.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
@@ -325,10 +329,10 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         card.addSubview(stack)
 
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 4),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -4),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 2),
+            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -2),
+            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 12),
+            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -12),
         ])
 
         for (i, row) in rows.enumerated() {
@@ -348,7 +352,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func makeRow(title: String, subtitle: String? = nil, control: NSView) -> NSView {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let minH: CGFloat = subtitle == nil ? 40 : 48
+        let minH: CGFloat = subtitle == nil ? 34 : 42
         container.heightAnchor.constraint(greaterThanOrEqualToConstant: minH).isActive = true
 
         let textStack = NSStackView()
@@ -383,7 +387,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         return container
     }
 
-    private func wrapTable(_ table: NSTableView, height: CGFloat) -> NSView {
+    private func wrapTable(_ table: NSTableView, minHeight: CGFloat) -> NSView {
         let holder = NSView()
         holder.wantsLayer = true
         holder.layer?.cornerRadius = 10
@@ -391,7 +395,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         holder.layer?.borderColor = NSColor.separatorColor.cgColor
         holder.layer?.masksToBounds = true
         holder.translatesAutoresizingMaskIntoConstraints = false
-        holder.heightAnchor.constraint(equalToConstant: height).isActive = true
+        holder.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight).isActive = true
+        holder.setContentHuggingPriority(.defaultLow, for: .vertical)
 
         let scroll = NSScrollView()
         scroll.borderType = .noBorder
@@ -417,7 +422,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 14
+        page.spacing = 10
 
         page.addArrangedSubview(makePageHeader(title: "Cơ bản", subtitle: "Kiểu gõ, phím tắt chuyển đổi và quy tắc bỏ dấu tiếng Việt."))
 
@@ -459,9 +464,6 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         ])
         page.addArrangedSubview(card2)
         card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
-
-        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .vertical)
-        page.addArrangedSubview(spacer)
         return page
     }
 
@@ -469,7 +471,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 10
 
         page.addArrangedSubview(makePageHeader(title: "Gõ tắt", subtitle: "Tự động mở rộng từ viết tắt khi bấm phím Space."))
 
@@ -491,15 +493,16 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         inputRow.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
         let table = NSTableView()
-        let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = "Từ viết tắt"; c1.width = 115
-        let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = "Nội dung thay thế"; c2.width = 290
+        let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = "Từ viết tắt"; c1.width = 110
+        let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = "Nội dung thay thế"; c2.width = 285
         table.addTableColumn(c1); table.addTableColumn(c2)
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = true
         table.rowHeight = 24
         table.dataSource = self; table.delegate = self
         self.macroTable = table
 
-        let tblWrap = wrapTable(table, height: 225)
+        let tblWrap = wrapTable(table, minHeight: 160)
         page.addArrangedSubview(tblWrap)
         tblWrap.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
         return page
@@ -509,7 +512,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 10
 
         page.addArrangedSubview(makePageHeader(title: "Ứng dụng & Tương thích", subtitle: "Bảo vệ mật khẩu, Remote Desktop và danh sách loại trừ."))
 
@@ -521,10 +524,11 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         ])
         remotePop.selectItem(at: Int(min(state.remoteMode, 1)))
         remotePop.target = self; remotePop.action = #selector(generalChanged)
+        remotePop.widthAnchor.constraint(equalToConstant: 215).isActive = true
         self.remoteModePopUp = remotePop
         let card = makeCard(rows: [
             makeRow(title: "Bảo vệ ô mật khẩu", subtitle: "Tự PassThrough khi bật Secure Event Input", control: ok1),
-            makeRow(title: "Khi điều khiển máy khác (Remote / VM)", subtitle: "Chống xung đột 2 bộ gõ trên RDP, RustDesk, AnyDesk, VNC", control: remotePop),
+            makeRow(title: "Điều khiển từ xa (Remote / VM)", subtitle: "Chống đụng 2 bộ gõ trên RDP, RustDesk, VNC", control: remotePop),
         ])
         page.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -546,14 +550,15 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         pickRow.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
         let table = NSTableView()
-        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("app")); col.title = "Ứng dụng tự chuyển sang Tiếng Anh (Bypass)"; col.width = 400
+        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("app")); col.title = "Ứng dụng tự chuyển sang Tiếng Anh (Bypass)"; col.width = 395
         table.addTableColumn(col)
+        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = true
         table.rowHeight = 24
         table.dataSource = self; table.delegate = self
         self.bypassTable = table
 
-        let tblWrap = wrapTable(table, height: 155)
+        let tblWrap = wrapTable(table, minHeight: 120)
         page.addArrangedSubview(tblWrap)
         tblWrap.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
         return page
@@ -563,7 +568,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 10
 
         page.addArrangedSubview(makePageHeader(title: "Hệ thống & Công cụ", subtitle: "Khởi động cùng macOS, kiểu biểu tượng và chuyển mã."))
 
