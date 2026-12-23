@@ -20,11 +20,9 @@ use adapter_linux::{
 use ime_protocol::{KeyModifiers, LayoutConfig};
 
 fn main() {
-    let mut session = LinuxSession::new(
-        LayoutConfig::default(),
-        LinuxImeFrontend::IBus,
-        LinuxDisplayServer::Wayland,
-    );
+    let hw_cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+    let mut session =
+        LinuxSession::new(hw_cfg, LinuxImeFrontend::IBus, LinuxDisplayServer::Wayland);
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());

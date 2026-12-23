@@ -1,23 +1,30 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Native Linux Settings GUI for EV (~/.config/ev/config.json)."""
+"""Native Bilingual (VI/EN) Linux Settings GUI for EV (~/.config/ev/config.json, atomic save)."""
 
 from __future__ import annotations
 
 import json
+import locale
+import os
 import pathlib
+import subprocess
+import urllib.request
 import webbrowser
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 CFG_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json"
+ICON_PATH = pathlib.Path.home() / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps" / "ev.png"
 DEFAULTS = {
     "method": 0,
     "modernTone": 1,
     "vietnameseEnabled": True,
     "smartRestore": True,
+    "autoCorrect": True,
     "remoteMode": 0,
+    "uiLanguage": "auto",
 }
 
 
@@ -31,72 +38,102 @@ def load_cfg() -> dict:
     return cfg
 
 
+def is_english(lang: str) -> bool:
+    if lang == "en":
+        return True
+    if lang == "vi":
+        return False
+    sys_lang = (os.environ.get("LANG") or locale.getlocale()[0] or "vi").lower()
+    return not sys_lang.startswith("vi")
+
+
 def main() -> None:
     cfg = load_cfg()
-    root = tk.Tk()
-    root.title("EV — Cài đặt bộ gõ tiếng Việt")
-    root.geometry("430x300")
-    root.resizable(False, False)
+    en = is_english(str(cfg.get("uiLanguage", "auto")))
+    t = lambda vi, en_s: en_s if en else vi
 
-    frm = ttk.Frame(root, padding=16)
+    root = tk.Tk()
+    root.title(t("Cài đặt EV", "EV Settings"))
+    root.geometry("460x375")
+    root.resizable(False, False)
+    if ICON_PATH.exists():
+        try:
+            root.iconphoto(True, tk.PhotoImage(file=str(ICON_PATH)))
+        except Exception:
+            pass
+
+    frm = ttk.Frame(root, padding=18)
     frm.pack(fill="both", expand=True)
 
     enabled_var = tk.BooleanVar(value=bool(cfg["vietnameseEnabled"]))
     modern_var = tk.BooleanVar(value=bool(cfg["modernTone"]))
     smart_var = tk.BooleanVar(value=bool(cfg["smartRestore"]))
-    method_var = tk.StringVar(value=["Telex (mở rộng)", "VNI", "VIQR"][min(int(cfg["method"]), 2)])
-    remote_var = tk.StringVar(
-        value=["Tự nhường máy kia (PassThrough)", "Gõ tại máy này (SafeCommit)"][
-            min(int(cfg["remoteMode"]), 1)
-        ]
-    )
+    ac_var = tk.BooleanVar(value=bool(cfg["autoCorrect"]))
+    methods = ["Telex", "VNI", "VIQR"]
+    method_var = tk.StringVar(value=methods[min(int(cfg["method"]), 2)])
+    remotes = [
+        t("Tự nhường máy kia (PassThrough)", "Yield to Remote (PassThrough)"),
+        t("Gõ tại máy này (SafeCommit)", "Type Locally (SafeCommit)"),
+    ]
+    remote_var = tk.StringVar(value=remotes[min(int(cfg["remoteMode"]), 1)])
+    langs = [t("Theo hệ điều hành", "Follow System"), "Tiếng Việt", "English"]
+    lang_idx = 1 if cfg.get("uiLanguage") == "vi" else (2 if cfg.get("uiLanguage") == "en" else 0)
+    lang_var = tk.StringVar(value=langs[lang_idx])
 
-    ttk.Checkbutton(frm, text="Bật gõ tiếng Việt", variable=enabled_var).grid(
+    ttk.Checkbutton(frm, text=t("Bật gõ Tiếng Việt", "Enable Vietnamese Input"), variable=enabled_var).grid(
         row=0, column=0, columnspan=2, sticky="w", pady=4
     )
-    ttk.Label(frm, text="Kiểu gõ:").grid(row=1, column=0, sticky="w", pady=6)
-    ttk.Combobox(
-        frm,
-        textvariable=method_var,
-        values=["Telex (mở rộng)", "VNI", "VIQR"],
-        state="readonly",
-        width=26,
-    ).grid(row=1, column=1, sticky="e", pady=6)
-
-    ttk.Checkbutton(frm, text="Đặt dấu kiểu mới (hoà, khoẻ, thuý)", variable=modern_var).grid(
-        row=2, column=0, columnspan=2, sticky="w", pady=4
+    ttk.Label(frm, text=t("Kiểu gõ:", "Input Method:")).grid(row=1, column=0, sticky="w", pady=6)
+    ttk.Combobox(frm, textvariable=method_var, values=methods, state="readonly", width=26).grid(
+        row=1, column=1, sticky="e", pady=6
     )
-    ttk.Checkbutton(
-        frm, text="Smart Restore (tự giữ tiếng Anh, code, URL)", variable=smart_var
-    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=4)
 
-    ttk.Label(frm, text="Remote / VM:").grid(row=4, column=0, sticky="w", pady=6)
-    ttk.Combobox(
+    ttk.Checkbutton(
+        frm, text=t("Đặt dấu kiểu mới (hoà, khoẻ, thuý)", "Modern tone placement (hoà, khoẻ, thuý)"), variable=modern_var
+    ).grid(row=2, column=0, columnspan=2, sticky="w", pady=4)
+    ttk.Checkbutton(
         frm,
-        textvariable=remote_var,
-        values=["Tự nhường máy kia (PassThrough)", "Gõ tại máy này (SafeCommit)"],
-        state="readonly",
-        width=26,
-    ).grid(row=4, column=1, sticky="e", pady=6)
+        text=t("Smart Restore (176.634 từ Tiếng Anh & code)", "Smart Restore (176,634 English & code words)"),
+        variable=smart_var,
+    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=4)
+    ttk.Checkbutton(
+        frm,
+        text=t("Tự động sửa lỗi chính tả (20.760 âm tiết)", "Vietnamese Auto-Correct (20,760 syllables)"),
+        variable=ac_var,
+    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=4)
+
+    ttk.Label(frm, text="Remote / VM:").grid(row=5, column=0, sticky="w", pady=6)
+    ttk.Combobox(frm, textvariable=remote_var, values=remotes, state="readonly", width=26).grid(
+        row=5, column=1, sticky="e", pady=6
+    )
+
+    ttk.Label(frm, text=t("Ngôn ngữ ứng dụng:", "App Language:")).grid(row=6, column=0, sticky="w", pady=6)
+    ttk.Combobox(frm, textvariable=lang_var, values=langs, state="readonly", width=26).grid(
+        row=6, column=1, sticky="e", pady=6
+    )
+
+    status_var = tk.StringVar(value="")
 
     def save() -> None:
         CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        li = langs.index(lang_var.get())
         out = {
             "vietnameseEnabled": enabled_var.get(),
-            "method": ["Telex (mở rộng)", "VNI", "VIQR"].index(method_var.get()),
+            "method": methods.index(method_var.get()),
             "modernTone": 1 if modern_var.get() else 0,
             "smartRestore": smart_var.get(),
-            "remoteMode": [
-                "Tự nhường máy kia (PassThrough)",
-                "Gõ tại máy này (SafeCommit)",
-            ].index(remote_var.get()),
+            "autoCorrect": ac_var.get(),
+            "remoteMode": remotes.index(remote_var.get()),
+            "uiLanguage": "vi" if li == 1 else ("en" if li == 2 else "auto"),
         }
-        CFG_PATH.write_text(json.dumps(out, indent=2), encoding="utf-8")
-        messagebox.showinfo("EV", "Đã lưu cấu hình EV.")
+        tmp = CFG_PATH.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        os.replace(tmp, CFG_PATH)
+        status_var.set(t("✓ Đã lưu cấu hình EV.", "✓ EV settings saved."))
 
     def check_update() -> None:
-        import subprocess
-        import urllib.request
+        status_var.set(t("Đang kiểm tra cập nhật…", "Checking for updates…"))
+        root.update_idletasks()
         try:
             req = urllib.request.Request(
                 "https://api.github.com/repos/npst6/EV/releases/latest",
@@ -105,9 +142,13 @@ def main() -> None:
             with urllib.request.urlopen(req, timeout=8) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 tag = data.get("tag_name", "latest")
+            status_var.set(t(f"Bản mới nhất trên GitHub: {tag}", f"Latest on GitHub: {tag}"))
             if messagebox.askyesno(
                 "EV Auto-Update",
-                f"Phiên bản mới nhất trên GitHub: {tag}.\nBạn có muốn tự động tải và cập nhật ngay không?",
+                t(
+                    f"Phiên bản mới nhất trên GitHub: {tag}.\nTải xuống, xác thực SHA-256 và cập nhật ngay?",
+                    f"Latest release on GitHub: {tag}.\nDownload, verify SHA-256, and update now?",
+                ),
             ):
                 subprocess.Popen(
                     [
@@ -117,18 +158,22 @@ def main() -> None:
                     ]
                 )
         except Exception:
+            status_var.set(t("Không kết nối được GitHub.", "Could not reach GitHub."))
             webbrowser.open("https://github.com/npst6/EV/releases/latest")
 
     btn_row = ttk.Frame(frm)
-    btn_row.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(18, 8))
-    ttk.Button(btn_row, text="Cập nhật tự động…", command=check_update).pack(side="left")
-    ttk.Button(btn_row, text="Lưu cài đặt", command=save).pack(side="right")
+    btn_row.grid(row=7, column=0, columnspan=2, sticky="ew", pady=(14, 6))
+    ttk.Button(btn_row, text=t("Kiểm tra cập nhật…", "Check Updates…"), command=check_update).pack(side="left")
+    ttk.Button(btn_row, text=t("Lưu cài đặt", "Save Settings"), command=save).pack(side="right")
 
+    ttk.Label(frm, textvariable=status_var, foreground="#2e7d32").grid(
+        row=8, column=0, columnspan=2, sticky="w", pady=(2, 4)
+    )
     ttk.Label(
         frm,
-        text="EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung",
+        text="EV · 197,394 Offline Words · Copyright © 2026 Nguyen Phuc Son Tung",
         foreground="gray",
-    ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    ).grid(row=9, column=0, columnspan=2, sticky="w")
 
     root.mainloop()
 
