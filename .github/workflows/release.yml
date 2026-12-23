@@ -54,11 +54,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build adapter-linux release
-        run: cargo build --release -p adapter-linux
+      - name: Build adapter-linux release & ev-ime-daemon
+        run: cargo build --release -p adapter-linux --bins --lib
       - name: Stage Linux tarball
         run: |
           mkdir -p dist/EV-linux
+          cp target/release/ev-ime-daemon dist/EV-linux/
           cp target/release/libadapter_linux.so dist/EV-linux/
           cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/EV-linux/
           cp packaging/linux/snapcraft.yaml dist/EV-linux/

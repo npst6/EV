@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO="npst6/EV"
+ARCHIVE="EV-linux-x86_64.tar.gz"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+echo "==> Downloading $ARCHIVE from GitHub Releases ($REPO)..."
+curl -fsSL "https://github.com/${REPO}/releases/latest/download/${ARCHIVE}" -o "$TMP_DIR/$ARCHIVE"
+
+tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/metainfo"
+install -m 755 "$TMP_DIR/EV-linux/ev-ime-daemon" "$HOME/.local/bin/ev-ime-daemon"
+install -m 644 "$TMP_DIR/EV-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
+install -m 644 "$TMP_DIR/EV-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
+
+echo ""
+echo "Installed EV daemon -> $HOME/.local/bin/ev-ime-daemon"
+echo "Library             -> $HOME/.local/lib/libadapter_linux.so"
