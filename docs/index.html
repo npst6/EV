@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>EV — Bộ gõ tiếng Việt viết bằng Rust</title>
   <meta name="description" content="EV — Bộ gõ tiếng Việt đa nền tảng viết bằng Rust. 100% offline, không telemetry, chống xóa lan, chống đúp chữ trên macOS, Windows, Linux & Mobile." />
+  <meta property="og:title" content="EV — Bộ gõ tiếng Việt viết bằng Rust" />
+  <meta property="og:description" content="100% offline, không xóa lan, không đúp chữ, mã nguồn mở MIT/Apache-2.0." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://npst6.github.io/EV/" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23111113'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%23ffffff' font-family='system-ui,sans-serif' font-size='28' font-weight='800'%3EEV%3C/text%3E%3C/svg%3E" />
   <style>
     :root {
       --bg: #ffffff;
@@ -211,6 +216,18 @@
       </div>
     </section>
 
+    <section id="try">
+      <h2>Gõ thử Telex ngay trên trình duyệt</h2>
+      <div class="card">
+        <input id="demo-input" type="text" autocomplete="off" spellcheck="false"
+          placeholder="Thử gõ: tieengs vieetj, dduwowngf, hoaf, coool, saww, struct..."
+          style="width:100%;padding:14px 16px;font-size:16px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);outline:none;" />
+        <p class="install-note" style="margin-top:10px;">
+          Gợi ý thử: <code>vieetj</code> → <strong>việt</strong> · <code>dduwowngf</code> → <strong>đường</strong> · <code>coool</code> → <strong>cool</strong> · <code>saww</code> → <strong>saw</strong> · <code>struct</code> → <strong>struct</strong> (Smart Restore).
+        </p>
+      </div>
+    </section>
+
     <section id="compare">
       <h2>Giải quyết tận gốc nhược điểm của bộ gõ truyền thống</h2>
       <div class="table-wrap">
@@ -325,6 +342,23 @@
         copyBtn.textContent = "Copied!";
         setTimeout(() => (copyBtn.textContent = "Copy"), 1500);
       } catch (_) {}
+    });
+
+    // Lightweight Telex preview sandbox matching EV rules (demo only)
+    const DEMO_MAP = {
+      vieetj: "việt", tieengs: "tiếng", dduwowngf: "đường", nguwowif: "người",
+      hoaf: "hoà", khoer: "khoẻ", thuys: "thuý", nguyeenx: "nguyễn",
+      coool: "cool", saww: "saw", noww: "now", seee: "see",
+      thuoswng: "thướng", nguoifw: "người", giuwax: "giữa", quas: "quá"
+    };
+    const demoInput = document.getElementById("demo-input");
+    demoInput.addEventListener("input", () => {
+      const val = demoInput.value;
+      const replaced = val.replace(/\b([a-zA-Z]+)(\s)$/g, (m, w, sp) => {
+        const hit = DEMO_MAP[w.toLowerCase()];
+        return hit ? hit + sp : m;
+      });
+      if (replaced !== val) demoInput.value = replaced;
     });
   </script>
 </body>

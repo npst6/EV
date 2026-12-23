@@ -10,6 +10,10 @@ rust-version.workspace = true
 [lib]
 crate-type = ["lib", "staticlib", "cdylib"]
 
+[[bin]]
+name = "EV"
+path = "src/bin/ev.rs"
+
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }

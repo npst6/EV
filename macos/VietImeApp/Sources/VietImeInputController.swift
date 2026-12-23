@@ -78,6 +78,14 @@ final class VietImeInputController: IMKInputController {
         guard let event = event, event.type == .keyDown else {
             return false
         }
+        // Global instant hotkey: Ctrl+Option+E toggles Vietnamese [V] <-> English [E]
+        let mods = event.modifierFlags.intersection([.control, .option, .command])
+        if mods == [.control, .option], event.charactersIgnoringModifiers?.lowercased() == "e" {
+            config.vietnameseEnabled.toggle()
+            config.save()
+            commitComposition(sender)
+            return true
+        }
         if !config.vietnameseEnabled {
             return false
         }

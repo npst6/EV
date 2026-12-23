@@ -32,12 +32,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build adapter-win release
-        run: cargo build --release -p adapter-win
+      - name: Build adapter-win release & EV.exe
+        run: cargo build --release -p adapter-win --bins --lib
       - name: Stage Windows release archive
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/EV-windows | Out-Null
+          Copy-Item target/release/EV.exe dist/EV-windows/
           Copy-Item target/release/adapter_win.dll dist/EV-windows/
           Copy-Item crates/adapter-win/include/vietime_win.h dist/EV-windows/
           Copy-Item packaging/windows/AppxManifest.xml dist/EV-windows/
