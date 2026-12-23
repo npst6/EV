@@ -12,6 +12,7 @@ struct EVPrefsState {
     var smartRestore: Bool
     var macroEnabled: Bool
     var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = Colored badge
+    var remoteMode: UInt8 // 0 = PassThroughToRemote, 1 = LocalSafeCommit
     var toggleHotkey: String
     var macros: [String: String]
     var bypassApps: [String]
@@ -92,6 +93,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var macroEnabledSwitch: NSSwitch?
     private var launchAtLoginSwitch: NSSwitch?
     private var badgeStylePopUp: NSPopUpButton?
+    private var remoteModePopUp: NSPopUpButton?
 
     private var macroKeyField: NSTextField?
     private var macroValField: NSTextField?
@@ -512,10 +514,17 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         page.addArrangedSubview(makePageHeader(title: "Ứng dụng & Tương thích", subtitle: "Bảo vệ mật khẩu, Remote Desktop và danh sách loại trừ."))
 
         let ok1 = NSTextField(labelWithString: "Luôn bật"); ok1.textColor = .systemGreen; ok1.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-        let ok2 = NSTextField(labelWithString: "Tự động"); ok2.textColor = .systemGreen; ok2.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        let remotePop = NSPopUpButton(frame: .zero, pullsDown: false)
+        remotePop.addItems(withTitles: [
+            "Tự nhường máy kia (PassThrough)",
+            "Gõ tại máy này (SafeCommit)",
+        ])
+        remotePop.selectItem(at: Int(min(state.remoteMode, 1)))
+        remotePop.target = self; remotePop.action = #selector(generalChanged)
+        self.remoteModePopUp = remotePop
         let card = makeCard(rows: [
             makeRow(title: "Bảo vệ ô mật khẩu", subtitle: "Tự PassThrough khi bật Secure Event Input", control: ok1),
-            makeRow(title: "Remote Desktop an toàn", subtitle: "Tự SafeCommit cho RDP, RustDesk, AnyDesk, VNC", control: ok2),
+            makeRow(title: "Khi điều khiển máy khác (Remote / VM)", subtitle: "Chống xung đột 2 bộ gõ trên RDP, RustDesk, AnyDesk, VNC", control: remotePop),
         ])
         page.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -620,6 +629,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         state.macroEnabled = (macroEnabledSwitch?.state == .on)
         state.launchAtLogin = (launchAtLoginSwitch?.state == .on)
         state.badgeStyle = UInt8(max(0, badgeStylePopUp?.indexOfSelectedItem ?? 0))
+        state.remoteMode = UInt8(max(0, remoteModePopUp?.indexOfSelectedItem ?? 0))
         let hkIdx = max(0, min(hotkeyPopUp?.indexOfSelectedItem ?? 0, hotkeys.count - 1))
         state.toggleHotkey = hotkeys[hkIdx]
         onApply?(state)

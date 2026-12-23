@@ -57,6 +57,16 @@ pub enum TonePlacement {
     Classic,
 }
 
+/// How EV behaves when the active foreground window is a Remote Desktop / VM / screen-share client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RemoteCommitPolicy {
+    /// Yield to the remote host's IME (`PassThrough` raw keys) so local and remote IMEs never collide.
+    #[default]
+    PassThroughToRemote,
+    /// Compose locally and emit full syllable chunks (`SafeCommit`) for clean remote hosts without a Vietnamese IME.
+    LocalSafeCommit,
+}
+
 /// Engine runtime configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutConfig {
@@ -73,6 +83,8 @@ pub struct LayoutConfig {
     pub clipboard_fallback_allowed: bool,
     /// Maximum tolerated OS round-trip latency (ms) before resetting composition in legacy/remote mode.
     pub max_lag_ms: u32,
+    /// Behavior when typing into Remote Desktop / VM / screen-share windows.
+    pub remote_policy: RemoteCommitPolicy,
 }
 
 impl Default for LayoutConfig {
@@ -85,6 +97,7 @@ impl Default for LayoutConfig {
             max_dict_bytes: 512 * 1024, // 512 KiB safe default for iOS Keyboard Extension
             clipboard_fallback_allowed: false,
             max_lag_ms: 250,
+            remote_policy: RemoteCommitPolicy::PassThroughToRemote,
         }
     }
 }

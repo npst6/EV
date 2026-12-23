@@ -104,8 +104,26 @@ fn win_tsf_and_uipi_and_rdp_and_clipboard_guards() {
         WinDirective::UipiElevatedPassThrough { hwnd: 200, .. }
     ));
 
-    // 3. RDP (mstsc.exe) -> SafeCommit
+    // 3. RDP (mstsc.exe) -> default PassThroughToRemote (prevents double-IME), opt-in LocalSafeCommit
     uipi.store(false, Ordering::SeqCst);
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 300,
+        process_name: "mstsc.exe".to_owned(),
+        class_name: "TscShellContainerClass".to_owned(),
+        tsf_available: false,
+    });
+    assert_eq!(session.active_commit_mode(), CommitMode::PassThrough);
+    assert_eq!(
+        session.handle_key(&key_ch('a', 190)),
+        WinDirective::PassThrough
+    );
+
+    // Switch to opt-in LocalSafeCommit for clean remote server without Vietnamese IME
+    session.set_config(LayoutConfig {
+        clipboard_fallback_allowed: true,
+        remote_policy: ime_protocol::RemoteCommitPolicy::LocalSafeCommit,
+        ..LayoutConfig::default()
+    });
     let _ = session.on_focus_changed(&WinFocusInfo {
         hwnd: 300,
         process_name: "mstsc.exe".to_owned(),

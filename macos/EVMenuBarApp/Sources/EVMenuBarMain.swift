@@ -14,9 +14,31 @@ private struct EVMenuConfig: Codable {
     var smartRestore: Bool = true
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
+    var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
     var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
+
+    enum CodingKeys: String, CodingKey {
+        case method, modernTone, vietnameseEnabled, smartRestore, macroEnabled
+        case badgeStyle, remoteMode, toggleHotkey, macros, bypassApps
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        method = try c.decodeIfPresent(UInt8.self, forKey: .method) ?? 0
+        modernTone = try c.decodeIfPresent(UInt8.self, forKey: .modernTone) ?? 1
+        vietnameseEnabled = try c.decodeIfPresent(Bool.self, forKey: .vietnameseEnabled) ?? true
+        smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
+        macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
+        badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
+        remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
+        toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
+        macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
+        bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
+    }
 
     static var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -60,6 +82,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let h = h {
             vietime_mac_set_legacy_mode(h, 1)
             vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
+            vietime_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
             if config.macroEnabled {
                 loadMacrosIntoEngine()
@@ -455,6 +478,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             smartRestore: config.smartRestore,
             macroEnabled: config.macroEnabled,
             badgeStyle: config.badgeStyle,
+            remoteMode: config.remoteMode,
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
             bypassApps: config.bypassApps
@@ -469,12 +493,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.smartRestore = st.smartRestore
                 self.config.macroEnabled = st.macroEnabled
                 self.config.badgeStyle = st.badgeStyle
+                self.config.remoteMode = st.remoteMode
                 self.config.toggleHotkey = st.toggleHotkey
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
                 self.setLaunchAtLogin(st.launchAtLogin)
                 if let h = self.handle {
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
+                    vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
                 self.applyAndSave()
                 if st.macroEnabled {

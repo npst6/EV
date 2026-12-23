@@ -118,6 +118,18 @@ fn imk_session_auto_switches_remote_desktop_to_safe_commit_and_handles_hotkeys()
         MacImkSession::with_detector(LayoutConfig::default(), MockSecureInput { enabled: secure });
     let _ = session.on_focus_changed("com.microsoft.rdc.macos", "RDPView");
 
+    // Default policy (PassThroughToRemote): yields raw keys so remote host's IME never double-processes
+    assert_eq!(
+        session.handle_key(&char_event('a', 10)),
+        MacImkDirective::PassThrough
+    );
+
+    // Opt-in LocalSafeCommit (for clean remote hosts without Vietnamese IME)
+    session.set_config(LayoutConfig {
+        remote_policy: ime_protocol::RemoteCommitPolicy::LocalSafeCommit,
+        ..LayoutConfig::default()
+    });
+
     // In SafeCommit mode, mid-word keystrokes buffer as HandledNoOp until Space emits InsertText
     for (i, ch) in "vieetj".chars().enumerate() {
         let d = session.handle_key(&char_event(ch, (i as u64 + 1) * 10));

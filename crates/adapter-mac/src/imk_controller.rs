@@ -41,15 +41,24 @@ pub const NS_MOD_CONTROL: u64 = 1 << 18;
 pub const NS_MOD_OPTION: u64 = 1 << 19;
 pub const NS_MOD_COMMAND: u64 = 1 << 20;
 
-/// Known macOS remote-desktop / screen-share client bundle IDs where `SafeCommit` is preferred.
-const REMOTE_DESKTOP_BUNDLES: [&str; 7] = [
+/// Known macOS remote-desktop / VM / screen-share client bundle IDs.
+const REMOTE_DESKTOP_BUNDLES: [&str; 16] = [
     "com.microsoft.rdc.macos",
     "com.microsoft.rdc.osx",
+    "com.microsoft.rdc.mac",
     "com.carriez.flutter_hbb",
+    "com.rustdesk.RustDesk",
     "com.philandro.anydesk",
     "com.teamviewer.TeamViewer",
     "com.realvnc.vncviewer",
+    "org.tigervnc.tigervnc",
     "com.apple.ScreenSharing",
+    "tv.parsec.www",
+    "com.moonlight-stream.Moonlight",
+    "com.utmapp.UTM",
+    "com.parallels.desktop.console",
+    "com.vmware.fusion",
+    "org.virtualbox.app.VirtualBoxVM",
 ];
 
 /// Returns `true` if `bundle_id` belongs to a known remote desktop / VM / screen-share client.
@@ -252,10 +261,16 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         out
     }
 
-    /// Update input method / tone placement live (e.g., from macOS Input Method menu).
+    /// Update input method / tone placement / remote policy live.
     pub fn set_config(&mut self, config: LayoutConfig) {
         self.engine.reset_word();
         self.engine.set_config(config);
+        if self.focus.is_remote_session {
+            self.focus.commit_mode = match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            };
+        }
     }
 
     /// Called on `IMKInputController::activateServer(_:)` / client switch / mouse caret move.
@@ -271,7 +286,10 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         let is_remote = is_remote_desktop_bundle(bundle_id);
         self.focus.is_remote_session = is_remote;
         self.focus.commit_mode = if is_remote {
-            CommitMode::SafeCommit
+            match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            }
         } else if self.prefer_legacy_inject {
             CommitMode::LegacyInject
         } else {

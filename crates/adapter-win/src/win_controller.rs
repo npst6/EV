@@ -30,15 +30,19 @@ pub const VK_RIGHT: u16 = 0x27;
 pub const VK_DOWN: u16 = 0x28;
 pub const VK_DELETE: u16 = 0x2E;
 
-/// Known Windows remote desktop / VM client executable names where `SafeCommit` is preferred.
-const REMOTE_WIN_PROCESSES: [&str; 7] = [
+/// Known Windows remote desktop / VM client executable names.
+const REMOTE_WIN_PROCESSES: [&str; 11] = [
     "mstsc.exe",
+    "msrdc.exe",
     "rustdesk.exe",
     "anydesk.exe",
     "teamviewer.exe",
     "vncviewer.exe",
+    "parsecd.exe",
+    "moonlight.exe",
     "vmware.exe",
     "virtualboxvm.exe",
+    "ultraviewer_desktop.exe",
 ];
 
 #[must_use]
@@ -167,6 +171,18 @@ impl<P: WinOsProbe> WinSession<P> {
         self.focus.commit_mode
     }
 
+    /// Update input method / tone placement / remote policy live.
+    pub fn set_config(&mut self, config: LayoutConfig) {
+        self.engine.reset_word();
+        self.engine.set_config(config);
+        if self.focus.is_remote_session && !self.focus.is_secure_input {
+            self.focus.commit_mode = match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            };
+        }
+    }
+
     /// Called on `WM_SETFOCUS` / `EVENT_SYSTEM_FOREGROUND` / TSF `OnSetFocus`.
     pub fn on_focus_changed(&mut self, info: &WinFocusInfo) -> u64 {
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
@@ -181,7 +197,10 @@ impl<P: WinOsProbe> WinSession<P> {
         self.focus.commit_mode = if self.focus.is_secure_input {
             CommitMode::PassThrough
         } else if is_remote {
-            CommitMode::SafeCommit
+            match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            }
         } else if info.tsf_available {
             CommitMode::Composition
         } else {
