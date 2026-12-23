@@ -38,5 +38,30 @@ if [ -f "$TMP_DIR/EV-linux/ev.desktop" ]; then
     install -m 644 "$TMP_DIR/EV-linux/ev.desktop" "$HOME/.config/autostart/ev.desktop"
 fi
 
+# Register systemd --user service for automatic startup after reboot (X11 & Wayland)
+mkdir -p "$HOME/.config/systemd/user"
+if [ -f "$TMP_DIR/EV-linux/ev-ime.service" ]; then
+    install -m 644 "$TMP_DIR/EV-linux/ev-ime.service" "$HOME/.config/systemd/user/ev-ime.service"
+else
+    cat > "$HOME/.config/systemd/user/ev-ime.service" <<'EOF'
+[Unit]
+Description=EV Vietnamese Input Method Daemon (Offline Rust IME)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ev-ime-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+EOF
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload 2>/dev/null || true
+    systemctl --user enable --now ev-ime.service 2>/dev/null || true
+fi
+
 echo ""
-echo "Installed EV -> $HOME/.local/bin/ev-ime-daemon (launcher & autostart registered)."
+echo "Installed EV -> $HOME/.local/bin/ev-ime-daemon (XDG autostart + systemd --user enabled)."

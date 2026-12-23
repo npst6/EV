@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # Native Windows Settings GUI for EV (zero external dependencies; reads/writes %APPDATA%\EV\config.json)
 
@@ -30,7 +30,7 @@ if (Test-Path $cfgPath) {
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = "EV — Cài đặt bộ gõ tiếng Việt"
-$form.Size = New-Object System.Drawing.Size(440, 355)
+$form.Size = New-Object System.Drawing.Size(440, 395)
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 $form.StartPosition = "CenterScreen"
@@ -78,9 +78,23 @@ $cbRemote.SelectedIndex = [Math]::Min([Math]::Max($cfg.remoteMode, 0), 1)
 $cbRemote.Location = New-Object System.Drawing.Point(190, 162)
 $cbRemote.Width = 210
 
+$btnAdmin = New-Object System.Windows.Forms.Button
+$btnAdmin.Text = "Tự chạy quyền Admin khi mở máy"
+$btnAdmin.Location = New-Object System.Drawing.Point(20, 200)
+$btnAdmin.Size = New-Object System.Drawing.Size(380, 30)
+$btnAdmin.Add_Click({
+    $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.exe"
+    $dir = Split-Path $exe
+    if (Test-Path $exe) {
+        $cmd = "`$a=New-ScheduledTaskAction -Execute '$exe' -WorkingDirectory '$dir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$($env:USERNAME)'; `$p=New-ScheduledTaskPrincipal -UserId '$($env:USERNAME)' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName 'EV-AutoStart-Admin' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null"
+        Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$cmd`"" -Wait
+        [System.Windows.Forms.MessageBox]::Show("Đã đăng ký EV tự động khởi chạy quyền Admin sau mỗi lần mở máy.", "EV") | Out-Null
+    }
+})
+
 $btnUpdate = New-Object System.Windows.Forms.Button
 $btnUpdate.Text = "Cập nhật tự động…"
-$btnUpdate.Location = New-Object System.Drawing.Point(20, 224)
+$btnUpdate.Location = New-Object System.Drawing.Point(20, 244)
 $btnUpdate.Size = New-Object System.Drawing.Size(160, 32)
 $btnUpdate.Add_Click({
     try {
@@ -96,7 +110,7 @@ $btnUpdate.Add_Click({
 
 $btnSave = New-Object System.Windows.Forms.Button
 $btnSave.Text = "Lưu cài đặt"
-$btnSave.Location = New-Object System.Drawing.Point(280, 224)
+$btnSave.Location = New-Object System.Drawing.Point(280, 244)
 $btnSave.Size = New-Object System.Drawing.Size(120, 32)
 $btnSave.Add_Click({
     $cfg.vietnameseEnabled = $chkEnabled.Checked
@@ -111,8 +125,8 @@ $btnSave.Add_Click({
 $lblFoot = New-Object System.Windows.Forms.Label
 $lblFoot.Text = "EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung"
 $lblFoot.ForeColor = [System.Drawing.Color]::Gray
-$lblFoot.Location = New-Object System.Drawing.Point(20, 278)
+$lblFoot.Location = New-Object System.Drawing.Point(20, 298)
 $lblFoot.AutoSize = $true
 
-$form.Controls.AddRange(@($chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $lblRemote, $cbRemote, $btnUpdate, $btnSave, $lblFoot))
+$form.Controls.AddRange(@($chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $lblRemote, $cbRemote, $btnAdmin, $btnUpdate, $btnSave, $lblFoot))
 [void]$form.ShowDialog()

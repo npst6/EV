@@ -30,9 +30,34 @@ pkill -f "EV.app/Contents/MacOS/EV" 2>/dev/null || true
 rm -rf "/Applications/EV.app"
 cp -R "$MOUNT_POINT/EV.app" "/Applications/EV.app"
 
-echo "==> Launching EV.app (look for the red 'V' icon in your top-right menu bar)..."
+echo "==> Registering LaunchAgent for automatic startup after reboot..."
+PLIST_DIR="$HOME/Library/LaunchAgents"
+PLIST_PATH="$PLIST_DIR/io.github.npst6.ev.plist"
+mkdir -p "$PLIST_DIR"
+cat > "$PLIST_PATH" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>io.github.npst6.ev</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Applications/EV.app/Contents/MacOS/EV</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <false/>
+</dict>
+</plist>
+EOF
+launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
+launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
+
+echo "==> Launching EV.app (look for the 'V' icon in your top-right menu bar)..."
 open "/Applications/EV.app"
 
 echo ""
-echo "Installed & launched /Applications/EV.app"
-echo "Toggle Vietnamese/English: Ctrl+Option+E (keep Apple keyboard on ABC)."
+echo "Installed & launched /Applications/EV.app (auto-start after reboot enabled)."
+echo "Toggle Vietnamese/English: Option+Z (keep Apple keyboard on ABC)."

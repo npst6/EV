@@ -62,12 +62,46 @@ if (Test-Path $ExePath) {
     }
     Write-Host "==> Created Start Menu & Desktop shortcuts with EV icon"
 
-    # Register auto-start with Windows (current user, no Admin needed)
-    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -Value "`"$ExePath`""
-    Write-Host "==> Registered auto-start with Windows (HKCU Run)"
+    # Register auto-start with Windows: prefer Scheduled Task with RunLevel Highest (Admin, 0 UAC on reboot),
+    # falling back cleanly to HKCU Run if user declines UAC.
+    $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $TaskName = "EV-AutoStart-Admin"
+    $AdminTaskRegistered = $false
+    if ($IsAdmin) {
+        try {
+            $Action = New-ScheduledTaskAction -Execute $ExePath -WorkingDirectory $InstallDir
+            $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+            $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+            $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
+            Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
+            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
+            $AdminTaskRegistered = $true
+            Write-Host "==> Registered Admin Auto-Start Task ($TaskName, RunLevel Highest)"
+        } catch {
+            Write-Warning "Could not register Scheduled Task; falling back to HKCU Run: $_"
+        }
+    } else {
+        try {
+            $RegCmd = "`$a=New-ScheduledTaskAction -Execute '$ExePath' -WorkingDirectory '$InstallDir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$($env:USERNAME)'; `$p=New-ScheduledTaskPrincipal -UserId '$($env:USERNAME)' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName '$TaskName' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null; Start-ScheduledTask -TaskName '$TaskName'"
+            $proc = Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$RegCmd`"" -Wait -PassThru
+            if ($proc.ExitCode -eq 0) {
+                Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
+                $AdminTaskRegistered = $true
+                Write-Host "==> Registered & Started EV with Admin privileges (RunLevel Highest)"
+            }
+        } catch {
+            Write-Host "==> UAC declined; registering standard user auto-start (HKCU Run)"
+        }
+    }
 
     & $ExePath --self-test
-    Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
+    if (-not $AdminTaskRegistered) {
+        Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -Value "`"$ExePath`""
+        Write-Host "==> Registered auto-start with Windows (HKCU Run)"
+        Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
+    } elseif ($IsAdmin) {
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+    }
     Write-Host "==> Started EV in Windows System Tray (Alt+Z to toggle V/E)!"
 }
 

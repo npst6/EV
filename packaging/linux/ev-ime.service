@@ -1,0 +1,12 @@
+[Unit]
+Description=EV Vietnamese Input Method Daemon (Offline Rust IME)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/ev-ime-daemon
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

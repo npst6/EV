@@ -71,6 +71,7 @@ jobs:
           cp packaging/linux/ev.png dist/EV-linux/
           cp packaging/linux/ev.xml dist/EV-linux/
           cp packaging/linux/ev.desktop dist/EV-linux/
+          cp packaging/linux/ev-ime.service dist/EV-linux/
           cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/EV-linux/
           cp packaging/linux/snapcraft.yaml dist/EV-linux/
           cp LICENSE-MIT LICENSE-APACHE NOTICE dist/EV-linux/
