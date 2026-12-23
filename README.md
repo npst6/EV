@@ -1,10 +1,15 @@
 # EV
 
-Bộ gõ tiếng Việt đa nền tảng viết bằng **Rust** (`zero-dependency` core, 100% offline, không telemetry).
+[![CI](https://github.com/npst6/EV/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/EV/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/npst6/EV?display_name=tag&color=e53935)](https://github.com/npst6/EV/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](COPYRIGHT)
+[![Website](https://img.shields.io/badge/web-npst6.github.io%2FEV-success.svg)](https://npst6.github.io/EV/)
 
-- **Tải trực tiếp (GitHub Releases):** https://github.com/npst6/EV/releases/latest
-- **Tác giả:** Nguyen Phuc Son Tung (`npst66@gmail.com`)
-- **Bản quyền:** Copyright © 2026 Nguyen Phuc Son Tung — Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE).
+Bộ gõ tiếng Việt đa nền tảng viết bằng **Rust** (`zero-dependency` core, **100% offline**, không telemetry, không quảng cáo).
+
+- **Phiên bản mới nhất:** `v0.6.6` · [Tải bản phát hành](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WebAssembly)](https://npst6.github.io/EV/)
+- **Tác giả duy nhất:** [Nguyen Phuc Son Tung](AUTHORS.md) (`npst66@gmail.com`)
+- **Bản quyền:** Copyright © 2026 Nguyen Phuc Son Tung — Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE) ([COPYRIGHT](COPYRIGHT) · [NOTICE](NOTICE) · [CITATION.cff](CITATION.cff)).
 
 ## Cài đặt nhanh bằng 1 lệnh
 
@@ -12,7 +17,7 @@ Bộ gõ tiếng Việt đa nền tảng viết bằng **Rust** (`zero-dependenc
 ```bash
 curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash
 ```
-Hoặc tải trực tiếp `EV-macos-arm64.dmg` từ [Releases](https://github.com/npst6/EV/releases/latest), kéo `EV.app` vào `Input Methods`, rồi bật: **System Settings → Keyboard → Input Sources → `+` → Vietnamese → EV**.
+Tự cài vào `/Applications/EV.app` và hiển thị ngay biểu tượng **V / E** trên thanh menu (hoặc tải [EV-macos-arm64.dmg](https://github.com/npst6/EV/releases/latest) kéo vào `Applications`).
 
 ### Windows (PowerShell)
 ```powershell
@@ -26,18 +31,47 @@ curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux
 ```
 Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://github.com/npst6/EV/releases/latest).
 
+## Tính năng chính
+
+- **Kiểu gõ & Bảng mã:** Telex (mở rộng `w`/`]`→`ư`, `[`→`ơ`, hoàn tác `ww`/`aaa`/`eee`/`ooo`/`ddd`/`aww`/`oww`/`uww`), VNI, VIQR · đặt dấu kiểu mới (`hoà/khoẻ/thuý`) & kiểu cũ (`hòa/khỏe/thúy`) · chuyển mã Unicode ↔ TCVN3 ↔ VNI Windows.
+- **Snapshot Undo & Smart Restore:** Hoàn nguyên chính xác theo ngăn xếp snapshot; tự bảo toàn tiếng Anh, code, URL + phím `RevertRaw`.
+- **Chống xóa lan & xung đột:** Đồng bộ 2 chiều `focus_epoch + seq`, trần cứng `max_backspaces_cap`, tự nhận diện ứng dụng điều khiển từ xa (`SafeCommit`) và loại trừ theo từng ứng dụng.
+- **Bảo mật & Riêng tư tuyệt đối:** 100% offline, không quyền mạng, tự động `PassThrough` ở ô mật khẩu (`IsSecureEventInputEnabled` / `ES_PASSWORD` / `isSecureTextEntry`), `RedactedRingBuffer` ẩn ký tự, `BoundedDictionary` trần RAM cứng (`256 KiB` trên di động).
+
+## Kiến trúc Workspace (`8` crates)
+
+| Crate | Vai trò |
+|---|---|
+| `ime-protocol` | Giao thức chuẩn hóa sự kiện phím, `focus_epoch`, `CommitMode`, `LayoutConfig` |
+| `core-ime` | Lõi bộ gõ tiếng Việt zero-dep (Telex/VNI/VIQR, Snapshot Undo, Smart Restore, chuyển mã) |
+| `diag-harness` | Bộ mô phỏng replay lag 50–400ms, mất focus, race condition & xuất log ẩn danh |
+| `adapter-mac` | Adapter macOS (CGEventTap / IMK, `IsSecureEventInputEnabled`, C-ABI an toàn) |
+| `adapter-win` | Adapter Windows (TSF / Win32, chống UIPI, RDP SafeCommit, Clipboard guard) |
+| `adapter-linux` | Adapter Linux (IBus / fcitx5 cho X11 & Wayland + `ev-ime-daemon`) |
+| `adapter-mobile` | Adapter iOS / Android (trần RAM cứng 256 KiB, không đòi Full Access) |
+| `ev-wasm` | Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline |
+
 ## Build & Kiểm chứng từ mã nguồn
 
 ```bash
 ./scripts/verify.sh
-./macos/VietImeApp/build_bundle.sh
+./scripts/mutate-core.sh
+./macos/EVMenuBarApp/build_menubar_app.sh
 ./packaging/macos/build_dmg.sh
 ```
 
-## Tính năng chính
+## Bản phát hành gần đây
 
-- Telex (mở rộng `w`/`]`→`ư`, `[`→`ơ`, hoàn tác `ww`/`aaa`/`eee`/`ooo`/`ddd`/`aww`/`oww`/`uww`), VNI, VIQR · đặt dấu mới (`hoà/khoẻ/thuý`) & cũ (`hòa/khỏe/thúy`) · `qu/gi`, `đ/Đ`.
-- Snapshot History Stack cho Backspace/Undo chính xác; Smart Restore cho code/URL/tiếng Anh + `RevertRaw`.
-- Đồng bộ 2 chiều `focus_epoch + seq` + trần `max_backspaces_cap` chống xóa lan.
-- Tự động `PassThrough` ở ô password / `Carbon::IsSecureEventInputEnabled()` / `ES_PASSWORD`; tự động `SafeCommit` qua RDP/RustDesk/AnyDesk/TeamViewer/VNC.
-- 100% offline, lưu cấu hình cục bộ (`config.json`), `RedactedRingBuffer` ẩn ký tự, `BoundedDictionary` trần RAM cứng (`256 KiB` trên mobile).
+- [`v0.6.6`](https://github.com/npst6/EV/releases/tag/v0.6.6) (2026-12-24)
+- [`v0.6.5`](https://github.com/npst6/EV/releases/tag/v0.6.5) (2026-12-24)
+- [`v0.6.4`](https://github.com/npst6/EV/releases/tag/v0.6.4) (2026-12-24)
+- [`v0.6.3`](https://github.com/npst6/EV/releases/tag/v0.6.3) (2026-12-24)
+- [`v0.6.2`](https://github.com/npst6/EV/releases/tag/v0.6.2) (2026-12-24)
+
+## Bản quyền & Pháp lý
+
+- [COPYRIGHT](COPYRIGHT) — Tuyên bố quyền tác giả đầy đủ (`Copyright © 2026 Nguyen Phuc Son Tung`)
+- [LICENSE-MIT](LICENSE-MIT) / [LICENSE-APACHE](LICENSE-APACHE) — Giấy phép mã nguồn mở kép `MIT OR Apache-2.0`
+- [NOTICE](NOTICE) · [AUTHORS.md](AUTHORS.md) · [CITATION.cff](CITATION.cff) · [SECURITY.md](SECURITY.md)
+
+<!-- Auto-generated by scripts/update-readme.py -->

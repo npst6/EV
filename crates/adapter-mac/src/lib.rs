@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! `adapter-mac`: macOS Input Method Kit (IMK) adapter + Secure Event Input guard + panic-safe C-ABI bridge.

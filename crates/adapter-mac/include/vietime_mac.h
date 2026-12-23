@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 /* vietime_mac.h - Panic-safe C-ABI header for macOS IMKInputController integration. */
 #ifndef VIETIME_MAC_H
 #define VIETIME_MAC_H

@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 // EvTsfDll.cpp — Windows TSF ITfTextInputProcessorEx + ITfKeyEventSink COM host for `adapter-win`.
 // Compile on Windows with MSVC (Win32 SDK 10.0.19041+) linking `adapter_win.dll.lib`, `ole32.lib`, `uuid.lib`.
 #include <windows.h>

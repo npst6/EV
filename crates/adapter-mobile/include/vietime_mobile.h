@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 /* vietime_mobile.h - Panic-safe C-ABI header for iOS Keyboard Extension & Android JNI. */
 #ifndef VIETIME_MOBILE_H
 #define VIETIME_MOBILE_H

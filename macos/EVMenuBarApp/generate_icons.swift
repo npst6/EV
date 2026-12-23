@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 import Cocoa
 
 /// Slices `macos/EVMenuBarApp/Assets/AppIcon-1024.png` into all 10 macOS Retina `.iconset` resolutions.

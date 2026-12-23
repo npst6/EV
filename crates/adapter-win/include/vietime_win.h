@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
 /* vietime_win.h - Panic-safe C-ABI header for Windows TSF / LegacyInject host. */
 #ifndef VIETIME_WIN_H
 #define VIETIME_WIN_H

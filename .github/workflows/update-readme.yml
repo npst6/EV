@@ -1,0 +1,41 @@
+name: Auto-Update README
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-readme
+  cancel-in-progress: true
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Fetch all tags
+        run: git fetch --tags --force
+
+      - name: Regenerate README.md and CITATION.cff
+        run: python3 scripts/update-readme.py
+
+      - name: Commit updated README if changed
+        run: |
+          if ! git diff --quiet README.md CITATION.cff; then
+            git config user.name "Nguyen Phuc Son Tung"
+            git config user.email "npst66@gmail.com"
+            git add README.md CITATION.cff
+            git commit -m "docs: auto-update README.md and CITATION.cff [skip ci]"
+            git push origin main
+          else
+            echo "README.md is already up to date."
+          fi
