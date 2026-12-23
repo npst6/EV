@@ -470,6 +470,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func makeCard(rows: [NSView]) -> NSView {
         let card = AppleGroupedCardView()
         card.translatesAutoresizingMaskIntoConstraints = false
+        card.setContentHuggingPriority(.required, for: .vertical)
+        card.setContentCompressionResistancePriority(.required, for: .vertical)
 
         let stack = NSStackView()
         stack.orientation = .vertical
@@ -509,8 +511,9 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func makeRow(title: String, subtitle: String? = nil, control: NSView) -> NSView {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let minH: CGFloat = subtitle == nil ? 40 : 50
-        container.heightAnchor.constraint(greaterThanOrEqualToConstant: minH).isActive = true
+        let fixedH: CGFloat = subtitle == nil ? 40 : 50
+        container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
+        container.setContentHuggingPriority(.required, for: .vertical)
 
         let textStack = NSStackView()
         textStack.orientation = .vertical
@@ -670,6 +673,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let inputRow = NSStackView(views: [kField, vField, addBtn, delBtn])
         inputRow.orientation = .horizontal
         inputRow.spacing = 8
+        inputRow.setContentHuggingPriority(.required, for: .vertical)
         page.addArrangedSubview(inputRow)
         inputRow.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
@@ -741,6 +745,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let pickRow = NSStackView(views: [appPop, addBtn, delBtn])
         pickRow.orientation = .horizontal
         pickRow.spacing = 8
+        pickRow.setContentHuggingPriority(.required, for: .vertical)
         page.addArrangedSubview(pickRow)
         pickRow.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
