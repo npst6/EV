@@ -9,6 +9,7 @@
 pub mod autocorrect;
 pub mod charset;
 pub mod dictionary;
+pub mod en_dict_generated;
 pub mod engine;
 pub mod smart_restore;
 pub mod tables;

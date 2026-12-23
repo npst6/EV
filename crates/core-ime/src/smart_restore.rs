@@ -7,6 +7,7 @@
 //! Smart Restore heuristics: detect English words, code identifiers, URLs,
 //! and impossible Vietnamese consonant clusters so the engine restores raw ASCII cleanly.
 
+use crate::en_dict_generated::COMMON_EN_EXCEPTIONS;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
@@ -15,13 +16,6 @@ const NON_VIETNAMESE_LETTERS: [char; 4] = ['f', 'j', 'w', 'z'];
 /// Common English / code onset clusters that cannot start a Vietnamese syllable.
 const NON_VN_ONSETS: [&str; 16] = [
     "bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "sc", "sh", "sk", "sl", "st",
-];
-
-/// Sorted high-frequency English/tech words whose raw Telex spelling collides with Vietnamese tones
-/// (Vietnamese equivalents are still typed naturally via final tone, e.g. `tets` -> `tét`, `hots` -> `hót`).
-const COMMON_EN_EXCEPTIONS: [&str; 22] = [
-    "best", "cast", "core", "cost", "host", "last", "list", "more", "most", "port", "post", "rest",
-    "rust", "sort", "test", "true", "use", "used", "user", "uses", "vest", "west",
 ];
 
 /// Returns `true` if the raw ASCII buffer looks like a non-Vietnamese token

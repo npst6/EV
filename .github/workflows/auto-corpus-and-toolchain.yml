@@ -1,0 +1,55 @@
+name: Tự động cập nhật từ điển, ngữ liệu & trình biên dịch
+
+on:
+  schedule:
+    # Chạy tự động mỗi sáng thứ Hai (02:00 UTC)
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: auto-corpus-toolchain
+  cancel-in-progress: true
+
+jobs:
+  update-corpus-and-toolchain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Cài đặt trình biên dịch Rust mới nhất (stable + wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: Đồng bộ từ điển Tiếng Anh / Tiếng Việt
+        run: python3 scripts/sync-dictionaries.py
+
+      - name: Cập nhật Rust lockfile & kiểm chứng toàn bộ bài test + mutation
+        run: |
+          cargo update
+          cargo fmt --all
+          ./scripts/verify.sh
+          ./scripts/mutate-core.sh
+
+      - name: Biên dịch lại lõi Rust WebAssembly cho website
+        run: |
+          cargo build -p ev-wasm --target wasm32-unknown-unknown --release
+          cp target/wasm32-unknown-unknown/release/ev_wasm.wasm docs/ev_wasm.wasm
+
+      - name: Tự động commit bằng tiếng Việt nếu có bản cập nhật mới
+        run: |
+          if ! git diff --quiet; then
+            git config user.name "Nguyen Phuc Son Tung"
+            git config user.email "npst66@gmail.com"
+            git add -A
+            git commit -m "chore: tự động cập nhật từ điển Việt/Anh, ngữ liệu văn thơ và trình biên dịch Rust"
+            git push origin main
+          else
+            echo "Từ điển, ngữ liệu và trình biên dịch đã ở phiên bản mới nhất."
+          fi

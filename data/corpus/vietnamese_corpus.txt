@@ -1,0 +1,44 @@
+# Bộ ngữ liệu tiếng Việt chuẩn cho EV (từ láy, thơ, ca dao, câu văn)
+# Định dạng: <chuỗi_gõ_telex>|<kết_quả_tiếng_việt_chuẩn>
+
+# Từ láy & âm tiết khó
+long lanh|long lanh
+laaps lanhs|lấp lánh
+rif raof|rì rào
+xaof xacj|xào xạc
+baang khuaang|bâng khuâng
+cheenh veenh|chênh vênh
+ngoawnf ngoeof|ngoằn ngoèo
+khucs khuyur|khúc khuỷu
+khawngr khiu|khẳng khiu
+laor ddaor|lảo đảo
+thuwowts tha|thướt tha
+diuj dangf|dịu dàng
+roonj rangf|rộn ràng
+nhoonj nhipj|nhộn nhịp
+luwxng thuwxng|lững thững
+baapj beenhf|bập bềnh
+loajng choajng|loạng choạng
+khuyeenr khuyeesn|khuyển khuyến
+nguyeenx khuyeenr|nguyễn khuyển
+ngoacwj ddown|ngoặc đơn
+xoawns oocs|xoắn ốc
+quawnj ddau|quặn đau
+khoawcs ngoais|khoắc ngoái
+
+# Thơ & ca dao tiếng Việt (Truyện Kiều, ca dao, tục ngữ)
+trawm nawm trong coix nguwoif ta|trăm năm trong cõi người ta
+chuwx taif chuwx meenhj kheos laf ghets nhau|chữ tài chữ mệnh khéo là ghét nhau
+trair qua mootj cuoocj beer daau|trải qua một cuộc bể dâu
+nhuwngx ddieeuf troong thaays maf ddau ddowns longf|những điều trông thấy mà đau đớn lòng
+coong cha nhuw nuis thais sown|công cha như núi thái sơn
+nghiax mej nhuw nuwowcs trong nguoonf chayr ra|nghĩa mẹ như nước trong nguồn chảy ra
+trong ddaamf gif ddepj bawngf sen|trong đầm gì đẹp bằng sen
+las xanh boong trawngs laij chen nhij vangf|lá xanh bông trắng lại chen nhị vàng
+gaf cufng mootj mej chows hoaif ddas nhau|gà cùng một mẹ chớ hoài đá nhau
+
+# Câu văn đời thường & công nghệ
+booj gox tieengs vieetj vieets bawngf rust sieeu nhej vaf an toanf|bộ gõ tiếng việt viết bằng rust siêu nhẹ và an toàn
+hoawjc laf dungf cachs nayf hoawjc laf chuyeenr sang chees ddooj khacs|hoặc là dùng cách này hoặc là chuyển sang chế độ khác
+nguwoif dungf cos theer kieemr soats hoanf toanf duwx lieeuj ngay treen mays|người dùng có thể kiểm soát hoàn toàn dữ liệu ngay trên máy
+dduwowngf ddi khoong khos vif ngawn soong cachs nuis|đường đi không khó vì ngăn sông cách núi

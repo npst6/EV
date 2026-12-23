@@ -451,3 +451,42 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
         ime_protocol::ImeAction::CommitComposition { ref text, .. } if text == "địhn "
     ));
 }
+
+#[test]
+fn verify_vietnamese_literary_and_reduplicative_corpus_file() {
+    let corpus = include_str!("../../../data/corpus/vietnamese_corpus.txt");
+    let mut tested = 0usize;
+    let mut failures = Vec::new();
+
+    for line in corpus.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((raw_sentence, expected_sentence)) = trimmed.split_once('|') else {
+            continue;
+        };
+        let raw_words: Vec<&str> = raw_sentence.split_whitespace().collect();
+        let exp_words: Vec<&str> = expected_sentence.split_whitespace().collect();
+        assert_eq!(
+            raw_words.len(),
+            exp_words.len(),
+            "Word count mismatch in corpus line: {trimmed}"
+        );
+        for (rw, ew) in raw_words.into_iter().zip(exp_words) {
+            tested += 1;
+            let got = type_telex(rw, TonePlacement::Modern);
+            if got != ew {
+                failures.push(format!("{rw:?} => got {got:?}, expected {ew:?}"));
+            }
+        }
+    }
+
+    assert!(tested >= 100, "Expected >= 100 corpus words, got {tested}");
+    assert!(
+        failures.is_empty(),
+        "Vietnamese corpus failures ({}):\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
