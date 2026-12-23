@@ -5,50 +5,39 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Zero-relocation sorted 48-bit FNV-1a hash table (19509 NFC Vietnamese syllables, 117054 bytes).
-const VN_HASH_TABLE: &[u8] = include_bytes!("vn_dict.bin");
+/// Ultra-compact zero-relocation Bloom filter (19509 NFC Vietnamese syllables in 34144 bytes, O(1) lookup).
+const VN_BLOOM_BITS: &[u8] = include_bytes!("vn_dict.bin");
+const VN_BLOOM_K: u64 = 10;
 
 #[inline]
-fn fnv1a_48(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
+    let mut h = seed;
     for &b in bytes {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    (h ^ (h >> 48)) & 0x0000_FFFF_FFFF_FFFF
+    h
 }
 
-#[inline]
-fn lookup_48(table: &[u8], target: u64) -> bool {
-    let mut lo = 0usize;
-    let mut hi = table.len() / 6;
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        let base = mid * 6;
-        let Some(s) = table.get(base..base + 6) else {
-            return false;
-        };
-        let val = (u64::from(s[0]) << 40)
-            | (u64::from(s[1]) << 32)
-            | (u64::from(s[2]) << 24)
-            | (u64::from(s[3]) << 16)
-            | (u64::from(s[4]) << 8)
-            | u64::from(s[5]);
-        match val.cmp(&target) {
-            core::cmp::Ordering::Equal => return true,
-            core::cmp::Ordering::Less => lo = mid + 1,
-            core::cmp::Ordering::Greater => hi = mid,
-        }
-    }
-    false
-}
-
-/// Returns `true` if `word` (case-insensitive) is a valid Vietnamese syllable.
+/// Returns `true` if `word` (case-insensitive) is a valid Vietnamese syllable (`O(1)`).
 #[must_use]
 pub fn is_valid_vietnamese_syllable(word: &str) -> bool {
-    if word.is_empty() {
+    if word.is_empty() || VN_BLOOM_BITS.is_empty() {
         return false;
     }
     let lower = word.to_lowercase();
-    lookup_48(VN_HASH_TABLE, fnv1a_48(lower.as_bytes()))
+    let num_bits = (VN_BLOOM_BITS.len() as u64) * 8;
+    let h1 = fnv1a_64(lower.as_bytes(), 0xcbf2_9ce4_8422_2325);
+    let h2 = fnv1a_64(lower.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;
+    let mut i = 0u64;
+    while i < VN_BLOOM_K {
+        let bit = h1.wrapping_add(i.wrapping_mul(h2)) % num_bits;
+        let byte_idx = (bit >> 3) as usize;
+        let mask = 1u8 << (bit & 7);
+        if VN_BLOOM_BITS.get(byte_idx).copied().unwrap_or(0) & mask == 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
 }

@@ -34,7 +34,7 @@ swiftc \
     -framework Carbon \
     -framework ApplicationServices \
     -o "$MACOS_DIR/EV"
-strip -x "$MACOS_DIR/EV"
+strip "$MACOS_DIR/EV"
 
 echo "==> [4/4] Code signing & validating plist..."
 plutil -lint "$CONTENTS_DIR/Info.plist"
