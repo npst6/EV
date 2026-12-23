@@ -35,6 +35,7 @@ private struct EVConfig: Codable {
 final class VietImeInputController: IMKInputController {
     private var handle: OpaquePointer?
     private var config: EVConfig = EVConfig.load()
+    private var prefsWindow: EVPreferencesWindowController?
 
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         super.init(server: server, delegate: delegate, client: inputClient)
@@ -212,7 +213,32 @@ final class VietImeInputController: IMKInputController {
         diagItem.target = self
         menu.addItem(diagItem)
 
+        let prefsItem = NSMenuItem(
+            title: "Cài đặt EV…",
+            action: #selector(openPreferences(_:)),
+            keyEquivalent: ""
+        )
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
         return menu
+    }
+
+    @objc private func openPreferences(_ sender: Any?) {
+        let controller = EVPreferencesWindowController(
+            method: config.method,
+            modernTone: config.modernTone,
+            enabled: config.vietnameseEnabled
+        ) { [weak self] method, modernTone, enabled in
+            guard let self = self else { return }
+            self.config.method = method
+            self.config.modernTone = modernTone
+            self.config.vietnameseEnabled = enabled
+            self.applyAndSaveConfig()
+        }
+        self.prefsWindow = controller
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
     }
 
     @objc private func toggleVietnamese(_ sender: Any?) {

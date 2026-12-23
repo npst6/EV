@@ -743,6 +743,13 @@ impl VietImeEngine {
                     return true;
                 }
                 if base == plain {
+                    // Do not circumflex across an intervening different vowel (e.g., `khoeo` -> `khoéo`, not `khôe`).
+                    let intervening_other_vowel = chars[idx + 1..]
+                        .iter()
+                        .any(|&c| decompose_vowel(c).is_some_and(|(b, _, _)| b != plain));
+                    if intervening_other_vowel {
+                        return false;
+                    }
                     chars[idx] = compose_vowel(circ, tone, upper);
                     self.relocate_existing_tone(chars);
                     return true;

@@ -22,6 +22,7 @@ swiftc \
     -sdk "$SDK_PATH" \
     -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
     "$ROOT_DIR/macos/VietImeApp/Sources/main.swift" \
+    "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
     "$ROOT_DIR/macos/VietImeApp/Sources/VietImeInputController.swift" \
     "$ROOT_DIR/target/release/libadapter_mac.a" \
     -framework Cocoa \

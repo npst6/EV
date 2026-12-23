@@ -57,11 +57,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build adapter-linux release & ev-ime-daemon
         run: cargo build --release -p adapter-linux --bins --lib
-      - name: Stage Linux tarball
+      - name: Stage Linux tarball & Debian .deb package
         run: |
+          chmod +x packaging/linux/ibus-engine-ev packaging/linux/build_deb.sh
+          ./packaging/linux/build_deb.sh
           mkdir -p dist/EV-linux
           cp target/release/ev-ime-daemon dist/EV-linux/
           cp target/release/libadapter_linux.so dist/EV-linux/
+          cp packaging/linux/ibus-engine-ev dist/EV-linux/
+          cp packaging/linux/ev.xml dist/EV-linux/
           cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/EV-linux/
           cp packaging/linux/snapcraft.yaml dist/EV-linux/
           cp LICENSE-MIT LICENSE-APACHE NOTICE dist/EV-linux/
@@ -69,7 +73,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: EV-linux
-          path: dist/EV-linux-x86_64.tar.gz
+          path: |
+            dist/EV-linux-x86_64.tar.gz
+            dist/ev-ime_*.deb
 
   publish-release:
     name: Publish GitHub Release with SHA256SUMS

@@ -217,13 +217,25 @@
     </section>
 
     <section id="try">
-      <h2>Gõ thử Telex ngay trên trình duyệt</h2>
+      <h2>Gõ thử trực tiếp bằng lõi Rust WebAssembly thật</h2>
       <div class="card">
+        <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center;">
+          <select id="demo-method" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;">
+            <option value="0">Telex (mở rộng)</option>
+            <option value="1">VNI</option>
+            <option value="2">VIQR</option>
+          </select>
+          <select id="demo-tone" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;">
+            <option value="1">Đặt dấu mới (hoà, khoẻ, thuý)</option>
+            <option value="0">Đặt dấu cũ (hòa, khỏe, thúy)</option>
+          </select>
+          <span id="wasm-status" style="font-size:12px;color:var(--ok);font-weight:600;">Đang nạp lõi Rust WASM…</span>
+        </div>
         <input id="demo-input" type="text" autocomplete="off" spellcheck="false"
-          placeholder="Thử gõ: tieengs vieetj, dduwowngf, hoaf, coool, saww, struct..."
+          placeholder="Gõ bất kỳ câu tiếng Việt nào: tieengs vieetj, dduwowngf, coool, saww, struct, https://npst6.github.io/EV..."
           style="width:100%;padding:14px 16px;font-size:16px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);outline:none;" />
         <p class="install-note" style="margin-top:10px;">
-          Gợi ý thử: <code>vieetj</code> → <strong>việt</strong> · <code>dduwowngf</code> → <strong>đường</strong> · <code>coool</code> → <strong>cool</strong> · <code>saww</code> → <strong>saw</strong> · <code>struct</code> → <strong>struct</strong> (Smart Restore).
+          Đang chạy trực tiếp file <code>ev_wasm.wasm</code> biên dịch từ <code>crates/core-ime</code> ngay trong trình duyệt (100% offline).
         </p>
       </div>
     </section>
@@ -344,22 +356,58 @@
       } catch (_) {}
     });
 
-    // Lightweight Telex preview sandbox matching EV rules (demo only)
-    const DEMO_MAP = {
-      vieetj: "việt", tieengs: "tiếng", dduwowngf: "đường", nguwowif: "người",
-      hoaf: "hoà", khoer: "khoẻ", thuys: "thuý", nguyeenx: "nguyễn",
-      coool: "cool", saww: "saw", noww: "now", seee: "see",
-      thuoswng: "thướng", nguoifw: "người", giuwax: "giữa", quas: "quá"
-    };
+    // Load real Rust `core-ime` compiled to WebAssembly (`ev_wasm.wasm`)
+    let wasmExports = null;
+    const wasmStatus = document.getElementById("wasm-status");
     const demoInput = document.getElementById("demo-input");
-    demoInput.addEventListener("input", () => {
-      const val = demoInput.value;
-      const replaced = val.replace(/\b([a-zA-Z]+)(\s)$/g, (m, w, sp) => {
-        const hit = DEMO_MAP[w.toLowerCase()];
-        return hit ? hit + sp : m;
+    const methodSel = document.getElementById("demo-method");
+    const toneSel = document.getElementById("demo-tone");
+    const decoder = new TextDecoder("utf-8");
+
+    function runRustEngineOnText(rawText) {
+      if (!wasmExports) return rawText;
+      const method = parseInt(methodSel.value, 10) || 0;
+      const tone = parseInt(toneSel.value, 10) || 0;
+      const tokens = rawText.split(/(\s+)/);
+      return tokens.map((tok) => {
+        if (!tok || /^\s+$/.test(tok)) return tok;
+        wasmExports.ev_wasm_reset(method, tone);
+        let len = 0;
+        for (const ch of tok) {
+          len = wasmExports.ev_wasm_push_char(ch.codePointAt(0));
+        }
+        const ptr = wasmExports.ev_wasm_out_ptr();
+        const bytes = new Uint8Array(wasmExports.memory.buffer, ptr, len);
+        return decoder.decode(bytes);
+      }).join("");
+    }
+
+    fetch("ev_wasm.wasm")
+      .then((r) => r.arrayBuffer())
+      .then((buf) => WebAssembly.instantiate(buf, {}))
+      .then(({ instance }) => {
+        wasmExports = instance.exports;
+        wasmStatus.textContent = "✓ Lõi Rust WASM sẵn sàng (0ms offline)";
+      })
+      .catch(() => {
+        wasmStatus.textContent = "Chế độ ngoại tuyến cục bộ";
       });
-      if (replaced !== val) demoInput.value = replaced;
+
+    let rawBuffer = "";
+    demoInput.addEventListener("keydown", (e) => {
+      if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Backspace") {
+        e.preventDefault();
+        rawBuffer = rawBuffer.slice(0, -1);
+        demoInput.value = runRustEngineOnText(rawBuffer);
+      } else if (e.key.length === 1) {
+        e.preventDefault();
+        rawBuffer += e.key;
+        demoInput.value = runRustEngineOnText(rawBuffer);
+      }
     });
+    methodSel.addEventListener("change", () => { demoInput.value = runRustEngineOnText(rawBuffer); });
+    toneSel.addEventListener("change", () => { demoInput.value = runRustEngineOnText(rawBuffer); });
   </script>
 </body>
 </html>

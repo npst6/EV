@@ -50,5 +50,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ev-wasm"
+version = "0.1.0"
+dependencies = [
+ "core-ime",
+ "ime-protocol",
+]
+
+[[package]]
 name = "ime-protocol"
 version = "0.1.0"

@@ -8,6 +8,7 @@ members = [
     "crates/adapter-win",
     "crates/adapter-linux",
     "crates/adapter-mobile",
+    "crates/ev-wasm",
 ]
 
 [workspace.package]
