@@ -8,7 +8,7 @@ private struct EVMenuConfig: Codable {
     var method: UInt8 = 0 // 0=Telex, 1=VNI, 2=VIQR
     var modernTone: UInt8 = 1
     var vietnameseEnabled: Bool = true
-    var toggleHotkey: String = "ctrl+opt+e"
+    var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
 
@@ -45,6 +45,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private var mouseMonitor: Any?
+    private var pendingCtrlShiftToggle = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let h = vietime_mac_new(config.method, config.modernTone)
@@ -230,6 +231,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -276,9 +278,27 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
             return Unmanaged.passUnretained(event)
         }
+        if type == .flagsChanged {
+            let flags = event.flags
+            let hasCtrl = flags.contains(.maskControl)
+            let hasShift = flags.contains(.maskShift)
+            let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
+            if config.toggleHotkey == "ctrl+shift" {
+                if hasCtrl && hasShift && !hasOther {
+                    pendingCtrlShiftToggle = true
+                } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
+                    pendingCtrlShiftToggle = false
+                    DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+                } else if hasOther {
+                    pendingCtrlShiftToggle = false
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
         guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
+        pendingCtrlShiftToggle = false
         // Ignore our own synthetic injected events (zero infinite loops!)
         if event.getIntegerValueField(.eventSourceUserData) == EV_SYNTHETIC_TAG {
             return Unmanaged.passUnretained(event)
@@ -293,16 +313,19 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &actualLen, unicodeString: &unicodeBuf)
         let scalar: UInt32 = actualLen > 0 ? UInt32(unicodeBuf[0]) : 0
 
-        // Check customizable global toggle hotkey
+        // Check customizable global toggle hotkey (Option+Z, Ctrl+Option+E, Ctrl+Shift+E, Cmd+Shift+E)
         let isCtrl = flags.contains(.maskControl)
         let isOpt = flags.contains(.maskAlternate)
         let isShift = flags.contains(.maskShift)
         let isCmd = flags.contains(.maskCommand)
         let isKeyE = (keyCode == 14) // kVK_ANSI_E
+        let isKeyZ = (keyCode == 6)  // kVK_ANSI_Z
         let matchedHotkey: Bool = switch config.toggleHotkey {
+        case "opt+z": isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
         case "ctrl+shift+e": isCtrl && isShift && !isOpt && !isCmd && isKeyE
         case "cmd+shift+e": isCmd && isShift && !isCtrl && !isOpt && isKeyE
-        default: isCtrl && isOpt && !isShift && !isCmd && isKeyE
+        case "ctrl+opt+e": isCtrl && isOpt && !isShift && !isCmd && isKeyE
+        default: false
         }
         if matchedHotkey {
             DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }

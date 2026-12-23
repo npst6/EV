@@ -153,8 +153,14 @@ final class EVPreferencesWindowController: NSWindowController {
         self.modernToneSwitch = toneSw
 
         let hkPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-        let hotkeys = ["ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
-        hkPopup.addItems(withTitles: ["Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
+        let hotkeys = ["opt+z", "ctrl+shift", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
+        hkPopup.addItems(withTitles: [
+            "Option + Z (mặc định)",
+            "Control + Shift",
+            "Control + Option + E",
+            "Control + Shift + E",
+            "Command + Shift + E",
+        ])
         if let idx = hotkeys.firstIndex(of: toggleHotkey) {
             hkPopup.selectItem(at: idx)
         }
@@ -251,7 +257,7 @@ final class EVPreferencesWindowController: NSWindowController {
         let method = UInt8(max(0, methodPopUp?.indexOfSelectedItem ?? 0))
         let modern: UInt8 = (modernToneSwitch?.state == .on) ? 1 : 0
         let enabled = (enabledSwitch?.state == .on)
-        let hotkeys = ["ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
+        let hotkeys = ["opt+z", "ctrl+shift", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
         let hkIdx = max(0, min(hotkeyPopUp?.indexOfSelectedItem ?? 0, hotkeys.count - 1))
         let hotkey = hotkeys[hkIdx]
 
