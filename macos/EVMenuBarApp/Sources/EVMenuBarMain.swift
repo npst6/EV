@@ -506,6 +506,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             || lower.contains("novnc")
             || lower.contains("guacamole")
             || lower.contains("parsec")
+            || lower.contains("rustdesk")
+            || lower.contains("citrix")
+            || lower.contains("splashtop")
+            || lower.contains("zoho assist")
+            || lower.contains("workspaces")
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {

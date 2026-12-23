@@ -388,9 +388,11 @@ impl VietImeEngine {
                 text: self.rendered.clone(),
                 epoch: event.epoch,
             },
-            CommitMode::LegacyInject | CommitMode::SafeCommit | CommitMode::PassThrough => {
-                ImeAction::PassThrough
-            }
+            // In SafeCommit, buffered characters have NOT been sent to the remote PC yet,
+            // so popping a buffered char MUST swallow Backspace locally (`NoOp`) instead of
+            // deleting the previous committed word on the remote screen!
+            CommitMode::SafeCommit => ImeAction::NoOp,
+            CommitMode::LegacyInject | CommitMode::PassThrough => ImeAction::PassThrough,
         }
     }
 

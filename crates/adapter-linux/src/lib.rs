@@ -128,7 +128,10 @@ impl LinuxSession {
         self.focus.commit_mode = if is_password {
             CommitMode::PassThrough
         } else if is_remote {
-            CommitMode::SafeCommit
+            match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            }
         } else {
             CommitMode::Composition
         };

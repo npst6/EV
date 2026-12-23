@@ -31,7 +31,7 @@ pub const VK_DOWN: u16 = 0x28;
 pub const VK_DELETE: u16 = 0x2E;
 
 /// Known Windows remote desktop / VM client executable names.
-const REMOTE_WIN_PROCESSES: [&str; 11] = [
+const REMOTE_WIN_PROCESSES: [&str; 17] = [
     "mstsc.exe",
     "msrdc.exe",
     "rustdesk.exe",
@@ -43,6 +43,12 @@ const REMOTE_WIN_PROCESSES: [&str; 11] = [
     "vmware.exe",
     "virtualboxvm.exe",
     "ultraviewer_desktop.exe",
+    "wfica32.exe",
+    "strwinclt.exe",
+    "nxplayer.exe",
+    "todesk.exe",
+    "sunloginclient.exe",
+    "deskin.exe",
 ];
 
 #[must_use]

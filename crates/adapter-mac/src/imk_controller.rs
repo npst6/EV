@@ -42,7 +42,7 @@ pub const NS_MOD_OPTION: u64 = 1 << 19;
 pub const NS_MOD_COMMAND: u64 = 1 << 20;
 
 /// Known macOS remote-desktop / VM / screen-share client bundle IDs.
-const REMOTE_DESKTOP_BUNDLES: [&str; 16] = [
+const REMOTE_DESKTOP_BUNDLES: [&str; 22] = [
     "com.microsoft.rdc.macos",
     "com.microsoft.rdc.osx",
     "com.microsoft.rdc.mac",
@@ -59,6 +59,12 @@ const REMOTE_DESKTOP_BUNDLES: [&str; 16] = [
     "com.parallels.desktop.console",
     "com.vmware.fusion",
     "org.virtualbox.app.VirtualBoxVM",
+    "com.citrix.receiver.icaviewer.mac",
+    "com.splashtop.Splashtop-Business",
+    "com.p5sys.jump.mac.viewer",
+    "com.nomachine.nxdock",
+    "com.todesk.mac",
+    "com.oray.sunlogin.macclient",
 ];
 
 /// Returns `true` if `bundle_id` belongs to a known remote desktop / VM / screen-share client.
