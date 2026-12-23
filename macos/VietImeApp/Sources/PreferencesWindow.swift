@@ -99,6 +99,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var runningBundleIds: [String] = []
     private var bypassTable: NSTableView?
     private var toastLabel: NSTextField?
+    private var statusLabel: NSTextField?
+    private var statusTimer: Timer?
 
     init(
         state: EVPrefsState,
@@ -127,6 +129,21 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         win.level = .floating
         super.init(window: win)
         buildWindow()
+        startStatusPolling()
+    }
+
+    deinit {
+        statusTimer?.invalidate()
+    }
+
+    private func startStatusPolling() {
+        statusTimer?.invalidate()
+        statusTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self, let lbl = self.statusLabel else { return }
+            let trusted = AXIsProcessTrusted()
+            lbl.stringValue = trusted ? "● Đang hoạt động" : "● Chờ quyền"
+            lbl.textColor = trusted ? .systemGreen : .systemOrange
+        }
     }
 
     @available(*, unavailable)
@@ -225,6 +242,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let statusLbl = NSTextField(labelWithString: trusted ? "● Đang hoạt động" : "● Chờ quyền")
         statusLbl.font = NSFont.systemFont(ofSize: 11, weight: .medium)
         statusLbl.textColor = trusted ? .systemGreen : .systemOrange
+        self.statusLabel = statusLbl
         brandText.addArrangedSubview(nameLbl)
         brandText.addArrangedSubview(statusLbl)
 
@@ -252,7 +270,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.6.5 · Rust · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.6.6 · Rust · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
