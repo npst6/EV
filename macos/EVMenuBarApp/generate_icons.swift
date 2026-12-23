@@ -45,17 +45,17 @@ func renderIcon(px: Int) -> Data? {
         blur: size * 0.04,
         color: NSColor(calibratedWhite: 0, alpha: 0.32).cgColor
     )
-    NSColor(calibratedRed: 0.80, green: 0.14, blue: 0.16, alpha: 1.0).setFill()
+    NSColor(calibratedRed: 0.18, green: 0.19, blue: 0.22, alpha: 1.0).setFill()
     path.fill()
     ctx.restoreGState()
 
-    // Clip to squircle for rich crimson-to-ruby vertical gradient (refined EVKey-inspired heritage)
+    // Clip to squircle for Apple System Utility graphite-to-obsidian gradient
     ctx.saveGState()
     path.addClip()
     let cs = CGColorSpaceCreateDeviceRGB()
     let colors = [
-        NSColor(calibratedRed: 0.91, green: 0.20, blue: 0.22, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.68, green: 0.08, blue: 0.12, alpha: 1.0).cgColor,
+        NSColor(calibratedRed: 0.24, green: 0.25, blue: 0.29, alpha: 1.0).cgColor,
+        NSColor(calibratedRed: 0.10, green: 0.11, blue: 0.13, alpha: 1.0).cgColor,
     ] as CFArray
     if let grad = CGGradient(colorsSpace: cs, colors: colors, locations: [0.0, 1.0]) {
         ctx.drawLinearGradient(

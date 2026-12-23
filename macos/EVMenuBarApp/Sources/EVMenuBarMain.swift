@@ -82,28 +82,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
-        let size = NSSize(width: 22, height: 16)
+        let size = NSSize(width: 21, height: 15)
         let img = NSImage(size: size, flipped: false) { rect in
             let pillRect = NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2)
-            let path = NSBezierPath(roundedRect: pillRect, xRadius: 4.5, yRadius: 4.5)
-
-            if vietnamese {
-                NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0).setFill()
-                path.fill()
-            } else {
-                NSColor(calibratedWhite: 0.45, alpha: 0.22).setFill()
-                path.fill()
-                path.lineWidth = 1.1
-                NSColor.labelColor.withAlphaComponent(0.72).setStroke()
-                path.stroke()
-            }
+            let path = NSBezierPath(roundedRect: pillRect, xRadius: 3.5, yRadius: 3.5)
 
             let letter = vietnamese ? "V" : "E"
-            let font = NSFont.systemFont(ofSize: 11.5, weight: .bold)
-            let color: NSColor = vietnamese ? .white : .labelColor
+            let font = NSFont.systemFont(ofSize: 11, weight: .bold)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font,
-                .foregroundColor: color,
+                .foregroundColor: NSColor.black,
             ]
             let attrStr = NSAttributedString(string: letter, attributes: attrs)
             let textSize = attrStr.size()
@@ -111,10 +99,25 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 x: (rect.width - textSize.width) / 2.0,
                 y: (rect.height - textSize.height) / 2.0 - 0.5
             )
-            attrStr.draw(at: origin)
+
+            if vietnamese {
+                // Solid monochrome badge with knock-out 'V' (matches Apple native Input Menu icons)
+                NSColor.black.setFill()
+                path.fill()
+                NSGraphicsContext.current?.compositingOperation = .destinationOut
+                attrStr.draw(at: origin)
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+            } else {
+                // Crisp outline badge with monochrome 'E'
+                path.lineWidth = 1.25
+                NSColor.black.setStroke()
+                path.stroke()
+                attrStr.draw(at: origin)
+            }
             return true
         }
-        img.isTemplate = false
+        // Native macOS template image: automatically matches menu-bar Light/Dark monochrome icons
+        img.isTemplate = true
         return img
     }
 
