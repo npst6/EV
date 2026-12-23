@@ -18,13 +18,16 @@ private struct EVMenuConfig: Codable {
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
     var autoUpdate: Bool = true
     var toggleHotkey: String = "opt+z"
+    var uiLanguage: String = "auto" // "auto" | "vi" | "en"
+    var appearanceMode: UInt8 = 0 // 0=System, 1=Light, 2=Dark
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
     var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
-        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, macros, bypassApps, appInputStates
+        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
+        case macros, bypassApps, appInputStates
     }
 
     init() {}
@@ -41,6 +44,8 @@ private struct EVMenuConfig: Codable {
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
+        uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
+        appearanceMode = try c.decodeIfPresent(UInt8.self, forKey: .appearanceMode) ?? 0
         macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
         bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
         appInputStates = try c.decodeIfPresent([String: Bool].self, forKey: .appInputStates) ?? [:]
@@ -109,6 +114,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
+        EVL10n.applyAppearance(config.appearanceMode)
         setupStatusBar()
         if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
             setLaunchAtLogin(true)
@@ -204,9 +210,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func rebuildMenu() {
         let menu = NSMenu(title: "EV")
+        let lang = config.uiLanguage
 
         let toggleItem = NSMenuItem(
-            title: config.vietnameseEnabled ? "Tiếng Việt [V]" : "Tiếng Anh [E]",
+            title: config.vietnameseEnabled
+                ? EVL10n.t(lang, vi: "Tiếng Việt [V]", en: "Vietnamese [V]")
+                : EVL10n.t(lang, vi: "Tiếng Anh [E]", en: "English [E]"),
             action: #selector(toggleVietnamese),
             keyEquivalent: ""
         )
@@ -216,7 +225,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         if !AXIsProcessTrusted() {
             let axItem = NSMenuItem(
-                title: "⚠ Cấp quyền Trợ năng (Accessibility)…",
+                title: EVL10n.t(lang, vi: "⚠ Cấp quyền Trợ năng (Accessibility)…", en: "⚠ Grant Accessibility Permission…"),
                 action: #selector(openAccessibilitySettings),
                 keyEquivalent: ""
             )
@@ -228,10 +237,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let methodNames = ["Telex", "VNI", "VIQR"]
         let curMethodName = methodNames[Int(min(config.method, 2))]
-        let methodParent = NSMenuItem(title: "Kiểu gõ: \(curMethodName)", action: nil, keyEquivalent: "")
-        let methodSub = NSMenu(title: "Kiểu gõ")
+        let methodParent = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Kiểu gõ: \(curMethodName)", en: "Input Method: \(curMethodName)"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let methodSub = NSMenu(title: EVL10n.t(lang, vi: "Kiểu gõ", en: "Input Method"))
 
-        let telexItem = NSMenuItem(title: "Telex (mở rộng)", action: #selector(selectTelex), keyEquivalent: "")
+        let telexItem = NSMenuItem(title: EVL10n.t(lang, vi: "Telex (mở rộng)", en: "Telex (Extended)"), action: #selector(selectTelex), keyEquivalent: "")
         telexItem.target = self
         telexItem.state = config.method == 0 ? .on : .off
         methodSub.addItem(telexItem)
@@ -249,13 +262,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
-        let prefsItem = NSMenuItem(title: "Cài đặt EV…", action: #selector(openPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt EV…", en: "EV Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: "Thoát EV", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát EV", en: "Quit EV"), action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -685,6 +698,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             remoteMode: config.remoteMode,
             autoUpdate: config.autoUpdate,
             toggleHotkey: config.toggleHotkey,
+            uiLanguage: config.uiLanguage,
+            appearanceMode: config.appearanceMode,
             macros: config.macros,
             bypassApps: config.bypassApps
         )
@@ -702,8 +717,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.remoteMode = st.remoteMode
                 self.config.autoUpdate = st.autoUpdate
                 self.config.toggleHotkey = st.toggleHotkey
+                self.config.uiLanguage = st.uiLanguage
+                self.config.appearanceMode = st.appearanceMode
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
+                EVL10n.applyAppearance(st.appearanceMode)
                 self.setLaunchAtLogin(st.launchAtLogin)
                 if let h = self.handle {
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)

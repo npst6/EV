@@ -16,8 +16,38 @@ struct EVPrefsState {
     var remoteMode: UInt8 // 0 = PassThroughToRemote, 1 = LocalSafeCommit
     var autoUpdate: Bool
     var toggleHotkey: String
+    var uiLanguage: String // "auto" | "vi" | "en"
+    var appearanceMode: UInt8 // 0 = System, 1 = Light, 2 = Dark
     var macros: [String: String]
     var bypassApps: [String]
+}
+
+/// Zero-dependency bilingual (Vietnamese / English) helper following macOS locale by default.
+enum EVL10n {
+    static func isEnglish(_ setting: String) -> Bool {
+        switch setting {
+        case "en": return true
+        case "vi": return false
+        default:
+            let pref = Locale.preferredLanguages.first?.lowercased() ?? "vi"
+            return !pref.hasPrefix("vi")
+        }
+    }
+
+    static func t(_ setting: String, vi: String, en: String) -> String {
+        isEnglish(setting) ? en : vi
+    }
+
+    static func applyAppearance(_ mode: UInt8) {
+        switch mode {
+        case 1:
+            NSApp.appearance = NSAppearance(named: .aqua)
+        case 2:
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+        default:
+            NSApp.appearance = nil
+        }
+    }
 }
 
 /// Dynamic Apple grouped settings card that automatically adapts to Light & Dark Mode.
@@ -183,7 +213,7 @@ private final class AppleSidebarRow: NSControl {
     }
 }
 
-/// Authentic macOS Sequoia/Tahoe System Settings window for EV.
+/// Authentic macOS Sequoia/Tahoe System Settings window for EV (Bilingual VI/EN + Light/Dark/System).
 final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
@@ -191,6 +221,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var onConvertClipboard: ((UInt8) -> Void)?
     private var onCheckUpdates: (() -> Void)?
 
+    private var selectedTabIndex: Int = 0
     private var sidebarRows: [AppleSidebarRow] = []
     private var detailContainer: NSView?
     private var tabViews: [NSView] = []
@@ -206,6 +237,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var badgeStylePopUp: NSPopUpButton?
     private var remoteModePopUp: NSPopUpButton?
     private var autoUpdateSwitch: NSSwitch?
+    private var languagePopUp: NSPopUpButton?
+    private var appearanceSegment: NSSegmentedControl?
 
     private var macroKeyField: NSTextField?
     private var macroValField: NSTextField?
@@ -222,6 +255,10 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var statusLabel: NSTextField?
     private var statusTimer: Timer?
 
+    private func L(_ vi: String, _ en: String) -> String {
+        EVL10n.t(state.uiLanguage, vi: vi, en: en)
+    }
+
     init(
         state: EVPrefsState,
         onApply: @escaping (EVPrefsState) -> Void,
@@ -237,18 +274,19 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 690, height: 472),
+            contentRect: NSRect(x: 0, y: 0, width: 700, height: 536),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        win.title = "Cài đặt EV"
+        win.title = EVL10n.t(state.uiLanguage, vi: "Cài đặt EV", en: "EV Settings")
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
         win.backgroundColor = .underPageBackgroundColor
         win.center()
         super.init(window: win)
+        EVL10n.applyAppearance(state.appearanceMode)
         buildWindow()
         startStatusPolling()
     }
@@ -266,7 +304,9 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
     private func refreshAccessibilityStatus() {
         let trusted = AXIsProcessTrusted()
-        statusLabel?.stringValue = trusted ? "Đang hoạt động" : "Chờ cấp quyền"
+        statusLabel?.stringValue = trusted
+            ? L("Đang hoạt động", "Active")
+            : L("Chờ cấp quyền", "Needs Access")
         statusLabel?.textColor = trusted ? .systemGreen : .systemOrange
         let symName = trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
         if let sym = NSImage(systemSymbolName: symName, accessibilityDescription: nil) {
@@ -278,6 +318,15 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
+
+    private func rebuildEntireUI() {
+        guard let content = window?.contentView else { return }
+        content.subviews.forEach { $0.removeFromSuperview() }
+        sidebarRows.removeAll()
+        tabViews.removeAll()
+        window?.title = L("Cài đặt EV", "EV Settings")
+        buildWindow()
+    }
 
     private func buildWindow() {
         guard let content = window?.contentView else { return }
@@ -343,7 +392,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             }
             NSLayoutConstraint.activate(constraints)
         }
-        selectTab(0)
+        selectTab(selectedTabIndex)
     }
 
     private func buildSidebarContent(in sidebar: NSView) {
@@ -398,10 +447,10 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         refreshAccessibilityStatus()
 
         let navSpecs: [(String, String, NSColor)] = [
-            ("Cơ bản", "keyboard.fill", .systemBlue),
-            ("Gõ tắt", "text.badge.plus", .systemIndigo),
-            ("Ứng dụng", "app.badge.checkmark.fill", .systemGreen),
-            ("Hệ thống", "gearshape.fill", .systemGray),
+            (L("Cơ bản", "General"), "keyboard.fill", .systemBlue),
+            (L("Gõ tắt", "Text Macros"), "text.badge.plus", .systemIndigo),
+            (L("Ứng dụng", "Applications"), "app.badge.checkmark.fill", .systemGreen),
+            (L("Hệ thống", "System"), "gearshape.fill", .systemGray),
         ]
         sidebarRows = navSpecs.enumerated().map { idx, spec in
             let row = AppleSidebarRow(
@@ -441,6 +490,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         s.orientation = .vertical
         s.alignment = .leading
         s.spacing = 3
+        s.setContentHuggingPriority(.required, for: .vertical)
         let t = NSTextField(labelWithString: title)
         t.font = NSFont.systemFont(ofSize: 20, weight: .bold)
         let sub = NSTextField(labelWithString: subtitle)
@@ -511,7 +561,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func makeRow(title: String, subtitle: String? = nil, control: NSView) -> NSView {
         let container = NSView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 40 : 50
+        let fixedH: CGFloat = subtitle == nil ? 38 : 48
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -590,8 +640,11 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         page.spacing = 14
 
         page.addArrangedSubview(makePageHeader(
-            title: "Cơ bản",
-            subtitle: "Kiểu gõ, phím tắt chuyển đổi và quy tắc bỏ dấu tiếng Việt."
+            title: L("Cơ bản", "General"),
+            subtitle: L(
+                "Kiểu gõ, phím tắt chuyển đổi và quy tắc bỏ dấu tiếng Việt.",
+                "Input method, toggle shortcut, and Vietnamese diacritic rules."
+            )
         ))
 
         let enSw = makeSwitch(state.enabled)
@@ -600,7 +653,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let seg = NSSegmentedControl(labels: ["Telex", "VNI", "VIQR"], trackingMode: .selectOne, target: self, action: #selector(generalChanged))
         seg.segmentStyle = .rounded
         seg.selectedSegment = Int(min(state.method, 2))
-        seg.widthAnchor.constraint(equalToConstant: 186).isActive = true
+        seg.widthAnchor.constraint(equalToConstant: 192).isActive = true
         self.methodSegment = seg
 
         let hkPop = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -608,13 +661,24 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         hkPop.addItems(withTitles: ["Option + Z", "Control + Shift", "Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
         if let idx = hotkeys.firstIndex(of: state.toggleHotkey) { hkPop.selectItem(at: idx) }
         hkPop.target = self; hkPop.action = #selector(generalChanged)
-        hkPop.widthAnchor.constraint(equalToConstant: 186).isActive = true
+        hkPop.widthAnchor.constraint(equalToConstant: 192).isActive = true
         self.hotkeyPopUp = hkPop
 
         let card1 = makeCard(rows: [
-            makeRow(title: "Bật gõ tiếng Việt", subtitle: "Tự động ghi nhớ trạng thái V/E theo từng ứng dụng", control: enSw),
-            makeRow(title: "Kiểu gõ", subtitle: "Telex mở rộng hỗ trợ w/]/[ → ư/ơ và hoàn tác đúp phím", control: seg),
-            makeRow(title: "Phím tắt chuyển V ↔ E", control: hkPop),
+            makeRow(
+                title: L("Bật gõ tiếng Việt", "Enable Vietnamese Input"),
+                subtitle: L("Tự động ghi nhớ trạng thái V/E theo từng ứng dụng", "Automatically remembers V/E state per application"),
+                control: enSw
+            ),
+            makeRow(
+                title: L("Kiểu gõ", "Input Method"),
+                subtitle: L("Telex mở rộng hỗ trợ w/]/[ → ư/ơ và hoàn tác đúp phím", "Extended Telex supports w/]/[ → ư/ơ and double-key undo"),
+                control: seg
+            ),
+            makeRow(
+                title: L("Phím tắt chuyển V ↔ E", "Toggle Shortcut (V ↔ E)"),
+                control: hkPop
+            ),
         ])
         page.addArrangedSubview(card1)
         card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -627,9 +691,21 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.autoCorrectSwitch = acSw
 
         let card2 = makeCard(rows: [
-            makeRow(title: "Đặt dấu kiểu mới", subtitle: "Bật: hoà, khoẻ, thuý · Tắt: hòa, khỏe, thúy", control: toneSw),
-            makeRow(title: "Smart Restore thông minh", subtitle: "Tự giữ nguyên 12.112 từ tiếng Anh, mã nguồn, URL", control: srSw),
-            makeRow(title: "Tự động sửa lỗi chính tả", subtitle: "Bảo vệ 19.503 âm tiết Việt · Sửa đảo phím & g/gh", control: acSw),
+            makeRow(
+                title: L("Đặt dấu kiểu mới", "Modern Tone Placement"),
+                subtitle: L("Bật: hoà, khoẻ, thuý · Tắt: hòa, khỏe, thúy", "On: hoà, khoẻ, thuý · Off: hòa, khỏe, thúy"),
+                control: toneSw
+            ),
+            makeRow(
+                title: L("Smart Restore thông minh", "Smart English Restore"),
+                subtitle: L("Tự giữ nguyên 12.112 từ tiếng Anh, mã nguồn, URL", "Preserves 12,112 English words, code identifiers & URLs"),
+                control: srSw
+            ),
+            makeRow(
+                title: L("Tự động sửa lỗi chính tả", "Vietnamese Auto-Correct"),
+                subtitle: L("Bảo vệ 19.503 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 19,503 VN syllables · Fixes transpositions & g/gh"),
+                control: acSw
+            ),
         ])
         page.addArrangedSubview(card2)
         card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -643,30 +719,30 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         page.spacing = 12
 
         page.addArrangedSubview(makePageHeader(
-            title: "Gõ tắt",
-            subtitle: "Tự động mở rộng từ viết tắt khi kết thúc bằng phím Space."
+            title: L("Gõ tắt", "Text Macros"),
+            subtitle: L("Tự động mở rộng từ viết tắt khi kết thúc bằng phím Space.", "Automatically expands abbreviations when pressing Space.")
         ))
 
         let mSw = makeSwitch(state.macroEnabled)
         self.macroEnabledSwitch = mSw
-        let card = makeCard(rows: [makeRow(title: "Bật tính năng gõ tắt (Macro)", control: mSw)])
+        let card = makeCard(rows: [makeRow(title: L("Bật tính năng gõ tắt (Macro)", "Enable Text Macros"), control: mSw)])
         page.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
         let kField = NSTextField(string: "")
-        kField.placeholderString = "Từ tắt (vd: vn)"
+        kField.placeholderString = L("Từ tắt (vd: vn)", "Shortcut (e.g. vn)")
         kField.bezelStyle = .roundedBezel
-        kField.widthAnchor.constraint(equalToConstant: 120).isActive = true
+        kField.widthAnchor.constraint(equalToConstant: 126).isActive = true
 
         let vField = NSTextField(string: "")
-        vField.placeholderString = "Nội dung thay thế (vd: Việt Nam)"
+        vField.placeholderString = L("Nội dung thay thế (vd: Việt Nam)", "Expansion (e.g. Việt Nam)")
         vField.bezelStyle = .roundedBezel
 
-        let addBtn = NSButton(title: "Thêm", target: self, action: #selector(addMacroClicked))
+        let addBtn = NSButton(title: L("Thêm", "Add"), target: self, action: #selector(addMacroClicked))
         addBtn.bezelStyle = .rounded
         addBtn.keyEquivalent = "\r"
 
-        let delBtn = NSButton(title: "Xóa", target: self, action: #selector(removeMacroClicked))
+        let delBtn = NSButton(title: L("Xóa", "Delete"), target: self, action: #selector(removeMacroClicked))
         delBtn.bezelStyle = .rounded
         self.macroKeyField = kField; self.macroValField = vField
 
@@ -678,8 +754,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         inputRow.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
         let table = NSTableView()
-        let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = "Từ viết tắt"; c1.width = 120
-        let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = "Nội dung thay thế"; c2.width = 320
+        let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = L("Từ viết tắt", "Shortcut"); c1.width = 126
+        let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = L("Nội dung thay thế", "Replacement"); c2.width = 320
         table.addTableColumn(c1); table.addTableColumn(c2)
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = true
@@ -688,7 +764,11 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         table.dataSource = self; table.delegate = self
         self.macroTable = table
 
-        let (tblWrap, emptyLbl) = wrapTable(table, emptyText: "Chưa có từ gõ tắt nào — Nhập từ viết tắt ở phía trên để thêm.", minHeight: 190)
+        let (tblWrap, emptyLbl) = wrapTable(
+            table,
+            emptyText: L("Chưa có từ gõ tắt nào — Nhập từ viết tắt ở phía trên để thêm.", "No macros yet — Enter a shortcut above to add one."),
+            minHeight: 210
+        )
         self.macroEmptyLabel = emptyLbl
         emptyLbl.isHidden = !sortedMacroKeys.isEmpty
         page.addArrangedSubview(tblWrap)
@@ -703,27 +783,35 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         page.spacing = 12
 
         page.addArrangedSubview(makePageHeader(
-            title: "Ứng dụng & Tương thích",
-            subtitle: "Bảo vệ ô mật khẩu, điều khiển máy từ xa và danh sách loại trừ."
+            title: L("Ứng dụng & Tương thích", "Applications & Compatibility"),
+            subtitle: L("Bảo vệ ô mật khẩu, điều khiển máy từ xa và danh sách loại trừ.", "Password protection, Remote Desktop safety, and app exclusions.")
         ))
 
-        let secBadge = NSTextField(labelWithString: "Luôn bật")
+        let secBadge = NSTextField(labelWithString: L("Luôn bật", "Always On"))
         secBadge.textColor = .systemGreen
         secBadge.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
 
         let remotePop = NSPopUpButton(frame: .zero, pullsDown: false)
         remotePop.addItems(withTitles: [
-            "Tự nhường máy kia (PassThrough)",
-            "Gõ tại máy này (SafeCommit)",
+            L("Tự nhường máy kia (PassThrough)", "Yield to Remote (PassThrough)"),
+            L("Gõ tại máy này (SafeCommit)", "Type Locally (SafeCommit)"),
         ])
         remotePop.selectItem(at: Int(min(state.remoteMode, 1)))
         remotePop.target = self; remotePop.action = #selector(generalChanged)
-        remotePop.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        remotePop.widthAnchor.constraint(equalToConstant: 224).isActive = true
         self.remoteModePopUp = remotePop
 
         let card = makeCard(rows: [
-            makeRow(title: "Bảo vệ ô mật khẩu", subtitle: "Tự động PassThrough khi Secure Event Input đang bật", control: secBadge),
-            makeRow(title: "Điều khiển từ xa (Remote / VM)", subtitle: "Chống đụng 2 bộ gõ trên RDP, RustDesk, Chrome Remote", control: remotePop),
+            makeRow(
+                title: L("Bảo vệ ô mật khẩu", "Password Field Protection"),
+                subtitle: L("Tự động PassThrough khi Secure Event Input đang bật", "Auto PassThrough whenever Secure Event Input is active"),
+                control: secBadge
+            ),
+            makeRow(
+                title: L("Điều khiển từ xa (Remote / VM)", "Remote Desktop & VMs"),
+                subtitle: L("Chống đụng 2 bộ gõ trên RDP, RustDesk, Chrome Remote", "Prevents double-IME conflicts on RDP, RustDesk & VNC"),
+                control: remotePop
+            ),
         ])
         page.addArrangedSubview(card)
         card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -738,9 +826,9 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         }
         self.runningAppsPopUp = appPop
 
-        let addBtn = NSButton(title: "Loại trừ", target: self, action: #selector(addBypassApp))
+        let addBtn = NSButton(title: L("Loại trừ", "Exclude"), target: self, action: #selector(addBypassApp))
         addBtn.bezelStyle = .rounded
-        let delBtn = NSButton(title: "Xóa", target: self, action: #selector(removeBypassApp))
+        let delBtn = NSButton(title: L("Xóa", "Remove"), target: self, action: #selector(removeBypassApp))
         delBtn.bezelStyle = .rounded
         let pickRow = NSStackView(views: [appPop, addBtn, delBtn])
         pickRow.orientation = .horizontal
@@ -751,8 +839,8 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
         let table = NSTableView()
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("app"))
-        col.title = "Ứng dụng luôn chuyển sang Tiếng Anh (Bypass)"
-        col.width = 440
+        col.title = L("Ứng dụng luôn chuyển sang Tiếng Anh (Bypass)", "Excluded Applications (Always English)")
+        col.width = 446
         table.addTableColumn(col)
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = true
@@ -761,7 +849,11 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         table.dataSource = self; table.delegate = self
         self.bypassTable = table
 
-        let (tblWrap, emptyLbl) = wrapTable(table, emptyText: "Chưa có ứng dụng nào bị loại trừ.", minHeight: 145)
+        let (tblWrap, emptyLbl) = wrapTable(
+            table,
+            emptyText: L("Chưa có ứng dụng nào bị loại trừ.", "No excluded applications."),
+            minHeight: 170
+        )
         self.bypassEmptyLabel = emptyLbl
         emptyLbl.isHidden = !state.bypassApps.isEmpty
         page.addArrangedSubview(tblWrap)
@@ -773,54 +865,100 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 14
+        page.spacing = 12
 
         page.addArrangedSubview(makePageHeader(
-            title: "Hệ thống & Công cụ",
-            subtitle: "Khởi động cùng macOS, cập nhật tự động và chuyển bảng mã."
+            title: L("Hệ thống & Giao diện", "System & Appearance"),
+            subtitle: L("Ngôn ngữ hiển thị, giao diện sáng/tối, khởi động và chuyển mã.", "Language, Light/Dark appearance, startup, and charset tools.")
         ))
 
+        // Card 1: Appearance & Language (defaults to System)
+        let appSeg = NSSegmentedControl(
+            labels: [L("Hệ thống", "System"), L("Sáng", "Light"), L("Tối", "Dark")],
+            trackingMode: .selectOne,
+            target: self,
+            action: #selector(appearanceChanged)
+        )
+        appSeg.segmentStyle = .rounded
+        appSeg.selectedSegment = Int(min(state.appearanceMode, 2))
+        appSeg.widthAnchor.constraint(equalToConstant: 210).isActive = true
+        self.appearanceSegment = appSeg
+
+        let langPop = NSPopUpButton(frame: .zero, pullsDown: false)
+        langPop.addItems(withTitles: [
+            L("Theo hệ điều hành", "Follow System"),
+            "Tiếng Việt",
+            "English",
+        ])
+        switch state.uiLanguage {
+        case "vi": langPop.selectItem(at: 1)
+        case "en": langPop.selectItem(at: 2)
+        default: langPop.selectItem(at: 0)
+        }
+        langPop.target = self; langPop.action = #selector(languageChanged)
+        langPop.widthAnchor.constraint(equalToConstant: 210).isActive = true
+        self.languagePopUp = langPop
+
+        let appearanceCard = makeCard(rows: [
+            makeRow(
+                title: L("Giao diện", "Appearance"),
+                subtitle: L("Mặc định tự đổi Sáng / Tối theo macOS", "Defaults to macOS Light / Dark mode"),
+                control: appSeg
+            ),
+            makeRow(
+                title: L("Ngôn ngữ ứng dụng", "App Language"),
+                control: langPop
+            ),
+        ])
+        page.addArrangedSubview(appearanceCard)
+        appearanceCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+
+        // Card 2: System integration
         let loginSw = makeSwitch(state.launchAtLogin)
         self.launchAtLoginSwitch = loginSw
 
         let badgePop = NSPopUpButton(frame: .zero, pullsDown: false)
-        badgePop.addItems(withTitles: ["Chữ V / E tối giản", "Biểu tượng màu V / E"])
+        badgePop.addItems(withTitles: [
+            L("Chữ V / E tối giản", "Minimal V / E Glyph"),
+            L("Biểu tượng màu V / E", "Colored V / E Badge"),
+        ])
         badgePop.selectItem(at: Int(min(state.badgeStyle, 1)))
         badgePop.target = self; badgePop.action = #selector(generalChanged)
-        badgePop.widthAnchor.constraint(equalToConstant: 190).isActive = true
+        badgePop.widthAnchor.constraint(equalToConstant: 196).isActive = true
         self.badgeStylePopUp = badgePop
 
-        let axBtn = NSButton(title: "Mở Accessibility…", target: self, action: #selector(openAccessibility))
+        let axBtn = NSButton(title: L("Mở Accessibility…", "Open Accessibility…"), target: self, action: #selector(openAccessibility))
         axBtn.bezelStyle = .rounded
 
         let autoUpdSw = makeSwitch(state.autoUpdate)
         self.autoUpdateSwitch = autoUpdSw
-        let updBtn = NSButton(title: "Kiểm tra ngay", target: self, action: #selector(checkUpdatesClicked))
+        let updBtn = NSButton(title: L("Kiểm tra ngay", "Check Now"), target: self, action: #selector(checkUpdatesClicked))
         updBtn.bezelStyle = .rounded
         let updCtrl = NSStackView(views: [autoUpdSw, updBtn])
         updCtrl.orientation = .horizontal
         updCtrl.spacing = 10
 
-        let card1 = makeCard(rows: [
-            makeRow(title: "Tự khởi động cùng macOS", subtitle: "Tự mở nền khi đăng nhập hệ thống", control: loginSw),
-            makeRow(title: "Biểu tượng thanh menu", control: badgePop),
-            makeRow(title: "Quyền Trợ năng (Accessibility)", control: axBtn),
-            makeRow(title: "Tự động cập nhật (Auto-Update)", subtitle: "Kiểm tra & xác thực SHA-256 từ GitHub Releases", control: updCtrl),
+        let sysCard = makeCard(rows: [
+            makeRow(title: L("Tự khởi động cùng macOS", "Launch at Login"), control: loginSw),
+            makeRow(title: L("Biểu tượng thanh menu", "Menu Bar Icon"), control: badgePop),
+            makeRow(title: L("Quyền Trợ năng (Accessibility)", "Accessibility Permission"), control: axBtn),
+            makeRow(title: L("Tự động cập nhật (SHA-256)", "Auto-Update (SHA-256)"), control: updCtrl),
         ])
-        page.addArrangedSubview(card1)
-        card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        page.addArrangedSubview(sysCard)
+        sysCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
-        page.addArrangedSubview(makeSectionTitle("Chuyển bảng mã Clipboard"))
-
-        let b1 = NSButton(title: "Unicode → TCVN3", target: self, action: #selector(convUniToTcvn3)); b1.bezelStyle = .rounded
-        let b2 = NSButton(title: "TCVN3 → Unicode", target: self, action: #selector(convTcvn3ToUni)); b2.bezelStyle = .rounded
-        let b3 = NSButton(title: "Unicode → VNI", target: self, action: #selector(convUniToVni)); b3.bezelStyle = .rounded
+        // Card 3: Clipboard charset tools
+        let b1 = NSButton(title: "Uni → TCVN3", target: self, action: #selector(convUniToTcvn3)); b1.bezelStyle = .rounded
+        let b2 = NSButton(title: "TCVN3 → Uni", target: self, action: #selector(convTcvn3ToUni)); b2.bezelStyle = .rounded
+        let b3 = NSButton(title: "Uni → VNI", target: self, action: #selector(convUniToVni)); b3.bezelStyle = .rounded
         let convStack = NSStackView(views: [b1, b2, b3])
         convStack.orientation = .horizontal
         convStack.spacing = 8
-        let card2 = makeCard(rows: [makeRow(title: "Chuyển đổi nhanh", control: convStack)])
-        page.addArrangedSubview(card2)
-        card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        let toolCard = makeCard(rows: [
+            makeRow(title: L("Chuyển mã Clipboard", "Clipboard Charset"), control: convStack),
+        ])
+        page.addArrangedSubview(toolCard)
+        toolCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
         let toast = NSTextField(labelWithString: "")
         toast.font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -833,6 +971,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     // MARK: - Actions
 
     private func selectTab(_ index: Int) {
+        selectedTabIndex = index
         for (i, row) in sidebarRows.enumerated() {
             row.isSelectedItem = (i == index)
         }
@@ -843,6 +982,20 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
     @objc private func sidebarClicked(_ sender: AppleSidebarRow) {
         selectTab(sender.indexTag)
+    }
+
+    @objc private func appearanceChanged() {
+        let mode = UInt8(max(0, min(appearanceSegment?.selectedSegment ?? 0, 2)))
+        state.appearanceMode = mode
+        EVL10n.applyAppearance(mode)
+        onApply?(state)
+    }
+
+    @objc private func languageChanged() {
+        let idx = languagePopUp?.indexOfSelectedItem ?? 0
+        state.uiLanguage = idx == 1 ? "vi" : (idx == 2 ? "en" : "auto")
+        onApply?(state)
+        rebuildEntireUI()
     }
 
     @objc private func generalChanged() {
@@ -920,10 +1073,10 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         }
     }
 
-    @objc private func exportDiagClicked() { onExportDiag?(); showToast("✓ Đã xuất ~/Desktop/ev-diagnostics.json") }
-    @objc private func convUniToTcvn3() { onConvertClipboard?(0); showToast("✓ Đã chuyển Clipboard sang TCVN3") }
-    @objc private func convTcvn3ToUni() { onConvertClipboard?(1); showToast("✓ Đã chuyển Clipboard sang Unicode") }
-    @objc private func convUniToVni() { onConvertClipboard?(2); showToast("✓ Đã chuyển Clipboard sang VNI Windows") }
+    @objc private func exportDiagClicked() { onExportDiag?(); showToast(L("✓ Đã xuất ~/Desktop/ev-diagnostics.json", "✓ Exported ~/Desktop/ev-diagnostics.json")) }
+    @objc private func convUniToTcvn3() { onConvertClipboard?(0); showToast(L("✓ Đã chuyển Clipboard sang TCVN3", "✓ Converted Clipboard to TCVN3")) }
+    @objc private func convTcvn3ToUni() { onConvertClipboard?(1); showToast(L("✓ Đã chuyển Clipboard sang Unicode", "✓ Converted Clipboard to Unicode")) }
+    @objc private func convUniToVni() { onConvertClipboard?(2); showToast(L("✓ Đã chuyển Clipboard sang VNI Windows", "✓ Converted Clipboard to VNI Windows")) }
 
     // MARK: - TableView
 
