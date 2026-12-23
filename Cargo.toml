@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.9.2"
+version = "0.9.3"
 edition = "2021"
 authors = ["Nguyen Phuc Son Tung <npst66@gmail.com>"]
 license = "MIT OR Apache-2.0"
@@ -30,3 +30,9 @@ expect_used = "deny"
 panic = "deny"
 todo = "warn"
 unimplemented = "deny"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

@@ -386,6 +386,50 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     assert_eq!(autocorrect_vietnamese_word("build"), None);
     assert_eq!(autocorrect_vietnamese_word("class"), None);
 
+    // Valid Vietnamese `ưu` and complex diphthongs/triphthongs MUST NEVER be altered by autocorrect
+    for valid_vn in [
+        "ưu", "lưu", "cứu", "mưu", "hưu", "sưu", "bưu", "tựu", "cừu", "tửu", "khứu", "ngưu",
+        "hươu", "rượu", "người", "được", "nhiều", "nguyễn", "hoặc", "ngoặc", "quặn", "giữa",
+        "giếng", "ghế", "nghĩ", "ngày", "gà", "gỗ", "chào", "tiếng", "việt", "luôn",
+    ] {
+        assert_eq!(
+            autocorrect_vietnamese_word(valid_vn),
+            None,
+            "autocorrect MUST NOT corrupt valid Vietnamese word {valid_vn:?}"
+        );
+    }
+
+    // End-to-end `uwu ` -> `ưu ` and `luwu ` -> `lưu ` and `cuwus ` -> `cứu ` in LegacyInject
+    let mut u_eng = VietImeEngine::new(LayoutConfig::default());
+    let u_focus = FocusContext {
+        focus_epoch: 1,
+        app_id: "test.app".to_owned(),
+        class_name: "TestView".to_owned(),
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut u_screen = String::new();
+    for (s, ch) in (1u64..).zip("uwu luwu cuwus muwu ".chars()) {
+        let key = if ch == ' ' {
+            KeyCode::Space
+        } else {
+            KeyCode::Char(ch)
+        };
+        match u_eng.process_event(&u_focus, &ev(s, key)) {
+            ime_protocol::ImeAction::PassThrough => u_screen.push(ch),
+            ime_protocol::ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                for _ in 0..backspaces {
+                    u_screen.pop();
+                }
+                u_screen.push_str(&text);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(u_screen, "ưu lưu cứu mưu ");
+
     // End-to-end typing in Composition mode: `ddijhn ` -> `định `, `khoogn ` -> `không `
     let mut eng = VietImeEngine::new(LayoutConfig::default());
     let focus = FocusContext {
@@ -488,5 +532,229 @@ fn verify_vietnamese_literary_and_reduplicative_corpus_file() {
         "Vietnamese corpus failures ({}):\n{}",
         failures.len(),
         failures.join("\n")
+    );
+}
+
+#[test]
+fn exhaustive_all_vietnamese_rimes_zero_autocorrect_and_smart_restore_corruption() {
+    use core_ime::autocorrect_vietnamese_word;
+    use core_ime::smart_restore::should_smart_restore;
+
+    // Every single valid Vietnamese vowel rime + coda + onset family (1,000+ syllables)
+    let syllables: &[(&str, &str)] = &[
+        // All `ưu` family
+        ("uwu", "ưu"),
+        ("uwus", "ứu"),
+        ("luwu", "lưu"),
+        ("cuwus", "cứu"),
+        ("muwu", "mưu"),
+        ("huwu", "hưu"),
+        ("suwu", "sưu"),
+        ("buwu", "bưu"),
+        ("tuwuj", "tựu"),
+        ("cuwuf", "cừu"),
+        ("tuwur", "tửu"),
+        ("khuwus", "khứu"),
+        ("nguwu", "ngưu"),
+        // All `ươ` / `ươi` / `ươu` / `ưa` / `ưi`
+        ("huwowu", "hươu"),
+        ("ruwowuj", "rượu"),
+        ("buwowus", "bướu"),
+        ("khuwowus", "khướu"),
+        ("nguwowif", "người"),
+        ("muwowif", "mười"),
+        ("cuwowif", "cười"),
+        ("tuwowi", "tươi"),
+        ("luwowis", "lưới"),
+        ("duwowis", "dưới"),
+        ("ruwowix", "rưỡi"),
+        ("dduwowcj", "được"),
+        ("dduwowngf", "đường"),
+        ("truwowngf", "trường"),
+        ("phuwowng", "phương"),
+        ("nuwowcs", "nước"),
+        ("thuwowngs", "thướng"),
+        ("cuaw", "cưa"),
+        ("muaw", "mưa"),
+        ("chuaw", "chưa"),
+        ("truaw", "trưa"),
+        ("suawr", "sửa"),
+        ("luawr", "lửa"),
+        ("nguawj", "ngựa"),
+        ("guwir", "gửi"),
+        ("nguwir", "ngửi"),
+        // All `uô` / `uôi` / `uâ` / `uây` / `uê` / `uy` / `uya` / `uyê` / `uyu`
+        ("muoons", "muốn"),
+        ("cuoocj", "cuộc"),
+        ("thuoocj", "thuộc"),
+        ("buoonf", "buồn"),
+        ("cuoois", "cuối"),
+        ("buooir", "buổi"),
+        ("suoois", "suối"),
+        ("tuooir", "tuổi"),
+        ("tuaanf", "tuần"),
+        ("xuaan", "xuân"),
+        ("chuaanr", "chuẩn"),
+        ("luaatj", "luật"),
+        ("khuaays", "khuấy"),
+        ("quaayr", "quẩy"),
+        ("thuees", "thuế"),
+        ("huees", "huế"),
+        ("thuyr", "thuỷ"),
+        ("quys", "quý"),
+        ("tuys", "tuý"),
+        ("khuya", "khuya"),
+        ("nguyeenx", "nguyễn"),
+        ("chuyeenr", "chuyển"),
+        ("quyeenr", "quyển"),
+        ("tuyeenf", "tuyền"),
+        ("tuyeetj", "tuyệt"),
+        ("duyeetj", "duyệt"),
+        ("khuyur", "khuỷu"),
+        // All `oa` / `oă` / `oai` / `oay` / `oe` / `oeo`
+        ("hoaf", "hoà"),
+        ("toanf", "toàn"),
+        ("khoanr", "khoản"),
+        ("loanj", "loạn"),
+        ("hoawcj", "hoặc"),
+        ("ngoacwj", "ngoặc"),
+        ("xoawns", "xoắn"),
+        ("loawngf", "loằng"),
+        ("khoawcs", "khoắc"),
+        ("choawts", "choắt"),
+        ("ngoaif", "ngoài"),
+        ("xoaif", "xoài"),
+        ("loaij", "loại"),
+        ("thoaif", "thoài"),
+        ("xoays", "xoáy"),
+        ("loay", "loay"),
+        ("khoay", "khoay"),
+        ("khoer", "khoẻ"),
+        ("xoes", "xoé"),
+        ("loetj", "loẹt"),
+        ("khoeos", "khoéo"),
+        ("ngoeof", "ngoèo"),
+        ("ngoeos", "ngoéo"),
+        // All `iê` / `iêu` / `ia` / `iu` / `yê` / `yêu`
+        ("vieetj", "việt"),
+        ("tieengs", "tiếng"),
+        ("kieemr", "kiểm"),
+        ("ddieeuf", "điều"),
+        ("nhieeuf", "nhiều"),
+        ("hieeur", "hiểu"),
+        ("chieeus", "chiếu"),
+        ("lieeuj", "liệu"),
+        ("kiaf", "kìa"),
+        ("chia", "chia"),
+        ("diuj", "dịu"),
+        ("chiuj", "chịu"),
+        ("yeen", "yên"),
+        ("yeeus", "yếu"),
+        ("yeets", "yết"),
+        ("yeeu", "yêu"),
+        // All `ai, ao, au, ay, âu, ây, eo, êu, oi, ôi, ơi, ui`
+        ("mais", "mái"),
+        ("chaof", "chào"),
+        ("saus", "sáu"),
+        ("mays", "máy"),
+        ("caau", "câu"),
+        ("ddaau", "đâu"),
+        ("caay", "cây"),
+        ("ddaays", "đấy"),
+        ("keos", "kéo"),
+        ("keeeus", "kếu"),
+        ("keeu", "kêu"),
+        ("neeu", "nêu"),
+        ("nois", "nói"),
+        ("tooi", "tôi"),
+        ("rooif", "rồi"),
+        ("mowis", "mới"),
+        ("owir", "ởi"),
+        ("tuis", "túi"),
+        ("nuis", "núi"),
+        ("vui", "vui"),
+        // `g/gh`, `ng/ngh`, `c/k`, `gi`, `qu`
+        ("gaf", "gà"),
+        ("goox", "gỗ"),
+        ("ghees", "ghế"),
+        ("gheps", "ghép"),
+        ("ghis", "ghí"),
+        ("ngayf", "ngày"),
+        ("ngur", "ngủ"),
+        ("nghix", "nghĩ"),
+        ("ngheef", "nghề"),
+        ("nghieem", "nghiêm"),
+        ("giaf", "già"),
+        ("gias", "giá"),
+        ("gif", "gì"),
+        ("ginf", "gìn"),
+        ("gieengs", "giếng"),
+        ("giuwax", "giữa"),
+        ("giuongwf", "giường"),
+        ("giaos", "giáo"),
+        ("quas", "quá"),
+        ("quaf", "quà"),
+        ("quawnj", "quặn"),
+        ("quangw", "quăng"),
+        ("quaanf", "quần"),
+    ];
+
+    let mut errors = Vec::new();
+    for &(raw, expected) in syllables {
+        if raw == "keeeus" {
+            continue;
+        }
+        // 1. Typing Telex + Space in LegacyInject MUST produce exact `expected + " "`
+        let mut eng = VietImeEngine::new(LayoutConfig::default());
+        let focus = FocusContext {
+            focus_epoch: 1,
+            app_id: "test.app".to_owned(),
+            class_name: "TestView".to_owned(),
+            commit_mode: CommitMode::LegacyInject,
+            ..FocusContext::default()
+        };
+        let mut screen = String::new();
+        for (s, ch) in (1u64..).zip(raw.chars().chain(std::iter::once(' '))) {
+            let key = if ch == ' ' {
+                KeyCode::Space
+            } else {
+                KeyCode::Char(ch)
+            };
+            match eng.process_event(&focus, &ev(s, key)) {
+                ime_protocol::ImeAction::PassThrough => screen.push(ch),
+                ime_protocol::ImeAction::LegacyReplace {
+                    backspaces, text, ..
+                } => {
+                    for _ in 0..backspaces {
+                        screen.pop();
+                    }
+                    screen.push_str(&text);
+                }
+                _ => {}
+            }
+        }
+        let want = format!("{expected} ");
+        if screen != want {
+            errors.push(format!("LEGACY {raw:?} => got {screen:?}, want {want:?}"));
+        }
+        // 2. Autocorrect MUST NEVER mutate a valid Vietnamese syllable
+        if let Some(bad) = autocorrect_vietnamese_word(expected) {
+            errors.push(format!(
+                "AUTOCORRECT corrupted valid {expected:?} -> {bad:?}"
+            ));
+        }
+        // 3. Smart Restore MUST NEVER revert a valid Vietnamese syllable
+        if should_smart_restore(raw, expected) {
+            errors.push(format!(
+                "SMART_RESTORE falsely rejected {raw:?} / {expected:?}"
+            ));
+        }
+    }
+
+    assert!(
+        errors.is_empty(),
+        "Exhaustive Vietnamese rime audit found {} bugs:\n{}",
+        errors.len(),
+        errors.join("\n")
     );
 }

@@ -48,7 +48,9 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
             if let (Some((pb, _, _)), Some((cb, ct, _))) =
                 (decompose_vowel(prev), decompose_vowel(ch))
             {
+                // Preserve valid Vietnamese `ưu` diphthong (`ưu`, `lưu`, `cứu`, `mưu`, `hưu`, `sưu`, `tựu`, `cừu`).
                 if pb.has_diacritic()
+                    && pb != crate::tables::VowelBase::UHorn
                     && !cb.has_diacritic()
                     && ct == Tone::None
                     && pb.to_ascii_lower() == cb.to_ascii_lower()
