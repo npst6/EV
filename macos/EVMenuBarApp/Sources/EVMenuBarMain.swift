@@ -348,7 +348,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
-        // Use `.privateState` so synthetic events never inherit physical modifier keys or stall HID state.
+        // Use `.privateState` so synthetic events never inherit physical modifier keys.
+        // Post each Backspace and each single UTF-16 code unit as its own CGEvent (length 1):
+        // Chromium / Electron drops characters when multi-char strings are sent in a single CGEvent.
         let src = CGEventSource(stateID: .privateState)
         for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
@@ -361,19 +363,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.tapPostEvent(proxy)
             }
         }
-        if backspaces > 0 {
-            usleep(1200)
-        }
-        let utf16 = Array(text.utf16)
-        if !utf16.isEmpty {
+        for unit in text.utf16 {
+            var ch = unit
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
-                up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+                down.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
+                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
