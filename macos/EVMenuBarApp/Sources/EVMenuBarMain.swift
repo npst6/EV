@@ -408,9 +408,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         for unit in text.utf16 {
             var ch = unit
-            // Use non-character virtualKey (0xFE) so Chromium/Electron never confuses it with kVK_ANSI_A (0).
-            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0xFE, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0xFE, keyDown: false) {
+            // macOS requires valid keyCode (0) with stringLength: 1; out-of-range keyCodes like 0xFE are dropped.
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
