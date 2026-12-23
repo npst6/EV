@@ -1,0 +1,735 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+//! Windows System Tray (`Shell_NotifyIconW`) + live `WH_KEYBOARD_LL` + `SendInput` Unicode host.
+//!
+//! All Win32 FFI calls are strictly isolated to `#[cfg(target_os = "windows")]` with `catch_unwind`
+//! guards and clean teardown (`UnhookWindowsHookEx` + `Shell_NotifyIconW(NIM_DELETE)`).
+
+#[cfg(not(target_os = "windows"))]
+pub fn run_windows_tray_ime() {
+    println!("EV tray host is only available on Windows.");
+}
+
+#[cfg(target_os = "windows")]
+pub fn run_windows_tray_ime() {
+    win32_impl::run();
+}
+
+#[cfg(target_os = "windows")]
+mod win32_impl {
+    use std::cell::RefCell;
+    use std::ffi::c_void;
+    use std::mem::size_of;
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    use std::ptr;
+
+    use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
+
+    use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
+
+    const EV_SYNTHETIC_TAG: usize = 0x4556_5253; // "EVRS"
+    const WH_KEYBOARD_LL: i32 = 13;
+    const WM_KEYDOWN: usize = 0x0100;
+    const WM_SYSKEYDOWN: usize = 0x0104;
+    const WM_USER: u32 = 0x0400;
+    const WM_TRAYICON: u32 = WM_USER + 1;
+    const WM_COMMAND: u32 = 0x0111;
+    const WM_DESTROY: u32 = 0x0002;
+    const WM_RBUTTONUP: usize = 0x0205;
+    const WM_LBUTTONUP: usize = 0x0202;
+
+    const NIM_ADD: u32 = 0x0000_0000;
+    const NIM_MODIFY: u32 = 0x0000_0001;
+    const NIM_DELETE: u32 = 0x0000_0002;
+    const NIF_MESSAGE: u32 = 0x0000_0001;
+    const NIF_ICON: u32 = 0x0000_0002;
+    const NIF_TIP: u32 = 0x0000_0004;
+
+    const IMAGE_ICON: u32 = 1;
+    const LR_LOADFROMFILE: u32 = 0x0000_0010;
+    const IDI_APPLICATION: *const u16 = 32512usize as *const u16;
+
+    const MF_STRING: u32 = 0x0000_0000;
+    const MF_SEPARATOR: u32 = 0x0000_0800;
+    const MF_CHECKED: u32 = 0x0000_0008;
+    const TPM_RIGHTBUTTON: u32 = 0x0002;
+
+    const IDM_TOGGLE: usize = 1001;
+    const IDM_TELEX: usize = 1002;
+    const IDM_VNI: usize = 1003;
+    const IDM_VIQR: usize = 1004;
+    const IDM_SETTINGS: usize = 1005;
+    const IDM_EXIT: usize = 1006;
+
+    const INPUT_KEYBOARD: u32 = 1;
+    const KEYEVENTF_KEYUP: u32 = 0x0002;
+    const KEYEVENTF_UNICODE: u32 = 0x0004;
+
+    const VK_BACK: u16 = 0x08;
+    const VK_SHIFT: i32 = 0x10;
+    const VK_CONTROL: i32 = 0x11;
+    const VK_MENU: i32 = 0x12;
+    const VK_Z: u16 = 0x5A;
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+
+    #[repr(C)]
+    struct KBDLLHOOKSTRUCT {
+        vk_code: u32,
+        scan_code: u32,
+        flags: u32,
+        time: u32,
+        dw_extra_info: usize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct POINT {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    struct MSG {
+        hwnd: *mut c_void,
+        message: u32,
+        w_param: usize,
+        l_param: isize,
+        time: u32,
+        pt: POINT,
+    }
+
+    #[repr(C)]
+    struct WNDCLASSW {
+        style: u32,
+        lpfn_wnd_proc: Option<unsafe extern "system" fn(*mut c_void, u32, usize, isize) -> isize>,
+        cb_cls_extra: i32,
+        cb_wnd_extra: i32,
+        h_instance: *mut c_void,
+        h_icon: *mut c_void,
+        h_cursor: *mut c_void,
+        hbr_background: *mut c_void,
+        lpsz_menu_name: *const u16,
+        lpsz_class_name: *const u16,
+    }
+
+    #[repr(C)]
+    struct NOTIFYICONDATAW {
+        cb_size: u32,
+        h_wnd: *mut c_void,
+        u_id: u32,
+        u_flags: u32,
+        u_callback_message: u32,
+        h_icon: *mut c_void,
+        sz_tip: [u16; 128],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct KEYBDINPUT {
+        w_vk: u16,
+        w_scan: u16,
+        dw_flags: u32,
+        time: u32,
+        dw_extra_info: usize,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    union INPUT_UNION {
+        ki: KEYBDINPUT,
+        _pad: [u8; 32],
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct INPUT {
+        r#type: u32,
+        u: INPUT_UNION,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FreeConsole() -> i32;
+        fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+        fn OpenProcess(
+            dw_desired_access: u32,
+            b_inherit_handle: i32,
+            dw_process_id: u32,
+        ) -> *mut c_void;
+        fn CloseHandle(h_object: *mut c_void) -> i32;
+        fn QueryFullProcessImageNameW(
+            h_process: *mut c_void,
+            dw_flags: u32,
+            lp_exe_name: *mut u16,
+            lpdw_size: *mut u32,
+        ) -> i32;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterClassW(lp_wnd_class: *const WNDCLASSW) -> u16;
+        fn CreateWindowExW(
+            dw_ex_style: u32,
+            lp_class_name: *const u16,
+            lp_window_name: *const u16,
+            dw_style: u32,
+            x: i32,
+            y: i32,
+            n_width: i32,
+            n_height: i32,
+            h_wnd_parent: *mut c_void,
+            h_menu: *mut c_void,
+            h_instance: *mut c_void,
+            lp_param: *mut c_void,
+        ) -> *mut c_void;
+        fn DefWindowProcW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> isize;
+        fn GetMessageW(lp_msg: *mut MSG, h_wnd: *mut c_void, min: u32, max: u32) -> i32;
+        fn TranslateMessage(lp_msg: *const MSG) -> i32;
+        fn DispatchMessageW(lp_msg: *const MSG) -> isize;
+        fn PostQuitMessage(n_exit_code: i32);
+        fn DestroyWindow(h_wnd: *mut c_void) -> i32;
+        fn SetWindowsHookExW(
+            id_hook: i32,
+            lpfn: unsafe extern "system" fn(i32, usize, isize) -> isize,
+            hmod: *mut c_void,
+            dw_thread_id: u32,
+        ) -> *mut c_void;
+        fn UnhookWindowsHookEx(hhk: *mut c_void) -> i32;
+        fn CallNextHookEx(hhk: *mut c_void, n_code: i32, w_param: usize, l_param: isize) -> isize;
+        fn SendInput(c_inputs: u32, p_inputs: *const INPUT, cb_size: i32) -> u32;
+        fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn GetKeyboardState(lp_key_state: *mut u8) -> i32;
+        fn ToUnicode(
+            w_virt_key: u32,
+            w_scan_code: u32,
+            lp_key_state: *const u8,
+            pwsz_buff: *mut u16,
+            cch_buff: i32,
+            w_flags: u32,
+        ) -> i32;
+        fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
+        fn GetCursorPos(lp_point: *mut POINT) -> i32;
+        fn SetForegroundWindow(h_wnd: *mut c_void) -> i32;
+        fn CreatePopupMenu() -> *mut c_void;
+        fn AppendMenuW(
+            h_menu: *mut c_void,
+            u_flags: u32,
+            u_id: usize,
+            lp_new_item: *const u16,
+        ) -> i32;
+        fn TrackPopupMenu(
+            h_menu: *mut c_void,
+            u_flags: u32,
+            x: i32,
+            y: i32,
+            n_reserved: i32,
+            h_wnd: *mut c_void,
+            prc_rect: *const c_void,
+        ) -> i32;
+        fn DestroyMenu(h_menu: *mut c_void) -> i32;
+        fn LoadImageW(
+            h_inst: *mut c_void,
+            name: *const u16,
+            r#type: u32,
+            cx: i32,
+            cy: i32,
+            fu_load: u32,
+        ) -> *mut c_void;
+        fn LoadIconW(h_inst: *mut c_void, lp_icon_name: *const u16) -> *mut c_void;
+    }
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn Shell_NotifyIconW(dw_message: u32, lp_data: *const NOTIFYICONDATAW) -> i32;
+    }
+
+    struct HostState {
+        session: WinSession,
+        vietnamese_enabled: bool,
+        method: InputMethod,
+        hwnd: *mut c_void,
+        hicon: *mut c_void,
+        last_fg_hwnd: u64,
+    }
+
+    thread_local! {
+        static HOST: RefCell<Option<HostState>> = const { RefCell::new(None) };
+    }
+
+    fn to_wide_null(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    fn fill_tip(tip: &mut [u16; 128], text: &str) {
+        tip.fill(0);
+        for (dst, src) in tip.iter_mut().take(127).zip(text.encode_utf16()) {
+            *dst = src;
+        }
+    }
+
+    fn update_tray_tip(state: &HostState) {
+        let mut nid = NOTIFYICONDATAW {
+            cb_size: size_of::<NOTIFYICONDATAW>() as u32,
+            h_wnd: state.hwnd,
+            u_id: 1,
+            u_flags: NIF_TIP | NIF_ICON,
+            u_callback_message: WM_TRAYICON,
+            h_icon: state.hicon,
+            sz_tip: [0; 128],
+        };
+        let label = if state.vietnamese_enabled {
+            "EV: Tiếng Việt [V] (Alt+Z đổi)"
+        } else {
+            "EV: Tiếng Anh [E] (Alt+Z đổi)"
+        };
+        fill_tip(&mut nid.sz_tip, label);
+        // SAFETY: `nid` is a valid initialized `NOTIFYICONDATAW` for `state.hwnd`.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        }
+    }
+
+    fn foreground_process_name(hwnd: *mut c_void) -> String {
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut pid: u32 = 0;
+        // SAFETY: `hwnd` is non-null and `pid` is a valid out-pointer.
+        unsafe {
+            let _ = GetWindowThreadProcessId(hwnd, &mut pid);
+            if pid == 0 {
+                return String::new();
+            }
+            let hproc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if hproc.is_null() {
+                return String::new();
+            }
+            let mut buf = [0u16; 260];
+            let mut len: u32 = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(hproc, 0, buf.as_mut_ptr(), &mut len);
+            let _ = CloseHandle(hproc);
+            if ok != 0 && len > 0 {
+                let full = String::from_utf16_lossy(&buf[..len as usize]);
+                return full.rsplit(['\\', '/']).next().unwrap_or("").to_owned();
+            }
+        }
+        String::new()
+    }
+
+    fn send_backspaces_and_unicode(backspaces: usize, text: &str) {
+        let mut inputs: Vec<INPUT> = Vec::with_capacity((backspaces + text.len()) * 2);
+        for _ in 0..backspaces {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: VK_BACK,
+                        w_scan: 0,
+                        dw_flags: 0,
+                        time: 0,
+                        dw_extra_info: EV_SYNTHETIC_TAG,
+                    },
+                },
+            });
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: VK_BACK,
+                        w_scan: 0,
+                        dw_flags: KEYEVENTF_KEYUP,
+                        time: 0,
+                        dw_extra_info: EV_SYNTHETIC_TAG,
+                    },
+                },
+            });
+        }
+        for unit in text.encode_utf16() {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: 0,
+                        w_scan: unit,
+                        dw_flags: KEYEVENTF_UNICODE,
+                        time: 0,
+                        dw_extra_info: EV_SYNTHETIC_TAG,
+                    },
+                },
+            });
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: 0,
+                        w_scan: unit,
+                        dw_flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                        time: 0,
+                        dw_extra_info: EV_SYNTHETIC_TAG,
+                    },
+                },
+            });
+        }
+        if !inputs.is_empty() {
+            // SAFETY: `inputs` is a valid contiguous slice of `INPUT` structs.
+            unsafe {
+                let _ = SendInput(
+                    inputs.len() as u32,
+                    inputs.as_ptr(),
+                    size_of::<INPUT>() as i32,
+                );
+            }
+        }
+    }
+
+    unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: isize) -> isize {
+        if code < 0 || (w_param != WM_KEYDOWN && w_param != WM_SYSKEYDOWN) || l_param == 0 {
+            return CallNextHookEx(ptr::null_mut(), code, w_param, l_param);
+        }
+        let res = catch_unwind(AssertUnwindSafe(|| {
+            // SAFETY: When `code >= 0`, `l_param` points to a valid `KBDLLHOOKSTRUCT`.
+            let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
+            if kb.dw_extra_info == EV_SYNTHETIC_TAG {
+                return false;
+            }
+            let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
+            let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
+            let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
+
+            // Global hotkey: Alt + Z toggles Vietnamese <-> English
+            if alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.vietnamese_enabled = !st.vietnamese_enabled;
+                            update_tray_tip(st);
+                        }
+                    }
+                });
+                return true;
+            }
+
+            let mut key_state = [0u8; 256];
+            let mut uni_buf = [0u16; 4];
+            let uni_char = unsafe {
+                let _ = GetKeyboardState(key_state.as_mut_ptr());
+                let n = ToUnicode(
+                    kb.vk_code,
+                    kb.scan_code,
+                    key_state.as_ptr(),
+                    uni_buf.as_mut_ptr(),
+                    4,
+                    0,
+                );
+                if n == 1 {
+                    char::from_u32(u32::from(uni_buf[0]))
+                } else {
+                    None
+                }
+            };
+
+            let fg = unsafe { GetForegroundWindow() };
+            let fg_id = fg as usize as u64;
+
+            HOST.with(|cell| {
+                let Ok(mut guard) = cell.try_borrow_mut() else {
+                    return false;
+                };
+                let Some(st) = guard.as_mut() else {
+                    return false;
+                };
+                if !st.vietnamese_enabled {
+                    return false;
+                }
+                if fg_id != st.last_fg_hwnd {
+                    st.last_fg_hwnd = fg_id;
+                    let proc_name = foreground_process_name(fg);
+                    let _ = st.session.on_focus_changed(&WinFocusInfo {
+                        hwnd: fg_id,
+                        process_name: proc_name,
+                        class_name: String::new(),
+                        tsf_available: false,
+                    });
+                }
+
+                let ev = WinKeyEvent {
+                    scan_code: kb.scan_code as u16,
+                    virtual_key: kb.vk_code as u16,
+                    unicode_char: uni_char,
+                    modifiers: KeyModifiers {
+                        shift,
+                        ctrl,
+                        alt,
+                        meta: false,
+                    },
+                    timestamp_ms: u64::from(kb.time),
+                    rtt_ms: 2,
+                    is_synthetic: false,
+                };
+
+                match st.session.handle_key(&ev) {
+                    WinDirective::PassThrough
+                    | WinDirective::UipiElevatedPassThrough { .. }
+                    | WinDirective::TsfClearComposition { .. } => false,
+                    WinDirective::HandledNoOp => true,
+                    WinDirective::LegacyReplaceUnicode {
+                        backspaces, text, ..
+                    } => {
+                        send_backspaces_and_unicode(backspaces, &text);
+                        true
+                    }
+                    WinDirective::SafeCommitUnicode { text, .. }
+                    | WinDirective::TsfCommitText { text, .. } => {
+                        send_backspaces_and_unicode(0, &text);
+                        true
+                    }
+                    WinDirective::TsfUpdateComposition { .. } => false,
+                }
+            })
+        }));
+
+        if matches!(res, Ok(true)) {
+            1
+        } else {
+            CallNextHookEx(ptr::null_mut(), code, w_param, l_param)
+        }
+    }
+
+    unsafe extern "system" fn wnd_proc(
+        hwnd: *mut c_void,
+        msg: u32,
+        w_param: usize,
+        l_param: isize,
+    ) -> isize {
+        match msg {
+            WM_TRAYICON => {
+                let ev = l_param as usize;
+                if ev == WM_LBUTTONUP {
+                    HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                st.vietnamese_enabled = !st.vietnamese_enabled;
+                                update_tray_tip(st);
+                            }
+                        }
+                    });
+                } else if ev == WM_RBUTTONUP {
+                    show_context_menu(hwnd);
+                }
+                0
+            }
+            WM_COMMAND => {
+                let id = w_param & 0xFFFF;
+                match id {
+                    IDM_TOGGLE => HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                st.vietnamese_enabled = !st.vietnamese_enabled;
+                                update_tray_tip(st);
+                            }
+                        }
+                    }),
+                    IDM_TELEX | IDM_VNI | IDM_VIQR => HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                st.method = match id {
+                                    IDM_VNI => InputMethod::Vni,
+                                    IDM_VIQR => InputMethod::Viqr,
+                                    _ => InputMethod::Telex,
+                                };
+                                st.session.set_config(LayoutConfig {
+                                    method: st.method,
+                                    ..LayoutConfig::default()
+                                });
+                            }
+                        }
+                    }),
+                    IDM_SETTINGS => {
+                        if let Ok(exe) = std::env::current_exe() {
+                            if let Some(dir) = exe.parent() {
+                                let gui = dir.join("ev-settings.ps1");
+                                if gui.exists() {
+                                    let _ = std::process::Command::new("powershell")
+                                        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+                                        .arg(gui)
+                                        .spawn();
+                                }
+                            }
+                        }
+                    }
+                    IDM_EXIT => {
+                        let _ = DestroyWindow(hwnd);
+                    }
+                    _ => {}
+                }
+                0
+            }
+            WM_DESTROY => {
+                PostQuitMessage(0);
+                0
+            }
+            _ => DefWindowProcW(hwnd, msg, w_param, l_param),
+        }
+    }
+
+    unsafe fn show_context_menu(hwnd: *mut c_void) {
+        let menu = CreatePopupMenu();
+        if menu.is_null() {
+            return;
+        }
+        let (enabled, method) = HOST.with(|cell| {
+            cell.borrow()
+                .as_ref()
+                .map(|s| (s.vietnamese_enabled, s.method))
+                .unwrap_or((true, InputMethod::Telex))
+        });
+
+        let lbl_toggle = to_wide_null(if enabled {
+            "Tiếng Việt [V] (Alt+Z)"
+        } else {
+            "Tiếng Anh [E] (Alt+Z)"
+        });
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | if enabled { MF_CHECKED } else { 0 },
+            IDM_TOGGLE,
+            lbl_toggle.as_ptr(),
+        );
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+
+        for (id, name, m) in [
+            (IDM_TELEX, "Kiểu gõ: Telex", InputMethod::Telex),
+            (IDM_VNI, "Kiểu gõ: VNI", InputMethod::Vni),
+            (IDM_VIQR, "Kiểu gõ: VIQR", InputMethod::Viqr),
+        ] {
+            let w = to_wide_null(name);
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING | if method == m { MF_CHECKED } else { 0 },
+                id,
+                w.as_ptr(),
+            );
+        }
+
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let lbl_cfg = to_wide_null("Cài đặt EV…");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
+        let lbl_exit = to_wide_null("Thoát EV");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
+
+        let mut pt = POINT { x: 0, y: 0 };
+        let _ = GetCursorPos(&mut pt);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, ptr::null());
+        let _ = DestroyMenu(menu);
+    }
+
+    pub fn run() {
+        // SAFETY: All Win32 handles are checked for null and released before exit.
+        unsafe {
+            let _ = FreeConsole();
+            let h_inst = GetModuleHandleW(ptr::null());
+            let class_name = to_wide_null("EVTrayWindowClass");
+            let wc = WNDCLASSW {
+                style: 0,
+                lpfn_wnd_proc: Some(wnd_proc),
+                cb_cls_extra: 0,
+                cb_wnd_extra: 0,
+                h_instance: h_inst,
+                h_icon: ptr::null_mut(),
+                h_cursor: ptr::null_mut(),
+                hbr_background: ptr::null_mut(),
+                lpsz_menu_name: ptr::null(),
+                lpsz_class_name: class_name.as_ptr(),
+            };
+            let _ = RegisterClassW(&wc);
+
+            let title = to_wide_null("EV");
+            let hwnd = CreateWindowExW(
+                0,
+                class_name.as_ptr(),
+                title.as_ptr(),
+                0,
+                0,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                h_inst,
+                ptr::null_mut(),
+            );
+            if hwnd.is_null() {
+                return;
+            }
+
+            let mut hicon: *mut c_void = ptr::null_mut();
+            if let Ok(exe) = std::env::current_exe() {
+                if let Some(dir) = exe.parent() {
+                    let ico = dir.join("EV.ico");
+                    if let Some(ico_str) = ico.to_str() {
+                        let w_ico = to_wide_null(ico_str);
+                        hicon = LoadImageW(
+                            ptr::null_mut(),
+                            w_ico.as_ptr(),
+                            IMAGE_ICON,
+                            16,
+                            16,
+                            LR_LOADFROMFILE,
+                        );
+                    }
+                }
+            }
+            if hicon.is_null() {
+                hicon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
+            }
+
+            let mut nid = NOTIFYICONDATAW {
+                cb_size: size_of::<NOTIFYICONDATAW>() as u32,
+                h_wnd: hwnd,
+                u_id: 1,
+                u_flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+                u_callback_message: WM_TRAYICON,
+                h_icon: hicon,
+                sz_tip: [0; 128],
+            };
+            fill_tip(&mut nid.sz_tip, "EV: Tiếng Việt [V] (Alt+Z đổi)");
+            let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+
+            HOST.with(|cell| {
+                *cell.borrow_mut() = Some(HostState {
+                    session: WinSession::new(LayoutConfig::default()),
+                    vietnamese_enabled: true,
+                    method: InputMethod::Telex,
+                    hwnd,
+                    hicon,
+                    last_fg_hwnd: 0,
+                });
+            });
+
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
+
+            let mut msg = MSG {
+                hwnd: ptr::null_mut(),
+                message: 0,
+                w_param: 0,
+                l_param: 0,
+                time: 0,
+                pt: POINT { x: 0, y: 0 },
+            };
+            while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
+                let _ = TranslateMessage(&msg);
+                let _ = DispatchMessageW(&msg);
+            }
+
+            if !hook.is_null() {
+                let _ = UnhookWindowsHookEx(hook);
+            }
+            let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+        }
+    }
+}

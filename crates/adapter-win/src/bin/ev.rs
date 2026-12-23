@@ -23,6 +23,11 @@ fn main() {
         return;
     }
 
+    if !args.iter().any(|a| a == "--self-test") {
+        adapter_win::win32_tray::run_windows_tray_ime();
+        return;
+    }
+
     let mut session = WinSession::new(LayoutConfig::default());
     let _ = session.on_focus_changed(&WinFocusInfo {
         hwnd: 1,

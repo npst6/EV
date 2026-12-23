@@ -1,12 +1,12 @@
-# Đề xuất Tối ưu & Tự học hỏi — EV (`v0.9.5`)
+# Đề xuất Tối ưu & Tự học hỏi — EV (`v0.9.6`)
 
 *Cập nhật tự động ngày 2026-12-23 bởi `scripts/project-audit.py`.*
 
 ## 1. Chỉ số sức khỏe hiện tại
 | Chỉ số | Giá trị đo được |
 |---|---|
-| Phiên bản mới nhất | `v0.9.5` |
-| Số tệp nguồn Rust (`crates/`) | `34` tệp |
+| Phiên bản mới nhất | `v0.9.6` |
+| Số tệp nguồn Rust (`crates/`) | `35` tệp |
 | Từ điển ngoại lệ Tiếng Anh (`O(log N)`) | `12112` từ |
 | Ngữ liệu văn/thơ/từ láy Tiếng Việt | `142` câu kiểm chứng |
 | Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `507.6 KiB` |

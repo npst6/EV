@@ -11,9 +11,16 @@ curl -fsSL "https://github.com/${REPO}/releases/latest/download/${ARCHIVE}" -o "
 
 tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/metainfo" \
-         "$HOME/.local/share/applications" "$HOME/.config/autostart"
+         "$HOME/.local/share/applications" "$HOME/.config/autostart" \
+         "$HOME/.local/share/icons/hicolor/256x256/apps"
 
 install -m 755 "$TMP_DIR/EV-linux/ev-ime-daemon" "$HOME/.local/bin/ev-ime-daemon"
+if [ -f "$TMP_DIR/EV-linux/ev-settings" ]; then
+    install -m 755 "$TMP_DIR/EV-linux/ev-settings" "$HOME/.local/bin/ev-settings"
+fi
+if [ -f "$TMP_DIR/EV-linux/ev.png" ]; then
+    install -m 644 "$TMP_DIR/EV-linux/ev.png" "$HOME/.local/share/icons/hicolor/256x256/apps/ev.png"
+fi
 install -m 644 "$TMP_DIR/EV-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
 install -m 644 "$TMP_DIR/EV-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
 if [ -f "$TMP_DIR/EV-linux/ev.desktop" ]; then
