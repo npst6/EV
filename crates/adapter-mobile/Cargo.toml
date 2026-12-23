@@ -14,5 +14,13 @@ crate-type = ["lib", "staticlib", "cdylib"]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "warn"
+missing_debug_implementations = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "warn"
+unimplemented = "deny"

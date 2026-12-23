@@ -1,21 +1,45 @@
 import Cocoa
 import InputMethodKit
 
+private struct EVConfig: Codable {
+    var method: UInt8 = 0      // 0 = Telex, 1 = VNI
+    var modernTone: UInt8 = 1  // 1 = Modern (hoà), 0 = Classic (hòa)
+    var vietnameseEnabled: Bool = true
+    var macros: [String: String] = [:]
+
+    static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("EV", isDirectory: true).appendingPathComponent("config.json")
+    }
+
+    static func load() -> EVConfig {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode(EVConfig.self, from: data) else {
+            return EVConfig()
+        }
+        return decoded
+    }
+
+    func save() {
+        let dir = Self.fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(self) {
+            try? data.write(to: Self.fileURL, options: .atomic)
+        }
+    }
+}
+
 /// Native macOS `IMKInputController` host bridging keystrokes to `adapter-mac` (`libadapter_mac.a`).
-///
-/// Safety & Privacy:
-/// - Zero network calls, zero keystroke logging.
-/// - Every `text_utf8` returned from Rust is freed deterministically via `vietime_mac_free_string`.
-/// - `focus_epoch` is bumped on every `activateServer` / `deactivateServer` / `commitComposition`.
 @objc(VietImeInputController)
 final class VietImeInputController: IMKInputController {
     private var handle: OpaquePointer?
-    private var currentMethod: UInt8 = 0 // 0 = Telex, 1 = VNI
-    private var modernTone: UInt8 = 1    // 1 = Modern (hoà), 0 = Classic (hòa)
+    private var config: EVConfig = EVConfig.load()
 
     override init!(server: IMKServer!, delegate: Any!, client inputClient: Any!) {
         super.init(server: server, delegate: delegate, client: inputClient)
-        self.handle = vietime_mac_new(currentMethod, modernTone)
+        self.handle = vietime_mac_new(config.method, config.modernTone)
+        loadMacrosIntoEngine()
         syncFocus(client: inputClient)
     }
 
@@ -52,6 +76,9 @@ final class VietImeInputController: IMKInputController {
 
     override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
         guard let event = event, event.type == .keyDown else {
+            return false
+        }
+        if !config.vietnameseEnabled {
             return false
         }
         guard let h = handle, let client = sender as? IMKTextInput else {
@@ -127,13 +154,24 @@ final class VietImeInputController: IMKInputController {
     override func menu() -> NSMenu! {
         let menu = NSMenu(title: "EV")
 
+        let toggleItem = NSMenuItem(
+            title: config.vietnameseEnabled ? "Trạng thái: Tiếng Việt [V]" : "Trạng thái: Tiếng Anh [E]",
+            action: #selector(toggleVietnamese(_:)),
+            keyEquivalent: ""
+        )
+        toggleItem.target = self
+        toggleItem.state = config.vietnameseEnabled ? .on : .off
+        menu.addItem(toggleItem)
+
+        menu.addItem(NSMenuItem.separator())
+
         let telexItem = NSMenuItem(
             title: "Kiểu gõ: Telex",
             action: #selector(selectTelex(_:)),
             keyEquivalent: ""
         )
         telexItem.target = self
-        telexItem.state = currentMethod == 0 ? .on : .off
+        telexItem.state = config.method == 0 ? .on : .off
         menu.addItem(telexItem)
 
         let vniItem = NSMenuItem(
@@ -142,7 +180,7 @@ final class VietImeInputController: IMKInputController {
             keyEquivalent: ""
         )
         vniItem.target = self
-        vniItem.state = currentMethod == 1 ? .on : .off
+        vniItem.state = config.method == 1 ? .on : .off
         menu.addItem(vniItem)
 
         menu.addItem(NSMenuItem.separator())
@@ -153,30 +191,65 @@ final class VietImeInputController: IMKInputController {
             keyEquivalent: ""
         )
         toneItem.target = self
-        toneItem.state = modernTone != 0 ? .on : .off
+        toneItem.state = config.modernTone != 0 ? .on : .off
         menu.addItem(toneItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let diagItem = NSMenuItem(
+            title: "Xuất log chẩn đoán ẩn danh (Desktop)",
+            action: #selector(exportRedactedDiagnostics(_:)),
+            keyEquivalent: ""
+        )
+        diagItem.target = self
+        menu.addItem(diagItem)
 
         return menu
     }
 
+    @objc private func toggleVietnamese(_ sender: Any?) {
+        config.vietnameseEnabled.toggle()
+        config.save()
+    }
+
     @objc private func selectTelex(_ sender: Any?) {
-        currentMethod = 0
-        if let h = handle {
-            vietime_mac_set_config(h, currentMethod, modernTone)
-        }
+        config.method = 0
+        applyAndSaveConfig()
     }
 
     @objc private func selectVni(_ sender: Any?) {
-        currentMethod = 1
-        if let h = handle {
-            vietime_mac_set_config(h, currentMethod, modernTone)
-        }
+        config.method = 1
+        applyAndSaveConfig()
     }
 
     @objc private func toggleTonePlacement(_ sender: Any?) {
-        modernTone = modernTone == 0 ? 1 : 0
+        config.modernTone = config.modernTone == 0 ? 1 : 0
+        applyAndSaveConfig()
+    }
+
+    @objc private func exportRedactedDiagnostics(_ sender: Any?) {
+        guard let h = handle, let ptr = vietime_mac_export_diagnostics_json(h) else { return }
+        defer { vietime_mac_free_string(ptr) }
+        let json = String(cString: ptr)
+        let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/ev-diagnostics.json")
+        try? json.write(to: outURL, atomically: true, encoding: .utf8)
+    }
+
+    private func applyAndSaveConfig() {
         if let h = handle {
-            vietime_mac_set_config(h, currentMethod, modernTone)
+            vietime_mac_set_config(h, config.method, config.modernTone)
+        }
+        config.save()
+    }
+
+    private func loadMacrosIntoEngine() {
+        guard let h = handle else { return }
+        for (k, v) in config.macros {
+            k.withCString { kPtr in
+                v.withCString { vPtr in
+                    _ = vietime_mac_add_macro(h, kPtr, vPtr)
+                }
+            }
         }
     }
 

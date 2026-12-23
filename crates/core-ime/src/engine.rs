@@ -416,11 +416,26 @@ impl VietImeEngine {
     }
 
     fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
-        // Non-word punctuation breaks syllable cleanly (preserve URL/code connectors for Smart Restore).
+        // Non-word punctuation breaks syllable cleanly (preserve URL/code connectors & Telex `[`/`]` brackets).
         if !ch.is_ascii_alphanumeric()
             && !matches!(
                 ch,
-                '\'' | '^' | '(' | '+' | '.' | '?' | '~' | '`' | ':' | '/' | '_' | '@' | '-'
+                '\'' | '^'
+                    | '('
+                    | '+'
+                    | '.'
+                    | '?'
+                    | '~'
+                    | '`'
+                    | ':'
+                    | '/'
+                    | '_'
+                    | '@'
+                    | '-'
+                    | '['
+                    | ']'
+                    | '{'
+                    | '}'
             )
         {
             return self.handle_boundary(focus, event);
@@ -533,11 +548,20 @@ impl VietImeEngine {
     fn apply_key_to_rendered(&mut self, ch: char, skip_smart_restore: &mut bool) -> bool {
         let mut chars: Vec<char> = self.rendered.chars().collect();
         if chars.is_empty() {
-            // Telex extended: standalone leading `w` -> `ư`, `W` -> `Ư`.
-            if self.config.method == InputMethod::Telex && ch.eq_ignore_ascii_case(&'w') {
-                chars.push(if ch.is_ascii_uppercase() { 'Ư' } else { 'ư' });
-                self.rendered = chars.into_iter().collect();
-                return true;
+            // Telex extended: standalone leading `w` -> `ư`, `[` -> `ơ`, `]` -> `ư`.
+            if self.config.method == InputMethod::Telex {
+                let mapped = match ch {
+                    'w' | ']' => Some('ư'),
+                    'W' | '}' => Some('Ư'),
+                    '[' => Some('ơ'),
+                    '{' => Some('Ơ'),
+                    _ => None,
+                };
+                if let Some(v) = mapped {
+                    chars.push(v);
+                    self.rendered = chars.into_iter().collect();
+                    return true;
+                }
             }
             return false;
         }
@@ -591,8 +615,17 @@ impl VietImeEngine {
                 ch,
                 skip_smart_restore,
             ),
-            // Horn/breve: aw->ă, ow->ơ, uw->ư, uow->ươ, standalone w->ư, ww->w undo
+            // Horn/breve: aw->ă, ow->ơ, uw->ư, uow->ươ, standalone w->ư, ww/aww/oww/uww undo
             'w' => self.apply_telex_w(chars, ch, skip_smart_restore),
+            // Telex quick brackets: `[` -> `ơ`, `]` -> `ư`
+            '[' | '{' => {
+                chars.push(if ch == '{' { 'Ơ' } else { 'ơ' });
+                true
+            }
+            ']' | '}' => {
+                chars.push(if ch == '}' { 'Ư' } else { 'ư' });
+                true
+            }
             _ => false,
         }
     }
@@ -725,15 +758,35 @@ impl VietImeEngine {
         ch: char,
         skip_smart_restore: &mut bool,
     ) -> bool {
-        // Undo `ww` -> `w` when the previous char was produced by standalone `w` -> `ư`.
-        if let Some(&last) = chars.last() {
-            if matches!(last, 'ư' | 'Ư') {
-                let raw_chars: Vec<char> = self.raw_ascii.chars().collect();
-                let prev_was_w = raw_chars.len() >= 2
-                    && raw_chars[raw_chars.len() - 2].eq_ignore_ascii_case(&'w');
-                if prev_was_w {
-                    if let Some(slot) = chars.last_mut() {
-                        *slot = if last == 'Ư' { 'W' } else { 'w' };
+        // 1. First apply any valid horn/breve upgrade (including `ưo` -> `ươ` in `dduwowngf`).
+        if self.apply_horn_only(chars) || self.apply_breve_only(chars) {
+            return true;
+        }
+
+        // 2. If no new horn/breve applies, undo repeated `w` (`ww` -> `w`, `aww` -> `aw`, `oww` -> `ow`, `uww` -> `uw`).
+        for idx in (0..chars.len()).rev() {
+            if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                let undo_plain = match base {
+                    VowelBase::ABreve => Some(VowelBase::A),
+                    VowelBase::OHorn => Some(VowelBase::O),
+                    VowelBase::UHorn => Some(VowelBase::U),
+                    _ => None,
+                };
+                if let Some(plain) = undo_plain {
+                    let raw_chars: Vec<char> = self.raw_ascii.chars().collect();
+                    let prev_was_w = raw_chars.len() >= 2
+                        && raw_chars[raw_chars.len() - 2].eq_ignore_ascii_case(&'w');
+                    // Standalone `w` + `w` -> `w` (no preceding `u` in raw_ascii before that `w`).
+                    if base == VowelBase::UHorn
+                        && prev_was_w
+                        && idx == chars.len() - 1
+                        && (raw_chars.len() == 2
+                            || !raw_chars[raw_chars.len() - 3].eq_ignore_ascii_case(&'u'))
+                    {
+                        chars[idx] = if upper { 'W' } else { 'w' };
+                    } else {
+                        chars[idx] = compose_vowel(plain, tone, upper);
+                        chars.push(ch);
                     }
                     self.reverted_raw = true;
                     *skip_smart_restore = true;
@@ -742,11 +795,7 @@ impl VietImeEngine {
             }
         }
 
-        if self.apply_horn_only(chars) || self.apply_breve_only(chars) {
-            return true;
-        }
-
-        // Telex extended: `w` after consonant cluster with no vowel yet -> `ư` (e.g., `tw` -> `tư`, `ngw` -> `ngư`).
+        // 3. Telex extended: `w` after consonant cluster with no vowel yet -> `ư` (e.g., `tw` -> `tư`, `ngw` -> `ngư`).
         if find_vowel_nucleus_indices(chars).is_empty() {
             chars.push(if ch.is_ascii_uppercase() { 'Ư' } else { 'ư' });
             return true;

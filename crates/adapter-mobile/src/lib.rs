@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! `adapter-mobile`: Android `InputMethodService` & iOS Custom Keyboard Extension controller.
@@ -9,6 +8,8 @@
 //! - Zero Full Access / zero network / zero clipboard dependency by default.
 //! - Uses `CommitMode::Composition` (`InputConnection.setComposingText` on Android) or bounded
 //!   `deleteBackward` + `insertText` delta on iOS `UITextDocumentProxy`.
+
+pub mod ffi;
 
 use core_ime::VietImeEngine;
 use ime_protocol::{

@@ -46,6 +46,13 @@ jobs:
         if: runner.os == 'macOS'
         run: ./macos/VietImeApp/build_bundle.sh
 
+      - name: Smoke-test Linux ev-ime-daemon IPC binary
+        if: runner.os == 'Linux'
+        run: |
+          OUT=$(printf "FOCUS org.gnome.TextEditor 0 0\nCHAR v\nCHAR i\nCHAR e\nCHAR e\nCHAR t\nCHAR j\nSPACE\nQUIT\n" | ./target/release/ev-ime-daemon)
+          echo "$OUT"
+          echo "$OUT" | grep -q "COMMIT|việt "
+
   security-invariants:
     name: Privacy & Strict Rust Invariants
     runs-on: ubuntu-latest

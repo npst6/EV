@@ -1,14 +1,14 @@
-#![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Windows OS probe abstraction (UIPI/Elevation, Password edit style `ES_PASSWORD`,
 //! and `GetClipboardSequenceNumber()`).
 //!
-//! Target SDK assumption for native Windows build: Win32 SDK `10.0.22621` (`windows` crate `0.58+`).
-//! On non-Windows hosts (e.g. macOS CI/dev), `WinHostStubProbe` provides a safe compile-time stub
-//! (`UNVERIFIED_ON_HOST` for real Win32 syscalls).
+//! On `#[cfg(target_os = "windows")]`, `WinHostProbe` links directly against `user32.dll`
+//! (Win32 SDK 10.0.19041+, zero external crates) for `GetClipboardSequenceNumber()` and
+//! `GetWindowLongW(hwnd, GWL_STYLE)` (`ES_PASSWORD = 0x0020`).
+//! On non-Windows hosts (e.g. macOS/Linux dev), `WinHostProbe` provides a safe compile-time stub.
 
-/// Elevation / UIPI relationship between `vietime-rs` process and foreground window.
+/// Elevation / UIPI relationship between `EV` process and foreground window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WinElevationState {
     /// Same integrity level (normal user -> normal user, or TSF in-process COM DLL).
@@ -24,7 +24,14 @@ pub trait WinOsProbe: std::fmt::Debug {
     fn is_password_control(&self, foreground_hwnd: u64, class_name: &str) -> bool;
 }
 
-/// Safe non-Windows fallback probe (`UNVERIFIED_ON_HOST` for real Win32 APIs).
+#[cfg(target_os = "windows")]
+#[link(name = "user32")]
+extern "system" {
+    fn GetClipboardSequenceNumber() -> u32;
+    fn GetWindowLongW(hwnd: isize, index: i32) -> i32;
+}
+
+/// Real Windows `user32.dll` probe on Windows targets; safe fallback on non-Windows targets.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WinHostStubProbe;
 
@@ -33,11 +40,36 @@ impl WinOsProbe for WinHostStubProbe {
         WinElevationState::SameIntegrity
     }
 
+    #[allow(unsafe_code)]
     fn clipboard_sequence_number(&self) -> u32 {
-        0
+        #[cfg(target_os = "windows")]
+        {
+            // SAFETY: `GetClipboardSequenceNumber` is a thread-safe, side-effect-free Win32 API
+            // taking no arguments and returning a monotonic `DWORD` (`u32`).
+            unsafe { GetClipboardSequenceNumber() }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            0
+        }
     }
 
-    fn is_password_control(&self, _foreground_hwnd: u64, class_name: &str) -> bool {
-        class_name.eq_ignore_ascii_case("Credential Dialog Xaml Host")
+    #[allow(unsafe_code)]
+    fn is_password_control(&self, foreground_hwnd: u64, class_name: &str) -> bool {
+        if class_name.eq_ignore_ascii_case("Credential Dialog Xaml Host") {
+            return true;
+        }
+        #[cfg(target_os = "windows")]
+        {
+            if foreground_hwnd != 0 {
+                const GWL_STYLE: i32 = -16;
+                const ES_PASSWORD: i32 = 0x0020;
+                // SAFETY: `GetWindowLongW` safely returns 0 if `hwnd` is invalid or closed.
+                let style = unsafe { GetWindowLongW(foreground_hwnd as isize, GWL_STYLE) };
+                return (style & ES_PASSWORD) != 0;
+            }
+        }
+        let _ = foreground_hwnd;
+        false
     }
 }

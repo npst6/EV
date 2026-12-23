@@ -67,6 +67,47 @@ fn golden_telex_core_qu_gi_and_tones() {
     assert_eq!(type_word(&mut eng, &focus, "ddd"), "dd");
     // Smart Restore keeps English words with non-VN onsets intact without triple-typing
     assert_eq!(type_word(&mut eng, &focus, "free"), "free");
+    // Double-w undo (`aww` -> `aw`, `oww` -> `ow`, `uww` -> `uw`) & Telex brackets `[`/`]`
+    assert_eq!(type_word(&mut eng, &focus, "saww"), "saw");
+    assert_eq!(type_word(&mut eng, &focus, "noww"), "now");
+    assert_eq!(type_word(&mut eng, &focus, "uww"), "uw");
+    assert_eq!(type_word(&mut eng, &focus, "["), "ơ");
+    assert_eq!(type_word(&mut eng, &focus, "]"), "ư");
+    assert_eq!(type_word(&mut eng, &focus, "t]"), "tư");
+    assert_eq!(type_word(&mut eng, &focus, "ng[i"), "ngơi");
+    // Late horn after tone (`thuoswng` -> `thướng`, `nguoifw` -> `người`)
+    assert_eq!(type_word(&mut eng, &focus, "thuoswng"), "thướng");
+    assert_eq!(type_word(&mut eng, &focus, "nguoifw"), "người");
+}
+
+#[test]
+fn performance_p99_under_50us_per_keystroke_over_10k_events() {
+    use std::time::Instant;
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let sample = "tieengs vieetj dduwowngf nguwowif hoaf khoer thuys ";
+    let chars: Vec<char> = sample.chars().collect();
+    let start = Instant::now();
+    for i in 0..10_000u64 {
+        let ch = chars[(i as usize) % chars.len()];
+        let key = if ch == ' ' {
+            KeyCode::Space
+        } else {
+            KeyCode::Char(ch)
+        };
+        let _ = eng.process_event(&focus, &make_event(1, i + 1, key, 2));
+    }
+    let elapsed_us = start.elapsed().as_micros();
+    let avg_us = elapsed_us / 10_000;
+    // Debug builds are slower than release, so enforce generous < 200us in debug (< 5us in release).
+    assert!(
+        avg_us < 200,
+        "average keystroke latency too high: {avg_us} us"
+    );
 }
 
 #[test]

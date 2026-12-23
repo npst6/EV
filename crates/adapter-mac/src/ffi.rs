@@ -316,3 +316,57 @@ pub unsafe extern "C" fn vietime_mac_report_conflict(
     }));
     res.unwrap_or_else(|_| VietImeMacResult::pass_through())
 }
+
+/// Export redacted ring-buffer diagnostics as JSON (`NULL` on invalid handle).
+/// Caller MUST free returned string via `vietime_mac_free_string`.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_export_diagnostics_json(
+    handle: *mut VietImeMacHandle,
+) -> *mut c_char {
+    if handle.is_null() {
+        return ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null with exclusive single-thread IMK access.
+        let h = unsafe { &mut *handle };
+        to_c_string_ptr(&h.session.export_diagnostics_json())
+    }));
+    res.unwrap_or(ptr::null_mut())
+}
+
+/// Add an offline macro (`trigger` -> `replacement`) bounded by `max_dict_bytes`.
+/// Returns `1` on success, `0` on failure / RAM limit exceeded.
+///
+/// # Safety
+/// `handle` must be NULL or live; `trigger_utf8` and `replacement_utf8` must be valid NUL-terminated strings.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_add_macro(
+    handle: *mut VietImeMacHandle,
+    trigger_utf8: *const c_char,
+    replacement_utf8: *const c_char,
+) -> u8 {
+    if handle.is_null() || trigger_utf8.is_null() || replacement_utf8.is_null() {
+        return 0;
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Non-null live handle and NUL-terminated C strings.
+        let h = unsafe { &mut *handle };
+        let trigger = unsafe { CStr::from_ptr(trigger_utf8) }
+            .to_string_lossy()
+            .into_owned();
+        let replacement = unsafe { CStr::from_ptr(replacement_utf8) }
+            .to_string_lossy()
+            .into_owned();
+        u8::from(
+            h.session
+                .engine_mut()
+                .dictionary_mut()
+                .insert(trigger, replacement)
+                .is_ok(),
+        )
+    }));
+    res.unwrap_or(0)
+}

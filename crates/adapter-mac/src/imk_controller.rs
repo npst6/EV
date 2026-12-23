@@ -201,6 +201,34 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         &self.engine
     }
 
+    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+        &mut self.engine
+    }
+
+    /// Export redacted diagnostics from `RedactedRingBuffer` as offline JSON (zero raw text).
+    #[must_use]
+    pub fn export_diagnostics_json(&self) -> String {
+        let entries = self.engine.diagnostic_snapshot();
+        let mut out = String::from("[");
+        for (i, e) in entries.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"epoch\":{},\"seq\":{},\"vk\":{},\"mode\":\"{:?}\",\"rtt_ms\":{},\"conflict\":\"{:?}\",\"key\":\"{}\"}}",
+                e.epoch.focus_epoch,
+                e.epoch.seq,
+                e.virtual_key,
+                e.commit_mode,
+                e.rtt_ms,
+                e.conflict,
+                e.redacted_key
+            ));
+        }
+        out.push(']');
+        out
+    }
+
     /// Update input method / tone placement live (e.g., from macOS Input Method menu).
     pub fn set_config(&mut self, config: LayoutConfig) {
         self.engine.reset_word();

@@ -54,6 +54,14 @@ VietImeMacResult vietime_mac_report_conflict(
     uint8_t conflict_code
 );
 
+char *vietime_mac_export_diagnostics_json(VietImeMacHandle *handle);
+
+uint8_t vietime_mac_add_macro(
+    VietImeMacHandle *handle,
+    const char *trigger_utf8,
+    const char *replacement_utf8
+);
+
 #ifdef __cplusplus
 }
 #endif
