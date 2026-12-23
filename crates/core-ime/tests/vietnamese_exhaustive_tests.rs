@@ -819,3 +819,36 @@ fn expanded_vietnamese_dictionary_contains_critical_orthography_syllables() {
         );
     }
 }
+
+#[test]
+fn telex_double_o_vietnamese_loanwords_and_english_safety() {
+    // Vietnamese `ooc`/`oong` loanwords accept tones after double-o undo
+    for (raw, want) in [
+        ("sooocs", "soóc"),
+        ("mooocs", "moóc"),
+        ("gooongf", "goòng"),
+        ("booongs", "boóng"),
+        ("xooong", "xoong"),
+    ] {
+        assert_eq!(
+            type_telex(raw, TonePlacement::Modern),
+            want,
+            "Telex double-o Vietnamese word failed for {raw:?}"
+        );
+    }
+    // English `oo` words MUST NEVER receive Vietnamese tones after double-o undo
+    for (raw, want) in [
+        ("rooof", "roof"),
+        ("pooor", "poor"),
+        ("boooks", "books"),
+        ("rooots", "roots"),
+        ("coool", "cool"),
+        ("sooon", "soon"),
+    ] {
+        assert_eq!(
+            type_telex(raw, TonePlacement::Modern),
+            want,
+            "English double-o word was falsely accented for {raw:?}"
+        );
+    }
+}

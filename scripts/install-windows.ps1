@@ -5,13 +5,30 @@ $Repo = "npst6/EV"
 $Archive = "EV-windows-x64.zip"
 $InstallDir = Join-Path $env:LOCALAPPDATA "EV"
 $TmpZip = Join-Path $env:TEMP $Archive
+$TmpSums = Join-Path $env:TEMP "EV-SHA256SUMS.txt"
 
-# Stop any existing EV.exe instance cleanly before replacing binary
+Write-Host "==> Downloading $Archive & SHA256SUMS.txt from GitHub Releases ($Repo)..."
+Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing
+
+Write-Host "==> Verifying SHA-256 checksum..."
+$ExpectedLine = (Get-Content $TmpSums) | Where-Object { $_ -match "\s+\*?$([regex]::Escape($Archive))$" } | Select-Object -First 1
+if (-not $ExpectedLine) {
+    Remove-Item -Force $TmpZip, $TmpSums -ErrorAction SilentlyContinue
+    throw "SHA-256 entry missing for $Archive in SHA256SUMS.txt. Aborting safely."
+}
+$ExpectedSha = ($ExpectedLine -split '\s+')[0].Trim().ToLowerInvariant()
+$ActualSha = (Get-FileHash -Path $TmpZip -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($ExpectedSha -ne $ActualSha) {
+    Remove-Item -Force $TmpZip, $TmpSums -ErrorAction SilentlyContinue
+    throw "SHA-256 mismatch for $Archive (expected=$ExpectedSha actual=$ActualSha). Aborting safely."
+}
+Remove-Item -Force $TmpSums -ErrorAction SilentlyContinue
+Write-Host "SHA-256 OK ($ActualSha)"
+
+# Stop any existing EV.exe instance cleanly ONLY after archive integrity is verified
 Get-Process -Name "EV" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
-
-Write-Host "==> Downloading $Archive from GitHub Releases ($Repo)..."
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing
 
 Write-Host "==> Extracting to $InstallDir..."
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null

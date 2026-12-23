@@ -6,8 +6,18 @@ ARCHIVE="EV-linux-x86_64.tar.gz"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "==> Downloading $ARCHIVE from GitHub Releases ($REPO)..."
+echo "==> Downloading $ARCHIVE & SHA256SUMS.txt from GitHub Releases ($REPO)..."
 curl -fsSL "https://github.com/${REPO}/releases/latest/download/${ARCHIVE}" -o "$TMP_DIR/$ARCHIVE"
+curl -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
+
+echo "==> Verifying SHA-256 checksum..."
+EXPECTED_SHA="$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*"f {print $1; exit}' "$TMP_DIR/SHA256SUMS.txt")"
+ACTUAL_SHA="$(sha256sum "$TMP_DIR/$ARCHIVE" | awk '{print $1}')"
+if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+    echo "ERROR: SHA-256 verification failed for $ARCHIVE (expected=$EXPECTED_SHA actual=$ACTUAL_SHA). Aborting safely." >&2
+    exit 1
+fi
+echo "SHA-256 OK ($ACTUAL_SHA)"
 
 tar -xzf "$TMP_DIR/$ARCHIVE" -C "$TMP_DIR"
 mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/metainfo" \

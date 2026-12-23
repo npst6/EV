@@ -63,6 +63,8 @@ mod win32_impl {
     const IDM_VIQR: usize = 1004;
     const IDM_SETTINGS: usize = 1005;
     const IDM_EXIT: usize = 1006;
+    const IDM_ELEVATE: usize = 1007;
+    const SW_SHOWNORMAL: i32 = 1;
 
     const INPUT_KEYBOARD: u32 = 1;
     const KEYEVENTF_KEYUP: u32 = 0x0002;
@@ -245,6 +247,14 @@ mod win32_impl {
     #[link(name = "shell32")]
     extern "system" {
         fn Shell_NotifyIconW(dw_message: u32, lp_data: *const NOTIFYICONDATAW) -> i32;
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> isize;
     }
 
     struct HostState {
@@ -561,6 +571,28 @@ mod win32_impl {
                             }
                         }
                     }
+                    IDM_ELEVATE => {
+                        if let Ok(exe) = std::env::current_exe() {
+                            if let Some(exe_str) = exe.to_str() {
+                                let verb = to_wide_null("runas");
+                                let file = to_wide_null(exe_str);
+                                let dir_w = exe.parent().and_then(|p| p.to_str()).map(to_wide_null);
+                                let dir_ptr = dir_w.as_ref().map_or(ptr::null(), |v| v.as_ptr());
+                                // SAFETY: All wide strings are NUL-terminated and live across `ShellExecuteW`.
+                                let rc = ShellExecuteW(
+                                    hwnd,
+                                    verb.as_ptr(),
+                                    file.as_ptr(),
+                                    ptr::null(),
+                                    dir_ptr,
+                                    SW_SHOWNORMAL,
+                                );
+                                if rc > 32 {
+                                    let _ = DestroyWindow(hwnd);
+                                }
+                            }
+                        }
+                    }
                     IDM_EXIT => {
                         let _ = DestroyWindow(hwnd);
                     }
@@ -618,6 +650,8 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt EV…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
+        let lbl_admin = to_wide_null("Chạy quyền Admin (vượt UIPI)");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
         let lbl_exit = to_wide_null("Thoát EV");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 

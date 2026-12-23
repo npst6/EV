@@ -496,7 +496,9 @@ impl VietImeEngine {
         self.raw_ascii.push(ch);
 
         if self.reverted_raw {
-            self.rendered.push(ch);
+            if !self.try_apply_double_o_vietnamese_tone(ch) {
+                self.rendered.push(ch);
+            }
         } else {
             let mut skip_smart_restore = false;
             let transformed = self.apply_key_to_rendered(ch, &mut skip_smart_restore);
@@ -523,6 +525,43 @@ impl VietImeEngine {
 
         self.push_snapshot();
         self.emit_delta(focus, event, &prev_rendered)
+    }
+
+    /// Allow Vietnamese tone marks after double-`o` undo specifically for valid Vietnamese
+    /// `ooc` (`soóc`, `moóc`, `boóc`) and `oong` (`goòng`, `boóng`, `xoóng`) syllables,
+    /// without ever affecting English `oo` words (`roof`, `poor`, `books`, `cool`, `soon`).
+    fn try_apply_double_o_vietnamese_tone(&mut self, ch: char) -> bool {
+        if self.config.method != InputMethod::Telex {
+            return false;
+        }
+        let tone = match ch.to_ascii_lowercase() {
+            's' => Tone::Acute,
+            'f' => Tone::Grave,
+            'r' => Tone::Hook,
+            'x' => Tone::Tilde,
+            'j' => Tone::Dot,
+            _ => return false,
+        };
+        let lower = self.rendered.to_lowercase();
+        let is_ooc = lower.ends_with("ooc") && matches!(tone, Tone::Acute | Tone::Dot);
+        let is_oong = lower.ends_with("oong");
+        if !is_ooc && !is_oong {
+            return false;
+        }
+        let mut chars: Vec<char> = self.rendered.chars().collect();
+        let target_idx = if is_ooc {
+            chars.len().saturating_sub(2)
+        } else {
+            chars.len().saturating_sub(3)
+        };
+        if let Some(&target_ch) = chars.get(target_idx) {
+            if let Some((VowelBase::O, Tone::None, upper)) = decompose_vowel(target_ch) {
+                chars[target_idx] = compose_vowel(VowelBase::O, tone, upper);
+                self.rendered = chars.into_iter().collect();
+                return true;
+            }
+        }
+        false
     }
 
     fn push_snapshot(&mut self) {
