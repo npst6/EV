@@ -74,7 +74,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("âu", 0, False), ("ây", 0, False), ("eo", 0, False), ("êu", 0, False),
     ("ia", 0, False), ("iêu", 1, False), ("iu", 0, False),
     ("oa", 1, False), ("oai", 1, False), ("oao", 1, False), ("oay", 1, False),
-    ("oe", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
+    ("oe", 1, False), ("oê", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
     ("ơi", 0, False), ("ua", 0, False), ("uây", 1, False), ("uê", 1, False),
     ("uêu", 1, False), ("ui", 0, False), ("uôi", 1, False), ("uơ", 1, False),
     ("uơi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
@@ -91,7 +91,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("ôm", 0, False), ("ôn", 0, False), ("ông", 0, False),
     ("ơm", 0, False), ("ơn", 0, False), ("ơng", 0, False),
     ("um", 0, False), ("un", 0, False), ("ung", 0, False),
-    ("ưng", 0, False), ("ưn", 0, False), ("yn", 0, False),
+    ("ưm", 0, False), ("ưng", 0, False), ("ưn", 0, False), ("yn", 0, False),
     # Closed single vowels (stop codas: c, ch, p, t -> sắc & nặng only!)
     ("ac", 0, True), ("ach", 0, True), ("ap", 0, True), ("at", 0, True),
     ("ăc", 0, True), ("ăp", 0, True), ("ăt", 0, True),
@@ -103,7 +103,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("ôc", 0, True), ("ôp", 0, True), ("ôt", 0, True),
     ("ơc", 0, True), ("ơp", 0, True), ("ơt", 0, True),
     ("uc", 0, True), ("up", 0, True), ("ut", 0, True),
-    ("ưc", 0, True), ("ưt", 0, True),
+    ("ưc", 0, True), ("ưp", 0, True), ("ưt", 0, True),
     # Closed diphthongs (sonorant codas)
     ("iêm", 1, False), ("iên", 1, False), ("iêng", 1, False),
     ("yêm", 1, False), ("yên", 1, False), ("yêng", 1, False),
@@ -111,6 +111,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("oăm", 1, False), ("oăn", 1, False), ("oăng", 1, False),
     ("oem", 1, False), ("oen", 1, False), ("oeng", 1, False), ("oên", 1, False),
     ("oong", 1, False),
+    ("uăm", 1, False), ("uăn", 1, False), ("uăng", 1, False),
     ("uân", 1, False), ("uâng", 1, False), ("uên", 1, False), ("uênh", 1, False),
     ("uôm", 1, False), ("uôn", 1, False), ("uông", 1, False),
     ("ươm", 1, False), ("ươn", 1, False), ("ương", 1, False),
@@ -120,6 +121,7 @@ RIMES: list[tuple[str, int, bool]] = [
     ("oac", 1, True), ("oach", 1, True), ("oap", 1, True), ("oat", 1, True),
     ("oăc", 1, True), ("oăp", 1, True), ("oăt", 1, True),
     ("oec", 1, True), ("oep", 1, True), ("oet", 1, True), ("ooc", 1, True),
+    ("uăc", 1, True), ("uăp", 1, True), ("uăt", 1, True),
     ("uât", 1, True), ("uêch", 1, True), ("uêt", 1, True),
     ("uôc", 1, True), ("uôp", 1, True), ("uôt", 1, True),
     ("ươc", 1, True), ("ươp", 1, True), ("ươt", 1, True),
@@ -147,7 +149,9 @@ def valid_onset_rime(onset: str, rime: str) -> bool:
         return False
     if onset == "gi" and first == "y":
         return False
-    if first == "y" and onset not in ("", "h", "k", "l", "m", "qu", "s", "t", "th", "tr", "v"):
+    if first == "y" and onset not in (
+        "", "b", "ch", "d", "đ", "h", "k", "l", "m", "n", "nh", "ph", "qu", "s", "t", "th", "tr", "v", "x"
+    ):
         return False
     return True
 

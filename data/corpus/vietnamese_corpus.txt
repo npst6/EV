@@ -215,3 +215,27 @@ heej thoongs tuwj ddoongj kieemr tra max bawm truwowcs khi caif ddawtj|hệ th�
 booj gox vieetj nam chayj nhej nhangf treen car macos windows vaf linux|bộ gõ việt nam chạy nhẹ nhàng trên cả macos windows và linux
 tuwj ddoongj nhows trangj thais anh vieetj rieeng cho tuwngf uwngs dungj|tự động nhớ trạng thái anh việt riêng cho từng ứng dụng
 giao dieejn sangs toois tuwj ddoongj thichs uwngs theo heej ddieeuf hanhf|giao diện sáng tối tự động thích ứng theo hệ điều hành
+
+# Mở rộng ngữ liệu Văn học kinh điển, Ngữ pháp, Khoa học & Thành ngữ 3 miền
+buwowcs towis ddeof ngang bongs xees taf|bước tới đèo ngang bóng xế tà
+cor caay chen ddas las chen hoa|cỏ cây chen đá lá chen hoa
+lom khom duwowis nuis tieefu vaif chus|lom khom dưới núi tiều vài chú
+lacs ddacs been soong chowj maays nhaf|lác đác bên sông chợ mấy nhà
+thaan em vuwaf trawngs laij vuwaf tronf|thân em vừa trắng lại vừa tròn
+bayr nooir ba chimf vowis nuwowcs non|bảy nổi ba chìm với nước non
+rawns nats mawcj daauf tay ker nawnj|rắn nát mặc dầu tay kẻ nặn
+maf em vaaxn giuwx taams longf son|mà em vẫn giữ tấm lòng son
+songs bawts ddaauf tuwf gios gios bawts ddaauf tuwf ddaau|sóng bắt đầu từ gió gió bắt đầu từ đâu
+em cungx khoong bieets nuwax khi naof ta yeeu nhau|em cũng không biết nữa khi nào ta yêu nhau
+tuy nhieen mawcj duf gawpj nhieefu khos khawn nhuwng chungs ta vaaxn kieen trif|tuy nhiên mặc dù gặp nhiều khó khăn nhưng chúng ta vẫn kiên trì
+huwmf chao ooi trowif owi sao maf ddepj thees nayf|hừm chao ôi trời ơi sao mà đẹp thế này
+luwar thuwr vangf gian nan thuwr suwcs|lửa thử vàng gian nan thử sức
+lowif nois chawngr maats tieenf mua luwaj lowif maf nois cho vuwaf longf nhau|lời nói chẳng mất tiền mua lựa lời mà nói cho vừa lòng nhau
+mootj ddieeuf nhinj chins ddieeuf lanhf|một điều nhịn chín điều lành
+mootj nuj cuwowif bawngf muwowif thang thuoocs boor|một nụ cười bằng mười thang thuốc bổ
+kieens tha laau cungx ddaayf toor|kiến tha lâu cũng đầy tổ
+nuwowcs chayr ddas monf|nước chảy đá mòn
+thaats baij laf mej thanhf coong|thất bại là mẹ thành công
+an cuw lacj nghieejp thuwowng nguwoif nhuw theer thuwowng thaan|an cư lạc nghiệp thương người như thể thương thân
+oo xi ni tow hi ddroo vaf luwu huynhf laf nhuwngx nguyeen toos hoas hocj quan trongj|ô xi ni tơ hi đrô và lưu huỳnh là những nguyên tố hoá học quan trọng
+buoon ma thuootj muf cang chair vaf ddoongf vawn laf nhuwngx ddieemr ddeens tuyeejt vowif|buôn ma thuột mù cang chải và đồng văn là những điểm đến tuyệt vời

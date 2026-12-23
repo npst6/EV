@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Ultra-compact zero-relocation Bloom filter (19509 NFC Vietnamese syllables in 34144 bytes, O(1) lookup).
+/// Ultra-compact zero-relocation Bloom filter (20759 NFC Vietnamese syllables in 36336 bytes, O(1) lookup).
 const VN_BLOOM_BITS: &[u8] = include_bytes!("vn_dict.bin");
 const VN_BLOOM_K: u64 = 10;
 
