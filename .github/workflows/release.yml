@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Menu-Bar EV.app and DMG
+        env:
+          RUSTFLAGS: "-C target-cpu=apple-m1"
         run: |
           chmod +x macos/EVMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
           ./macos/EVMenuBarApp/build_menubar_app.sh
@@ -33,6 +35,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build adapter-win release & EV.exe
+        env:
+          RUSTFLAGS: "-C target-feature=+sse4.2,+popcnt"
         run: cargo build --release -p adapter-win --bins --lib
       - name: Stage Windows release archive
         shell: pwsh
@@ -58,6 +62,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Build adapter-linux release & ev-ime-daemon
+        env:
+          RUSTFLAGS: "-C target-feature=+sse4.2,+popcnt"
         run: cargo build --release -p adapter-linux --bins --lib
       - name: Stage Linux tarball & Debian .deb package
         run: |

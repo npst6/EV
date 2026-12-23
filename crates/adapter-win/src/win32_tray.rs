@@ -846,9 +846,11 @@ mod win32_impl {
             fill_tip(&mut nid.sz_tip, "EV: Tiếng Việt [V] (Alt+Z đổi)");
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
+            let hw_cfg =
+                core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
             HOST.with(|cell| {
                 *cell.borrow_mut() = Some(HostState {
-                    session: WinSession::new(LayoutConfig::default()),
+                    session: WinSession::new(hw_cfg),
                     vietnamese_enabled: true,
                     method: InputMethod::Telex,
                     hwnd,

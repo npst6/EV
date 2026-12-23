@@ -465,3 +465,23 @@ fn property_based_random_fuzz_10k_steps_zero_panics_and_invariants() {
         }
     }
 }
+
+#[test]
+fn hardware_tuning_adapts_ram_and_pacing_across_all_tiers() {
+    use core_ime::{HardwareTier, HardwareTuning};
+
+    let detected = HardwareTuning::detect();
+    assert!(detected.logical_cores >= 1);
+    assert!(detected.max_dict_bytes <= 256 * 1024);
+
+    let hi = HardwareTuning::for_tier(HardwareTier::DesktopHighPerf, 8);
+    let lo = HardwareTuning::for_tier(HardwareTier::DesktopLowPower, 2);
+    let mob = HardwareTuning::for_tier(HardwareTier::MobileConstrained, 4);
+    let wasm = HardwareTuning::for_tier(HardwareTier::WebAssembly, 1);
+
+    assert!(hi.max_dict_bytes > lo.max_dict_bytes);
+    assert!(lo.max_dict_bytes > mob.max_dict_bytes);
+    assert!(mob.reduce_gpu_effects);
+    assert!(lo.reduce_gpu_effects);
+    assert_eq!(wasm.max_dict_bytes, 64 * 1024);
+}

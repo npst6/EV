@@ -127,7 +127,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
-        if config.autoUpdate {
+        if config.autoUpdate && !ProcessInfo.processInfo.isLowPowerModeEnabled {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
                 self?.checkForUpdates(silent: true)
             }
@@ -574,7 +574,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if backspaces > 0 {
-            usleep(800)
+            // Hardware-adaptive micro-pacing: Apple Silicon handles rapid CGEvent bursts at 350us;
+            // Intel or macOS Low Power Mode uses 850us to prevent Electron/Chromium keystroke drops.
+            #if arch(arm64)
+            let pacingUs: useconds_t = ProcessInfo.processInfo.isLowPowerModeEnabled ? 850 : 350
+            #else
+            let pacingUs: useconds_t = 850
+            #endif
+            usleep(pacingUs)
         }
         for unit in text.utf16 {
             var ch = unit
