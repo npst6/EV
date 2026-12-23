@@ -50,12 +50,27 @@ jobs:
         if: runner.os == 'macOS'
         run: ./macos/VietImeApp/build_bundle.sh
 
-      - name: Smoke-test Linux ev-ime-daemon IPC binary
+      - name: Smoke-test Linux ev-ime-daemon, ibus-engine-ev, and .deb package
         if: runner.os == 'Linux'
         run: |
-          OUT=$(printf "FOCUS org.gnome.TextEditor 0 0\nCHAR v\nCHAR i\nCHAR e\nCHAR e\nCHAR t\nCHAR j\nSPACE\nQUIT\n" | ./target/release/ev-ime-daemon)
-          echo "$OUT"
-          echo "$OUT" | grep -q "COMMIT|việt "
+          chmod +x packaging/linux/ibus-engine-ev packaging/linux/build_deb.sh
+          PATH="$PWD/target/release:$PATH" ./packaging/linux/ibus-engine-ev --self-test
+          ./packaging/linux/build_deb.sh
+          dpkg-deb --info dist/ev-ime_*.deb
+
+      - name: Verify Windows TSF COM DLL (EvTsfDll.cpp) compiles with MSVC
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./target/release/EV.exe --self-test
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
+          if ($vcVars) {
+            cmd /c "`"$vcVars`" && cl /nologo /c /EHsc /W3 /I crates\adapter-win\include packaging\windows\EvTsfDll.cpp"
+          } else {
+            Write-Host "MSVC vcvars64.bat not found on runner"
+            exit 1
+          }
 
   security-invariants:
     name: Privacy & Strict Rust Invariants
