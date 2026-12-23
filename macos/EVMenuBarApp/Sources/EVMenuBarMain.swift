@@ -152,39 +152,26 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
-        if config.badgeStyle == 1 {
-            // Optional colored badge (Crimson V / Slate E)
-            let size = NSSize(width: 22, height: 16)
-            let img = NSImage(size: size, flipped: false) { rect in
-                let pill = NSBezierPath(roundedRect: NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2), xRadius: 4.5, yRadius: 4.5)
-                if vietnamese {
-                    NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0).setFill()
-                    pill.fill()
-                } else {
-                    NSColor(calibratedWhite: 0.45, alpha: 0.22).setFill()
-                    pill.fill()
-                }
-                let letter = vietnamese ? "V" : "E"
-                let attr = NSAttributedString(string: letter, attributes: [
-                    .font: NSFont.systemFont(ofSize: 11.5, weight: .bold),
-                    .foregroundColor: vietnamese ? NSColor.white : NSColor.labelColor,
-                ])
-                let sz = attr.size()
-                attr.draw(at: NSPoint(x: (rect.width - sz.width) / 2, y: (rect.height - sz.height) / 2 - 0.5))
-                return true
-            }
-            img.isTemplate = false
-            return img
-        }
         let size = NSSize(width: 18, height: 22)
+        let letter = vietnamese ? "V" : "E"
+        let font = NSFont.systemFont(ofSize: 20.0, weight: .heavy)
+        let fgColor: NSColor
+        let isTemplate: Bool
+        if config.badgeStyle == 1 {
+            // Same clean, full-size glyph as monochrome — tinted with Apple system colors, no boxy pill
+            fgColor = vietnamese
+                ? NSColor(calibratedRed: 0.92, green: 0.22, blue: 0.20, alpha: 1.0)
+                : NSColor(calibratedRed: 0.16, green: 0.52, blue: 0.96, alpha: 1.0)
+            isTemplate = false
+        } else {
+            fgColor = NSColor.black
+            isTemplate = true
+        }
         let img = NSImage(size: size, flipped: false) { rect in
-            let letter = vietnamese ? "V" : "E"
-            let font = NSFont.systemFont(ofSize: 20.0, weight: .heavy)
-            let attrs: [NSAttributedString.Key: Any] = [
+            let attrStr = NSAttributedString(string: letter, attributes: [
                 .font: font,
-                .foregroundColor: NSColor.black,
-            ]
-            let attrStr = NSAttributedString(string: letter, attributes: attrs)
+                .foregroundColor: fgColor,
+            ])
             let textSize = attrStr.size()
             let origin = NSPoint(
                 x: (rect.width - textSize.width) / 2.0,
@@ -193,7 +180,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             attrStr.draw(at: origin)
             return true
         }
-        img.isTemplate = true
+        img.isTemplate = isTemplate
         return img
     }
 
