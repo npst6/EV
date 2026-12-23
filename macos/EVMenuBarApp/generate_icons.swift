@@ -1,6 +1,6 @@
 import Cocoa
 
-/// Renders a crisp, modern macOS squircle App Icon for `EV` at all iconset resolutions.
+/// Slices `macos/EVMenuBarApp/Assets/AppIcon-1024.png` into all 10 macOS Retina `.iconset` resolutions.
 /// Usage: `swift generate_icons.swift <output.iconset>`
 guard CommandLine.arguments.count >= 2 else {
     fputs("Usage: swift generate_icons.swift <output.iconset>\n", stderr)
@@ -8,10 +8,18 @@ guard CommandLine.arguments.count >= 2 else {
 }
 
 let outDir = CommandLine.arguments[1]
+let scriptDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+let srcURL = scriptDir.appendingPathComponent("Assets/AppIcon-1024.png")
+
+guard let srcImg = NSImage(contentsOf: srcURL),
+      let srcCG = srcImg.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+    fputs("ERROR: Could not load \(srcURL.path)\n", stderr)
+    exit(1)
+}
+
 try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
 
-func renderIcon(px: Int) -> Data? {
-    let size = CGFloat(px)
+func renderScaled(px: Int) -> Data? {
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
         pixelsWide: px,
@@ -27,92 +35,10 @@ func renderIcon(px: Int) -> Data? {
 
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-    guard let ctx = NSGraphicsContext.current?.cgContext else {
-        NSGraphicsContext.restoreGraphicsState()
-        return nil
+    if let ctx = NSGraphicsContext.current?.cgContext {
+        ctx.interpolationQuality = .high
+        ctx.draw(srcCG, in: CGRect(x: 0, y: 0, width: px, height: px))
     }
-
-    // Standard macOS icon inset (~10% padding around squircle)
-    let inset = size * 0.08
-    let rect = CGRect(x: inset, y: inset, width: size - inset * 2, height: size - inset * 2)
-    let radius = rect.width * 0.225
-    let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-
-    // Soft outer drop shadow
-    ctx.saveGState()
-    ctx.setShadow(
-        offset: CGSize(width: 0, height: -size * 0.018),
-        blur: size * 0.04,
-        color: NSColor(calibratedWhite: 0, alpha: 0.32).cgColor
-    )
-    NSColor(calibratedRed: 0.18, green: 0.19, blue: 0.22, alpha: 1.0).setFill()
-    path.fill()
-    ctx.restoreGState()
-
-    // Clip to squircle for Apple System Utility graphite-to-obsidian gradient
-    ctx.saveGState()
-    path.addClip()
-    let cs = CGColorSpaceCreateDeviceRGB()
-    let colors = [
-        NSColor(calibratedRed: 0.24, green: 0.25, blue: 0.29, alpha: 1.0).cgColor,
-        NSColor(calibratedRed: 0.10, green: 0.11, blue: 0.13, alpha: 1.0).cgColor,
-    ] as CFArray
-    if let grad = CGGradient(colorsSpace: cs, colors: colors, locations: [0.0, 1.0]) {
-        ctx.drawLinearGradient(
-            grad,
-            start: CGPoint(x: rect.midX, y: rect.maxY),
-            end: CGPoint(x: rect.midX, y: rect.minY),
-            options: []
-        )
-    }
-
-    // Subtle top specular highlight (Tahoe glass sheen)
-    let sheenRect = CGRect(x: rect.minX, y: rect.midY, width: rect.width, height: rect.height * 0.5)
-    let sheenColors = [
-        NSColor(calibratedWhite: 1.0, alpha: 0.22).cgColor,
-        NSColor(calibratedWhite: 1.0, alpha: 0.0).cgColor,
-    ] as CFArray
-    if let sheen = CGGradient(colorsSpace: cs, colors: sheenColors, locations: [0.0, 1.0]) {
-        ctx.drawLinearGradient(
-            sheen,
-            start: CGPoint(x: rect.midX, y: sheenRect.maxY),
-            end: CGPoint(x: rect.midX, y: sheenRect.minY),
-            options: []
-        )
-    }
-    ctx.restoreGState()
-
-    // Crisp 1px-scaled inner rim
-    let rimRect = rect.insetBy(dx: max(1, size * 0.008), dy: max(1, size * 0.008))
-    let rimPath = NSBezierPath(roundedRect: rimRect, xRadius: radius * 0.96, yRadius: radius * 0.96)
-    rimPath.lineWidth = max(1, size * 0.014)
-    NSColor(calibratedWhite: 1.0, alpha: 0.26).setStroke()
-    rimPath.stroke()
-
-    // Bold geometric "EV" monogram centered optically
-    let fontSize = rect.width * 0.48
-    let font = NSFont.systemFont(ofSize: fontSize, weight: .heavy)
-    let attrs: [NSAttributedString.Key: Any] = [
-        .font: font,
-        .foregroundColor: NSColor.white,
-        .kern: -fontSize * 0.04,
-    ]
-    let str = NSAttributedString(string: "EV", attributes: attrs)
-    let textSize = str.size()
-    let textOrigin = CGPoint(
-        x: rect.midX - textSize.width / 2.0,
-        y: rect.midY - textSize.height / 2.0 - size * 0.005
-    )
-
-    ctx.saveGState()
-    ctx.setShadow(
-        offset: CGSize(width: 0, height: -size * 0.015),
-        blur: size * 0.03,
-        color: NSColor(calibratedWhite: 0, alpha: 0.28).cgColor
-    )
-    str.draw(at: textOrigin)
-    ctx.restoreGState()
-
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])
 }
@@ -131,8 +57,8 @@ let specs: [(String, Int)] = [
 ]
 
 for (name, px) in specs {
-    if let data = renderIcon(px: px) {
+    if let data = renderScaled(px: px) {
         try data.write(to: URL(fileURLWithPath: outDir).appendingPathComponent(name))
     }
 }
-print("Generated iconset at \(outDir)")
+print("Generated Retina iconset from AppIcon-1024.png at \(outDir)")
