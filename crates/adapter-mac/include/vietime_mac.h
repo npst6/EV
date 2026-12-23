@@ -32,6 +32,8 @@ typedef struct VietImeMacResult {
 VietImeMacHandle *vietime_mac_new(uint8_t method, uint8_t modern_tone);
 void vietime_mac_free(VietImeMacHandle *handle);
 void vietime_mac_set_legacy_mode(VietImeMacHandle *handle, uint8_t enabled);
+void vietime_mac_set_smart_restore(VietImeMacHandle *handle, uint8_t enabled);
+char *vietime_mac_convert_charset(const char *text_utf8, uint8_t mode);
 void vietime_mac_set_config(VietImeMacHandle *handle, uint8_t method, uint8_t modern_tone);
 void vietime_mac_free_string(char *ptr_str);
 

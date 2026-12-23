@@ -8,6 +8,9 @@ private struct EVMenuConfig: Codable {
     var method: UInt8 = 0 // 0=Telex, 1=VNI, 2=VIQR
     var modernTone: UInt8 = 1
     var vietnameseEnabled: Bool = true
+    var smartRestore: Bool = true
+    var macroEnabled: Bool = true
+    var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=EVKey colored badge
     var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
@@ -51,8 +54,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let h = vietime_mac_new(config.method, config.modernTone)
         if let h = h {
             vietime_mac_set_legacy_mode(h, 1)
+            vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
             self.handle = h
-            loadMacrosIntoEngine()
+            if config.macroEnabled {
+                loadMacrosIntoEngine()
+            }
         }
 
         setupStatusBar()
@@ -83,6 +89,30 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
+        if config.badgeStyle == 1 {
+            // Optional EVKey-style colored badge (Crimson V / Slate E)
+            let size = NSSize(width: 22, height: 16)
+            let img = NSImage(size: size, flipped: false) { rect in
+                let pill = NSBezierPath(roundedRect: NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2), xRadius: 4.5, yRadius: 4.5)
+                if vietnamese {
+                    NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0).setFill()
+                    pill.fill()
+                } else {
+                    NSColor(calibratedWhite: 0.45, alpha: 0.22).setFill()
+                    pill.fill()
+                }
+                let letter = vietnamese ? "V" : "E"
+                let attr = NSAttributedString(string: letter, attributes: [
+                    .font: NSFont.systemFont(ofSize: 11.5, weight: .bold),
+                    .foregroundColor: vietnamese ? NSColor.white : NSColor.labelColor,
+                ])
+                let sz = attr.size()
+                attr.draw(at: NSPoint(x: (rect.width - sz.width) / 2, y: (rect.height - sz.height) / 2 - 0.5))
+                return true
+            }
+            img.isTemplate = false
+            return img
+        }
         let size = NSSize(width: 18, height: 18)
         let img = NSImage(size: size, flipped: false) { rect in
             let letter = vietnamese ? "V" : "E"
@@ -100,7 +130,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             attrStr.draw(at: origin)
             return true
         }
-        // Native monochrome template glyph: pure white on Dark menu bar, pure black on Light menu bar.
         img.isTemplate = true
         return img
     }
@@ -374,10 +403,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.tapPostEvent(proxy)
             }
         }
+        if backspaces > 0 {
+            usleep(1500)
+        }
         for unit in text.utf16 {
             var ch = unit
-            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
+            // Use non-character virtualKey (0xFE) so Chromium/Electron never confuses it with kVK_ANSI_A (0).
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0xFE, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0xFE, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
@@ -409,33 +442,59 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func openPreferences() {
-        let controller = EVPreferencesWindowController(
-            method: config.method,
-            modernTone: config.modernTone,
+        let initial = EVPrefsState(
             enabled: config.vietnameseEnabled,
             launchAtLogin: isLaunchAtLoginEnabled(),
+            method: config.method,
+            modernTone: config.modernTone != 0,
+            smartRestore: config.smartRestore,
+            macroEnabled: config.macroEnabled,
+            badgeStyle: config.badgeStyle,
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
-            bypassApps: config.bypassApps,
-            onSave: { [weak self] method, modernTone, enabled, launchAtLogin, hotkey, macros, bypass in
+            bypassApps: config.bypassApps
+        )
+        let controller = EVPreferencesWindowController(
+            state: initial,
+            onApply: { [weak self] st in
                 guard let self = self else { return }
-                self.config.method = method
-                self.config.modernTone = modernTone
-                self.config.vietnameseEnabled = enabled
-                self.config.toggleHotkey = hotkey
-                self.config.macros = macros
-                self.config.bypassApps = bypass
-                self.setLaunchAtLogin(launchAtLogin)
+                self.config.vietnameseEnabled = st.enabled
+                self.config.method = st.method
+                self.config.modernTone = st.modernTone ? 1 : 0
+                self.config.smartRestore = st.smartRestore
+                self.config.macroEnabled = st.macroEnabled
+                self.config.badgeStyle = st.badgeStyle
+                self.config.toggleHotkey = st.toggleHotkey
+                self.config.macros = st.macros
+                self.config.bypassApps = st.bypassApps
+                self.setLaunchAtLogin(st.launchAtLogin)
+                if let h = self.handle {
+                    vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
+                }
                 self.applyAndSave()
-                self.loadMacrosIntoEngine()
+                if st.macroEnabled {
+                    self.loadMacrosIntoEngine()
+                }
             },
-            onExportDiag: { [weak self] in
-                self?.exportDiagnostics()
-            }
+            onExportDiag: { [weak self] in self?.exportDiagnostics() },
+            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) }
         )
         self.prefsWindow = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func convertClipboardCharset(mode: UInt8) {
+        let pb = NSPasteboard.general
+        guard let str = pb.string(forType: .string), !str.isEmpty else { return }
+        str.withCString { ptr in
+            if let outPtr = vietime_mac_convert_charset(ptr, mode) {
+                defer { vietime_mac_free_string(outPtr) }
+                let converted = String(cString: outPtr)
+                pb.clearContents()
+                pb.setString(converted, forType: .string)
+            }
+        }
     }
 
     @objc private func exportDiagnostics() {

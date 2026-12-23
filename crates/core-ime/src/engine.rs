@@ -773,11 +773,13 @@ impl VietImeEngine {
                     return true;
                 }
                 if base == plain {
-                    // Do not circumflex across an intervening different vowel (e.g., `khoeo` -> `khoéo`, not `khôe`).
-                    let intervening_other_vowel = chars[idx + 1..]
-                        .iter()
-                        .any(|&c| decompose_vowel(c).is_some_and(|(b, _, _)| b != plain));
-                    if intervening_other_vowel {
+                    // Do not circumflex `o` -> `ô` across an intervening `e` (e.g., `khoeo` -> `khoéo`, not `khôe`),
+                    // while still allowing late circumflex on `e` -> `ê` in `iêu` (`nhièu` + `e` -> `nhiều`).
+                    let intervening_e_for_o = plain == VowelBase::O
+                        && chars[idx + 1..].iter().any(|&c| {
+                            decompose_vowel(c).is_some_and(|(b, _, _)| b == VowelBase::E)
+                        });
+                    if intervening_e_for_o {
                         return false;
                     }
                     chars[idx] = compose_vowel(circ, tone, upper);

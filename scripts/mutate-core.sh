@@ -34,6 +34,6 @@ echo "==> Running narrow mutation suite on core-ime..."
 test_mutant "backspace_cap_guard" "if backspaces > self.config.max_backspaces_cap {" "if false && backspaces > self.config.max_backspaces_cap {"
 test_mutant "secure_input_passthrough" "if focus.is_secure_input" "if false && focus.is_secure_input"
 test_mutant "epoch_mismatch_guard" "else if event.epoch.focus_epoch != focus.focus_epoch {" "else if false && event.epoch.focus_epoch != focus.focus_epoch {"
-test_mutant "intervening_vowel_khoeo_guard" "if intervening_other_vowel {" "if false && intervening_other_vowel {"
+test_mutant "intervening_vowel_khoeo_guard" "if intervening_e_for_o {" "if false && intervening_e_for_o {"
 
 echo "PASS: 4/4 critical invariants killed (100% mutation kill rate)."

@@ -190,6 +190,52 @@ pub unsafe extern "C" fn vietime_mac_set_legacy_mode(handle: *mut VietImeMacHand
     }));
 }
 
+/// Update input method (`0 = Telex`, `1 = VNI`, `2 = VIQR`), tone placement (`0 = Classic`, non-zero = Modern),
+/// and Smart Restore (`0 = off`, non-zero = on).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_smart_restore(handle: *mut VietImeMacHandle, enabled: u8) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Non-null live handle with exclusive single-thread access.
+        let h = unsafe { &mut *handle };
+        let mut cfg = h.session.engine().config().clone();
+        cfg.smart_restore = enabled != 0;
+        h.session.set_config(cfg);
+    }));
+}
+
+/// Convert Vietnamese text charset (`0 = Unicode->TCVN3`, `1 = TCVN3->Unicode`, `2 = Unicode->VNI Windows`).
+/// Caller MUST free returned string via `vietime_mac_free_string`.
+///
+/// # Safety
+/// `text_utf8` must be NULL or a valid NUL-terminated UTF-8 string.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_convert_charset(
+    text_utf8: *const c_char,
+    mode: u8,
+) -> *mut c_char {
+    if text_utf8.is_null() {
+        return ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Non-null NUL-terminated C string.
+        let input = unsafe { CStr::from_ptr(text_utf8) }.to_string_lossy();
+        let converted = match mode {
+            0 => core_ime::unicode_to_tcvn3(&input),
+            1 => core_ime::tcvn3_to_unicode(&input),
+            2 => core_ime::unicode_to_vni_windows(&input),
+            _ => input.into_owned(),
+        };
+        to_c_string_ptr(&converted)
+    }));
+    res.unwrap_or(ptr::null_mut())
+}
+
 /// Update input method (`0 = Telex`, `1 = VNI`, `2 = VIQR`) and tone placement (`0 = Classic`, non-zero = Modern).
 ///
 /// # Safety
