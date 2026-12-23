@@ -42,3 +42,85 @@ booj gox tieengs vieetj vieets bawngf rust sieeu nhej vaf an toanf|bộ gõ ti�
 hoawjc laf dungf cachs nayf hoawjc laf chuyeenr sang chees ddooj khacs|hoặc là dùng cách này hoặc là chuyển sang chế độ khác
 nguwoif dungf cos theer kieemr soats hoanf toanf duwx lieeuj ngay treen mays|người dùng có thể kiểm soát hoàn toàn dữ liệu ngay trên máy
 dduwowngf ddi khoong khos vif ngawn soong cachs nuis|đường đi không khó vì ngăn sông cách núi
+
+# Mở rộng từ láy Tiếng Việt nâng cao
+nhoajc nhoaj|nhoạc nhoạ
+loajng choajng|loạng choạng
+khuyeenr khuyeesn|khuyển khuyến
+luwxng thuwxng|lững thững
+baapj beenhf|bập bềnh
+xaoj xacj|xạo xạc
+raoj ruwcj|rạo rực
+nao nungf|nao nùng
+ngaapj nguwngf|ngập ngừng
+boois roois|bối rối
+xoosn xang|xốn xang
+dafo dacj|dào dạc
+man macs|man mác
+meenh moong|mênh mông
+batj nganf|bạt ngàn
+thawm thawmr|thăm thẳm
+vowif vowij|vời vợi
+chowi vowi|chơi vơi
+lawngj lex|lặng lẽ
+eem ddeemf|êm đềm
+ngotj ngaof|ngọt ngào
+dduwowmj ddaf|đượm đà
+rur rir|rủ rỉ
+thif thaamf|thì thầm
+lajnh leox|lạnh lẽo
+aamf ix|ầm ĩ
+oonf aof|ồn ào
+lao xao|lao xao
+xoon xao|xôn xao
+ngawnf ngawtj|ngằn ngặt
+chawts chiu|chắt chiu
+nuwng niu|nưng niu
+quys trongj|quý trọng
+khieesp sowj|khiếp sợ
+hoang mang|hoang mang
+ngowx ngangf|ngỡ ngàng
+bawn khoawn|băn khoăn
+trawnf trocj|trằn trọc
+muwngf rowx|mừng rỡ
+hoan hir|hoan hỉ
+ngootj ngatj|ngột ngạt
+khoo khan|khô khan
+tuwowi tawns|tươi tắn
+ruwcj rowx|rực rỡ
+loongj laayx|lộng lẫy
+huy hoangf|huy hoàng
+trangs leej|tráng lệ
+nguy nga|nguy nga
+khang trang|khang trang
+gonj gangf|gọn gàng
+ngawn nawps|ngăn nắp
+
+# Thành ngữ, tục ngữ & ca dao
+uwowcs sao dduwowcj vaayj|ước sao được vậy
+coos gawngs heets suwcs|cố gắng hết sức
+uoongs nuwowcs nhows nguoonf|uống nước nhớ nguồn
+awn quar nhows ker troongf caay|ăn quả nhớ kẻ trồng cây
+ddi mootj ngayf ddangf hocj mootj sangf khoon|đi một ngày đàng học một sàng khôn
+cos coong maif sawts cos ngayf neen kim|có công mài sắt có ngày nên kim
+thua keo nayf ta bayf keo khacs|thua keo này ta bày keo khác
+chows thaays songs car maf ngax tay cheof|chớ thấy sóng cả mà ngã tay chèo
+mootj caay lamf chawngr neen non ba caay chumj laij neen honf nuis cao|một cây làm chẳng nên non ba cây chụm lại nên hòn núi cao
+lanhj trong tim nhuwng aams trong longf|lạnh trong tim nhưng ấm trong lòng
+hocj thaayf khoong tayf hocj banj|học thầy không tày học bạn
+tieen hocj leex haauj hocj vawn|tiên học lễ hậu học văn
+tichs tieeur thanhf ddaij|tích tiểu thành đại
+nhanf cuw vi baats thieenj|nhàn cư vi bất thiện
+nhaapj gia tuyf tucj|nhập gia tuỳ tục
+gawpj thowif thees thowif thees phair thees|gặp thời thế thời thế phải thế
+luwu ys kieemr tra kix truwowcs khi phats hanhf|lưu ý kiểm tra kĩ trước khi phát hành
+cuwus nguwoif nhuw cuwus hoar|cứu người như cứu hoả
+muwu suwj taij nhaan thanhf suwj taij thieen|mưu sự tại nhân thành sự tại thiên
+uwu tieen chaats luwowngj vaf toocs ddooj pharn hooif|ưu tiên chất lượng và tốc độ phản hồi
+
+# Câu văn công nghệ, hệ thống & kinh doanh
+phats trieern booj gox tieengs vieetj dda neenf tangr cho macos windows linux ios android|phát triển bộ gõ tiếng việt đa nền tảng cho macos windows linux ios android
+tuwj ddoongj kieemr tra caapj nhaajt qua github releases maf khoong thu thaapj duwx lieeuj|tự động kiểm tra cập nhật qua github releases mà không thu thập dữ liệu
+toois uwu hoas booj nhows duwowis hai trawm nawm muwoi saus kilobyte treen ddieejn thoaij|tối ưu hoá bộ nhớ dưới hai trăm năm mươi sáu kilobyte trên điện thoại
+chuyeenr ddooir bangr max unicode sang tcvn3 vaf vni windows ngay treen clipboard|chuyển đổi bảng mã unicode sang tcvn3 và vni windows ngay trên clipboard
+kieemr toans doanh thu coong nowj toofn kho vaf baso caso taif chinhs chinhs xacs|kiểm toán doanh thu công nợ tồn kho và báo cáo tài chính chính xác
