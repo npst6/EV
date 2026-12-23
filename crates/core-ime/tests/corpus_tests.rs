@@ -161,6 +161,14 @@ fn expanded_english_and_code_smart_restore_corpus() {
         "npst66@gmail.com",
         "config.json",
         "src/lib.rs",
+        "antigravity",
+        "apple",
+        "focus",
+        "window",
+        "override",
+        "github",
+        "rustdesk",
+        "icon",
     ];
     for token in code_tokens {
         assert_eq!(

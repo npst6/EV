@@ -80,5 +80,19 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
-    false
+    // 6. Monosyllabic Vietnamese phonotactics: a single Vietnamese word NEVER has two separate
+    //    vowel nuclei divided by consonant(s) (`V + C+ + V`, e.g., `antigravity`, `apple`, `focus`, `window`).
+    let mut vowel_groups = 0usize;
+    let mut in_vowel_group = false;
+    for ch in lower_rendered.chars() {
+        if is_vietnamese_vowel(ch) {
+            if !in_vowel_group {
+                vowel_groups += 1;
+                in_vowel_group = true;
+            }
+        } else if ch.is_alphabetic() {
+            in_vowel_group = false;
+        }
+    }
+    vowel_groups >= 2
 }
