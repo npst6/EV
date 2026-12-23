@@ -78,19 +78,52 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
-    private func updateStatusIcon() {
-        guard let btn = statusItem?.button else { return }
-        let label = config.vietnameseEnabled ? "V" : "E"
-        let color: NSColor = config.vietnameseEnabled ? .systemRed : .secondaryLabelColor
-        let attr = NSAttributedString(
-            string: label,
-            attributes: [
-                .font: NSFont.systemFont(ofSize: 14, weight: .heavy),
+    private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
+        let size = NSSize(width: 22, height: 16)
+        let img = NSImage(size: size, flipped: false) { rect in
+            let pillRect = NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2)
+            let path = NSBezierPath(roundedRect: pillRect, xRadius: 4.5, yRadius: 4.5)
+
+            if vietnamese {
+                NSColor(calibratedRed: 0.86, green: 0.16, blue: 0.18, alpha: 1.0).setFill()
+                path.fill()
+            } else {
+                NSColor(calibratedWhite: 0.45, alpha: 0.22).setFill()
+                path.fill()
+                path.lineWidth = 1.1
+                NSColor.labelColor.withAlphaComponent(0.72).setStroke()
+                path.stroke()
+            }
+
+            let letter = vietnamese ? "V" : "E"
+            let font = NSFont.systemFont(ofSize: 11.5, weight: .bold)
+            let color: NSColor = vietnamese ? .white : .labelColor
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: font,
                 .foregroundColor: color,
             ]
-        )
-        btn.attributedTitle = attr
-        btn.toolTip = config.vietnameseEnabled ? "EV: Tiếng Việt (Ctrl+Option+E để đổi)" : "EV: Tiếng Anh (Ctrl+Option+E để đổi)"
+            let attrStr = NSAttributedString(string: letter, attributes: attrs)
+            let textSize = attrStr.size()
+            let origin = NSPoint(
+                x: (rect.width - textSize.width) / 2.0,
+                y: (rect.height - textSize.height) / 2.0 - 0.5
+            )
+            attrStr.draw(at: origin)
+            return true
+        }
+        img.isTemplate = false
+        return img
+    }
+
+    private func updateStatusIcon() {
+        guard let btn = statusItem?.button else { return }
+        btn.title = ""
+        btn.attributedTitle = NSAttributedString(string: "")
+        btn.image = makeStatusBarBadge(vietnamese: config.vietnameseEnabled)
+        btn.imagePosition = .imageOnly
+        btn.toolTip = config.vietnameseEnabled
+            ? "EV: Tiếng Việt (Ctrl+Option+E để đổi)"
+            : "EV: Tiếng Anh (Ctrl+Option+E để đổi)"
     }
 
     private func rebuildMenu() {

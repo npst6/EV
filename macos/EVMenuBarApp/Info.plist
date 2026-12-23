@@ -14,6 +14,8 @@
     <string>EV</string>
     <key>CFBundleDisplayName</key>
     <string>EV</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>NSHumanReadableCopyright</key>
     <string>Copyright © 2026 Nguyen Phuc Son Tung. Dual-licensed under MIT OR Apache-2.0.</string>
     <key>CFBundlePackageType</key>

@@ -10,10 +10,15 @@ MACOS_DIR="$CONTENTS_DIR/MacOS"
 echo "==> [1/4] Building Rust static library (adapter-mac --release)..."
 (cd "$ROOT_DIR" && cargo build --release -p adapter-mac)
 
-echo "==> [2/4] Preparing Menu-Bar bundle at $APP_DIR..."
+echo "==> [2/4] Preparing Menu-Bar bundle & generating AppIcon.icns at $APP_DIR..."
 rm -rf "$APP_DIR"
-mkdir -p "$MACOS_DIR"
+mkdir -p "$MACOS_DIR" "$CONTENTS_DIR/Resources"
 cp "$ROOT_DIR/macos/EVMenuBarApp/Info.plist" "$CONTENTS_DIR/Info.plist"
+
+ICONSET_TMP="$(mktemp -d)/AppIcon.iconset"
+swift "$ROOT_DIR/macos/EVMenuBarApp/generate_icons.swift" "$ICONSET_TMP"
+iconutil -c icns "$ICONSET_TMP" -o "$CONTENTS_DIR/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET_TMP")"
 
 echo "==> [3/4] Compiling Swift Menu-Bar EV.app & linking libadapter_mac.a..."
 SDK_PATH="$(xcrun --show-sdk-path)"
