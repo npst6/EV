@@ -21,6 +21,7 @@ pub fn run_windows_tray_ime() {
 #[cfg(target_os = "windows")]
 mod win32_impl {
     use std::cell::RefCell;
+    use std::collections::BTreeMap;
     use std::ffi::c_void;
     use std::mem::size_of;
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -32,8 +33,12 @@ mod win32_impl {
 
     const EV_SYNTHETIC_TAG: usize = 0x4556_5253; // "EVRS"
     const WH_KEYBOARD_LL: i32 = 13;
+    const WH_MOUSE_LL: i32 = 14;
     const WM_KEYDOWN: usize = 0x0100;
     const WM_SYSKEYDOWN: usize = 0x0104;
+    const WM_LBUTTONDOWN: usize = 0x0201;
+    const WM_RBUTTONDOWN: usize = 0x0204;
+    const ERROR_ALREADY_EXISTS: u32 = 183;
     const WM_USER: u32 = 0x0400;
     const WM_TRAYICON: u32 = WM_USER + 1;
     const WM_COMMAND: u32 = 0x0111;
@@ -74,6 +79,16 @@ mod win32_impl {
     const VK_SHIFT: i32 = 0x10;
     const VK_CONTROL: i32 = 0x11;
     const VK_MENU: i32 = 0x12;
+    const VK_CAPITAL: i32 = 0x14;
+    const VK_PRIOR: u16 = 0x21;
+    const VK_NEXT: u16 = 0x22;
+    const VK_END: u16 = 0x23;
+    const VK_HOME: u16 = 0x24;
+    const VK_LEFT: u16 = 0x25;
+    const VK_UP: u16 = 0x26;
+    const VK_RIGHT: u16 = 0x27;
+    const VK_DOWN: u16 = 0x28;
+    const VK_DELETE: u16 = 0x2E;
     const VK_Z: u16 = 0x5A;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
@@ -156,6 +171,12 @@ mod win32_impl {
     extern "system" {
         fn FreeConsole() -> i32;
         fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
+        fn CreateMutexW(
+            lp_mutex_attributes: *const c_void,
+            b_initial_owner: i32,
+            lp_name: *const u16,
+        ) -> *mut c_void;
+        fn GetLastError() -> u32;
         fn OpenProcess(
             dw_desired_access: u32,
             b_inherit_handle: i32,
@@ -203,6 +224,7 @@ mod win32_impl {
         fn CallNextHookEx(hhk: *mut c_void, n_code: i32, w_param: usize, l_param: isize) -> isize;
         fn SendInput(c_inputs: u32, p_inputs: *const INPUT, cb_size: i32) -> u32;
         fn GetAsyncKeyState(v_key: i32) -> i16;
+        fn GetKeyState(n_virt_key: i32) -> i16;
         fn GetKeyboardState(lp_key_state: *mut u8) -> i32;
         fn ToUnicode(
             w_virt_key: u32,
@@ -264,6 +286,8 @@ mod win32_impl {
         hwnd: *mut c_void,
         hicon: *mut c_void,
         last_fg_hwnd: u64,
+        last_proc_name: String,
+        per_app_enabled: BTreeMap<String, bool>,
     }
 
     thread_local! {
@@ -410,12 +434,16 @@ mod win32_impl {
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
 
-            // Global hotkey: Alt + Z toggles Vietnamese <-> English
+            // Global hotkey: Alt + Z toggles Vietnamese <-> English and remembers per-app state
             if alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.vietnamese_enabled = !st.vietnamese_enabled;
+                            if !st.last_proc_name.is_empty() {
+                                st.per_app_enabled
+                                    .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                            }
                             update_tray_tip(st);
                         }
                     }
@@ -423,10 +451,40 @@ mod win32_impl {
                 return true;
             }
 
+            // Navigation keys (arrows, Home/End/PgUp/PgDn/Delete) break word context cleanly
+            let vk16 = kb.vk_code as u16;
+            if matches!(
+                vk16,
+                VK_LEFT
+                    | VK_UP
+                    | VK_RIGHT
+                    | VK_DOWN
+                    | VK_HOME
+                    | VK_END
+                    | VK_PRIOR
+                    | VK_NEXT
+                    | VK_DELETE
+            ) {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                        }
+                    }
+                });
+                return false;
+            }
+
             let mut key_state = [0u8; 256];
             let mut uni_buf = [0u16; 4];
             let uni_char = unsafe {
                 let _ = GetKeyboardState(key_state.as_mut_ptr());
+                if shift {
+                    key_state[VK_SHIFT as usize] |= 0x80;
+                }
+                if (GetKeyState(VK_CAPITAL) & 1) != 0 {
+                    key_state[VK_CAPITAL as usize] |= 0x01;
+                }
                 let n = ToUnicode(
                     kb.vk_code,
                     kb.scan_code,
@@ -452,18 +510,27 @@ mod win32_impl {
                 let Some(st) = guard.as_mut() else {
                     return false;
                 };
-                if !st.vietnamese_enabled {
-                    return false;
-                }
                 if fg_id != st.last_fg_hwnd {
                     st.last_fg_hwnd = fg_id;
                     let proc_name = foreground_process_name(fg);
+                    if !proc_name.is_empty() {
+                        if let Some(&remembered) = st.per_app_enabled.get(&proc_name) {
+                            if st.vietnamese_enabled != remembered {
+                                st.vietnamese_enabled = remembered;
+                                update_tray_tip(st);
+                            }
+                        }
+                    }
+                    st.last_proc_name = proc_name.clone();
                     let _ = st.session.on_focus_changed(&WinFocusInfo {
                         hwnd: fg_id,
                         process_name: proc_name,
                         class_name: String::new(),
                         tsf_available: false,
                     });
+                }
+                if !st.vietnamese_enabled {
+                    return false;
                 }
 
                 let ev = WinKeyEvent {
@@ -484,20 +551,22 @@ mod win32_impl {
                 match st.session.handle_key(&ev) {
                     WinDirective::PassThrough
                     | WinDirective::UipiElevatedPassThrough { .. }
-                    | WinDirective::TsfClearComposition { .. } => false,
+                    | WinDirective::ResetWord { .. }
+                    | WinDirective::YieldToApp { .. }
+                    | WinDirective::ClipboardPaste(_)
+                    | WinDirective::TsfUpdateComposition { .. } => false,
                     WinDirective::HandledNoOp => true,
-                    WinDirective::LegacyReplaceUnicode {
+                    WinDirective::LegacySendInput {
                         backspaces, text, ..
                     } => {
                         send_backspaces_and_unicode(backspaces, &text);
                         true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
-                    | WinDirective::TsfCommitText { text, .. } => {
+                    | WinDirective::TsfCommitComposition { text, .. } => {
                         send_backspaces_and_unicode(0, &text);
                         true
                     }
-                    WinDirective::TsfUpdateComposition { .. } => false,
                 }
             })
         }));
@@ -507,6 +576,21 @@ mod win32_impl {
         } else {
             CallNextHookEx(ptr::null_mut(), code, w_param, l_param)
         }
+    }
+
+    unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
+        if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                        }
+                    }
+                });
+            }));
+        }
+        CallNextHookEx(ptr::null_mut(), code, w_param, l_param)
     }
 
     unsafe extern "system" fn wnd_proc(
@@ -567,6 +651,28 @@ mod win32_impl {
                                         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
                                         .arg(gui)
                                         .spawn();
+                                }
+                            }
+                        }
+                    }
+                    IDM_ELEVATE => {
+                        if let Ok(exe) = std::env::current_exe() {
+                            if let Some(exe_str) = exe.to_str() {
+                                let verb = to_wide_null("runas");
+                                let file = to_wide_null(exe_str);
+                                let dir_w = exe.parent().and_then(|p| p.to_str()).map(to_wide_null);
+                                let dir_ptr = dir_w.as_ref().map_or(ptr::null(), |v| v.as_ptr());
+                                // SAFETY: All wide strings are NUL-terminated and live across `ShellExecuteW`.
+                                let rc = ShellExecuteW(
+                                    hwnd,
+                                    verb.as_ptr(),
+                                    file.as_ptr(),
+                                    ptr::null(),
+                                    dir_ptr,
+                                    SW_SHOWNORMAL,
+                                );
+                                if rc > 32 {
+                                    let _ = DestroyWindow(hwnd);
                                 }
                             }
                         }
@@ -666,6 +772,12 @@ mod win32_impl {
         // SAFETY: All Win32 handles are checked for null and released before exit.
         unsafe {
             let _ = FreeConsole();
+            let mutex_name = to_wide_null("Global\\EV_IME_SINGLE_INSTANCE");
+            let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
+            if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+                let _ = CloseHandle(mutex);
+                return;
+            }
             let h_inst = GetModuleHandleW(ptr::null());
             let class_name = to_wide_null("EVTrayWindowClass");
             let wc = WNDCLASSW {
@@ -742,10 +854,13 @@ mod win32_impl {
                     hwnd,
                     hicon,
                     last_fg_hwnd: 0,
+                    last_proc_name: String::new(),
+                    per_app_enabled: BTreeMap::new(),
                 });
             });
 
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
+            let mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, ll_mouse_proc, ptr::null_mut(), 0);
 
             let mut msg = MSG {
                 hwnd: ptr::null_mut(),
@@ -763,7 +878,13 @@ mod win32_impl {
             if !hook.is_null() {
                 let _ = UnhookWindowsHookEx(hook);
             }
+            if !mouse_hook.is_null() {
+                let _ = UnhookWindowsHookEx(mouse_hook);
+            }
             let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+            if !mutex.is_null() {
+                let _ = CloseHandle(mutex);
+            }
         }
     }
 }

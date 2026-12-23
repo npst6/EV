@@ -852,3 +852,28 @@ fn telex_double_o_vietnamese_loanwords_and_english_safety() {
         );
     }
 }
+
+#[test]
+fn telex_all_caps_vietnamese_words_preserve_uppercase_and_diacritics() {
+    for (raw, want) in [
+        ("VIEETJ", "VIỆT"),
+        ("DDUWOWCJ", "ĐƯỢC"),
+        ("QUOOCS", "QUỐC"),
+        ("TRUWOWNGF", "TRƯỜNG"),
+        ("NGUWOWIF", "NGƯỜI"),
+        ("HOAWCJ", "HOẶC"),
+        ("UWU", "ƯU"),
+        ("KHUYUR", "KHUỶU"),
+        ("SOOOCS", "SOÓC"),
+        ("GOOONGF", "GOÒNG"),
+        ("QUAWNJ", "QUẶN"),
+        ("GIEENGS", "GIẾNG"),
+        ("NGUYEENX", "NGUYỄN"),
+    ] {
+        assert_eq!(
+            type_telex(raw, TonePlacement::Modern),
+            want,
+            "All-caps Telex failed for {raw:?}"
+        );
+    }
+}

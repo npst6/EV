@@ -20,10 +20,11 @@ private struct EVMenuConfig: Codable {
     var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
+    var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
-        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, macros, bypassApps
+        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, macros, bypassApps, appInputStates
     }
 
     init() {}
@@ -42,6 +43,7 @@ private struct EVMenuConfig: Codable {
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
         macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
         bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
+        appInputStates = try c.decodeIfPresent([String: Bool].self, forKey: .appInputStates) ?? [:]
     }
 
     static var fileURL: URL {
@@ -84,6 +86,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingCtrlShiftToggle = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Single-instance guard: never allow two CGEventTap hooks to run simultaneously.
+        if let myBundle = Bundle.main.bundleIdentifier {
+            let myPid = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: myBundle)
+                .filter { $0.processIdentifier != myPid }
+            if !others.isEmpty {
+                NSApp.terminate(nil)
+                return
+            }
+        }
         self.eventSource = CGEventSource(stateID: .privateState)
         let h = vietime_mac_new(config.method, config.modernTone)
         if let h = h {
@@ -262,6 +274,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             self?.syncFocus(bundleId: app?.bundleIdentifier ?? "")
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.pendingCtrlShiftToggle = false
+            self.syncFocus(bundleId: self.activeBundleId)
+        }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
             self.syncFocus(bundleId: self.activeBundleId)
@@ -269,7 +290,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func syncFocus(bundleId: String) {
+        let switchedApp = (bundleId != activeBundleId)
         activeBundleId = bundleId
+        pendingCtrlShiftToggle = false
+        if switchedApp, !bundleId.isEmpty, let remembered = config.appInputStates[bundleId] {
+            if config.vietnameseEnabled != remembered {
+                config.vietnameseEnabled = remembered
+                updateStatusIcon()
+                rebuildMenu()
+            }
+        }
         isRemoteBrowserCached = isBrowserRemoteTabActive()
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         guard let h = handle else { return }
@@ -553,6 +583,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleVietnamese() {
         config.vietnameseEnabled.toggle()
+        if !activeBundleId.isEmpty {
+            config.appInputStates[activeBundleId] = config.vietnameseEnabled
+        }
         config.save()
         updateStatusIcon()
         rebuildMenu()

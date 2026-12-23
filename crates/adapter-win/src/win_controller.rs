@@ -177,6 +177,11 @@ impl<P: WinOsProbe> WinSession<P> {
         self.focus.commit_mode
     }
 
+    /// Reset the active composing word buffer (e.g. on mouse click or navigation keys).
+    pub fn reset_word(&mut self) {
+        self.engine.reset_word();
+    }
+
     /// Update input method / tone placement / remote policy live.
     pub fn set_config(&mut self, config: LayoutConfig) {
         self.engine.reset_word();
