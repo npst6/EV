@@ -626,6 +626,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func checkForUpdates(silent: Bool) {
+        let lang = config.uiLanguage
+        if !silent {
+            prefsWindow?.setUpdateStatus(
+                EVL10n.t(lang, vi: "Đang kiểm tra cập nhật…", en: "Checking for updates…"),
+                isBusy: true,
+                color: .secondaryLabelColor
+            )
+        }
         guard let url = URL(string: "https://api.github.com/repos/npst6/EV/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
@@ -633,18 +641,19 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.8.0"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.7"
+            let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tagName = json["tag_name"] as? String else {
                 if !silent {
                     DispatchQueue.main.async {
-                        let alert = NSAlert()
-                        alert.messageText = "Không kiểm tra được cập nhật"
-                        alert.informativeText = "Vui lòng kiểm tra kết nối mạng hoặc tải trực tiếp từ GitHub Releases."
-                        alert.addButton(withTitle: "Đóng")
-                        alert.runModal()
+                        self.prefsWindow?.setUpdateStatus(
+                            EVL10n.t(curLang, vi: "Không kết nối được GitHub Releases", en: "Could not reach GitHub Releases"),
+                            isBusy: false,
+                            color: .systemOrange
+                        )
                     }
                 }
                 return
@@ -652,22 +661,39 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
             DispatchQueue.main.async {
                 if self.isNewerVersion(tagName, than: currentVer) {
+                    self.prefsWindow?.setUpdateStatus(
+                        EVL10n.t(curLang, vi: "Có bản mới \(tagName) (hiện tại v\(currentVer))", en: "Update available: \(tagName) (current v\(currentVer))"),
+                        isBusy: false,
+                        color: .systemBlue
+                    )
                     let alert = NSAlert()
-                    alert.messageText = "Đã có phiên bản EV mới (\(tagName))"
-                    alert.informativeText = "Phiên bản hiện tại: v\(currentVer). Bạn có muốn tự động tải và cài đặt ngay không?"
-                    alert.addButton(withTitle: "Cập nhật tự động ngay")
-                    alert.addButton(withTitle: "Để sau")
+                    alert.messageText = EVL10n.t(curLang, vi: "Đã có phiên bản EV mới (\(tagName))", en: "New EV Version Available (\(tagName))")
+                    alert.informativeText = EVL10n.t(
+                        curLang,
+                        vi: "Phiên bản hiện tại: v\(currentVer). Tải xuống, xác thực SHA-256 và cập nhật tự động ngay?",
+                        en: "Current version: v\(currentVer). Download, verify SHA-256, and update automatically now?"
+                    )
+                    alert.addButton(withTitle: EVL10n.t(curLang, vi: "Cập nhật ngay", en: "Update Now"))
+                    alert.addButton(withTitle: EVL10n.t(curLang, vi: "Để sau", en: "Later"))
                     NSApp.activate(ignoringOtherApps: true)
-                    if alert.runModal() == .alertFirstButtonReturn {
-                        self.runAutoUpdateInstaller()
+                    if let win = self.prefsWindow?.window, win.isVisible {
+                        alert.beginSheetModal(for: win) { resp in
+                            if resp == .alertFirstButtonReturn {
+                                self.runAutoUpdateInstaller()
+                            }
+                        }
+                    } else {
+                        alert.window.center()
+                        if alert.runModal() == .alertFirstButtonReturn {
+                            self.runAutoUpdateInstaller()
+                        }
                     }
                 } else if !silent {
-                    let alert = NSAlert()
-                    alert.messageText = "EV đang ở bản mới nhất"
-                    alert.informativeText = "Bạn đang dùng EV v\(currentVer) (mới nhất trên GitHub: \(tagName))."
-                    alert.addButton(withTitle: "OK")
-                    NSApp.activate(ignoringOtherApps: true)
-                    alert.runModal()
+                    self.prefsWindow?.setUpdateStatus(
+                        EVL10n.t(curLang, vi: "✓ Đang ở bản mới nhất (v\(currentVer))", en: "✓ Up to date (v\(currentVer))"),
+                        isBusy: false,
+                        color: .systemGreen
+                    )
                 }
             }
         }.resume()
@@ -685,6 +711,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openPreferences() {
         if let existing = self.prefsWindow {
+            existing.syncLiveState(enabled: config.vietnameseEnabled, method: config.method)
+            existing.window?.center()
             existing.showWindow(nil)
             NSApp.activate(ignoringOtherApps: true)
             return

@@ -267,6 +267,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private var badgeStylePopUp: NSPopUpButton?
     private var remoteModePopUp: NSPopUpButton?
     private var autoUpdateSwitch: NSSwitch?
+    private var checkUpdateButton: NSButton?
     private var languagePopUp: NSPopUpButton?
     private var appearanceSegment: NSSegmentedControl?
 
@@ -324,6 +325,21 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
     deinit {
         statusTimer?.invalidate()
+    }
+
+    /// Syncs external state changes (e.g. toggling V/E via hotkey) when reopening the cached window.
+    func syncLiveState(enabled: Bool, method: UInt8) {
+        state.enabled = enabled
+        state.method = method
+        enabledSwitch?.state = enabled ? .on : .off
+        methodSegment?.selectedSegment = Int(min(method, 2))
+    }
+
+    /// Displays inline update status without jarring off-center modal alerts.
+    func setUpdateStatus(_ text: String, isBusy: Bool, color: NSColor) {
+        checkUpdateButton?.isEnabled = !isBusy
+        toastLabel?.textColor = color
+        toastLabel?.stringValue = text
     }
 
     private func startStatusPolling() {
@@ -687,7 +703,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         let seg = NSSegmentedControl(labels: ["Telex", "VNI", "VIQR"], trackingMode: .selectOne, target: self, action: #selector(generalChanged))
         seg.segmentStyle = .rounded
         seg.selectedSegment = Int(min(state.method, 2))
-        seg.widthAnchor.constraint(equalToConstant: 192).isActive = true
+        seg.widthAnchor.constraint(equalToConstant: 204).isActive = true
         self.methodSegment = seg
 
         let hkPop = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -695,7 +711,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         hkPop.addItems(withTitles: ["Option + Z", "Control + Shift", "Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
         if let idx = hotkeys.firstIndex(of: state.toggleHotkey) { hkPop.selectItem(at: idx) }
         hkPop.target = self; hkPop.action = #selector(generalChanged)
-        hkPop.widthAnchor.constraint(equalToConstant: 192).isActive = true
+        hkPop.widthAnchor.constraint(equalToConstant: 204).isActive = true
         self.hotkeyPopUp = hkPop
 
         let card1 = makeCard(rows: [
@@ -915,7 +931,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         )
         appSeg.segmentStyle = .rounded
         appSeg.selectedSegment = Int(min(state.appearanceMode, 2))
-        appSeg.widthAnchor.constraint(equalToConstant: 210).isActive = true
+        appSeg.widthAnchor.constraint(equalToConstant: 204).isActive = true
         self.appearanceSegment = appSeg
 
         let langPop = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -930,7 +946,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         default: langPop.selectItem(at: 0)
         }
         langPop.target = self; langPop.action = #selector(languageChanged)
-        langPop.widthAnchor.constraint(equalToConstant: 210).isActive = true
+        langPop.widthAnchor.constraint(equalToConstant: 204).isActive = true
         self.languagePopUp = langPop
 
         let appearanceCard = makeCard(rows: [
@@ -958,7 +974,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         ])
         badgePop.selectItem(at: Int(min(state.badgeStyle, 1)))
         badgePop.target = self; badgePop.action = #selector(generalChanged)
-        badgePop.widthAnchor.constraint(equalToConstant: 196).isActive = true
+        badgePop.widthAnchor.constraint(equalToConstant: 204).isActive = true
         self.badgeStylePopUp = badgePop
 
         let axBtn = NSButton(title: L("Mở Accessibility…", "Open Accessibility…"), target: self, action: #selector(openAccessibility))
@@ -968,6 +984,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.autoUpdateSwitch = autoUpdSw
         let updBtn = NSButton(title: L("Kiểm tra ngay", "Check Now"), target: self, action: #selector(checkUpdatesClicked))
         updBtn.bezelStyle = .rounded
+        self.checkUpdateButton = updBtn
         let updCtrl = NSStackView(views: [autoUpdSw, updBtn])
         updCtrl.orientation = .horizontal
         updCtrl.spacing = 10
