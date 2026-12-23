@@ -349,8 +349,22 @@ impl VietImeEngine {
             return ImeAction::PassThrough;
         }
 
-        // Pop current snapshot and restore exact prior snapshot (no blind guessing).
-        let prev_rendered = self.rendered.clone();
+        if focus.commit_mode == CommitMode::LegacyInject {
+            // In LegacyInject (macOS CGEventTap / Windows hook), ALWAYS let the OS delete
+            // exactly 1 trailing visible character natively via `PassThrough` (0 synthetic backspaces!).
+            // This eliminates rapid-Backspace race conditions and prevents wiping a recalled word.
+            let _ = self.rendered.pop();
+            if self.rendered.is_empty() {
+                self.reset_word();
+            } else {
+                self.raw_ascii = self.rendered.clone();
+                self.history.clear();
+                self.push_snapshot();
+            }
+            return ImeAction::PassThrough;
+        }
+
+        // Composition mode: pop current snapshot and restore exact prior snapshot (0 backspaces).
         let _ = self.history.pop();
         if let Some(last) = self.history.last().cloned() {
             self.raw_ascii = last.raw_ascii;
@@ -366,18 +380,9 @@ impl VietImeEngine {
                 text: self.rendered.clone(),
                 epoch: event.epoch,
             },
-            CommitMode::LegacyInject => {
-                // If backspace only removed 1 trailing char, let the OS handle it natively!
-                let prev_count = prev_rendered.chars().count();
-                let next_count = self.rendered.chars().count();
-                if prev_count == next_count + 1 && prev_rendered.starts_with(&self.rendered) {
-                    ImeAction::PassThrough
-                } else {
-                    self.emit_legacy_delta(event, &prev_rendered)
-                }
+            CommitMode::LegacyInject | CommitMode::SafeCommit | CommitMode::PassThrough => {
+                ImeAction::PassThrough
             }
-            CommitMode::SafeCommit => ImeAction::PassThrough,
-            CommitMode::PassThrough => ImeAction::PassThrough,
         }
     }
 

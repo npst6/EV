@@ -150,6 +150,41 @@ fn restore_previous_word_on_backspace_after_space_and_charset_roundtrip() {
 }
 
 #[test]
+fn legacy_backspace_after_space_deletes_single_char_never_wipes_word() {
+    let legacy = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut seq = 1u64;
+    for ch in "vieetj".chars() {
+        let _ = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Char(ch), 2));
+        seq += 1;
+    }
+    assert_eq!(eng.current_rendered(), "việt");
+
+    // Space commits, then Backspace #1 recalls "việt" (PassThrough deletes Space)
+    let _ = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Space, 2));
+    seq += 1;
+    let bs1 = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Backspace, 2));
+    seq += 1;
+    assert_eq!(bs1, ImeAction::PassThrough);
+    assert_eq!(eng.current_rendered(), "việt");
+
+    // Backspace #2 must delete ONLY 't' via PassThrough (NEVER emit 4 backspaces wiping the whole word!)
+    let bs2 = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Backspace, 2));
+    seq += 1;
+    assert_eq!(bs2, ImeAction::PassThrough);
+    assert_eq!(eng.current_rendered(), "việ");
+
+    // Typing 'c' cleanly produces "việc"
+    let c_act = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Char('c'), 2));
+    assert_eq!(c_act, ImeAction::PassThrough);
+    assert_eq!(eng.current_rendered(), "việc");
+}
+
+#[test]
 fn golden_vni_and_tone_placement_modern_vs_classic() {
     let focus = FocusContext {
         focus_epoch: 1,
