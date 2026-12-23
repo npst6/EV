@@ -279,7 +279,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.6.8 · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.8.0 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
@@ -584,12 +584,14 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
         let axBtn = NSButton(title: "Mở Accessibility…", target: self, action: #selector(openAccessibility)); axBtn.bezelStyle = .rounded
         let diagBtn = NSButton(title: "Xuất Desktop…", target: self, action: #selector(exportDiagClicked)); diagBtn.bezelStyle = .rounded
+        let updBtn = NSButton(title: "Kiểm tra…", target: self, action: #selector(checkUpdatesClicked)); updBtn.bezelStyle = .rounded
 
         let card1 = makeCard(rows: [
             makeRow(title: "Tự khởi động cùng hệ thống", subtitle: "Tự mở nền khi đăng nhập macOS", control: loginSw),
             makeRow(title: "Biểu tượng thanh menu", control: badgePop),
             makeRow(title: "Quyền Trợ năng (Accessibility)", control: axBtn),
             makeRow(title: "Log chẩn đoán ẩn danh", subtitle: "Ẩn ký tự hoàn toàn, không gửi mạng", control: diagBtn),
+            makeRow(title: "Cập nhật phiên bản mới", subtitle: "Mở trang phát hành GitHub (chỉ khi bạn bấm)", control: updBtn),
         ])
         page.addArrangedSubview(card1)
         card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -679,6 +681,12 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
 
     @objc private func openAccessibility() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func checkUpdatesClicked() {
+        if let url = URL(string: "https://github.com/npst6/EV/releases/latest") {
             NSWorkspace.shared.open(url)
         }
     }

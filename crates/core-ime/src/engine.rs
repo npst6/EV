@@ -361,6 +361,10 @@ impl VietImeEngine {
                 self.reset_word();
             } else {
                 self.raw_ascii = self.rendered.clone();
+                // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
+                if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
+                    self.reverted_raw = false;
+                }
                 self.history.clear();
                 self.push_snapshot();
             }

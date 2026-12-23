@@ -17,6 +17,13 @@ const NON_VN_ONSETS: [&str; 16] = [
     "bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "sc", "sh", "sk", "sl", "st",
 ];
 
+/// Sorted high-frequency English/tech words whose raw Telex spelling collides with Vietnamese tones
+/// (Vietnamese equivalents are still typed naturally via final tone, e.g. `tets` -> `tét`, `hots` -> `hót`).
+const COMMON_EN_EXCEPTIONS: [&str; 22] = [
+    "best", "cast", "core", "cost", "host", "last", "list", "more", "most", "port", "post", "rest",
+    "rust", "sort", "test", "true", "use", "used", "user", "uses", "vest", "west",
+];
+
 /// Returns `true` if the raw ASCII buffer looks like a non-Vietnamese token
 /// (URL, code identifier, or invalid consonant cluster) that should be restored to raw ASCII.
 #[must_use]
@@ -26,10 +33,11 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     }
 
     // 1. URL / email / file path / code symbols
+    // Check `rendered` for `.` so VIQR nặng tone (`.`, e.g. `Vie^t.` -> `Việt`) is never false-restored.
     if raw_ascii.contains("://")
         || raw_ascii.contains('@')
         || raw_ascii.contains('_')
-        || raw_ascii.contains('.')
+        || rendered.contains('.')
         || raw_ascii.contains('/')
         || raw_ascii.contains('\\')
     {
@@ -158,5 +166,9 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
-    false
+    // 9. Exact match against sorted offline English/tech exception table (O(log N), zero alloc)
+    let lower_raw = raw_ascii.to_ascii_lowercase();
+    COMMON_EN_EXCEPTIONS
+        .binary_search(&lower_raw.as_str())
+        .is_ok()
 }

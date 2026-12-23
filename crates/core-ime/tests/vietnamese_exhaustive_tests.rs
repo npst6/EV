@@ -220,3 +220,107 @@ fn exhaustive_vietnamese_telex_permutations_and_hard_words() {
         failures.join("\n")
     );
 }
+
+fn type_method(raw: &str, method: InputMethod, tone: TonePlacement) -> String {
+    let mut eng = VietImeEngine::new(LayoutConfig {
+        method,
+        tone_placement: tone,
+        ..LayoutConfig::default()
+    });
+    let focus = FocusContext {
+        focus_epoch: 1,
+        app_id: "test.app".to_owned(),
+        class_name: "TestView".to_owned(),
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    for (seq, ch) in (1u64..).zip(raw.chars()) {
+        let _ = eng.process_event(&focus, &ev(seq, KeyCode::Char(ch)));
+    }
+    eng.current_rendered().to_owned()
+}
+
+#[test]
+fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
+    let vni_cases: &[(&str, &str)] = &[
+        ("vie6t5", "việt"),
+        ("tie6ng1", "tiếng"),
+        ("d9u7o7c5", "được"),
+        ("d9u7o7ng2", "đường"),
+        ("ngu7o7i2", "người"),
+        ("hoac85", "hoặc"),
+        ("hoa8c5", "hoặc"),
+        ("nguye6n4", "nguyễn"),
+        ("hoa2", "hoà"),
+        ("khoe3", "khoẻ"),
+        ("thuy1", "thuý"),
+        ("qua1", "quá"),
+        ("gia2", "già"),
+        ("giu7a4", "giữa"),
+        ("khac81", "khắc"),
+        ("phuc5", "phục"),
+        ("tru7o7ng2", "trường"),
+        ("mu7o7i2", "mười"),
+        ("nu7o7c1", "nước"),
+        ("cu7a", "cưa"),
+        ("VIE6T5", "VIỆT"),
+        ("D9U7O7C5", "ĐƯỢC"),
+    ];
+    for &(raw, expected) in vni_cases {
+        assert_eq!(
+            type_method(raw, InputMethod::Vni, TonePlacement::Modern),
+            expected,
+            "VNI failed for {raw}"
+        );
+    }
+
+    let viqr_cases: &[(&str, &str)] = &[
+        ("Vie^t.", "Việt"),
+        ("tie^ng'", "tiếng"),
+        ("ddu+o+c.", "được"),
+        ("ngu+o+i`", "người"),
+        ("hoa(c.", "hoặc"),
+        ("hoa`", "hoà"),
+        ("khoe?", "khoẻ"),
+        ("quye^n?", "quyển"),
+    ];
+    for &(raw, expected) in viqr_cases {
+        assert_eq!(
+            type_method(raw, InputMethod::Viqr, TonePlacement::Modern),
+            expected,
+            "VIQR failed for {raw}"
+        );
+    }
+
+    // High-frequency English/tech exceptions stay English, while Vietnamese final-tone spelling stays Vietnamese
+    for en in [
+        "test", "host", "list", "post", "more", "core", "use", "user", "rust", "port", "sort",
+        "best", "rest", "last", "cost", "most", "true",
+    ] {
+        assert_eq!(type_telex(en, TonePlacement::Modern), en);
+    }
+    assert_eq!(type_telex("tets", TonePlacement::Modern), "tét");
+    assert_eq!(type_telex("hots", TonePlacement::Modern), "hót");
+    assert_eq!(type_telex("lits", TonePlacement::Modern), "lít");
+    assert_eq!(type_telex("ruts", TonePlacement::Modern), "rút");
+
+    // Backspace after accidental Smart Restore unlocks Vietnamese typing again in LegacyInject
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let legacy = FocusContext {
+        focus_epoch: 1,
+        app_id: "test.app".to_owned(),
+        class_name: "TestView".to_owned(),
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut seq = 1u64;
+    for ch in ['n', 'h', 'a', 'b'] {
+        let _ = eng.process_event(&legacy, &ev(seq, KeyCode::Char(ch)));
+        seq += 1;
+    }
+    assert_eq!(eng.current_rendered(), "nhab");
+    let _ = eng.process_event(&legacy, &ev(seq, KeyCode::Backspace));
+    seq += 1;
+    let _ = eng.process_event(&legacy, &ev(seq, KeyCode::Char('f')));
+    assert_eq!(eng.current_rendered(), "nhà");
+}

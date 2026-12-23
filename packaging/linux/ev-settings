@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+"""Native Linux Settings GUI for EV (~/.config/ev/config.json)."""
+
+from __future__ import annotations
+
+import json
+import pathlib
+import webbrowser
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+CFG_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json"
+DEFAULTS = {
+    "method": 0,
+    "modernTone": 1,
+    "vietnameseEnabled": True,
+    "smartRestore": True,
+    "remoteMode": 0,
+}
+
+
+def load_cfg() -> dict:
+    cfg = dict(DEFAULTS)
+    if CFG_PATH.exists():
+        try:
+            cfg.update(json.loads(CFG_PATH.read_text(encoding="utf-8")))
+        except Exception:
+            pass
+    return cfg
+
+
+def main() -> None:
+    cfg = load_cfg()
+    root = tk.Tk()
+    root.title("EV — Cài đặt bộ gõ tiếng Việt")
+    root.geometry("430x300")
+    root.resizable(False, False)
+
+    frm = ttk.Frame(root, padding=16)
+    frm.pack(fill="both", expand=True)
+
+    enabled_var = tk.BooleanVar(value=bool(cfg["vietnameseEnabled"]))
+    modern_var = tk.BooleanVar(value=bool(cfg["modernTone"]))
+    smart_var = tk.BooleanVar(value=bool(cfg["smartRestore"]))
+    method_var = tk.StringVar(value=["Telex (mở rộng)", "VNI", "VIQR"][min(int(cfg["method"]), 2)])
+    remote_var = tk.StringVar(
+        value=["Tự nhường máy kia (PassThrough)", "Gõ tại máy này (SafeCommit)"][
+            min(int(cfg["remoteMode"]), 1)
+        ]
+    )
+
+    ttk.Checkbutton(frm, text="Bật gõ tiếng Việt", variable=enabled_var).grid(
+        row=0, column=0, columnspan=2, sticky="w", pady=4
+    )
+    ttk.Label(frm, text="Kiểu gõ:").grid(row=1, column=0, sticky="w", pady=6)
+    ttk.Combobox(
+        frm,
+        textvariable=method_var,
+        values=["Telex (mở rộng)", "VNI", "VIQR"],
+        state="readonly",
+        width=26,
+    ).grid(row=1, column=1, sticky="e", pady=6)
+
+    ttk.Checkbutton(frm, text="Đặt dấu kiểu mới (hoà, khoẻ, thuý)", variable=modern_var).grid(
+        row=2, column=0, columnspan=2, sticky="w", pady=4
+    )
+    ttk.Checkbutton(
+        frm, text="Smart Restore (tự giữ tiếng Anh, code, URL)", variable=smart_var
+    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=4)
+
+    ttk.Label(frm, text="Remote / VM:").grid(row=4, column=0, sticky="w", pady=6)
+    ttk.Combobox(
+        frm,
+        textvariable=remote_var,
+        values=["Tự nhường máy kia (PassThrough)", "Gõ tại máy này (SafeCommit)"],
+        state="readonly",
+        width=26,
+    ).grid(row=4, column=1, sticky="e", pady=6)
+
+    def save() -> None:
+        CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        out = {
+            "vietnameseEnabled": enabled_var.get(),
+            "method": ["Telex (mở rộng)", "VNI", "VIQR"].index(method_var.get()),
+            "modernTone": 1 if modern_var.get() else 0,
+            "smartRestore": smart_var.get(),
+            "remoteMode": [
+                "Tự nhường máy kia (PassThrough)",
+                "Gõ tại máy này (SafeCommit)",
+            ].index(remote_var.get()),
+        }
+        CFG_PATH.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        messagebox.showinfo("EV", "Đã lưu cấu hình EV.")
+
+    btn_row = ttk.Frame(frm)
+    btn_row.grid(row=5, column=0, columnspan=2, sticky="ew", pady=(18, 8))
+    ttk.Button(
+        btn_row,
+        text="Kiểm tra cập nhật…",
+        command=lambda: webbrowser.open("https://github.com/npst6/EV/releases/latest"),
+    ).pack(side="left")
+    ttk.Button(btn_row, text="Lưu cài đặt", command=save).pack(side="right")
+
+    ttk.Label(
+        frm,
+        text="EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung",
+        foreground="gray",
+    ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

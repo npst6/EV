@@ -74,15 +74,25 @@ def workspace_crates() -> list[tuple[str, str]]:
 
 def sync_citation_version(ver: str) -> None:
     cff = ROOT / "CITATION.cff"
-    if not cff.exists():
-        return
-    text = cff.read_text(encoding="utf-8")
-    today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    text = re.sub(r'^version:\s*"[^"]+"', f'version: "{ver}"', text, flags=re.MULTILINE)
-    text = re.sub(
-        r'^date-released:\s*"[^"]+"', f'date-released: "{today}"', text, flags=re.MULTILINE
-    )
-    cff.write_text(text, encoding="utf-8")
+    if cff.exists():
+        text = cff.read_text(encoding="utf-8")
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        text = re.sub(r'^version:\s*"[^"]+"', f'version: "{ver}"', text, flags=re.MULTILINE)
+        text = re.sub(
+            r'^date-released:\s*"[^"]+"', f'date-released: "{today}"', text, flags=re.MULTILINE
+        )
+        cff.write_text(text, encoding="utf-8")
+    cargo = ROOT / "Cargo.toml"
+    if cargo.exists():
+        ctext = cargo.read_text(encoding="utf-8")
+        updated = re.sub(
+            r'(?m)^version\s*=\s*"[^"]+"',
+            f'version = "{ver}"',
+            ctext,
+            count=1,
+        )
+        if updated != ctext:
+            cargo.write_text(updated, encoding="utf-8")
 
 
 def generate_readme() -> str:
