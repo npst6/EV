@@ -89,6 +89,8 @@ fn expanded_vietnamese_golden_corpus_telex_and_vni() {
         ("lawms", "lắm"),
         ("gapwj", "gặp"),
         ("lamws", "lắm"),
+        ("vafo", "vào"),
+        ("vaof", "vào"),
         ("buoofi", "buồi"),
         ("cuoois", "cuối"),
         ("muoois", "muối"),

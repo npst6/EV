@@ -44,6 +44,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var config: EVMenuConfig = EVMenuConfig.load()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var eventSource: CGEventSource?
     private var watchdogTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
@@ -51,6 +52,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingCtrlShiftToggle = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        self.eventSource = CGEventSource(stateID: .privateState)
         let h = vietime_mac_new(config.method, config.modernTone)
         if let h = h {
             vietime_mac_set_legacy_mode(h, 1)
@@ -388,10 +390,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
-        // Use `.privateState` so synthetic events never inherit physical modifier keys.
-        // Post each Backspace and each single UTF-16 code unit as its own CGEvent (length 1):
-        // Chromium / Electron drops characters when multi-char strings are sent in a single CGEvent.
-        let src = CGEventSource(stateID: .privateState)
+        // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
+        // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
+        // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
+        // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
+        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
         for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
@@ -408,9 +411,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         for unit in text.utf16 {
             var ch = unit
-            // macOS requires valid keyCode (0) with stringLength: 1; out-of-range keyCodes like 0xFE are dropped.
-            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
