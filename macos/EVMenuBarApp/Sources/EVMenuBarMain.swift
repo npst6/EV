@@ -115,10 +115,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             img.isTemplate = false
             return img
         }
-        let size = NSSize(width: 18, height: 18)
+        let size = NSSize(width: 16, height: 22)
         let img = NSImage(size: size, flipped: false) { rect in
             let letter = vietnamese ? "V" : "E"
-            let font = NSFont.systemFont(ofSize: 14.5, weight: .semibold)
+            let font = NSFont.systemFont(ofSize: 17.5, weight: .bold)
             let attrs: [NSAttributedString.Key: Any] = [
                 .font: font,
                 .foregroundColor: NSColor.black,
