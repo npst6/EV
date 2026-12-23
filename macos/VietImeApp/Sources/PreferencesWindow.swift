@@ -8,7 +8,7 @@ struct EVPrefsState {
     var modernTone: Bool
     var smartRestore: Bool
     var macroEnabled: Bool
-    var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = EVKey colored badge
+    var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = Colored badge
     var toggleHotkey: String
     var macros: [String: String]
     var bypassApps: [String]
@@ -541,7 +541,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.launchAtLoginSwitch = loginSw
 
         let badgePop = NSPopUpButton(frame: .zero, pullsDown: false)
-        badgePop.addItems(withTitles: ["Chữ V / E tối giản", "Badge màu kiểu EVKey"])
+        badgePop.addItems(withTitles: ["Chữ V / E tối giản", "Biểu tượng màu V / E"])
         badgePop.selectItem(at: Int(min(state.badgeStyle, 1)))
         badgePop.target = self; badgePop.action = #selector(generalChanged)
         badgePop.widthAnchor.constraint(equalToConstant: 185).isActive = true

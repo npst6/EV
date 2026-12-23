@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Narrow Mutation Testing for EV core invariants (anti-Coverage-Theater, inspired by QLBH).
+# Narrow Mutation Testing for EV core invariants (anti-Coverage-Theater).
 # Mutates critical guards one at a time and asserts `cargo test -p core-ime` FAILS (kills mutant).
 
 export PATH="$HOME/.cargo/bin:$PATH"

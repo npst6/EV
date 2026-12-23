@@ -314,7 +314,7 @@ fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
 fn bounded_dictionary_enforces_hard_ram_ceiling() {
     let mut dict = BoundedDictionary::new(140);
     assert!(dict
-        .insert("khc".to_owned(), "KHC Gear Store".to_owned())
+        .insert("ev".to_owned(), "EV Vietnamese IME".to_owned())
         .is_ok());
     let err = dict.insert(
         "longkey".to_owned(),

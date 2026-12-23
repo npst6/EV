@@ -178,7 +178,7 @@
       </div>
       <nav class="nav-links">
         <a href="#install">Cài đặt</a>
-        <a href="#compare">So sánh</a>
+        <a href="#architecture">Kiến trúc</a>
         <a href="#features">Tính năng</a>
         <a href="https://github.com/npst6/EV" target="_blank" rel="noopener">GitHub</a>
       </nav>
@@ -187,7 +187,7 @@
 
   <main class="container">
     <section class="hero">
-      <div class="pill"><span class="pill-dot"></span>v0.1.0 · Rust Zero-Dep Core · 100% Offline · Open Source</div>
+      <div class="pill"><span class="pill-dot"></span>v0.6.6 · Rust Zero-Dep Core · 100% Offline · Open Source</div>
       <h1>Bộ gõ tiếng Việt thế hệ mới<br />viết bằng Rust.</h1>
       <p class="subtitle">
         Chống xóa lan khi lag, chống đúp chữ trên trình duyệt &amp; IDE, tự động tắt ở ô mật khẩu,
@@ -210,7 +210,7 @@
             <button class="copy-btn" id="copy-btn" type="button">Copy</button>
           </div>
           <p class="install-note" id="install-note">
-            Hoặc tải trực tiếp <a href="https://github.com/npst6/EV/releases/latest">EV-macos-arm64.dmg</a> → kéo vào <strong>Input Methods</strong> → bật trong <strong>System Settings → Keyboard → Input Sources → Vietnamese → EV</strong>.
+            Tự cài vào <strong>/Applications/EV.app</strong> và tự mở ngay icon <strong>V / E</strong> trên thanh menu (hoặc tải <a href="https://github.com/npst6/EV/releases/latest">EV-macos-arm64.dmg</a> kéo vào Applications).
           </p>
         </div>
       </div>
@@ -240,14 +240,14 @@
       </div>
     </section>
 
-    <section id="compare">
-      <h2>Giải quyết tận gốc nhược điểm của bộ gõ truyền thống</h2>
+    <section id="architecture">
+      <h2>Thiết kế chống lỗi tận gốc bằng kiến trúc Rust</h2>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
-              <th>Lỗi thường gặp (UniKey / EVKey / OpenKey / Mặc định)</th>
-              <th>Cách EV khắc phục bằng kiến trúc Rust</th>
+              <th>Tình huống phức tạp trong thực tế</th>
+              <th>Cơ chế xử lý trực tiếp của EV</th>
             </tr>
           </thead>
           <tbody>
@@ -256,8 +256,8 @@
               <td><span class="badge-ok">focus_epoch + seq</span> đồng bộ 2 chiều &amp; trần cứng <code>max_backspaces_cap</code>.</td>
             </tr>
             <tr>
-              <td>Đúp chữ / nuốt dấu trên Chrome Omnibox, Spotlight, Electron</td>
-              <td>Ưu tiên <strong>IMK / TSF native</strong>, tự động <code>AutoYield</code> theo từng app khi phát hiện xung đột.</td>
+              <td>Đúp chữ / nuốt dấu trên trình duyệt, Spotlight, Electron</td>
+              <td>Tối ưu truyền phím Unicode an toàn, tự động <code>AutoYield</code> theo từng ứng dụng khi phát hiện xung đột.</td>
             </tr>
             <tr>
               <td>Gõ tiếng Anh / code / URL bị biến dạng dấu</td>
@@ -265,22 +265,22 @@
             </tr>
             <tr>
               <td>Hỏng dấu khi dùng RDP, RustDesk, AnyDesk, TeamViewer, VNC</td>
-              <td>Tự nhận diện ứng dụng remote → chuyển <code>SafeCommit</code>, không bắn chuỗi backspace qua mạng lag.</td>
+              <td>Tự nhận diện ứng dụng điều khiển từ xa → chuyển <code>SafeCommit</code>, không bắn chuỗi backspace qua mạng lag.</td>
             </tr>
             <tr>
               <td>Can thiệp vào ô mật khẩu hoặc ghi đè Clipboard</td>
               <td>Gọi thật <code>IsSecureEventInputEnabled</code> / <code>ES_PASSWORD</code> → <code>PassThrough</code>; kiểm <code>GetClipboardSequenceNumber</code>.</td>
             </tr>
             <tr>
-              <td>Câm phím ở app quyền Admin (Windows UIPI)</td>
-              <td>Ưu tiên TSF in-process (miễn nhiễm UIPI) &amp; báo rõ thay vì nuốt phím.</td>
+              <td>Câm phím ở ứng dụng quyền quản trị (Windows UIPI)</td>
+              <td>Ưu tiên TSF in-process (miễn nhiễm UIPI) &amp; cảnh báo rõ thay vì nuốt phím.</td>
             </tr>
             <tr>
-              <td><strong>iPhone (iOS mặc định &amp; bàn phím thứ 3):</strong> Auto-Correct phá chữ, thiếu Telex mở rộng, đòi <em>Full Access</em> hoặc bị iOS Jetsam giết app (tràn RAM)</td>
-              <td><code>RequestsOpenAccess = false</code> (không đòi Full Access), trần từ điển cứng <strong>256 KiB</strong> chống Jetsam OOM, tự <code>PassThrough</code> ở <code>isSecureTextEntry</code>.</td>
+              <td><strong>Di động iOS:</strong> Giới hạn bộ nhớ nghiêm ngặt (Jetsam) &amp; bảo mật tuyệt đối</td>
+              <td><code>RequestsOpenAccess = false</code> (không đòi quyền truy cập mạng), trần từ điển cứng <strong>256 KiB</strong>, tự <code>PassThrough</code> ở <code>isSecureTextEntry</code>.</td>
             </tr>
             <tr>
-              <td><strong>Android (Gboard / Samsung / LabanKey):</strong> Samsung hay mất/nhảy dấu trên WebView; Gboard/LabanKey nặng RAM, có telemetry hoặc quảng cáo</td>
+              <td><strong>Di động Android:</strong> Gõ mượt trên WebView, tiết kiệm RAM &amp; không quảng cáo</td>
               <td>Lõi Rust zero-dep siêu nhẹ, <strong>0 quyền mạng · 0 telemetry · 0 quảng cáo</strong>, <code>setComposingText</code> chuẩn + Snapshot Undo &amp; Smart Restore.</td>
             </tr>
           </tbody>

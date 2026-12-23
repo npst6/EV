@@ -10,7 +10,7 @@
 7. **Hard RAM Ceiling:** `BoundedDictionary` enforces `max_dict_bytes` (clamped to `256 KiB` on mobile/iOS Keyboard Extension to prevent Jetsam OOM kills).
 8. **100% Offline:** Zero network crates, zero telemetry, `RedactedRingBuffer` masks keystrokes (`'*'`) by default.
 
-## 2. Quality Gates (Inspired by QLBH Engineering Discipline)
+## 2. Quality Gates
 - **Red-Before-Fix:** Reproduce every bug with a failing test before fixing.
 - **No Coverage Theater:** Tests must assert exact output strings, `focus_epoch`, `backspaces` bounds, and `ResetReason` — never weak `is_ok()`-only assertions.
 - **3-OS CI Gate:** Every commit to `main` must pass `ubuntu-latest`, `macos-latest`, `windows-latest`, and `Privacy & Strict Rust Invariants`.

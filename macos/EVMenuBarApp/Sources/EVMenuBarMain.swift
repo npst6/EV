@@ -10,7 +10,7 @@ private struct EVMenuConfig: Codable {
     var vietnameseEnabled: Bool = true
     var smartRestore: Bool = true
     var macroEnabled: Bool = true
-    var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=EVKey colored badge
+    var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var toggleHotkey: String = "opt+z"
     var macros: [String: String] = [:]
     var bypassApps: [String] = []
@@ -92,7 +92,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
         if config.badgeStyle == 1 {
-            // Optional EVKey-style colored badge (Crimson V / Slate E)
+            // Optional colored badge (Crimson V / Slate E)
             let size = NSSize(width: 22, height: 16)
             let img = NSImage(size: size, flipped: false) { rect in
                 let pill = NSBezierPath(roundedRect: NSRect(x: 1, y: 1, width: rect.width - 2, height: rect.height - 2), xRadius: 4.5, yRadius: 4.5)
