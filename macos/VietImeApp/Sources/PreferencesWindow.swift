@@ -243,6 +243,30 @@ private final class AppleSidebarRow: NSControl {
     }
 }
 
+/// Custom NSWindow enabling standard macOS shortcuts (⌘1-⌘4 switch tabs, ⌘W / Esc close).
+private final class EVSettingsWindow: NSWindow {
+    var onSelectTab: ((Int) -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, let ch = event.charactersIgnoringModifiers?.lowercased() {
+            switch ch {
+            case "1": onSelectTab?(0); return true
+            case "2": onSelectTab?(1); return true
+            case "3": onSelectTab?(2); return true
+            case "4": onSelectTab?(3); return true
+            case "w": close(); return true
+            default: break
+            }
+        }
+        if event.keyCode == 53 { // Esc
+            close()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
 /// Authentic macOS Sequoia/Tahoe System Settings window for EV (Bilingual VI/EN + Light/Dark/System).
 final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
@@ -308,7 +332,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.onWindowClose = onWindowClose
         self.sortedMacroKeys = state.macros.keys.sorted()
 
-        let win = NSWindow(
+        let win = EVSettingsWindow(
             contentRect: NSRect(x: 0, y: 0, width: 690, height: 504),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
@@ -321,6 +345,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         win.backgroundColor = .underPageBackgroundColor
         win.center()
         super.init(window: win)
+        win.onSelectTab = { [weak self] idx in self?.selectTab(idx) }
         win.delegate = self
         EVL10n.applyAppearance(state.appearanceMode)
         buildWindow()

@@ -495,6 +495,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isOpt { nsMods |= (1 << 19) }
         if isCmd { nsMods |= (1 << 20) }
 
+        // Smooth 60fps deletion: holding Backspace (auto-repeat) resets word buffer and passes straight through.
+        if keyCode == 51 && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+            activeBundleId.withCString { bPtr in
+                "AutoRepeatBackspace".withCString { cPtr in
+                    _ = vietime_mac_focus_changed(h, bPtr, cPtr)
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+
         let tsMs = UInt64(event.timestamp / 1_000_000)
         let res = vietime_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         defer {

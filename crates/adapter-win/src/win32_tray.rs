@@ -27,7 +27,9 @@ mod win32_impl {
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
 
-    use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
+    use ime_protocol::{
+        InputMethod, KeyModifiers, LayoutConfig, RemoteCommitPolicy, TonePlacement,
+    };
 
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
@@ -69,6 +71,7 @@ mod win32_impl {
     const IDM_SETTINGS: usize = 1005;
     const IDM_EXIT: usize = 1006;
     const IDM_ELEVATE: usize = 1007;
+    const IDM_RELOAD: usize = 1008;
     const SW_SHOWNORMAL: i32 = 1;
 
     const INPUT_KEYBOARD: u32 = 1;
@@ -292,6 +295,71 @@ mod win32_impl {
 
     thread_local! {
         static HOST: RefCell<Option<HostState>> = const { RefCell::new(None) };
+    }
+
+    fn parse_json_int(src: &str, key: &str) -> Option<u8> {
+        let needle = format!("\"{key}\"");
+        let after = src.split_once(&needle)?.1;
+        let colon = after.split_once(':')?.1.trim_start();
+        let digits: String = colon.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse::<u8>().ok()
+    }
+
+    fn parse_json_bool(src: &str, key: &str) -> Option<bool> {
+        let needle = format!("\"{key}\"");
+        let after = src.split_once(&needle)?.1;
+        let val = after.split_once(':')?.1.trim_start();
+        if val.starts_with("true") {
+            Some(true)
+        } else if val.starts_with("false") {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
+    /// Zero-dependency loader for `%APPDATA%\EV\config.json` written by `ev-settings.ps1`.
+    fn load_windows_config() -> (LayoutConfig, bool) {
+        let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+        let mut enabled = true;
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            let path = std::path::PathBuf::from(appdata)
+                .join("EV")
+                .join("config.json");
+            if let Ok(raw) = std::fs::read_to_string(path) {
+                if let Some(m) = parse_json_int(&raw, "method") {
+                    cfg.method = match m {
+                        1 => InputMethod::Vni,
+                        2 => InputMethod::Viqr,
+                        _ => InputMethod::Telex,
+                    };
+                }
+                if let Some(t) = parse_json_int(&raw, "modernTone") {
+                    cfg.tone_placement = if t == 0 {
+                        TonePlacement::Classic
+                    } else {
+                        TonePlacement::Modern
+                    };
+                }
+                if let Some(en) = parse_json_bool(&raw, "vietnameseEnabled") {
+                    enabled = en;
+                }
+                if let Some(sr) = parse_json_bool(&raw, "smartRestore") {
+                    cfg.smart_restore = sr;
+                }
+                if let Some(ac) = parse_json_bool(&raw, "autoCorrect") {
+                    cfg.auto_correct = ac;
+                }
+                if let Some(rm) = parse_json_int(&raw, "remoteMode") {
+                    cfg.remote_policy = if rm == 1 {
+                        RemoteCommitPolicy::LocalSafeCommit
+                    } else {
+                        RemoteCommitPolicy::PassThroughToRemote
+                    };
+                }
+            }
+        }
+        (cfg, enabled)
     }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -699,6 +767,17 @@ mod win32_impl {
                             }
                         }
                     }
+                    IDM_RELOAD => HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                let (cfg, enabled) = load_windows_config();
+                                st.method = cfg.method;
+                                st.vietnamese_enabled = enabled;
+                                st.session.set_config(cfg);
+                                update_tray_tip(st);
+                            }
+                        }
+                    }),
                     IDM_EXIT => {
                         let _ = DestroyWindow(hwnd);
                     }
@@ -756,6 +835,8 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt EV…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
+        let lbl_reload = to_wide_null("Tải lại cấu hình");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, lbl_reload.as_ptr());
         let lbl_admin = to_wide_null("Chạy quyền Admin (vượt UIPI)");
         let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
         let lbl_exit = to_wide_null("Thoát EV");
@@ -846,13 +927,13 @@ mod win32_impl {
             fill_tip(&mut nid.sz_tip, "EV: Tiếng Việt [V] (Alt+Z đổi)");
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
-            let hw_cfg =
-                core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+            let (hw_cfg, init_enabled) = load_windows_config();
+            let init_method = hw_cfg.method;
             HOST.with(|cell| {
                 *cell.borrow_mut() = Some(HostState {
                     session: WinSession::new(hw_cfg),
-                    vietnamese_enabled: true,
-                    method: InputMethod::Telex,
+                    vietnamese_enabled: init_enabled,
+                    method: init_method,
                     hwnd,
                     hicon,
                     last_fg_hwnd: 0,
