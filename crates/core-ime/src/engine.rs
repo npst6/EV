@@ -483,6 +483,15 @@ impl VietImeEngine {
             let transformed = self.apply_key_to_rendered(ch, &mut skip_smart_restore);
             if !transformed {
                 self.rendered.push(ch);
+                // Free-order typing ("gõ dấu tự do"): when a new vowel or coda consonant is appended
+                // after an already-toned vowel (e.g., `tofan` -> `toàn`, `gifa` -> `già`, `qusa` -> `quá`,
+                // `dduwocj` -> `được`), upgrade `ưo` + coda -> `ươ` and relocate any active tone cleanly.
+                if ch.is_ascii_alphabetic() {
+                    let mut chars: Vec<char> = self.rendered.chars().collect();
+                    self.auto_upgrade_uo_with_coda(&mut chars);
+                    self.relocate_existing_tone(&mut chars);
+                    self.rendered = chars.into_iter().collect();
+                }
             }
             if !skip_smart_restore
                 && self.config.smart_restore
@@ -612,11 +621,11 @@ impl VietImeEngine {
         let lower = ch.to_ascii_lowercase();
         match lower {
             // Tone keys
-            's' => self.apply_tone(chars, Tone::Acute),
-            'f' => self.apply_tone(chars, Tone::Grave),
-            'r' => self.apply_tone(chars, Tone::Hook),
-            'x' => self.apply_tone(chars, Tone::Tilde),
-            'j' => self.apply_tone(chars, Tone::Dot),
+            's' => self.apply_tone_telex(chars, Tone::Acute, ch, skip_smart_restore),
+            'f' => self.apply_tone_telex(chars, Tone::Grave, ch, skip_smart_restore),
+            'r' => self.apply_tone_telex(chars, Tone::Hook, ch, skip_smart_restore),
+            'x' => self.apply_tone_telex(chars, Tone::Tilde, ch, skip_smart_restore),
+            'j' => self.apply_tone_telex(chars, Tone::Dot, ch, skip_smart_restore),
             'z' => self.remove_tone(chars),
             // Double-d -> đ (and đ + d -> dd undo)
             'd' => self.apply_d_stroke(chars, ch, skip_smart_restore),
@@ -901,6 +910,67 @@ impl VietImeEngine {
             }
         }
         false
+    }
+
+    fn apply_tone_telex(
+        &mut self,
+        chars: &mut Vec<char>,
+        new_tone: Tone,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
+        let Some(target_idx) = select_tone_target(chars, self.config.tone_placement) else {
+            return false;
+        };
+        let mut existing_same = false;
+        for c in chars.iter_mut() {
+            if let Some((base, tone, upper)) = decompose_vowel(*c) {
+                if tone == new_tone {
+                    existing_same = true;
+                }
+                if tone != Tone::None {
+                    *c = compose_vowel(base, Tone::None, upper);
+                }
+            }
+        }
+        // Double-pressing the same tone key (`ss`, `ff`, `rr`, `xx`, `jj`) undoes the tone
+        // and emits the literal key (e.g., `cas` + `s` -> `cas`, `pas` + `s` + `s` -> `pass`).
+        // Do not skip Smart Restore when an uppercase letter forms a camelCase identifier (e.g., `useState`).
+        if existing_same {
+            let is_camel =
+                ch.is_ascii_uppercase() && self.raw_ascii.chars().any(|c| c.is_ascii_lowercase());
+            chars.push(ch);
+            self.reverted_raw = true;
+            if !is_camel {
+                *skip_smart_restore = true;
+            }
+            return true;
+        }
+        if let Some((base, _, upper)) = decompose_vowel(chars[target_idx]) {
+            chars[target_idx] = compose_vowel(base, new_tone, upper);
+            return true;
+        }
+        false
+    }
+
+    /// Auto-complete `ưo` + trailing vowel/coda (`c, n, m, p, t, i, u`) -> `ươ`
+    /// so single-`w` typing (`dduwocj` -> `được`, `nguwoif` -> `người`, `truwongf` -> `trường`) works seamlessly.
+    fn auto_upgrade_uo_with_coda(&self, chars: &mut [char]) {
+        if chars.len() < 3 {
+            return;
+        }
+        let vowels = find_vowel_nucleus_indices(chars);
+        if vowels.len() >= 2 {
+            let i0 = vowels[0];
+            let i1 = vowels[1];
+            if i1 == i0 + 1 && i1 + 1 < chars.len() {
+                if let (Some((VowelBase::UHorn, _, _)), Some((VowelBase::O, t1, u1))) =
+                    (decompose_vowel(chars[i0]), decompose_vowel(chars[i1]))
+                {
+                    chars[i1] = compose_vowel(VowelBase::OHorn, t1, u1);
+                }
+            }
+        }
     }
 
     fn apply_tone(&self, chars: &mut [char], new_tone: Tone) -> bool {

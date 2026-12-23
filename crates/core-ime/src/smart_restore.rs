@@ -87,15 +87,43 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     //    vowel nuclei divided by consonant(s) (`V + C+ + V`, e.g., `antigravity`, `apple`, `focus`, `window`).
     let mut vowel_groups = 0usize;
     let mut in_vowel_group = false;
-    for ch in lower_rendered.chars() {
+    let mut last_vowel_pos: Option<usize> = None;
+    let lower_chars: Vec<char> = lower_rendered.chars().collect();
+    for (idx, &ch) in lower_chars.iter().enumerate() {
         if is_vietnamese_vowel(ch) {
             if !in_vowel_group {
                 vowel_groups += 1;
                 in_vowel_group = true;
             }
+            last_vowel_pos = Some(idx);
         } else if ch.is_alphabetic() {
             in_vowel_group = false;
         }
     }
-    vowel_groups >= 2
+    if vowel_groups >= 2 {
+        return true;
+    }
+
+    // 7. Impossible Vietnamese coda after the vowel nucleus:
+    //    In Vietnamese, the ONLY valid codas are `c`, `ch`, `m`, `n`, `ng`, `nh`, `p`, `t`.
+    //    So any 1st coda consonant outside `{c, m, n, p, t}` (e.g., `push` -> `púh`, `log`, `web`, `dev`, `all`, `add`)
+    //    or any 2+ consonant coda outside `{ch, ng, nh}` (`build`, `world`, `link`, `sync`, `check`, `stack`)
+    //    can never end a Vietnamese syllable.
+    if let Some(v_end) = last_vowel_pos {
+        let coda: String = lower_chars[v_end + 1..]
+            .iter()
+            .copied()
+            .filter(|c| c.is_alphabetic())
+            .collect();
+        if let Some(first_coda) = coda.chars().next() {
+            if !matches!(first_coda, 'c' | 'm' | 'n' | 'p' | 't') {
+                return true;
+            }
+            if coda.len() >= 2 && !matches!(coda.as_str(), "ch" | "ng" | "nh") {
+                return true;
+            }
+        }
+    }
+
+    false
 }

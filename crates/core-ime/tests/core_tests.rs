@@ -94,6 +94,31 @@ fn golden_telex_core_qu_gi_and_tones() {
     assert_eq!(type_word(&mut eng, &focus, "cuaw"), "cưa");
     assert_eq!(type_word(&mut eng, &focus, "muaw"), "mưa");
 
+    // Free-order tone relocation ("gõ dấu tự do"): tone typed BEFORE final vowel/coda
+    assert_eq!(type_word(&mut eng, &focus, "tofan"), "toàn");
+    assert_eq!(type_word(&mut eng, &focus, "hofan"), "hoàn");
+    assert_eq!(type_word(&mut eng, &focus, "gifa"), "già");
+    assert_eq!(type_word(&mut eng, &focus, "qusa"), "quá");
+    assert_eq!(type_word(&mut eng, &focus, "nguxyeen"), "nguyễn");
+
+    // Single-`w` `ưo` + coda auto-upgrade to `ươ` (`được`, `người`, `trường`, `hươu`)
+    assert_eq!(type_word(&mut eng, &focus, "dduwocj"), "được");
+    assert_eq!(type_word(&mut eng, &focus, "nguwoif"), "người");
+    assert_eq!(type_word(&mut eng, &focus, "truwongf"), "trường");
+    assert_eq!(type_word(&mut eng, &focus, "huwou"), "hươu");
+
+    // Double tone key undo (`ss`/`ff`) preserves literal letter (`cass` -> `cas`, `passs` -> `pass`)
+    assert_eq!(type_word(&mut eng, &focus, "cass"), "cas");
+    assert_eq!(type_word(&mut eng, &focus, "passs"), "pass");
+
+    // Impossible Vietnamese multi-consonant codas Smart-Restore cleanly to English/code
+    for eng_word in [
+        "build", "world", "link", "push", "pull", "sync", "card", "font", "work", "disk", "html",
+        "yaml", "check", "click", "block", "stack",
+    ] {
+        assert_eq!(type_word(&mut eng, &focus, eng_word), eng_word);
+    }
+
     // Sentence punctuation after Vietnamese words MUST NOT trigger Smart Restore back to ASCII
     let legacy_focus = FocusContext {
         focus_epoch: 2,
