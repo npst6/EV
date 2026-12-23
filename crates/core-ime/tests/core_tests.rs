@@ -111,6 +111,45 @@ fn performance_p99_under_50us_per_keystroke_over_10k_events() {
 }
 
 #[test]
+fn restore_previous_word_on_backspace_after_space_and_charset_roundtrip() {
+    use core_ime::{tcvn3_to_unicode, unicode_to_tcvn3, unicode_to_vni_windows};
+
+    // 1. Typing "vieet" + Space + Backspace recalls "viêt", then 'j' -> "việt"
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut seq = 1u64;
+    for ch in "vieet".chars() {
+        let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char(ch), 2));
+        seq += 1;
+    }
+    assert_eq!(eng.current_rendered(), "viêt");
+    let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Space, 2));
+    seq += 1;
+    assert_eq!(eng.current_rendered(), "");
+
+    // Backspace deletes the Space (PassThrough) and restores "viêt" into active buffer
+    let bs = eng.process_event(&focus, &make_event(1, seq, KeyCode::Backspace, 2));
+    seq += 1;
+    assert_eq!(bs, ImeAction::PassThrough);
+    assert_eq!(eng.current_rendered(), "viêt");
+
+    // Continuing with 'j' transforms recalled word to "việt"
+    let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char('j'), 2));
+    assert_eq!(eng.current_rendered(), "việt");
+
+    // 2. Unicode <-> TCVN3 round-trip & VNI Windows conversion
+    let sample = "tiếng việt đường người hoà";
+    let tcvn3 = unicode_to_tcvn3(sample);
+    assert_ne!(tcvn3, sample);
+    assert_eq!(tcvn3_to_unicode(&tcvn3), sample);
+    assert_ne!(unicode_to_vni_windows("đường"), "đường");
+}
+
+#[test]
 fn golden_vni_and_tone_placement_modern_vs_classic() {
     let focus = FocusContext {
         focus_epoch: 1,

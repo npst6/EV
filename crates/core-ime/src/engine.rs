@@ -44,6 +44,8 @@ pub struct VietImeEngine {
     raw_ascii: String,
     rendered: String,
     reverted_raw: bool,
+    /// Last word committed via Space (allows Backspace right after Space to resume editing it).
+    last_committed: Option<WordSnapshot>,
     bypassed_apps: BTreeSet<String>,
     dictionary: BoundedDictionary,
     diagnostics: RedactedRingBuffer<128>,
@@ -61,6 +63,7 @@ impl VietImeEngine {
             raw_ascii: String::with_capacity(MAX_WORD_CHARS),
             rendered: String::with_capacity(MAX_WORD_CHARS),
             reverted_raw: false,
+            last_committed: None,
             bypassed_apps: BTreeSet::new(),
             dictionary: BoundedDictionary::new(max_dict),
             diagnostics: RedactedRingBuffer::new(),
@@ -170,8 +173,16 @@ impl VietImeEngine {
         }
     }
 
-    /// Clear current word buffer and snapshot history.
+    /// Clear current word buffer, snapshot history, and post-space recall state.
     pub fn reset_word(&mut self) {
+        self.history.clear();
+        self.raw_ascii.clear();
+        self.rendered.clear();
+        self.reverted_raw = false;
+        self.last_committed = None;
+    }
+
+    fn clear_active_word_keep_last(&mut self) {
         self.history.clear();
         self.raw_ascii.clear();
         self.rendered.clear();
@@ -328,6 +339,13 @@ impl VietImeEngine {
 
     fn handle_backspace(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         if self.rendered.is_empty() {
+            // Recall previous Space-committed word so user can continue editing its tone/diacritics.
+            if let Some(prev_word) = self.last_committed.take() {
+                self.raw_ascii = prev_word.raw_ascii;
+                self.rendered = prev_word.rendered;
+                self.reverted_raw = prev_word.reverted_raw;
+                self.push_snapshot();
+            }
             return ImeAction::PassThrough;
         }
 
@@ -375,7 +393,17 @@ impl VietImeEngine {
         }
 
         let prev = self.rendered.clone();
-        self.reset_word();
+        let recalled = if event.key == KeyCode::Space && final_text == prev {
+            Some(WordSnapshot {
+                raw_ascii: self.raw_ascii.clone(),
+                rendered: self.rendered.clone(),
+                reverted_raw: self.reverted_raw,
+            })
+        } else {
+            None
+        };
+        self.clear_active_word_keep_last();
+        self.last_committed = recalled;
 
         let sep = match event.key {
             KeyCode::Space => Some(' '),
@@ -416,6 +444,8 @@ impl VietImeEngine {
     }
 
     fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
+        // Any new typed character clears post-space recall of the prior word.
+        self.last_committed = None;
         // Non-word punctuation breaks syllable cleanly (preserve URL/code connectors & Telex `[`/`]` brackets).
         if !ch.is_ascii_alphanumeric()
             && !matches!(

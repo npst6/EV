@@ -2,10 +2,12 @@ import Cocoa
 import InputMethodKit
 
 private struct EVConfig: Codable {
-    var method: UInt8 = 0      // 0 = Telex, 1 = VNI
+    var method: UInt8 = 0      // 0 = Telex, 1 = VNI, 2 = VIQR
     var modernTone: UInt8 = 1  // 1 = Modern (hoà), 0 = Classic (hòa)
     var vietnameseEnabled: Bool = true
+    var toggleHotkey: String = "ctrl+opt+e"
     var macros: [String: String] = [:]
+    var bypassApps: [String] = []
 
     static var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -79,15 +81,24 @@ final class VietImeInputController: IMKInputController {
         guard let event = event, event.type == .keyDown else {
             return false
         }
-        // Global instant hotkey: Ctrl+Option+E toggles Vietnamese [V] <-> English [E]
-        let mods = event.modifierFlags.intersection([.control, .option, .command])
-        if mods == [.control, .option], event.charactersIgnoringModifiers?.lowercased() == "e" {
+        // Customizable global toggle hotkey (default: Ctrl+Option+E)
+        let mods = event.modifierFlags.intersection([.control, .option, .shift, .command])
+        let expectedMods: NSEvent.ModifierFlags = switch config.toggleHotkey {
+        case "ctrl+shift+e": [.control, .shift]
+        case "cmd+shift+e": [.command, .shift]
+        default: [.control, .option]
+        }
+        if mods == expectedMods, event.charactersIgnoringModifiers?.lowercased() == "e" {
             config.vietnameseEnabled.toggle()
             config.save()
             commitComposition(sender)
             return true
         }
         if !config.vietnameseEnabled {
+            return false
+        }
+        if let clientBundle = (sender as? IMKTextInput)?.bundleIdentifier(),
+           config.bypassApps.contains(where: { $0.caseInsensitiveCompare(clientBundle) == .orderedSame }) {
             return false
         }
         guard let h = handle, let client = sender as? IMKTextInput else {
@@ -228,13 +239,20 @@ final class VietImeInputController: IMKInputController {
         let controller = EVPreferencesWindowController(
             method: config.method,
             modernTone: config.modernTone,
-            enabled: config.vietnameseEnabled
-        ) { [weak self] method, modernTone, enabled in
+            enabled: config.vietnameseEnabled,
+            toggleHotkey: config.toggleHotkey,
+            macros: config.macros,
+            bypassApps: config.bypassApps
+        ) { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
             guard let self = self else { return }
             self.config.method = method
             self.config.modernTone = modernTone
             self.config.vietnameseEnabled = enabled
+            self.config.toggleHotkey = hotkey
+            self.config.macros = macros
+            self.config.bypassApps = bypass
             self.applyAndSaveConfig()
+            self.loadMacrosIntoEngine()
         }
         self.prefsWindow = controller
         controller.showWindow(nil)
