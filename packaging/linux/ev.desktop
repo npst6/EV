@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EV
+GenericName=Vietnamese Input Method
+Comment=100% offline Vietnamese Input Method Engine written in Rust
+Exec=ev-ime-daemon
+Terminal=false
+Categories=Utility;System;
+Keywords=vietnamese;ime;telex;vni;keyboard;
+StartupNotify=false

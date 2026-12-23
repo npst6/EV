@@ -16,10 +16,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build EV.app and DMG
+      - name: Build Menu-Bar EV.app and DMG
         run: |
-          chmod +x macos/VietImeApp/build_bundle.sh packaging/macos/build_dmg.sh
-          ./macos/VietImeApp/build_bundle.sh
+          chmod +x macos/EVMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
+          ./macos/EVMenuBarApp/build_menubar_app.sh
           ./packaging/macos/build_dmg.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -66,6 +66,7 @@ jobs:
           cp target/release/libadapter_linux.so dist/EV-linux/
           cp packaging/linux/ibus-engine-ev dist/EV-linux/
           cp packaging/linux/ev.xml dist/EV-linux/
+          cp packaging/linux/ev.desktop dist/EV-linux/
           cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/EV-linux/
           cp packaging/linux/snapcraft.yaml dist/EV-linux/
           cp LICENSE-MIT LICENSE-APACHE NOTICE dist/EV-linux/

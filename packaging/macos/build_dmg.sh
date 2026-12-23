@@ -7,7 +7,7 @@ ARCH="$(uname -m)"
 DMG_PATH="$ROOT_DIR/dist/EV-macos-${ARCH}.dmg"
 
 if [ ! -d "$APP_DIR" ]; then
-    echo "ERROR: $APP_DIR not found. Run ./macos/VietImeApp/build_bundle.sh first."
+    echo "ERROR: $APP_DIR not found. Run ./macos/EVMenuBarApp/build_menubar_app.sh first."
     exit 1
 fi
 
@@ -16,10 +16,10 @@ STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
 cp -R "$APP_DIR" "$STAGING/EV.app"
-ln -s "/Library/Input Methods" "$STAGING/Input Methods"
+ln -s "/Applications" "$STAGING/Applications"
 
 hdiutil create \
-    -volname "EV Vietnamese IME" \
+    -volname "EV" \
     -srcfolder "$STAGING" \
     -ov \
     -format UDZO \

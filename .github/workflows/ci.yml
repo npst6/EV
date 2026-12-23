@@ -46,9 +46,9 @@ jobs:
       - name: Build optimized release artifacts
         run: cargo build --workspace --release
 
-      - name: Build & verify macOS EV.app bundle
+      - name: Build & verify macOS Menu-Bar EV.app bundle
         if: runner.os == 'macOS'
-        run: ./macos/VietImeApp/build_bundle.sh
+        run: ./macos/EVMenuBarApp/build_menubar_app.sh
 
       - name: Smoke-test Linux ev-ime-daemon, ibus-engine-ev, and .deb package
         if: runner.os == 'Linux'

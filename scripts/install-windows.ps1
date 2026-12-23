@@ -12,6 +12,19 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
 
+# Create Start Menu shortcut so EV appears immediately in Windows Search / Start Menu
+$ExePath = Join-Path $InstallDir "EV.exe"
+if (Test-Path $ExePath) {
+    $StartMenu = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\EV.lnk"
+    $WshShell = New-Object -ComObject WScript.Shell
+    $Shortcut = $WshShell.CreateShortcut($StartMenu)
+    $Shortcut.TargetPath = $ExePath
+    $Shortcut.WorkingDirectory = $InstallDir
+    $Shortcut.Description = "EV — Vietnamese Input Method (Rust)"
+    $Shortcut.Save()
+    Write-Host "==> Created Start Menu shortcut: $StartMenu"
+    & $ExePath --self-test
+}
+
 Write-Host ""
-Write-Host "Installed EV Windows files -> $InstallDir"
-Write-Host "Files: adapter_win.dll, vietime_win.h, AppxManifest.xml"
+Write-Host "Installed EV -> $InstallDir"
