@@ -29,9 +29,14 @@ swiftc \
     -framework Carbon \
     -o "$MACOS_DIR/EV"
 
-echo "==> [4/4] Ad-hoc code signing & validating plist..."
+echo "==> [4/4] Code signing & validating plist..."
 plutil -lint "$CONTENTS_DIR/Info.plist"
-codesign --force --deep --sign - "$APP_DIR"
+SIGN_ID="${CODESIGN_IDENTITY:--}"
+if [ "$SIGN_ID" = "-" ]; then
+    codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/VietImeApp/EV.entitlements" "$APP_DIR"
+else
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/VietImeApp/EV.entitlements" "$APP_DIR"
+fi
 codesign --verify --deep --strict "$APP_DIR"
 
 echo ""
