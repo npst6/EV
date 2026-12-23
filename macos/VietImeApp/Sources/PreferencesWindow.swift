@@ -758,12 +758,12 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             ),
             makeRow(
                 title: L("Smart Restore thông minh", "Smart English Restore"),
-                subtitle: L("Tự giữ nguyên 149.366 từ tiếng Anh, mã nguồn, URL", "Preserves 149,366 English words, code identifiers & URLs"),
+                subtitle: L("Tự giữ nguyên 176.634 từ tiếng Anh, mã nguồn, URL", "Preserves 176,634 English words, code identifiers & URLs"),
                 control: srSw
             ),
             makeRow(
                 title: L("Tự động sửa lỗi chính tả", "Vietnamese Auto-Correct"),
-                subtitle: L("Bảo vệ 19.503 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 19,503 VN syllables · Fixes transpositions & g/gh"),
+                subtitle: L("Bảo vệ 20.759 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 20,759 VN syllables · Fixes transpositions & g/gh"),
                 control: acSw
             ),
         ])

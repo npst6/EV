@@ -5,9 +5,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Ultra-compact zero-relocation Bloom filter (149366 English/tech words in 224056 bytes, O(1) lookup).
+/// Ultra-compact zero-relocation Bloom filter (176634 English/tech words in 220800 bytes, O(1) lookup).
 const EN_BLOOM_BITS: &[u8] = include_bytes!("en_dict.bin");
-const BLOOM_K: u64 = 8;
+const BLOOM_K: u64 = 7;
 
 #[inline]
 fn fnv1a_64_ascii_lower(bytes: &[u8], seed: u64) -> u64 {
