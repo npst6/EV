@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="inputmethod">
+  <id>io.github.npst6.EV</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>EV</name>
+  <summary>100% offline Vietnamese Input Method Engine written in Rust</summary>
+  <developer id="io.github.npst6">
+    <name>Nguyen Phuc Son Tung</name>
+  </developer>
+  <description>
+    <p>
+      EV is a cross-platform Vietnamese Input Method Engine written in Rust
+      with zero external core dependencies, 100% offline operation, Snapshot Undo,
+      Smart Restore for code/URLs, and two-way focus_epoch protection against
+      runaway backspaces.
+    </p>
+  </description>
+  <url type="homepage">https://github.com/npst6/EV</url>
+  <url type="bugtracker">https://github.com/npst6/EV/issues</url>
+  <releases>
+    <release version="0.1.0" date="2026-12-24" />
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

@@ -38,13 +38,20 @@ impl BoundedDictionary {
         if key.is_empty() {
             return Err(DictError::EmptyKey);
         }
-        let new_cost = key.len().saturating_add(value.len()).saturating_add(Self::ENTRY_OVERHEAD);
-        let old_cost = self
-            .entries
-            .get(&key)
-            .map_or(0, |v| key.len().saturating_add(v.len()).saturating_add(Self::ENTRY_OVERHEAD));
+        let new_cost = key
+            .len()
+            .saturating_add(value.len())
+            .saturating_add(Self::ENTRY_OVERHEAD);
+        let old_cost = self.entries.get(&key).map_or(0, |v| {
+            key.len()
+                .saturating_add(v.len())
+                .saturating_add(Self::ENTRY_OVERHEAD)
+        });
 
-        let projected = self.used_bytes.saturating_sub(old_cost).saturating_add(new_cost);
+        let projected = self
+            .used_bytes
+            .saturating_sub(old_cost)
+            .saturating_add(new_cost);
         if projected > self.max_bytes {
             return Err(DictError::MemoryLimitExceeded);
         }

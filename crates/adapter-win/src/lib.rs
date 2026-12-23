@@ -17,4 +17,4 @@ pub use win_controller::{
     is_remote_win_process, ClipboardFallbackPlan, WinDirective, WinFocusInfo, WinKeyEvent,
     WinSession,
 };
-pub use win_os::{WinElevationState, WinOsProbe, WinHostStubProbe};
+pub use win_os::{WinElevationState, WinHostStubProbe, WinOsProbe};

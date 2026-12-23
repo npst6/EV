@@ -44,5 +44,8 @@ fn mobile_android_composing_and_ios_ram_ceiling_and_proxy_delta() {
 
     // Password field -> PassThrough
     let _ = ios.on_input_field_changed(true);
-    assert_eq!(ios.on_tap(MobileKey::Char('a'), 50), MobileDirective::PassThrough);
+    assert_eq!(
+        ios.on_tap(MobileKey::Char('a'), 50),
+        MobileDirective::PassThrough
+    );
 }

@@ -437,11 +437,15 @@ impl VietImeEngine {
         if self.reverted_raw {
             self.rendered.push(ch);
         } else {
-            let transformed = self.apply_key_to_rendered(ch);
+            let mut skip_smart_restore = false;
+            let transformed = self.apply_key_to_rendered(ch, &mut skip_smart_restore);
             if !transformed {
                 self.rendered.push(ch);
             }
-            if self.config.smart_restore && should_smart_restore(&self.raw_ascii, &self.rendered) {
+            if !skip_smart_restore
+                && self.config.smart_restore
+                && should_smart_restore(&self.raw_ascii, &self.rendered)
+            {
                 self.rendered = self.raw_ascii.clone();
                 self.reverted_raw = true;
             }
@@ -462,7 +466,12 @@ impl VietImeEngine {
         });
     }
 
-    fn emit_delta(&mut self, focus: &FocusContext, event: &InputEvent, prev_rendered: &str) -> ImeAction {
+    fn emit_delta(
+        &mut self,
+        focus: &FocusContext,
+        event: &InputEvent,
+        prev_rendered: &str,
+    ) -> ImeAction {
         match focus.commit_mode {
             CommitMode::Composition => ImeAction::UpdatePreedit {
                 cursor_chars: self.rendered.chars().count(),
@@ -521,13 +530,19 @@ impl VietImeEngine {
 
     /// Apply Vietnamese Telex / VNI / VIQR transformation rule for `ch` onto `self.rendered`.
     /// Returns `true` if `ch` was consumed as a diacritic/tone modifier.
-    fn apply_key_to_rendered(&mut self, ch: char) -> bool {
-        if self.rendered.is_empty() {
+    fn apply_key_to_rendered(&mut self, ch: char, skip_smart_restore: &mut bool) -> bool {
+        let mut chars: Vec<char> = self.rendered.chars().collect();
+        if chars.is_empty() {
+            // Telex extended: standalone leading `w` -> `ư`, `W` -> `Ư`.
+            if self.config.method == InputMethod::Telex && ch.eq_ignore_ascii_case(&'w') {
+                chars.push(if ch.is_ascii_uppercase() { 'Ư' } else { 'ư' });
+                self.rendered = chars.into_iter().collect();
+                return true;
+            }
             return false;
         }
-        let mut chars: Vec<char> = self.rendered.chars().collect();
         let applied = match self.config.method {
-            InputMethod::Telex => self.apply_telex(&mut chars, ch),
+            InputMethod::Telex => self.apply_telex(&mut chars, ch, skip_smart_restore),
             InputMethod::Vni => self.apply_vni(&mut chars, ch),
             InputMethod::Viqr => self.apply_viqr(&mut chars, ch),
         };
@@ -537,7 +552,12 @@ impl VietImeEngine {
         applied
     }
 
-    fn apply_telex(&self, chars: &mut [char], ch: char) -> bool {
+    fn apply_telex(
+        &mut self,
+        chars: &mut Vec<char>,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
         let lower = ch.to_ascii_lowercase();
         match lower {
             // Tone keys
@@ -547,14 +567,32 @@ impl VietImeEngine {
             'x' => self.apply_tone(chars, Tone::Tilde),
             'j' => self.apply_tone(chars, Tone::Dot),
             'z' => self.remove_tone(chars),
-            // Double-d -> đ
-            'd' => self.apply_d_stroke(chars),
-            // Circumflex: aa->â, ee->ê, oo->ô
-            'a' => self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc),
-            'e' => self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc),
-            'o' => self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc),
-            // Horn/breve: aw->ă, ow->ơ, uw->ư, uow->ươ
-            'w' => self.apply_horn_breve(chars),
+            // Double-d -> đ (and đ + d -> dd undo)
+            'd' => self.apply_d_stroke(chars, ch, skip_smart_restore),
+            // Circumflex: aa->â (and â+a->aa undo), ee->ê, oo->ô
+            'a' => self.apply_circumflex(
+                chars,
+                VowelBase::A,
+                VowelBase::ACirc,
+                ch,
+                skip_smart_restore,
+            ),
+            'e' => self.apply_circumflex(
+                chars,
+                VowelBase::E,
+                VowelBase::ECirc,
+                ch,
+                skip_smart_restore,
+            ),
+            'o' => self.apply_circumflex(
+                chars,
+                VowelBase::O,
+                VowelBase::OCirc,
+                ch,
+                skip_smart_restore,
+            ),
+            // Horn/breve: aw->ă, ow->ơ, uw->ư, uow->ươ, standalone w->ư, ww->w undo
+            'w' => self.apply_telex_w(chars, ch, skip_smart_restore),
             _ => false,
         }
     }
@@ -568,13 +606,13 @@ impl VietImeEngine {
             '5' => self.apply_tone(chars, Tone::Dot),
             '0' => self.remove_tone(chars),
             '6' => {
-                self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc)
-                    || self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc)
-                    || self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc)
+                self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
+                    || self.apply_circumflex_no_undo(chars, VowelBase::E, VowelBase::ECirc)
+                    || self.apply_circumflex_no_undo(chars, VowelBase::O, VowelBase::OCirc)
             }
             '7' => self.apply_horn_only(chars),
             '8' => self.apply_breve_only(chars),
-            '9' => self.apply_d_stroke(chars),
+            '9' => self.apply_d_stroke_toggle(chars),
             _ => false,
         }
     }
@@ -587,19 +625,18 @@ impl VietImeEngine {
             '~' => self.apply_tone(chars, Tone::Tilde),
             '.' => self.apply_tone(chars, Tone::Dot),
             '^' => {
-                self.apply_circumflex(chars, VowelBase::A, VowelBase::ACirc)
-                    || self.apply_circumflex(chars, VowelBase::E, VowelBase::ECirc)
-                    || self.apply_circumflex(chars, VowelBase::O, VowelBase::OCirc)
+                self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
+                    || self.apply_circumflex_no_undo(chars, VowelBase::E, VowelBase::ECirc)
+                    || self.apply_circumflex_no_undo(chars, VowelBase::O, VowelBase::OCirc)
             }
             '+' => self.apply_horn_only(chars),
             '(' => self.apply_breve_only(chars),
-            'd' | 'D' => self.apply_d_stroke(chars),
+            'd' | 'D' => self.apply_d_stroke_toggle(chars),
             _ => false,
         }
     }
 
-    fn apply_d_stroke(&self, chars: &mut [char]) -> bool {
-        // Only transform leading `d`/`D` (onset) or `đ`/`Đ` toggle.
+    fn apply_d_stroke_toggle(&self, chars: &mut [char]) -> bool {
         if let Some(&first) = chars.first() {
             if let Some(toggled) = toggle_d_stroke(first) {
                 chars[0] = toggled;
@@ -609,7 +646,35 @@ impl VietImeEngine {
         false
     }
 
-    fn apply_circumflex(&self, chars: &mut [char], plain: VowelBase, circ: VowelBase) -> bool {
+    fn apply_d_stroke(
+        &mut self,
+        chars: &mut Vec<char>,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
+        if let Some(&first) = chars.first() {
+            if matches!(first, 'đ' | 'Đ') {
+                // Triple-d undo: `ddd` -> `dd`
+                chars[0] = if first == 'Đ' { 'D' } else { 'd' };
+                chars.push(ch);
+                self.reverted_raw = true;
+                *skip_smart_restore = true;
+                return true;
+            }
+            if let Some(toggled) = toggle_d_stroke(first) {
+                chars[0] = toggled;
+                return true;
+            }
+        }
+        false
+    }
+
+    fn apply_circumflex_no_undo(
+        &self,
+        chars: &mut [char],
+        plain: VowelBase,
+        circ: VowelBase,
+    ) -> bool {
         let mut changed = false;
         for idx in (0..chars.len()).rev() {
             if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
@@ -626,11 +691,67 @@ impl VietImeEngine {
         changed
     }
 
-    fn apply_horn_breve(&self, chars: &mut [char]) -> bool {
-        if self.apply_horn_only(chars) {
+    fn apply_circumflex(
+        &mut self,
+        chars: &mut Vec<char>,
+        plain: VowelBase,
+        circ: VowelBase,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
+        // Double-key undo: `aaa` -> `aa`, `eee` -> `ee`, `ooo` -> `oo` (essential for English words like `cool`, `free`).
+        for idx in (0..chars.len()).rev() {
+            if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                if base == circ {
+                    chars[idx] = compose_vowel(plain, tone, upper);
+                    chars.push(ch);
+                    self.reverted_raw = true;
+                    *skip_smart_restore = true;
+                    return true;
+                }
+                if base == plain {
+                    chars[idx] = compose_vowel(circ, tone, upper);
+                    self.relocate_existing_tone(chars);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn apply_telex_w(
+        &mut self,
+        chars: &mut Vec<char>,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
+        // Undo `ww` -> `w` when the previous char was produced by standalone `w` -> `ư`.
+        if let Some(&last) = chars.last() {
+            if matches!(last, 'ư' | 'Ư') {
+                let raw_chars: Vec<char> = self.raw_ascii.chars().collect();
+                let prev_was_w = raw_chars.len() >= 2
+                    && raw_chars[raw_chars.len() - 2].eq_ignore_ascii_case(&'w');
+                if prev_was_w {
+                    if let Some(slot) = chars.last_mut() {
+                        *slot = if last == 'Ư' { 'W' } else { 'w' };
+                    }
+                    self.reverted_raw = true;
+                    *skip_smart_restore = true;
+                    return true;
+                }
+            }
+        }
+
+        if self.apply_horn_only(chars) || self.apply_breve_only(chars) {
             return true;
         }
-        self.apply_breve_only(chars)
+
+        // Telex extended: `w` after consonant cluster with no vowel yet -> `ư` (e.g., `tw` -> `tư`, `ngw` -> `ngư`).
+        if find_vowel_nucleus_indices(chars).is_empty() {
+            chars.push(if ch.is_ascii_uppercase() { 'Ư' } else { 'ư' });
+            return true;
+        }
+        false
     }
 
     fn apply_horn_only(&self, chars: &mut [char]) -> bool {

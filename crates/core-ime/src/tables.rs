@@ -234,10 +234,13 @@ pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<us
     // Open diphthong (`oa`, `oe`, `uy` vs `ai`, `ao`, `au`, `ay`, `eo`, `ia`, `iu`, `oi`, `ua`, `ui`, `ưu`):
     let a0 = decompose_vowel(chars[vowels[0]]).map(|(b, _, _)| b.to_ascii_lower());
     let a1 = decompose_vowel(chars[vowels[1]]).map(|(b, _, _)| b.to_ascii_lower());
-    let is_oa_oe_uy = matches!((a0, a1), (Some('o'), Some('a' | 'e')) | (Some('u'), Some('y')));
+    let is_oa_oe_uy = matches!(
+        (a0, a1),
+        (Some('o'), Some('a' | 'e')) | (Some('u'), Some('y'))
+    );
     if is_oa_oe_uy {
         return match placement {
-            TonePlacement::Modern => Some(vowels[1]),  // hòa, khỏe, thúy
+            TonePlacement::Modern => Some(vowels[1]), // hòa, khỏe, thúy
             TonePlacement::Classic => Some(vowels[0]), // hoà, khoẻ, thuý
         };
     }

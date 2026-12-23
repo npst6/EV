@@ -111,7 +111,10 @@ fn win_tsf_and_uipi_and_rdp_and_clipboard_guards() {
     });
     assert_eq!(session.active_commit_mode(), CommitMode::SafeCommit);
     for (i, ch) in "hoaf".chars().enumerate() {
-        assert_eq!(session.handle_key(&key_ch(ch, 200 + i as u64 * 10)), WinDirective::HandledNoOp);
+        assert_eq!(
+            session.handle_key(&key_ch(ch, 200 + i as u64 * 10)),
+            WinDirective::HandledNoOp
+        );
     }
     let commit = session.handle_key(&WinKeyEvent {
         scan_code: 0,
@@ -142,7 +145,9 @@ fn win_tsf_and_uipi_and_rdp_and_clipboard_guards() {
         class_name: "PasswordEdit".to_owned(),
         tsf_available: true,
     });
-    assert!(session.plan_clipboard_fallback("secret", EpochToken::new(5, 1)).is_none());
+    assert!(session
+        .plan_clipboard_fallback("secret", EpochToken::new(5, 1))
+        .is_none());
 }
 
 #[test]
@@ -152,7 +157,10 @@ fn win_ffi_roundtrip_and_null_safety() {
     unsafe {
         vietime_win_free(ptr::null_mut());
         vietime_win_free_string(ptr::null_mut());
-        assert_eq!(vietime_win_focus_changed(ptr::null_mut(), 0, ptr::null(), ptr::null(), 1), 0);
+        assert_eq!(
+            vietime_win_focus_changed(ptr::null_mut(), 0, ptr::null(), ptr::null(), 1),
+            0
+        );
     }
     let h = vietime_win_new(0, 1);
     assert!(!h.is_null());
@@ -168,7 +176,9 @@ fn win_ffi_roundtrip_and_null_safety() {
         assert_eq!(r.kind, VietImeWinActionKind::TsfUpdateComposition);
         assert!(!r.text_utf8.is_null());
         // SAFETY: Non-null C string allocated by `vietime_win_handle_key`.
-        last = unsafe { CStr::from_ptr(r.text_utf8) }.to_string_lossy().into_owned();
+        last = unsafe { CStr::from_ptr(r.text_utf8) }
+            .to_string_lossy()
+            .into_owned();
         // SAFETY: Freed once.
         unsafe { vietime_win_free_string(r.text_utf8) };
     }

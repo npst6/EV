@@ -104,5 +104,8 @@ fn replay_double_commit_conflict_triggers_auto_yield_for_app_profile() {
     let (engine, report) = run_replay(LayoutConfig::default(), &steps);
     assert_eq!(report.auto_yields, 1);
     assert!(engine.is_app_bypassed(&canvas_app));
-    assert_eq!(report.trace.last().map(|r| &r.action), Some(&ImeAction::PassThrough));
+    assert_eq!(
+        report.trace.last().map(|r| &r.action),
+        Some(&ImeAction::PassThrough)
+    );
 }

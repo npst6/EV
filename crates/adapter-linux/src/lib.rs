@@ -232,15 +232,8 @@ pub fn translate_xkb_keysym(
         XKB_KEY_RETURN => KeyCode::Enter,
         XKB_KEY_ESCAPE => KeyCode::Escape,
         XKB_KEY_SPACE => KeyCode::Space,
-        XKB_KEY_HOME
-        | XKB_KEY_LEFT
-        | XKB_KEY_UP
-        | XKB_KEY_RIGHT
-        | XKB_KEY_DOWN
-        | XKB_KEY_PAGE_UP
-        | XKB_KEY_PAGE_DOWN
-        | XKB_KEY_END
-        | XKB_KEY_DELETE => KeyCode::Navigation,
+        XKB_KEY_HOME | XKB_KEY_LEFT | XKB_KEY_UP | XKB_KEY_RIGHT | XKB_KEY_DOWN
+        | XKB_KEY_PAGE_UP | XKB_KEY_PAGE_DOWN | XKB_KEY_END | XKB_KEY_DELETE => KeyCode::Navigation,
         _ => match unicode_char {
             Some(ch) if !ch.is_control() => KeyCode::Char(ch),
             _ => KeyCode::Other,

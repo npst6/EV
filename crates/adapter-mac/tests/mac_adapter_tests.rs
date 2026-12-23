@@ -43,10 +43,8 @@ fn char_event(ch: char, ts: u64) -> MacKeyEvent {
 #[test]
 fn imk_session_composes_marked_text_and_commits_on_space() {
     let secure = Arc::new(AtomicBool::new(false));
-    let mut session = MacImkSession::with_detector(
-        LayoutConfig::default(),
-        MockSecureInput { enabled: secure },
-    );
+    let mut session =
+        MacImkSession::with_detector(LayoutConfig::default(), MockSecureInput { enabled: secure });
     let epoch = session.on_focus_changed("com.apple.TextEdit", "NSTextView");
     assert_eq!(epoch, 2);
 
@@ -113,10 +111,8 @@ fn imk_session_auto_switches_remote_desktop_to_safe_commit_and_handles_hotkeys()
     assert!(!is_remote_desktop_bundle("com.apple.TextEdit"));
 
     let secure = Arc::new(AtomicBool::new(false));
-    let mut session = MacImkSession::with_detector(
-        LayoutConfig::default(),
-        MockSecureInput { enabled: secure },
-    );
+    let mut session =
+        MacImkSession::with_detector(LayoutConfig::default(), MockSecureInput { enabled: secure });
     let _ = session.on_focus_changed("com.microsoft.rdc.macos", "RDPView");
 
     // In SafeCommit mode, mid-word keystrokes buffer as HandledNoOp until Space emits InsertText
@@ -200,7 +196,10 @@ fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
     let handle = vietime_mac_new(0, 1); // Telex, Modern
     assert!(!handle.is_null());
 
-    if let (Ok(bundle), Ok(cls)) = (CString::new("com.apple.TextEdit"), CString::new("NSTextView")) {
+    if let (Ok(bundle), Ok(cls)) = (
+        CString::new("com.apple.TextEdit"),
+        CString::new("NSTextView"),
+    ) {
         // SAFETY: `handle` is live and both CStrings are valid NUL-terminated strings.
         let ep = unsafe { vietime_mac_focus_changed(handle, bundle.as_ptr(), cls.as_ptr()) };
         assert_eq!(ep, 2);
@@ -211,12 +210,15 @@ fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
         let mut last_text = String::new();
         for (i, ch) in "hoaf".chars().enumerate() {
             // SAFETY: `handle` is live with exclusive single-thread test access.
-            let res =
-                unsafe { vietime_mac_handle_key(handle, 0, 0, ch as u32, (i as u64 + 1) * 10, 3, 0) };
+            let res = unsafe {
+                vietime_mac_handle_key(handle, 0, 0, ch as u32, (i as u64 + 1) * 10, 3, 0)
+            };
             assert_eq!(res.kind, VietImeMacActionKind::SetMarkedText);
             assert!(!res.text_utf8.is_null());
             // SAFETY: `res.text_utf8` was returned non-null by `vietime_mac_handle_key`.
-            let s = unsafe { CStr::from_ptr(res.text_utf8) }.to_string_lossy().into_owned();
+            let s = unsafe { CStr::from_ptr(res.text_utf8) }
+                .to_string_lossy()
+                .into_owned();
             last_text = s;
             // SAFETY: `res.text_utf8` was allocated by `vietime_mac_handle_key` and freed once here.
             unsafe { vietime_mac_free_string(res.text_utf8) };

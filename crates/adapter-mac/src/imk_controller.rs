@@ -83,10 +83,7 @@ pub enum MacImkDirective {
         epoch: EpochToken,
     },
     /// Call `client.insertText(text, replacementRange: NSNotFound)` (clears marked text atomically).
-    InsertText {
-        text: String,
-        epoch: EpochToken,
-    },
+    InsertText { text: String, epoch: EpochToken },
     /// Call `client.setMarkedText("", ...)` / clear composition without injecting text.
     UnmarkText {
         reason: ResetReason,
@@ -113,7 +110,11 @@ pub const fn translate_mac_modifiers(flags: u64) -> KeyModifiers {
 
 /// Translate macOS `kVK_*` keyCode + `NSEvent.characters` into `ime_protocol::KeyCode`.
 #[must_use]
-pub fn translate_mac_key(key_code: u16, modifiers: KeyModifiers, unicode_char: Option<char>) -> KeyCode {
+pub fn translate_mac_key(
+    key_code: u16,
+    modifiers: KeyModifiers,
+    unicode_char: Option<char>,
+) -> KeyCode {
     // Instant hotkeys:
     // - Ctrl+Option+Z -> RevertRaw
     // - Ctrl+Option+B -> ToggleAppBypass
@@ -137,15 +138,8 @@ pub fn translate_mac_key(key_code: u16, modifiers: KeyModifiers, unicode_char: O
         KVK_TAB => KeyCode::Tab,
         KVK_SPACE => KeyCode::Space,
         KVK_ESCAPE => KeyCode::Escape,
-        KVK_LEFT_ARROW
-        | KVK_RIGHT_ARROW
-        | KVK_UP_ARROW
-        | KVK_DOWN_ARROW
-        | KVK_HOME
-        | KVK_END
-        | KVK_PAGE_UP
-        | KVK_PAGE_DOWN
-        | KVK_FORWARD_DELETE => KeyCode::Navigation,
+        KVK_LEFT_ARROW | KVK_RIGHT_ARROW | KVK_UP_ARROW | KVK_DOWN_ARROW | KVK_HOME | KVK_END
+        | KVK_PAGE_UP | KVK_PAGE_DOWN | KVK_FORWARD_DELETE => KeyCode::Navigation,
         _ => match unicode_char {
             Some(ch) if !ch.is_control() => KeyCode::Char(ch),
             _ => KeyCode::Other,

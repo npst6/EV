@@ -43,9 +43,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
             return true;
         }
     }
-    if rendered.chars().any(|c| c.is_ascii_digit())
-        && rendered.chars().any(char::is_alphabetic)
-    {
+    if rendered.chars().any(|c| c.is_ascii_digit()) && rendered.chars().any(char::is_alphabetic) {
         return true;
     }
 

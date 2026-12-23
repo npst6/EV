@@ -229,7 +229,11 @@ impl<P: WinOsProbe> WinSession<P> {
     /// Build a clipboard fallback plan ONLY if explicitly opted in AND not in secure/password input.
     /// Returns `None` if disallowed.
     #[must_use]
-    pub fn plan_clipboard_fallback(&self, text: &str, epoch: EpochToken) -> Option<ClipboardFallbackPlan> {
+    pub fn plan_clipboard_fallback(
+        &self,
+        text: &str,
+        epoch: EpochToken,
+    ) -> Option<ClipboardFallbackPlan> {
         if !self.engine.config().clipboard_fallback_allowed || self.focus.is_secure_input {
             return None;
         }

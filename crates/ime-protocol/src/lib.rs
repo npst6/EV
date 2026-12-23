@@ -201,10 +201,7 @@ pub enum ImeAction {
         epoch: EpochToken,
     },
     /// Native composition mode: commit finalized text and clear preedit.
-    CommitComposition {
-        text: String,
-        epoch: EpochToken,
-    },
+    CommitComposition { text: String, epoch: EpochToken },
     /// Controlled legacy injection: send bounded `backspaces` then Unicode `text`.
     /// Adapter MUST re-verify `epoch.focus_epoch == current_focus_epoch` before injecting.
     LegacyReplace {
@@ -213,10 +210,7 @@ pub enum ImeAction {
         epoch: EpochToken,
     },
     /// Remote/RDP safe commit: emit text chunk without destructive cross-word backspaces.
-    SafeCommitText {
-        text: String,
-        epoch: EpochToken,
-    },
+    SafeCommitText { text: String, epoch: EpochToken },
     /// Engine cleared its buffer; adapter must cancel any queued backspaces for older epochs.
     ResetWord {
         reason: ResetReason,

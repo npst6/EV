@@ -27,7 +27,10 @@ fn type_word(engine: &mut VietImeEngine, focus: &FocusContext, raw: &str) -> Str
         seq += 1;
     }
     let out = engine.current_rendered().to_owned();
-    let _ = engine.process_event(focus, &make_event(focus.focus_epoch, seq, KeyCode::Space, 5));
+    let _ = engine.process_event(
+        focus,
+        &make_event(focus.focus_epoch, seq, KeyCode::Space, 5),
+    );
     out
 }
 
@@ -49,6 +52,21 @@ fn golden_telex_core_qu_gi_and_tones() {
     assert_eq!(type_word(&mut eng, &focus, "gif"), "gì");
     assert_eq!(type_word(&mut eng, &focus, "nguyeenx"), "nguyễn");
     assert_eq!(type_word(&mut eng, &focus, "Dda"), "Đa");
+    // Telex extended `w` -> `ư`, `ww` -> `w`, and compound `ươ` / `qu` / `gi`
+    assert_eq!(type_word(&mut eng, &focus, "w"), "ư");
+    assert_eq!(type_word(&mut eng, &focus, "ww"), "w");
+    assert_eq!(type_word(&mut eng, &focus, "tw"), "tư");
+    assert_eq!(type_word(&mut eng, &focus, "nguwowif"), "người");
+    assert_eq!(type_word(&mut eng, &focus, "truwowngf"), "trường");
+    assert_eq!(type_word(&mut eng, &focus, "giuwax"), "giữa");
+    assert_eq!(type_word(&mut eng, &focus, "quys"), "quý");
+    // Double-key undo for repeated letters (`ooo` -> `oo`, `eee` -> `ee`, `aaa` -> `aa`, `ddd` -> `dd`)
+    assert_eq!(type_word(&mut eng, &focus, "coool"), "cool");
+    assert_eq!(type_word(&mut eng, &focus, "seee"), "see");
+    assert_eq!(type_word(&mut eng, &focus, "aaa"), "aa");
+    assert_eq!(type_word(&mut eng, &focus, "ddd"), "dd");
+    // Smart Restore keeps English words with non-VN onsets intact without triple-typing
+    assert_eq!(type_word(&mut eng, &focus, "free"), "free");
 }
 
 #[test]
@@ -130,7 +148,10 @@ fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
     };
     let mut eng = VietImeEngine::new(LayoutConfig::default());
     for (i, ch) in "vieetj".chars().enumerate() {
-        let _ = eng.process_event(&comp_focus, &make_event(1, (i + 1) as u64, KeyCode::Char(ch), 5));
+        let _ = eng.process_event(
+            &comp_focus,
+            &make_event(1, (i + 1) as u64, KeyCode::Char(ch), 5),
+        );
     }
     assert_eq!(eng.current_rendered(), "việt");
     let _ = eng.process_event(&comp_focus, &make_event(1, 10, KeyCode::Backspace, 5));
@@ -177,7 +198,9 @@ fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
 #[test]
 fn bounded_dictionary_enforces_hard_ram_ceiling() {
     let mut dict = BoundedDictionary::new(140);
-    assert!(dict.insert("khc".to_owned(), "KHC Gear Store".to_owned()).is_ok());
+    assert!(dict
+        .insert("khc".to_owned(), "KHC Gear Store".to_owned())
+        .is_ok());
     let err = dict.insert(
         "longkey".to_owned(),
         "this value pushes memory strictly above 140 bytes".to_owned(),
@@ -246,7 +269,9 @@ fn property_based_random_fuzz_10k_steps_zero_panics_and_invariants() {
             assert!(backspaces <= 12);
         }
         // Invariant 3: Secure input NEVER emits text or backspaces
-        if focus.is_secure_input && !matches!(key, KeyCode::HotkeyPanicReset | KeyCode::HotkeyRevertRaw) {
+        if focus.is_secure_input
+            && !matches!(key, KeyCode::HotkeyPanicReset | KeyCode::HotkeyRevertRaw)
+        {
             assert_eq!(action, ImeAction::PassThrough);
         }
     }
