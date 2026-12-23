@@ -3,17 +3,22 @@ import UIKit
 
 /// Production iOS App Store Custom Keyboard Extension host wired to `libadapter_mobile.a` (`vietime_mobile.h`).
 ///
-/// App Store & Privacy guarantees:
-/// - `RequestsOpenAccess = false` (100% offline, zero network, zero clipboard access).
-/// - Enforces hard 256 KiB dictionary ceiling inside `adapter-mobile` (immune to iOS Jetsam OOM kills).
-/// - Automatically switches to `PassThrough` when `textDocumentProxy.isSecureTextEntry == true`.
+/// Includes a lightweight native UIKit QWERTY layout (0 external deps, `RequestsOpenAccess = false`,
+/// hard 256 KiB dictionary ceiling, automatic `PassThrough` on `isSecureTextEntry`).
 final class EVKeyboardViewController: UIInputViewController {
     private var handle: OpaquePointer?
+    private var shifted = false
+    private let rows = [
+        ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
+        ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
+        ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"],
+        ["🌐", "EV · Tiếng Việt", "⏎"],
+    ]
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        // platform: 1 = iOS Extension, method: 0 = Telex, modern_tone: 1 = Modern (hoà)
-        self.handle = vietime_mobile_new(1, 0, 1)
+        self.handle = vietime_mobile_new(1, 0, 1) // iOS Extension, Telex, Modern
+        buildQwertyLayout()
     }
 
     deinit {
@@ -33,8 +38,63 @@ final class EVKeyboardViewController: UIInputViewController {
         syncFieldState()
     }
 
-    /// Call from keyboard key buttons:
-    /// `keyKind`: 0 = Char, 1 = Backspace, 2 = Space, 3 = Return, 4 = RevertRaw.
+    private func buildQwertyLayout() {
+        let rootStack = UIStackView()
+        rootStack.axis = .vertical
+        rootStack.spacing = 8
+        rootStack.distribution = .fillEqually
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(rootStack)
+
+        NSLayoutConstraint.activate([
+            rootStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 4),
+            rootStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -4),
+            rootStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            rootStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
+            rootStack.heightAnchor.constraint(equalToConstant: 216),
+        ])
+
+        for row in rows {
+            let rowStack = UIStackView()
+            rowStack.axis = .horizontal
+            rowStack.spacing = 5
+            rowStack.distribution = .fillProportionally
+            for title in row {
+                let btn = UIButton(type: .system)
+                btn.setTitle(title, for: .normal)
+                btn.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
+                btn.backgroundColor = .secondarySystemBackground
+                btn.setTitleColor(.label, for: .normal)
+                btn.layer.cornerRadius = 6
+                btn.addTarget(self, action: #selector(keyButtonTapped(_:)), for: .touchUpInside)
+                rowStack.addArrangedSubview(btn)
+            }
+            rootStack.addArrangedSubview(rowStack)
+        }
+    }
+
+    @objc private func keyButtonTapped(_ sender: UIButton) {
+        guard let label = sender.currentTitle else { return }
+        switch label {
+        case "⇧":
+            shifted.toggle()
+        case "⌫":
+            handleKeyTap(keyKind: 1)
+        case "🌐":
+            advanceToNextInputMode()
+        case "EV · Tiếng Việt":
+            handleKeyTap(keyKind: 2)
+        case "⏎":
+            handleKeyTap(keyKind: 3)
+        default:
+            let ch = shifted ? label.uppercased() : label
+            shifted = false
+            if let first = ch.first {
+                handleKeyTap(keyKind: 0, character: first)
+            }
+        }
+    }
+
     func handleKeyTap(keyKind: UInt8, character: Character? = nil) {
         guard let h = handle else { return }
         let scalar: UInt32 = character?.unicodeScalars.first?.value ?? 0
@@ -57,7 +117,6 @@ final class EVKeyboardViewController: UIInputViewController {
             } else if let ch = character {
                 textDocumentProxy.insertText(String(ch))
             }
-
         case VIETIME_MOBILE_IOS_PROXY_DELTA:
             for _ in 0..<res.delete_backward_count {
                 textDocumentProxy.deleteBackward()
@@ -65,15 +124,10 @@ final class EVKeyboardViewController: UIInputViewController {
             if let ptr = res.text_utf8 {
                 textDocumentProxy.insertText(String(cString: ptr))
             }
-
         case VIETIME_MOBILE_COMMIT_TEXT, VIETIME_MOBILE_SET_COMPOSING_TEXT:
             if let ptr = res.text_utf8 {
                 textDocumentProxy.insertText(String(cString: ptr))
             }
-
-        case VIETIME_MOBILE_NO_OP, VIETIME_MOBILE_FINISH_COMPOSING:
-            break
-
         default:
             break
         }

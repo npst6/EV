@@ -2,12 +2,11 @@ package io.github.npst6.ev
 
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
+import android.view.View
 import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.LinearLayout
 
-/**
- * Native C-ABI bridge loaded from `libadapter_mobile.so` (`vietime_mobile.h`).
- * Zero INTERNET permission, zero telemetry, 256 KiB hard RAM ceiling.
- */
 object EVNativeBridge {
     init {
         System.loadLibrary("adapter_mobile")
@@ -20,17 +19,24 @@ object EVNativeBridge {
 }
 
 data class TapAction(
-    val kind: Int, // 0=NoOp, 1=PassThrough, 2=SetComposing, 3=Commit, 4=IosDelta, 5=FinishComposing
+    val kind: Int,
     val text: String?
 )
 
 /**
- * Production Android InputMethodService wired to `adapter-mobile`.
- * Uses `InputConnection.setComposingText` / `commitText` (zero blind backspace hacks)
- * and automatically yields on all password input variations.
+ * Production Android InputMethodService with programmatic QWERTY keyboard UI
+ * wired to `libadapter_mobile.so` (`InputConnection.setComposingText` / `commitText`).
  */
 class EVInputMethodService : InputMethodService() {
     private var handle: Long = 0L
+    private var shifted: Boolean = false
+
+    private val rows = listOf(
+        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
+        listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
+        listOf("EV · Tiếng Việt", "⏎")
+    )
 
     override fun onCreate() {
         super.onCreate()
@@ -45,6 +51,29 @@ class EVInputMethodService : InputMethodService() {
         super.onDestroy()
     }
 
+    override fun onCreateInputView(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(8, 12, 8, 12)
+        }
+        for (row in rows) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            for (label in row) {
+                val btn = Button(this).apply {
+                    text = label
+                    isAllCaps = false
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnClickListener { onKeyLabelClicked(label) }
+                }
+                rowLayout.addView(btn)
+            }
+            root.addView(rowLayout)
+        }
+        return root
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         if (handle == 0L) return
@@ -56,12 +85,26 @@ class EVInputMethodService : InputMethodService() {
         EVNativeBridge.nativeFieldChanged(handle, isPassword)
     }
 
+    private fun onKeyLabelClicked(label: String) {
+        when (label) {
+            "⇧" -> shifted = !shifted
+            "⌫" -> handleSoftKey(keyKind = 1, codePoint = 0)
+            "EV · Tiếng Việt" -> handleSoftKey(keyKind = 2, codePoint = ' '.code)
+            "⏎" -> handleSoftKey(keyKind = 3, codePoint = '\n'.code)
+            else -> {
+                val ch = if (shifted) label.uppercase() else label
+                shifted = false
+                handleSoftKey(keyKind = 0, codePoint = ch.codePointAt(0))
+            }
+        }
+    }
+
     fun handleSoftKey(keyKind: Int, codePoint: Int) {
         val ic = currentInputConnection ?: return
         if (handle == 0L) return
         val act = EVNativeBridge.nativeOnTap(handle, keyKind, codePoint, System.currentTimeMillis())
         when (act.kind) {
-            1 -> { // PassThrough
+            1 -> {
                 when (keyKind) {
                     1 -> ic.deleteSurroundingText(1, 0)
                     2 -> ic.commitText(" ", 1)

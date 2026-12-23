@@ -1,0 +1,20 @@
+name: Nightly Mutation Test
+
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutate-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Run narrow mutation test on core-ime
+        run: |
+          chmod +x scripts/mutate-core.sh
+          ./scripts/mutate-core.sh
