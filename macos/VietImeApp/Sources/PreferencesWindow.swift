@@ -50,7 +50,7 @@ enum EVL10n {
     }
 }
 
-/// Clean single-layer Apple System Settings grouped card (zero double-border artifacts, adapts live to Light/Dark).
+/// Clean single-layer Apple System Settings grouped card with crisp Light/Dark contrast.
 private final class AppleGroupedCardView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
@@ -68,13 +68,36 @@ private final class AppleGroupedCardView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.055)
-                : NSColor.controlBackgroundColor
+                ? NSColor(calibratedRed: 0.17, green: 0.17, blue: 0.18, alpha: 1.0)
+                : NSColor.white
             ).cgColor
-            layer?.borderWidth = 0.5
+            layer?.borderWidth = isDark ? 0.75 : 1.0
             layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.11)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.09)
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.14)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.15)
+            ).cgColor
+        }
+    }
+}
+
+/// Dynamic Apple detail canvas background (#F2F2F7 in Light Mode, #1C1C1E in Dark Mode) for high card contrast.
+private final class AppleDetailCanvasView: NSView {
+    override var wantsUpdateLayer: Bool { true }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func updateLayer() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.backgroundColor = (isDark
+                ? NSColor(calibratedRed: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)
+                : NSColor(calibratedRed: 0.945, green: 0.945, blue: 0.96, alpha: 1.0)
             ).cgColor
         }
     }
@@ -96,7 +119,11 @@ private final class HairlineDivider: NSView {
 
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.backgroundColor = (isDark
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.12)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.12)
+            ).cgColor
         }
     }
 }
@@ -334,23 +361,23 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // 1. Flush native macOS translucent sidebar (zero double-frame border around traffic lights)
+        // 1. Flush native macOS translucent sidebar (crisp contrast in both Light and Dark)
         let sidebar = NSVisualEffectView()
-        sidebar.material = .sidebar
-        sidebar.blendingMode = .behindWindow
+        sidebar.material = .windowBackground
+        sidebar.blendingMode = .withinWindow
         sidebar.state = .active
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(sidebar)
 
-        // Single 0.5pt hairline vertical divider
+        // Single 1pt crisp vertical divider
         let vDivider = NSView()
         vDivider.wantsLayer = true
-        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
+        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.75).cgColor
         vDivider.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(vDivider)
 
-        // 2. Right calm detail canvas
-        let detail = NSView()
+        // 2. Right high-contrast Apple grouped canvas (#F2F2F7 Light / #1C1C1E Dark)
+        let detail = AppleDetailCanvasView()
         detail.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(detail)
         self.detailContainer = detail
@@ -574,13 +601,13 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
         let t = NSTextField(labelWithString: title)
-        t.font = NSFont.systemFont(ofSize: 13, weight: .regular)
+        t.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         t.textColor = .labelColor
         textStack.addArrangedSubview(t)
 
         if let sub = subtitle {
             let s = NSTextField(labelWithString: sub)
-            s.font = NSFont.systemFont(ofSize: 11)
+            s.font = NSFont.systemFont(ofSize: 11.5)
             s.textColor = .secondaryLabelColor
             textStack.addArrangedSubview(s)
         }
