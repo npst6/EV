@@ -9,6 +9,14 @@
 
 use crate::en_dict_generated::is_common_english_exception;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
+use crate::vn_dict_generated::is_valid_vietnamese_syllable;
+
+/// Exact high-frequency English/tech words that take priority on word boundary even if
+/// their Telex rendering happens to resemble a rare Vietnamese syllable (e.g., `host`/`hót`).
+const EXACT_EN_PRIORITY: &[&str] = &[
+    "best", "core", "cost", "host", "last", "list", "more", "most", "port", "post", "rest", "rust",
+    "soon", "sort", "test", "tree", "true", "use", "user",
+];
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
 const NON_VIETNAMESE_LETTERS: [char; 4] = ['f', 'j', 'w', 'z'];
@@ -188,10 +196,20 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     false
 }
 
-/// Exact boundary-only lookup against the offline English/tech exception table (`O(log N)`).
-/// Checked only on word boundary (`Space`/punctuation) so English words like `tree`/`soon`
-/// never hijack valid Vietnamese prefixes like `treen` (`trên`) or `soong` (`sông`) mid-word.
+/// Exact boundary-only lookup against the offline English/tech Bloom filter (`O(1)`).
+/// Valid Vietnamese syllables are mathematically shielded from Bloom false positives,
+/// except for the tiny curated `EXACT_EN_PRIORITY` tech-word list.
 #[must_use]
-pub fn is_english_exception_word(raw_ascii: &str) -> bool {
+pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
+    if raw_ascii.len() < 2 || !raw_ascii.is_ascii() {
+        return false;
+    }
+    let lower = raw_ascii.to_ascii_lowercase();
+    if EXACT_EN_PRIORITY.binary_search(&lower.as_str()).is_ok() {
+        return true;
+    }
+    if is_valid_vietnamese_syllable(rendered) {
+        return false;
+    }
     is_common_english_exception(raw_ascii)
 }

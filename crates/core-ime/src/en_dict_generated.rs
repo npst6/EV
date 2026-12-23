@@ -5,45 +5,38 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Zero-relocation sorted 48-bit FNV-1a hash table (149366 English/tech words, 896196 bytes).
-const EN_HASH_TABLE: &[u8] = include_bytes!("en_dict.bin");
+/// Ultra-compact zero-relocation Bloom filter (149366 English/tech words in 224056 bytes, O(1) lookup).
+const EN_BLOOM_BITS: &[u8] = include_bytes!("en_dict.bin");
+const BLOOM_K: u64 = 8;
 
 #[inline]
-fn fnv1a_48_ascii_lower(bytes: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+fn fnv1a_64_ascii_lower(bytes: &[u8], seed: u64) -> u64 {
+    let mut h = seed;
     for &b in bytes {
         h ^= u64::from(b.to_ascii_lowercase());
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
-    (h ^ (h >> 48)) & 0x0000_FFFF_FFFF_FFFF
+    h
 }
 
-/// Returns `true` if `raw_ascii` (case-insensitive) is in the offline English/tech dictionary.
+/// Returns `true` if `raw_ascii` (case-insensitive) is in the offline English/tech dictionary (`O(1)`).
 #[must_use]
 pub fn is_common_english_exception(raw_ascii: &str) -> bool {
-    if raw_ascii.len() < 2 || !raw_ascii.is_ascii() {
+    if raw_ascii.len() < 2 || !raw_ascii.is_ascii() || EN_BLOOM_BITS.is_empty() {
         return false;
     }
-    let target = fnv1a_48_ascii_lower(raw_ascii.as_bytes());
-    let mut lo = 0usize;
-    let mut hi = EN_HASH_TABLE.len() / 6;
-    while lo < hi {
-        let mid = lo + (hi - lo) / 2;
-        let base = mid * 6;
-        let Some(s) = EN_HASH_TABLE.get(base..base + 6) else {
+    let num_bits = (EN_BLOOM_BITS.len() as u64) * 8;
+    let h1 = fnv1a_64_ascii_lower(raw_ascii.as_bytes(), 0xcbf2_9ce4_8422_2325);
+    let h2 = fnv1a_64_ascii_lower(raw_ascii.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;
+    let mut i = 0u64;
+    while i < BLOOM_K {
+        let bit = h1.wrapping_add(i.wrapping_mul(h2)) % num_bits;
+        let byte_idx = (bit >> 3) as usize;
+        let mask = 1u8 << (bit & 7);
+        if EN_BLOOM_BITS.get(byte_idx).copied().unwrap_or(0) & mask == 0 {
             return false;
-        };
-        let val = (u64::from(s[0]) << 40)
-            | (u64::from(s[1]) << 32)
-            | (u64::from(s[2]) << 24)
-            | (u64::from(s[3]) << 16)
-            | (u64::from(s[4]) << 8)
-            | u64::from(s[5]);
-        match val.cmp(&target) {
-            core::cmp::Ordering::Equal => return true,
-            core::cmp::Ordering::Less => lo = mid + 1,
-            core::cmp::Ordering::Greater => hi = mid,
         }
+        i += 1;
     }
-    false
+    true
 }

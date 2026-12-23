@@ -24,6 +24,7 @@ echo "==> [3/4] Compiling Swift Menu-Bar EV.app & linking libadapter_mac.a..."
 SDK_PATH="$(xcrun --show-sdk-path)"
 swiftc \
     -Osize \
+    -Xlinker -dead_strip \
     -sdk "$SDK_PATH" \
     -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
     "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \

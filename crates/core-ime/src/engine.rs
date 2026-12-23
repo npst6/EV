@@ -409,7 +409,7 @@ impl VietImeEngine {
             final_text = expanded.to_owned();
         } else if self.config.smart_restore
             && !self.reverted_raw
-            && is_english_exception_word(&self.raw_ascii)
+            && is_english_exception_word(&self.raw_ascii, &self.rendered)
         {
             final_text = self.raw_ascii.clone();
         } else if self.config.auto_correct && !self.reverted_raw {
