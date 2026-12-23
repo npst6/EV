@@ -234,10 +234,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         prefsItem.target = self
         menu.addItem(prefsItem)
 
-        let diagItem = NSMenuItem(title: "Xuất log chẩn đoán ẩn danh (Desktop)", action: #selector(exportDiagnostics), keyEquivalent: "")
-        diagItem.target = self
-        menu.addItem(diagItem)
-
         let loginItem = NSMenuItem(title: "Khởi động cùng macOS", action: #selector(toggleLaunchAtLogin), keyEquivalent: "")
         loginItem.target = self
         loginItem.state = isLaunchAtLoginEnabled() ? .on : .off

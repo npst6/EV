@@ -286,7 +286,7 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             return btn
         }
 
-        let footerLbl = NSTextField(labelWithString: "EV v0.9.0 · Offline")
+        let footerLbl = NSTextField(labelWithString: "EV v0.9.1 · Offline")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.translatesAutoresizingMaskIntoConstraints = false
@@ -594,7 +594,6 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
         self.badgeStylePopUp = badgePop
 
         let axBtn = NSButton(title: "Mở Accessibility…", target: self, action: #selector(openAccessibility)); axBtn.bezelStyle = .rounded
-        let diagBtn = NSButton(title: "Xuất Desktop…", target: self, action: #selector(exportDiagClicked)); diagBtn.bezelStyle = .rounded
         let autoUpdSw = NSSwitch(); autoUpdSw.state = state.autoUpdate ? .on : .off; autoUpdSw.target = self; autoUpdSw.action = #selector(generalChanged)
         self.autoUpdateSwitch = autoUpdSw
         let updBtn = NSButton(title: "Kiểm tra ngay", target: self, action: #selector(checkUpdatesClicked)); updBtn.bezelStyle = .rounded
@@ -604,7 +603,6 @@ final class EVPreferencesWindowController: NSWindowController, NSTableViewDataSo
             makeRow(title: "Tự khởi động cùng hệ thống", subtitle: "Tự mở nền khi đăng nhập macOS", control: loginSw),
             makeRow(title: "Biểu tượng thanh menu", control: badgePop),
             makeRow(title: "Quyền Trợ năng (Accessibility)", control: axBtn),
-            makeRow(title: "Log chẩn đoán ẩn danh", subtitle: "Ẩn ký tự hoàn toàn, không gửi mạng", control: diagBtn),
             makeRow(title: "Tự động cập nhật (Auto-Update)", subtitle: "Kiểm tra bản mới từ GitHub Releases", control: updCtrl),
         ])
         page.addArrangedSubview(card1)
