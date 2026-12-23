@@ -7,7 +7,7 @@
 //! Smart Restore heuristics: detect English words, code identifiers, URLs,
 //! and impossible Vietnamese consonant clusters so the engine restores raw ASCII cleanly.
 
-use crate::en_dict_generated::COMMON_EN_EXCEPTIONS;
+use crate::en_dict_generated::is_common_english_exception;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
@@ -193,11 +193,5 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
 /// never hijack valid Vietnamese prefixes like `treen` (`trên`) or `soong` (`sông`) mid-word.
 #[must_use]
 pub fn is_english_exception_word(raw_ascii: &str) -> bool {
-    if raw_ascii.len() < 2 || !raw_ascii.is_ascii() {
-        return false;
-    }
-    let lower_raw = raw_ascii.to_ascii_lowercase();
-    COMMON_EN_EXCEPTIONS
-        .binary_search(&lower_raw.as_str())
-        .is_ok()
+    is_common_english_exception(raw_ascii)
 }

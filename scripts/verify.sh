@@ -61,7 +61,7 @@ grep -q "SHA256SUMS.txt" scripts/install-linux.sh || { echo "FAIL: install-linux
 echo "LINKS_OK"
 
 echo "==> [8/8] Zero external competitor references & SPDX header check"
-if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wasm' ':!*.png' ':!*.icns' ':!*.ico' ':!*.dmg' ':!scripts/verify.sh' ':!docs/DEVELOPMENT_RULES.md' ':!packaging/ios/EVKeyboardViewController.swift' ':!packaging/ios/Info.plist' >/dev/null 2>&1; then
+if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wasm' ':!*.bin' ':!*.png' ':!*.icns' ':!*.ico' ':!*.dmg' ':!scripts/verify.sh' ':!docs/DEVELOPMENT_RULES.md' ':!packaging/ios/EVKeyboardViewController.swift' ':!packaging/ios/Info.plist' >/dev/null 2>&1; then
     echo "FAIL: Found external IME reference in repository"
     exit 1
 fi
