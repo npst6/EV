@@ -83,7 +83,11 @@ pub enum MacImkDirective {
         epoch: EpochToken,
     },
     /// Call `client.insertText(text, replacementRange: NSNotFound)` (clears marked text atomically).
-    InsertText { text: String, epoch: EpochToken },
+    InsertText {
+        backspaces: usize,
+        text: String,
+        epoch: EpochToken,
+    },
     /// Call `client.setMarkedText("", ...)` / clear composition without injecting text.
     UnmarkText {
         reason: ResetReason,
@@ -153,6 +157,7 @@ pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
     engine: VietImeEngine,
     secure_detector: D,
     focus: FocusContext,
+    prefer_legacy_inject: bool,
     next_seq: u64,
 }
 
@@ -177,8 +182,23 @@ impl<D: SecureInputDetector> MacImkSession<D> {
                 is_remote_session: false,
                 commit_mode: CommitMode::Composition,
             },
+            prefer_legacy_inject: false,
             next_seq: 1,
         }
+    }
+
+    /// Enable controlled `LegacyInject` mode for macOS Menu-Bar `CGEventTap` host
+    /// (still guarded by `focus_epoch`, `max_backspaces_cap`, `Carbon::IsSecureEventInputEnabled`, and RDP `SafeCommit`).
+    pub fn set_legacy_inject_mode(&mut self, enabled: bool) {
+        self.prefer_legacy_inject = enabled;
+        if !self.focus.is_remote_session {
+            self.focus.commit_mode = if enabled {
+                CommitMode::LegacyInject
+            } else {
+                CommitMode::Composition
+            };
+        }
+        self.engine.reset_word();
     }
 
     #[must_use]
@@ -249,6 +269,8 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         self.focus.is_remote_session = is_remote;
         self.focus.commit_mode = if is_remote {
             CommitMode::SafeCommit
+        } else if self.prefer_legacy_inject {
+            CommitMode::LegacyInject
         } else {
             CommitMode::Composition
         };
@@ -319,10 +341,20 @@ impl<D: SecureInputDetector> MacImkSession<D> {
                 epoch,
             },
             ImeAction::CommitComposition { text, epoch }
-            | ImeAction::SafeCommitText { text, epoch }
-            | ImeAction::LegacyReplace { text, epoch, .. } => {
-                MacImkDirective::InsertText { text, epoch }
-            }
+            | ImeAction::SafeCommitText { text, epoch } => MacImkDirective::InsertText {
+                backspaces: 0,
+                text,
+                epoch,
+            },
+            ImeAction::LegacyReplace {
+                backspaces,
+                text,
+                epoch,
+            } => MacImkDirective::InsertText {
+                backspaces,
+                text,
+                epoch,
+            },
             ImeAction::ResetWord { reason, epoch } => MacImkDirective::UnmarkText { reason, epoch },
             ImeAction::YieldToApp {
                 app_id,

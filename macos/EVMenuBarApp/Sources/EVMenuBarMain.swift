@@ -1,0 +1,412 @@
+import ApplicationServices
+import Carbon
+import Cocoa
+
+private let EV_SYNTHETIC_TAG: Int64 = 0x4556_5253 // "EVRS"
+
+private struct EVMenuConfig: Codable {
+    var method: UInt8 = 0 // 0=Telex, 1=VNI, 2=VIQR
+    var modernTone: UInt8 = 1
+    var vietnameseEnabled: Bool = true
+    var toggleHotkey: String = "ctrl+opt+e"
+    var macros: [String: String] = [:]
+    var bypassApps: [String] = []
+
+    static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("EV", isDirectory: true).appendingPathComponent("config.json")
+    }
+
+    static func load() -> EVMenuConfig {
+        guard let data = try? Data(contentsOf: fileURL),
+              let decoded = try? JSONDecoder().decode(EVMenuConfig.self, from: data) else {
+            return EVMenuConfig()
+        }
+        return decoded
+    }
+
+    func save() {
+        let dir = Self.fileURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(self) {
+            try? data.write(to: Self.fileURL, options: .atomic)
+        }
+    }
+}
+
+final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
+    private var statusItem: NSStatusItem?
+    private var handle: OpaquePointer?
+    private var config: EVMenuConfig = EVMenuConfig.load()
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var prefsWindow: EVPreferencesWindowController?
+    private var activeBundleId: String = ""
+    private var mouseMonitor: Any?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let h = vietime_mac_new(config.method, config.modernTone)
+        if let h = h {
+            vietime_mac_set_legacy_mode(h, 1)
+            self.handle = h
+            loadMacrosIntoEngine()
+        }
+
+        setupStatusBar()
+        observeAppFocus()
+        startEventTap(promptIfUntrusted: true)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let monitor = mouseMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+        }
+        if let h = handle {
+            vietime_mac_free(h)
+            handle = nil
+        }
+    }
+
+    private func setupStatusBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = item
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    private func updateStatusIcon() {
+        guard let btn = statusItem?.button else { return }
+        let label = config.vietnameseEnabled ? "V" : "E"
+        let color: NSColor = config.vietnameseEnabled ? .systemRed : .secondaryLabelColor
+        let attr = NSAttributedString(
+            string: label,
+            attributes: [
+                .font: NSFont.systemFont(ofSize: 14, weight: .heavy),
+                .foregroundColor: color,
+            ]
+        )
+        btn.attributedTitle = attr
+        btn.toolTip = config.vietnameseEnabled ? "EV: Tiếng Việt (Ctrl+Option+E để đổi)" : "EV: Tiếng Anh (Ctrl+Option+E để đổi)"
+    }
+
+    private func rebuildMenu() {
+        let menu = NSMenu(title: "EV")
+
+        let toggleItem = NSMenuItem(
+            title: config.vietnameseEnabled ? "Đang bật: Tiếng Việt [V]" : "Đang bật: Tiếng Anh [E]",
+            action: #selector(toggleVietnamese),
+            keyEquivalent: ""
+        )
+        toggleItem.target = self
+        toggleItem.state = config.vietnameseEnabled ? .on : .off
+        menu.addItem(toggleItem)
+
+        if !AXIsProcessTrusted() {
+            let axItem = NSMenuItem(
+                title: "⚠ Cấp quyền Trợ năng (Accessibility) để gõ…",
+                action: #selector(openAccessibilitySettings),
+                keyEquivalent: ""
+            )
+            axItem.target = self
+            menu.addItem(axItem)
+        }
+
+        menu.addItem(NSMenuItem.separator())
+
+        let telexItem = NSMenuItem(title: "Kiểu gõ: Telex (mở rộng)", action: #selector(selectTelex), keyEquivalent: "")
+        telexItem.target = self
+        telexItem.state = config.method == 0 ? .on : .off
+        menu.addItem(telexItem)
+
+        let vniItem = NSMenuItem(title: "Kiểu gõ: VNI", action: #selector(selectVni), keyEquivalent: "")
+        vniItem.target = self
+        vniItem.state = config.method == 1 ? .on : .off
+        menu.addItem(vniItem)
+
+        let viqrItem = NSMenuItem(title: "Kiểu gõ: VIQR", action: #selector(selectViqr), keyEquivalent: "")
+        viqrItem.target = self
+        viqrItem.state = config.method == 2 ? .on : .off
+        menu.addItem(viqrItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let toneItem = NSMenuItem(title: "Đặt dấu kiểu mới (hoà, khoẻ, thuý)", action: #selector(toggleTone), keyEquivalent: "")
+        toneItem.target = self
+        toneItem.state = config.modernTone != 0 ? .on : .off
+        menu.addItem(toneItem)
+
+        let prefsItem = NSMenuItem(title: "Cài đặt EV (Gõ tắt, Bypass, Phím tắt)…", action: #selector(openPreferences), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
+        let diagItem = NSMenuItem(title: "Xuất log chẩn đoán ẩn danh (Desktop)", action: #selector(exportDiagnostics), keyEquivalent: "")
+        diagItem.target = self
+        menu.addItem(diagItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let quitItem = NSMenuItem(title: "Thoát EV", action: #selector(quitApp), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem?.menu = menu
+    }
+
+    private func observeAppFocus() {
+        if let front = NSWorkspace.shared.frontmostApplication {
+            syncFocus(bundleId: front.bundleIdentifier ?? "")
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.syncFocus(bundleId: app?.bundleIdentifier ?? "")
+        }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self = self else { return }
+            self.syncFocus(bundleId: self.activeBundleId)
+        }
+    }
+
+    private func syncFocus(bundleId: String) {
+        activeBundleId = bundleId
+        guard let h = handle else { return }
+        bundleId.withCString { bPtr in
+            "CGEventTap".withCString { cPtr in
+                _ = vietime_mac_focus_changed(h, bPtr, cPtr)
+            }
+        }
+    }
+
+    private func startEventTap(promptIfUntrusted: Bool) {
+        if promptIfUntrusted {
+            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+            _ = AXIsProcessTrustedWithOptions(opts)
+        }
+
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { proxy, type, event, userInfo in
+                guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
+                let delegate = Unmanaged<EVMenuBarAppDelegate>.fromOpaque(userInfo).takeUnretainedValue()
+                return delegate.handleCGEvent(proxy: proxy, type: type, event: event)
+            },
+            userInfo: refcon
+        ) else {
+            // Retry silently every 2s until user grants Accessibility permission
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self = self, self.eventTap == nil else { return }
+                self.rebuildMenu()
+                self.startEventTap(promptIfUntrusted: false)
+            }
+            return
+        }
+
+        self.eventTap = tap
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        self.runLoopSource = source
+        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        rebuildMenu()
+    }
+
+    private func handleCGEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap = eventTap {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == .keyDown else {
+            return Unmanaged.passUnretained(event)
+        }
+        // Ignore our own synthetic injected events (zero infinite loops!)
+        if event.getIntegerValueField(.eventSourceUserData) == EV_SYNTHETIC_TAG {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let flags = event.flags
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+
+        // Extract Unicode scalar from CGEvent
+        var unicodeBuf = [UniChar](repeating: 0, count: 4)
+        var actualLen = 0
+        event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &actualLen, unicodeString: &unicodeBuf)
+        let scalar: UInt32 = actualLen > 0 ? UInt32(unicodeBuf[0]) : 0
+
+        // Check customizable global toggle hotkey
+        let isCtrl = flags.contains(.maskControl)
+        let isOpt = flags.contains(.maskAlternate)
+        let isShift = flags.contains(.maskShift)
+        let isCmd = flags.contains(.maskCommand)
+        let isKeyE = (keyCode == 14) // kVK_ANSI_E
+        let matchedHotkey: Bool = switch config.toggleHotkey {
+        case "ctrl+shift+e": isCtrl && isShift && !isOpt && !isCmd && isKeyE
+        case "cmd+shift+e": isCmd && isShift && !isCtrl && !isOpt && isKeyE
+        default: isCtrl && isOpt && !isShift && !isCmd && isKeyE
+        }
+        if matchedHotkey {
+            DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+            return nil
+        }
+
+        if !config.vietnameseEnabled {
+            return Unmanaged.passUnretained(event)
+        }
+        if config.bypassApps.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }) {
+            return Unmanaged.passUnretained(event)
+        }
+        guard let h = handle else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        var nsMods: UInt64 = 0
+        if isShift { nsMods |= (1 << 17) }
+        if isCtrl { nsMods |= (1 << 18) }
+        if isOpt { nsMods |= (1 << 19) }
+        if isCmd { nsMods |= (1 << 20) }
+
+        let tsMs = UInt64(event.timestamp / 1_000_000)
+        let res = vietime_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
+        defer {
+            if res.text_utf8 != nil {
+                vietime_mac_free_string(res.text_utf8)
+            }
+        }
+
+        switch res.kind {
+        case VIETIME_MAC_PASS_THROUGH, VIETIME_MAC_YIELD_TO_APP, VIETIME_MAC_UNMARK_TEXT:
+            return Unmanaged.passUnretained(event)
+        case VIETIME_MAC_HANDLED_NO_OP:
+            return nil
+        case VIETIME_MAC_INSERT_TEXT:
+            let text = res.text_utf8.map { String(cString: $0) } ?? ""
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
+            return nil
+        default:
+            return Unmanaged.passUnretained(event)
+        }
+    }
+
+    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
+        let src = CGEventSource(stateID: .hidSystemState)
+        for _ in 0..<backspaces {
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
+                down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                down.tapPostEvent(proxy)
+                up.tapPostEvent(proxy)
+            }
+        }
+        let utf16 = Array(text.utf16)
+        if !utf16.isEmpty {
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
+                down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+                up.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
+                down.tapPostEvent(proxy)
+                up.tapPostEvent(proxy)
+            }
+        }
+    }
+
+    @objc private func toggleVietnamese() {
+        config.vietnameseEnabled.toggle()
+        config.save()
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    @objc private func selectTelex() { config.method = 0; applyAndSave() }
+    @objc private func selectVni() { config.method = 1; applyAndSave() }
+    @objc private func selectViqr() { config.method = 2; applyAndSave() }
+    @objc private func toggleTone() { config.modernTone = config.modernTone == 0 ? 1 : 0; applyAndSave() }
+
+    @objc private func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func openPreferences() {
+        let controller = EVPreferencesWindowController(
+            method: config.method,
+            modernTone: config.modernTone,
+            enabled: config.vietnameseEnabled,
+            toggleHotkey: config.toggleHotkey,
+            macros: config.macros,
+            bypassApps: config.bypassApps
+        ) { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
+            guard let self = self else { return }
+            self.config.method = method
+            self.config.modernTone = modernTone
+            self.config.vietnameseEnabled = enabled
+            self.config.toggleHotkey = hotkey
+            self.config.macros = macros
+            self.config.bypassApps = bypass
+            self.applyAndSave()
+            self.loadMacrosIntoEngine()
+        }
+        self.prefsWindow = controller
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc private func exportDiagnostics() {
+        guard let h = handle, let ptr = vietime_mac_export_diagnostics_json(h) else { return }
+        defer { vietime_mac_free_string(ptr) }
+        let json = String(cString: ptr)
+        let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/ev-diagnostics.json")
+        try? json.write(to: outURL, atomically: true, encoding: .utf8)
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+
+    private func applyAndSave() {
+        if let h = handle {
+            vietime_mac_set_config(h, config.method, config.modernTone)
+        }
+        config.save()
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    private func loadMacrosIntoEngine() {
+        guard let h = handle else { return }
+        for (k, v) in config.macros {
+            k.withCString { kPtr in
+                v.withCString { vPtr in
+                    _ = vietime_mac_add_macro(h, kPtr, vPtr)
+                }
+            }
+        }
+    }
+}
+
+@main
+enum EVMenuBarEntry {
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = EVMenuBarAppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}

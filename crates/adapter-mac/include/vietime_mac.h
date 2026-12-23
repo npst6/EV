@@ -23,6 +23,7 @@ typedef enum VietImeMacActionKind {
 typedef struct VietImeMacResult {
     VietImeMacActionKind kind;
     char *text_utf8;
+    size_t backspaces;
     size_t cursor_chars;
     uint64_t focus_epoch;
     uint64_t seq;
@@ -30,6 +31,7 @@ typedef struct VietImeMacResult {
 
 VietImeMacHandle *vietime_mac_new(uint8_t method, uint8_t modern_tone);
 void vietime_mac_free(VietImeMacHandle *handle);
+void vietime_mac_set_legacy_mode(VietImeMacHandle *handle, uint8_t enabled);
 void vietime_mac_set_config(VietImeMacHandle *handle, uint8_t method, uint8_t modern_tone);
 void vietime_mac_free_string(char *ptr_str);
 

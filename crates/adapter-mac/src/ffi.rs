@@ -43,6 +43,7 @@ pub struct VietImeMacResult {
     pub kind: VietImeMacActionKind,
     /// Heap-allocated UTF-8 NUL-terminated string (or NULL). Caller MUST free via `vietime_mac_free_string`.
     pub text_utf8: *mut c_char,
+    pub backspaces: usize,
     pub cursor_chars: usize,
     pub focus_epoch: u64,
     pub seq: u64,
@@ -53,6 +54,7 @@ impl VietImeMacResult {
         Self {
             kind: VietImeMacActionKind::PassThrough,
             text_utf8: ptr::null_mut(),
+            backspaces: 0,
             cursor_chars: 0,
             focus_epoch: 0,
             seq: 0,
@@ -75,6 +77,7 @@ fn directive_to_ffi(directive: MacImkDirective) -> VietImeMacResult {
         MacImkDirective::HandledNoOp => VietImeMacResult {
             kind: VietImeMacActionKind::HandledNoOp,
             text_utf8: ptr::null_mut(),
+            backspaces: 0,
             cursor_chars: 0,
             focus_epoch: 0,
             seq: 0,
@@ -86,13 +89,19 @@ fn directive_to_ffi(directive: MacImkDirective) -> VietImeMacResult {
         } => VietImeMacResult {
             kind: VietImeMacActionKind::SetMarkedText,
             text_utf8: to_c_string_ptr(&text),
+            backspaces: 0,
             cursor_chars,
             focus_epoch: epoch.focus_epoch,
             seq: epoch.seq,
         },
-        MacImkDirective::InsertText { text, epoch } => VietImeMacResult {
+        MacImkDirective::InsertText {
+            backspaces,
+            text,
+            epoch,
+        } => VietImeMacResult {
             kind: VietImeMacActionKind::InsertText,
             text_utf8: to_c_string_ptr(&text),
+            backspaces,
             cursor_chars: 0,
             focus_epoch: epoch.focus_epoch,
             seq: epoch.seq,
@@ -100,6 +109,7 @@ fn directive_to_ffi(directive: MacImkDirective) -> VietImeMacResult {
         MacImkDirective::UnmarkText { epoch, .. } => VietImeMacResult {
             kind: VietImeMacActionKind::UnmarkText,
             text_utf8: ptr::null_mut(),
+            backspaces: 0,
             cursor_chars: 0,
             focus_epoch: epoch.focus_epoch,
             seq: epoch.seq,
@@ -109,6 +119,7 @@ fn directive_to_ffi(directive: MacImkDirective) -> VietImeMacResult {
         } => VietImeMacResult {
             kind: VietImeMacActionKind::YieldToApp,
             text_utf8: to_c_string_ptr(&bundle_id),
+            backspaces: 0,
             cursor_chars: 0,
             focus_epoch: epoch.focus_epoch,
             seq: epoch.seq,
@@ -160,6 +171,22 @@ pub unsafe extern "C" fn vietime_mac_free(handle: *mut VietImeMacHandle) {
         unsafe {
             drop(Box::from_raw(handle));
         }
+    }));
+}
+
+/// Enable or disable controlled `LegacyInject` mode (for Menu-Bar `CGEventTap` host).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new`.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_legacy_mode(handle: *mut VietImeMacHandle, enabled: u8) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Non-null live handle with exclusive single-thread access.
+        let h = unsafe { &mut *handle };
+        h.session.set_legacy_inject_mode(enabled != 0);
     }));
 }
 
