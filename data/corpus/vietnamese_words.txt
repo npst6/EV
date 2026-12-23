@@ -932,3 +932,152 @@ hoa ban Tây Bắc
 hoa dã quỳ Đà Lạt
 cây tre Việt Nam
 cây đa giếng nước sân đình
+
+# 9. Từ láy 4 âm tiết & Thành ngữ Hán-Việt kinh điển
+hối hả vội vàng
+lấp la lấp lánh
+lập lòe chập chờn
+khấp kha khấp khểnh
+ngoằn ngoèo khúc khuỷu
+lững thững lang thang
+bồi hồi xao xuyến
+bâng khuâng lưu luyến
+rộn ràng tấp nập
+tưng bừng náo nhiệt
+lộng lẫy huy hoàng
+nguy nga tráng lệ
+êm ả thanh bình
+tĩnh mịch vắng lặng
+mênh mông bát ngát
+trùng trùng điệp điệp
+chập chùng thăm thẳm
+ngổn ngang bề bộn
+tỉ mỉ cẩn trọng
+chỉn chu gọn gàng
+tinh anh xuất chúng
+tài đức vẹn toàn
+trí dũng song toàn
+tâm huyết tận tụy
+kiên định bất khuất
+khoan dung độ lượng
+chính trực liêm khiết
+minh bạch công tâm
+đồng tâm hiệp lực
+chung sức đồng lòng
+tương trợ lẫn nhau
+thuận buồm xuôi gió
+vạn sự như ý
+an khang thịnh vượng
+bình an hạnh phúc
+công thành danh toại
+mã đáo thành công
+tâm đầu ý hợp
+hữu xạ tự nhiên hương
+nhất cử lưỡng tiện
+bách chiến bách thắng
+thiên thời địa lợi nhân hòa
+tri kỷ tri bỉ
+ôn cố tri tân
+học đi đôi với hành
+nói đi đôi với làm
+nhập gia tùy tục
+độc nhất vô nhị
+danh bất hư truyền
+tự lực cánh sinh
+vững như bàn thạch
+nhanh như chớp mắt
+
+# 10. Khoa học Tự nhiên, Toán học, Vật lý, Hóa học & Sinh học
+toán học rời rạc
+đại số tuyến tính
+giải tích hàm
+xác suất thống kê
+hình học không gian
+lượng giác
+tích phân
+vi phân
+ma trận
+phương trình vi phân
+định lý
+chứng minh toán học
+cơ học lượng tử
+thuyết tương đối
+điện từ trường
+quang học
+nhiệt động lực học
+sóng âm
+tần số
+bước sóng
+vận tốc ánh sáng
+trọng lực
+năng lượng hạt nhân
+phản ứng hóa học
+nguyên tử
+phân tử
+liên kết cộng hóa trị
+bảng tuần hoàn
+chất xúc tác
+dung dịch
+tế bào gốc
+di truyền học
+nhiễm sắc thể
+quá trình tiến hóa
+hệ sinh thái
+đa dạng sinh học
+biến đổi khí hậu
+bảo vệ môi trường
+năng lượng mặt trời
+điện gió ngoài khơi
+thiên văn học
+hệ mặt trời
+ngân hà
+vũ trụ bao la
+
+# 11. Nghệ thuật, Âm nhạc, Thể thao & Cuộc sống hiện đại
+giao hưởng
+thính phòng
+hòa âm phối khí
+nhạc cụ dân tộc
+đàn bầu
+đàn tranh
+đàn nguyệt
+đàn nhị
+sáo trúc
+hội họa
+điêu khắc
+kiến trúc cổ điển
+nhiếp ảnh nghệ thuật
+điện ảnh
+sân khấu kịch
+văn học dân gian
+tiểu thuyết
+truyện ngắn
+tùy bút
+bút ký
+bóng đá
+bóng chuyền
+bóng rổ
+cầu lông
+quần vợt
+bóng bàn
+điền kinh
+cờ vua
+cờ tướng
+võ thuật cổ truyền
+vovinam
+du lịch sinh thái
+du lịch văn hóa
+ẩm thực đường phố
+khởi nghiệp công nghệ
+kinh tế tuần hoàn
+phát triển xanh
+đô thị thông minh
+giao thông công cộng
+đường sắt tốc độ cao
+cảng biển quốc tế
+hàng không dân dụng
+nông nghiệp công nghệ cao
+thủy sản xuất khẩu
+cà phê đặc sản
+trà cổ thụ
+gạo thơm xuất khẩu

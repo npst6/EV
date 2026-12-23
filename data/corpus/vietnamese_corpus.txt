@@ -199,3 +199,19 @@ tinhf camr gia ddinhf laf ddieemr tuwaj vuwxng chawcs nhaats|tình cảm gia đ�
 giuwx suwcs khoer tinh thaanf vaf caan bawngf cuoocj soongs|giữ sức khoẻ tinh thần và cân bằng cuộc sống
 khoong ngaij khos khawn kieen trif theo dduooir mucj tieeu|không ngại khó khăn kiên trì theo đuổi mục tiêu
 cungf nhau xaay duwngj coongj ddoongf max nguoonf mowr vieetj nam|cùng nhau xây dựng cộng đồng mã nguồn mở việt nam
+
+# Mở rộng ngữ liệu Khoa học, Văn hóa, Thành ngữ & Công nghệ hiện đại
+thieen thowif ddiaj lowij nhaan hoaf taoj neen suwcs manhj ddoanf keets|thiên thời địa lợi nhân hoà tạo nên sức mạnh đoàn kết
+hocj ddi ddooi vowis hanhf nois ddi ddooi vowis lamf|học đi đôi với hành nói đi đôi với làm
+thuaanj buoomf xuooi gios vanj suwj nhuw ys an khang thinhj vuwowngj|thuận buồm xuôi gió vạn sự như ý an khang thịnh vượng
+tris tueej vaf kieen trif laf chiaf khoas cuar moij thanhf coong|trí tuệ và kiên trì là chìa khoá của mọi thành công
+cow hocj luwowngj tuwr vaf thuyeets tuwowng ddoois mowr ra chaan trowif mowis|cơ học lượng tử và thuyết tương đối mở ra chân trời mới
+toans hocj rowif racj xacs suaats thoongs kee vaf ddaij soos tuyeens tinhs|toán học rời rạc xác suất thống kê và đại số tuyến tính
+baor veej mooi truwowngf phats trieern xanh vaf nawng luwowngj tais taoj|bảo vệ môi trường phát triển xanh và năng lượng tái tạo
+nawng luwowngj mawtj trowif vaf ddieejn gios ngoaif khowi ddang dduwowcj ddaauf tuw manhj|năng lượng mặt trời và điện gió ngoài khơi đang được đầu tư mạnh
+ddanf baauf ddanf tranh saos trucs laf nhacj cuj daan toocj ddaamj ddaf banr sawcs|đàn bầu đàn tranh sáo trúc là nhạc cụ dân tộc đậm đà bản sắc
+noong nghieejp coong ngheej cao vaf du lichj sinh thais beenf vuwxng|nông nghiệp công nghệ cao và du lịch sinh thái bền vững
+heej thoongs tuwj ddoongj kieemr tra max bawm truwowcs khi caif ddawtj|hệ thống tự động kiểm tra mã băm trước khi cài đặt
+booj gox vieetj nam chayj nhej nhangf treen car macos windows vaf linux|bộ gõ việt nam chạy nhẹ nhàng trên cả macos windows và linux
+tuwj ddoongj nhows trangj thais anh vieetj rieeng cho tuwngf uwngs dungj|tự động nhớ trạng thái anh việt riêng cho từng ứng dụng
+giao dieejn sangs toois tuwj ddoongj thichs uwngs theo heej ddieeuf hanhf|giao diện sáng tối tự động thích ứng theo hệ điều hành
