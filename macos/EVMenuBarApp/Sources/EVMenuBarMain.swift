@@ -413,10 +413,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             method: config.method,
             modernTone: config.modernTone,
             enabled: config.vietnameseEnabled,
+            launchAtLogin: isLaunchAtLoginEnabled(),
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
             bypassApps: config.bypassApps,
-            onSave: { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
+            onSave: { [weak self] method, modernTone, enabled, launchAtLogin, hotkey, macros, bypass in
                 guard let self = self else { return }
                 self.config.method = method
                 self.config.modernTone = modernTone
@@ -424,6 +425,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.toggleHotkey = hotkey
                 self.config.macros = macros
                 self.config.bypassApps = bypass
+                self.setLaunchAtLogin(launchAtLogin)
                 self.applyAndSave()
                 self.loadMacrosIntoEngine()
             },
@@ -453,9 +455,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         FileManager.default.fileExists(atPath: launchAgentURL.path)
     }
 
-    @objc private func toggleLaunchAtLogin() {
+    private func setLaunchAtLogin(_ enabled: Bool) {
         let fm = FileManager.default
-        if isLaunchAtLoginEnabled() {
+        if !enabled {
             try? fm.removeItem(at: launchAgentURL)
         } else {
             let dir = launchAgentURL.deletingLastPathComponent()
@@ -470,6 +472,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 try? data.write(to: launchAgentURL, options: .atomic)
             }
         }
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        setLaunchAtLogin(!isLaunchAtLoginEnabled())
         rebuildMenu()
     }
 

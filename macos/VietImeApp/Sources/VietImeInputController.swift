@@ -240,10 +240,11 @@ final class VietImeInputController: IMKInputController {
             method: config.method,
             modernTone: config.modernTone,
             enabled: config.vietnameseEnabled,
+            launchAtLogin: true,
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
             bypassApps: config.bypassApps
-        ) { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
+        ) { [weak self] method, modernTone, enabled, _, hotkey, macros, bypass in
             guard let self = self else { return }
             self.config.method = method
             self.config.modernTone = modernTone

@@ -23,6 +23,9 @@ if (Test-Path $ExePath) {
     $Shortcut.Description = "EV — Vietnamese Input Method (Rust)"
     $Shortcut.Save()
     Write-Host "==> Created Start Menu shortcut: $StartMenu"
+    # Register auto-start with Windows (current user, no Admin needed)
+    Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -Value "`"$ExePath`""
+    Write-Host "==> Registered auto-start with Windows (HKCU Run)"
     & $ExePath --self-test
 }
 

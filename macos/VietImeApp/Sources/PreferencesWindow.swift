@@ -4,27 +4,29 @@ import Cocoa
 /// native `NSSwitch` toggles, SF Symbols, rounded grouped cards, automatic Light/Dark mode.
 final class EVPreferencesWindowController: NSWindowController {
     private var enabledSwitch: NSSwitch?
+    private var launchAtLoginSwitch: NSSwitch?
     private var methodPopUp: NSPopUpButton?
     private var hotkeyPopUp: NSPopUpButton?
     private var modernToneSwitch: NSSwitch?
     private var macrosTextView: NSTextView?
     private var bypassTextView: NSTextView?
     private var savedLabel: NSTextField?
-    private var onSave: ((UInt8, UInt8, Bool, String, [String: String], [String]) -> Void)?
+    private var onSave: ((UInt8, UInt8, Bool, Bool, String, [String: String], [String]) -> Void)?
     private var onExportDiag: (() -> Void)?
 
     convenience init(
         method: UInt8,
         modernTone: UInt8,
         enabled: Bool,
+        launchAtLogin: Bool,
         toggleHotkey: String,
         macros: [String: String],
         bypassApps: [String],
-        onSave: @escaping (UInt8, UInt8, Bool, String, [String: String], [String]) -> Void,
+        onSave: @escaping (UInt8, UInt8, Bool, Bool, String, [String: String], [String]) -> Void,
         onExportDiag: @escaping () -> Void = {}
     ) {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 500),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 536),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -41,6 +43,7 @@ final class EVPreferencesWindowController: NSWindowController {
             method: method,
             modernTone: modernTone,
             enabled: enabled,
+            launchAtLogin: launchAtLogin,
             toggleHotkey: toggleHotkey,
             macros: macros,
             bypassApps: bypassApps
@@ -103,6 +106,7 @@ final class EVPreferencesWindowController: NSWindowController {
         method: UInt8,
         modernTone: UInt8,
         enabled: Bool,
+        launchAtLogin: Bool,
         toggleHotkey: String,
         macros: [String: String],
         bypassApps: [String]
@@ -138,6 +142,12 @@ final class EVPreferencesWindowController: NSWindowController {
         enSw.action = #selector(saveNow)
         self.enabledSwitch = enSw
 
+        let loginSw = NSSwitch()
+        loginSw.state = launchAtLogin ? .on : .off
+        loginSw.target = self
+        loginSw.action = #selector(saveNow)
+        self.launchAtLoginSwitch = loginSw
+
         let methodPopup = NSPopUpButton(frame: .zero, pullsDown: false)
         methodPopup.addItems(withTitles: ["Telex (mở rộng)", "VNI", "VIQR"])
         methodPopup.selectItem(at: Int(min(method, 2)))
@@ -171,6 +181,8 @@ final class EVPreferencesWindowController: NSWindowController {
 
         let rows: [NSView] = [
             makeRow(icon: "character.textbox", title: "Bật bộ gõ tiếng Việt", control: enSw),
+            makeDivider(),
+            makeRow(icon: "power", title: "Tự khởi động cùng hệ thống", control: loginSw),
             makeDivider(),
             makeRow(icon: "keyboard", title: "Kiểu gõ", control: methodPopup),
             makeDivider(),
@@ -257,6 +269,7 @@ final class EVPreferencesWindowController: NSWindowController {
         let method = UInt8(max(0, methodPopUp?.indexOfSelectedItem ?? 0))
         let modern: UInt8 = (modernToneSwitch?.state == .on) ? 1 : 0
         let enabled = (enabledSwitch?.state == .on)
+        let launchAtLogin = (launchAtLoginSwitch?.state == .on)
         let hotkeys = ["opt+z", "ctrl+shift", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
         let hkIdx = max(0, min(hotkeyPopUp?.indexOfSelectedItem ?? 0, hotkeys.count - 1))
         let hotkey = hotkeys[hkIdx]
@@ -277,7 +290,7 @@ final class EVPreferencesWindowController: NSWindowController {
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
 
-        onSave?(method, modern, enabled, hotkey, macros, bypass)
+        onSave?(method, modern, enabled, launchAtLogin, hotkey, macros, bypass)
         savedLabel?.stringValue = "✓ Đã lưu"
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             self?.savedLabel?.stringValue = ""
