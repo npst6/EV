@@ -41,6 +41,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var config: EVMenuConfig = EVMenuConfig.load()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+    private var watchdogTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private var mouseMonitor: Any?
@@ -59,6 +60,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        watchdogTimer?.invalidate()
+        watchdogTimer = nil
         if let monitor = mouseMonitor {
             NSEvent.removeMonitor(monitor)
         }
@@ -251,6 +254,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.runLoopSource = source
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
+
+        // Watchdog: keep CGEventTap enabled if macOS ever disables it on a transient UI stall
+        watchdogTimer?.invalidate()
+        watchdogTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            guard let self = self, let tap = self.eventTap else { return }
+            if !CGEvent.tapIsEnabled(tap: tap) {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+        }
         rebuildMenu()
     }
 
@@ -333,20 +345,28 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
-        let src = CGEventSource(stateID: .hidSystemState)
+        // Use `.privateState` so synthetic events never inherit physical modifier keys or stall HID state.
+        let src = CGEventSource(stateID: .privateState)
         for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
+                down.flags = []
+                up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
         }
+        if backspaces > 0 {
+            usleep(1200)
+        }
         let utf16 = Array(text.utf16)
         if !utf16.isEmpty {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: false) {
+                down.flags = []
+                up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 down.keyboardSetUnicodeString(stringLength: utf16.count, unicodeString: utf16)
@@ -382,18 +402,22 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             enabled: config.vietnameseEnabled,
             toggleHotkey: config.toggleHotkey,
             macros: config.macros,
-            bypassApps: config.bypassApps
-        ) { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
-            guard let self = self else { return }
-            self.config.method = method
-            self.config.modernTone = modernTone
-            self.config.vietnameseEnabled = enabled
-            self.config.toggleHotkey = hotkey
-            self.config.macros = macros
-            self.config.bypassApps = bypass
-            self.applyAndSave()
-            self.loadMacrosIntoEngine()
-        }
+            bypassApps: config.bypassApps,
+            onSave: { [weak self] method, modernTone, enabled, hotkey, macros, bypass in
+                guard let self = self else { return }
+                self.config.method = method
+                self.config.modernTone = modernTone
+                self.config.vietnameseEnabled = enabled
+                self.config.toggleHotkey = hotkey
+                self.config.macros = macros
+                self.config.bypassApps = bypass
+                self.applyAndSave()
+                self.loadMacrosIntoEngine()
+            },
+            onExportDiag: { [weak self] in
+                self?.exportDiagnostics()
+            }
+        )
         self.prefsWindow = controller
         controller.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -435,9 +459,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 @main
 enum EVMenuBarEntry {
     @MainActor
+    static var sharedDelegate: EVMenuBarAppDelegate?
+
+    @MainActor
     static func main() {
         let app = NSApplication.shared
         let delegate = EVMenuBarAppDelegate()
+        sharedDelegate = delegate
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.run()

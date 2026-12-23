@@ -1,15 +1,17 @@
 import Cocoa
 
-/// Full AppKit Preferences window for `EV.app` (100% offline, edits `config.json`).
-/// Supports: Enable/Disable, Input Method, Tone Placement, Toggle Hotkey, Macros, and App Bypass list.
+/// Apple macOS System Settings-style Preferences window built with pure AppKit Auto Layout:
+/// native `NSSwitch` toggles, SF Symbols, rounded grouped cards, automatic Light/Dark mode.
 final class EVPreferencesWindowController: NSWindowController {
+    private var enabledSwitch: NSSwitch?
     private var methodPopUp: NSPopUpButton?
     private var hotkeyPopUp: NSPopUpButton?
-    private var modernToneCheck: NSButton?
-    private var enabledCheck: NSButton?
+    private var modernToneSwitch: NSSwitch?
     private var macrosTextView: NSTextView?
     private var bypassTextView: NSTextView?
+    private var savedLabel: NSTextField?
     private var onSave: ((UInt8, UInt8, Bool, String, [String: String], [String]) -> Void)?
+    private var onExportDiag: (() -> Void)?
 
     convenience init(
         method: UInt8,
@@ -18,20 +20,24 @@ final class EVPreferencesWindowController: NSWindowController {
         toggleHotkey: String,
         macros: [String: String],
         bypassApps: [String],
-        onSave: @escaping (UInt8, UInt8, Bool, String, [String: String], [String]) -> Void
+        onSave: @escaping (UInt8, UInt8, Bool, String, [String: String], [String]) -> Void,
+        onExportDiag: @escaping () -> Void = {}
     ) {
         let win = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 460, height: 420),
+            contentRect: NSRect(x: 0, y: 0, width: 480, height: 500),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
         )
-        win.title = "Cài đặt EV (100% Offline)"
+        win.title = "Cài đặt EV"
+        win.titlebarAppearsTransparent = false
+        win.backgroundColor = .windowBackgroundColor
         win.center()
         win.level = .floating
         self.init(window: win)
         self.onSave = onSave
-        setupUI(
+        self.onExportDiag = onExportDiag
+        buildAppleSettingsUI(
             method: method,
             modernTone: modernTone,
             enabled: enabled,
@@ -41,7 +47,59 @@ final class EVPreferencesWindowController: NSWindowController {
         )
     }
 
-    private func setupUI(
+    private func makeCard() -> NSBox {
+        let box = NSBox()
+        box.boxType = .custom
+        box.cornerRadius = 10
+        box.borderWidth = 1
+        box.borderColor = .separatorColor
+        box.fillColor = .controlBackgroundColor
+        box.contentViewMargins = NSSize(width: 14, height: 10)
+        box.translatesAutoresizingMaskIntoConstraints = false
+        return box
+    }
+
+    private func makeRow(icon: String, title: String, control: NSView) -> NSStackView {
+        let img = NSImageView()
+        if let sym = NSImage(systemSymbolName: icon, accessibilityDescription: nil) {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium)
+            img.image = sym.withSymbolConfiguration(cfg)
+            img.contentTintColor = .controlAccentColor
+        }
+        img.translatesAutoresizingMaskIntoConstraints = false
+        img.widthAnchor.constraint(equalToConstant: 20).isActive = true
+
+        let label = NSTextField(labelWithString: title)
+        label.font = NSFont.systemFont(ofSize: 13, weight: .regular)
+        label.textColor = .labelColor
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let row = NSStackView(views: [img, label, spacer, control])
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 10
+        row.translatesAutoresizingMaskIntoConstraints = false
+        return row
+    }
+
+    private func makeDivider() -> NSBox {
+        let div = NSBox()
+        div.boxType = .separator
+        div.translatesAutoresizingMaskIntoConstraints = false
+        return div
+    }
+
+    private func makeSectionHeader(_ text: String) -> NSTextField {
+        let lbl = NSTextField(labelWithString: text)
+        lbl.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        lbl.textColor = .secondaryLabelColor
+        lbl.translatesAutoresizingMaskIntoConstraints = false
+        return lbl
+    }
+
+    private func buildAppleSettingsUI(
         method: UInt8,
         modernTone: UInt8,
         enabled: Bool,
@@ -51,91 +109,148 @@ final class EVPreferencesWindowController: NSWindowController {
     ) {
         guard let content = window?.contentView else { return }
 
-        let enabledBtn = NSButton(checkboxWithTitle: "Bật gõ tiếng Việt [V]", target: self, action: #selector(applyChanges))
-        enabledBtn.frame = NSRect(x: 20, y: 376, width: 420, height: 22)
-        enabledBtn.state = enabled ? .on : .off
-        content.addSubview(enabledBtn)
-        self.enabledCheck = enabledBtn
+        let root = NSStackView()
+        root.orientation = .vertical
+        root.alignment = .leading
+        root.spacing = 10
+        root.edgeInsets = NSEdgeInsets(top: 16, left: 20, bottom: 16, right: 20)
+        root.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(root)
+        NSLayoutConstraint.activate([
+            root.topAnchor.constraint(equalTo: content.topAnchor),
+            root.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            root.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            root.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+        ])
 
-        let methodLabel = NSTextField(labelWithString: "Kiểu gõ:")
-        methodLabel.frame = NSRect(x: 20, y: 340, width: 110, height: 20)
-        content.addSubview(methodLabel)
+        // Section 1: General (Apple grouped card)
+        root.addArrangedSubview(makeSectionHeader("Cài đặt chung"))
+        let generalCard = makeCard()
+        let generalStack = NSStackView()
+        generalStack.orientation = .vertical
+        generalStack.alignment = .leading
+        generalStack.spacing = 9
+        generalStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let popup = NSPopUpButton(frame: NSRect(x: 135, y: 336, width: 300, height: 26), pullsDown: false)
-        popup.addItems(withTitles: ["Telex (mở rộng)", "VNI", "VIQR"])
-        popup.selectItem(at: Int(min(method, 2)))
-        popup.target = self
-        popup.action = #selector(applyChanges)
-        content.addSubview(popup)
-        self.methodPopUp = popup
+        let enSw = NSSwitch()
+        enSw.state = enabled ? .on : .off
+        enSw.target = self
+        enSw.action = #selector(saveNow)
+        self.enabledSwitch = enSw
 
-        let hkLabel = NSTextField(labelWithString: "Phím tắt V/E:")
-        hkLabel.frame = NSRect(x: 20, y: 304, width: 110, height: 20)
-        content.addSubview(hkLabel)
+        let methodPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+        methodPopup.addItems(withTitles: ["Telex (mở rộng)", "VNI", "VIQR"])
+        methodPopup.selectItem(at: Int(min(method, 2)))
+        methodPopup.target = self
+        methodPopup.action = #selector(saveNow)
+        methodPopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        self.methodPopUp = methodPopup
 
-        let hkPopup = NSPopUpButton(frame: NSRect(x: 135, y: 300, width: 300, height: 26), pullsDown: false)
+        let toneSw = NSSwitch()
+        toneSw.state = modernTone != 0 ? .on : .off
+        toneSw.target = self
+        toneSw.action = #selector(saveNow)
+        self.modernToneSwitch = toneSw
+
+        let hkPopup = NSPopUpButton(frame: .zero, pullsDown: false)
         let hotkeys = ["ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
-        hkPopup.addItems(withTitles: ["Ctrl + Option + E", "Ctrl + Shift + E", "Cmd + Shift + E"])
+        hkPopup.addItems(withTitles: ["Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
         if let idx = hotkeys.firstIndex(of: toggleHotkey) {
             hkPopup.selectItem(at: idx)
         }
         hkPopup.target = self
-        hkPopup.action = #selector(applyChanges)
-        content.addSubview(hkPopup)
+        hkPopup.action = #selector(saveNow)
+        hkPopup.widthAnchor.constraint(equalToConstant: 170).isActive = true
         self.hotkeyPopUp = hkPopup
 
-        let toneBtn = NSButton(checkboxWithTitle: "Đặt dấu kiểu mới (hoà, khoẻ, thuý)", target: self, action: #selector(applyChanges))
-        toneBtn.frame = NSRect(x: 20, y: 268, width: 420, height: 22)
-        toneBtn.state = modernTone != 0 ? .on : .off
-        content.addSubview(toneBtn)
-        self.modernToneCheck = toneBtn
+        let rows: [NSView] = [
+            makeRow(icon: "character.textbox", title: "Bật bộ gõ tiếng Việt", control: enSw),
+            makeDivider(),
+            makeRow(icon: "keyboard", title: "Kiểu gõ", control: methodPopup),
+            makeDivider(),
+            makeRow(icon: "textformat.abc.dottedunderline", title: "Đặt dấu kiểu mới (hoà, khoẻ, thuý)", control: toneSw),
+            makeDivider(),
+            makeRow(icon: "command", title: "Phím tắt chuyển V / E", control: hkPopup),
+        ]
+        for v in rows {
+            generalStack.addArrangedSubview(v)
+            v.widthAnchor.constraint(equalTo: generalStack.widthAnchor).isActive = true
+        }
+        generalCard.contentView = generalStack
+        root.addArrangedSubview(generalCard)
+        generalCard.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
 
-        let macroLabel = NSTextField(labelWithString: "Gõ tắt (mỗi dòng `từ=nội dung`, vd: vn=Việt Nam):")
-        macroLabel.frame = NSRect(x: 20, y: 238, width: 420, height: 18)
-        macroLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        content.addSubview(macroLabel)
-
-        let macroScroll = NSScrollView(frame: NSRect(x: 20, y: 158, width: 420, height: 74))
+        // Section 2: Macros
+        root.addArrangedSubview(makeSectionHeader("Bảng gõ tắt (mỗi dòng: từ=nội dung, vd: vn=Việt Nam)"))
+        let macroScroll = NSScrollView()
         macroScroll.borderType = .bezelBorder
         macroScroll.hasVerticalScroller = true
-        let macroTv = NSTextView(frame: macroScroll.bounds)
+        macroScroll.translatesAutoresizingMaskIntoConstraints = false
+        macroScroll.heightAnchor.constraint(equalToConstant: 74).isActive = true
+        let macroTv = NSTextView()
         macroTv.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        macroTv.isVerticallyResizable = true
+        macroTv.autoresizingMask = [.width]
         macroTv.string = macros.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
         macroScroll.documentView = macroTv
-        content.addSubview(macroScroll)
         self.macrosTextView = macroTv
+        root.addArrangedSubview(macroScroll)
+        macroScroll.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
 
-        let bypassLabel = NSTextField(labelWithString: "App tự bỏ qua / Bypass (mỗi dòng 1 Bundle ID, vd: com.apple.Terminal):")
-        bypassLabel.frame = NSRect(x: 20, y: 132, width: 420, height: 18)
-        bypassLabel.font = NSFont.systemFont(ofSize: 12, weight: .medium)
-        content.addSubview(bypassLabel)
-
-        let bypassScroll = NSScrollView(frame: NSRect(x: 20, y: 58, width: 420, height: 68))
+        // Section 3: App Bypass
+        root.addArrangedSubview(makeSectionHeader("Ứng dụng tự bỏ qua (mỗi dòng 1 Bundle ID, vd: com.apple.Terminal)"))
+        let bypassScroll = NSScrollView()
         bypassScroll.borderType = .bezelBorder
         bypassScroll.hasVerticalScroller = true
-        let bypassTv = NSTextView(frame: bypassScroll.bounds)
+        bypassScroll.translatesAutoresizingMaskIntoConstraints = false
+        bypassScroll.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        let bypassTv = NSTextView()
         bypassTv.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+        bypassTv.isVerticallyResizable = true
+        bypassTv.autoresizingMask = [.width]
         bypassTv.string = bypassApps.joined(separator: "\n")
         bypassScroll.documentView = bypassTv
-        content.addSubview(bypassScroll)
         self.bypassTextView = bypassTv
+        root.addArrangedSubview(bypassScroll)
+        bypassScroll.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
 
-        let saveBtn = NSButton(title: "Lưu cấu hình", target: self, action: #selector(applyChanges))
+        // Footer bar
+        let exportBtn = NSButton(title: "Xuất log ẩn danh", target: self, action: #selector(exportClicked))
+        exportBtn.bezelStyle = .rounded
+
+        let saved = NSTextField(labelWithString: "")
+        saved.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        saved.textColor = .systemGreen
+        self.savedLabel = saved
+
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+
+        let saveBtn = NSButton(title: "Lưu cấu hình", target: self, action: #selector(saveNow))
         saveBtn.bezelStyle = .rounded
-        saveBtn.frame = NSRect(x: 320, y: 16, width: 120, height: 30)
-        content.addSubview(saveBtn)
+        saveBtn.keyEquivalent = "\r"
 
-        let info = NSTextField(labelWithString: "~/Library/Application Support/EV/config.json")
-        info.frame = NSRect(x: 20, y: 20, width: 290, height: 18)
-        info.font = NSFont.systemFont(ofSize: 11)
-        info.textColor = .secondaryLabelColor
-        content.addSubview(info)
+        let footer = NSStackView(views: [exportBtn, saved, spacer, saveBtn])
+        footer.orientation = .horizontal
+        footer.alignment = .centerY
+        footer.spacing = 10
+        footer.translatesAutoresizingMaskIntoConstraints = false
+        root.addArrangedSubview(footer)
+        footer.widthAnchor.constraint(equalTo: root.widthAnchor, constant: -40).isActive = true
     }
 
-    @objc private func applyChanges() {
+    @objc private func exportClicked() {
+        onExportDiag?()
+        savedLabel?.stringValue = "Đã xuất Desktop"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.savedLabel?.stringValue = ""
+        }
+    }
+
+    @objc private func saveNow() {
         let method = UInt8(max(0, methodPopUp?.indexOfSelectedItem ?? 0))
-        let modern: UInt8 = (modernToneCheck?.state == .on) ? 1 : 0
-        let enabled = (enabledCheck?.state == .on)
+        let modern: UInt8 = (modernToneSwitch?.state == .on) ? 1 : 0
+        let enabled = (enabledSwitch?.state == .on)
         let hotkeys = ["ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
         let hkIdx = max(0, min(hotkeyPopUp?.indexOfSelectedItem ?? 0, hotkeys.count - 1))
         let hotkey = hotkeys[hkIdx]
@@ -157,5 +272,9 @@ final class EVPreferencesWindowController: NSWindowController {
             .filter { !$0.isEmpty }
 
         onSave?(method, modern, enabled, hotkey, macros, bypass)
+        savedLabel?.stringValue = "✓ Đã lưu"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            self?.savedLabel?.stringValue = ""
+        }
     }
 }
