@@ -383,6 +383,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if config.bypassApps.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }) {
             return Unmanaged.passUnretained(event)
         }
+        // Auto-detect browser-based Remote Desktop tabs (Chrome Remote Desktop, noVNC, Guacamole)
+        // when in default PassThroughToRemote mode so `0x2A` never leaks `\` over WebRTC.
+        if config.remoteMode == 0 && isBrowserRemoteTabActive() {
+            return Unmanaged.passUnretained(event)
+        }
         guard let h = handle else {
             return Unmanaged.passUnretained(event)
         }
@@ -415,13 +420,47 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func isBrowserRemoteTabActive() -> Bool {
+        let browsers = [
+            "com.google.Chrome",
+            "com.apple.Safari",
+            "company.thebrowser.Browser",
+            "com.brave.Browser",
+            "com.microsoft.edgemac",
+            "org.mozilla.firefox",
+        ]
+        guard browsers.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            return false
+        }
+        let appElem = AXUIElementCreateApplication(pid)
+        var winObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+              let winElem = winObj else {
+            return false
+        }
+        var titleObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(winElem as! AXUIElement, kAXTitleAttribute as CFString, &titleObj) == .success,
+              let title = titleObj as? String else {
+            return false
+        }
+        let lower = title.lowercased()
+        return lower.contains("chrome remote desktop")
+            || lower.contains("remotedesktop.google")
+            || lower.contains("novnc")
+            || lower.contains("guacamole")
+            || lower.contains("parsec")
+    }
+
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
         // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
         // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
         // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
         // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
+        // Pace multi-backspace & UTF-16 injection slightly so Chromium/Electron IPC never reorders
+        // synthetic backspaces against incoming physical keys (prevents `rồi` + fast key -> `ồiy`).
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        for _ in 0..<backspaces {
+        for i in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
                 down.flags = []
@@ -431,11 +470,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
+            if i + 1 < backspaces {
+                usleep(600)
+            }
         }
         if backspaces > 0 {
-            usleep(1500)
+            usleep(1800)
         }
-        for unit in text.utf16 {
+        let units = Array(text.utf16)
+        for (i, unit) in units.enumerated() {
             var ch = unit
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
@@ -447,6 +490,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
+            }
+            if i + 1 < units.count {
+                usleep(400)
             }
         }
     }

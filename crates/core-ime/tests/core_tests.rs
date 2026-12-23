@@ -111,10 +111,12 @@ fn golden_telex_core_qu_gi_and_tones() {
     assert_eq!(type_word(&mut eng, &focus, "cass"), "cas");
     assert_eq!(type_word(&mut eng, &focus, "passs"), "pass");
 
-    // Impossible Vietnamese multi-consonant codas Smart-Restore cleanly to English/code
+    // Impossible Vietnamese codas & vowel bigrams Smart-Restore cleanly to English/code
+    // (Note: `there` = `thể` and `here` = `hể` are valid Vietnamese Telex words, so they stay Vietnamese.)
     for eng_word in [
         "build", "world", "link", "push", "pull", "sync", "card", "font", "work", "disk", "html",
-        "yaml", "check", "click", "block", "stack",
+        "yaml", "check", "click", "block", "stack", "case", "base", "care", "read", "team", "near",
+        "house", "mouse", "out", "our", "group", "key", "they", "boy", "deploy",
     ] {
         assert_eq!(type_word(&mut eng, &focus, eng_word), eng_word);
     }

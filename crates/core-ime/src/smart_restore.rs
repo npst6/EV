@@ -7,7 +7,7 @@
 //! Smart Restore heuristics: detect English words, code identifiers, URLs,
 //! and impossible Vietnamese consonant clusters so the engine restores raw ASCII cleanly.
 
-use crate::tables::is_vietnamese_vowel;
+use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
 const NON_VIETNAMESE_LETTERS: [char; 4] = ['f', 'j', 'w', 'z'];
@@ -120,6 +120,39 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
                 return true;
             }
             if coda.len() >= 2 && !matches!(coda.as_str(), "ch" | "ng" | "nh") {
+                return true;
+            }
+        }
+    }
+
+    // 8. Impossible Vietnamese vowel bigrams (never occur in any Vietnamese syllable, even mid-typing):
+    //    `ae` (`case`, `base`, `care`), `ea` (`read`, `team`, `near`), `ee` (`here`, `there`),
+    //    `ou` (`house`, `mouse`, `out`, `our`, `group`), `ey` (`key`, `they`), `oy` (`boy`, `deploy`),
+    //    `ii`, `yy`, `iy`, `yi`, and plain `uu` (distinct from valid Vietnamese `ưu` = `UHorn + U`).
+    for (i, win) in lower_chars.windows(2).enumerate() {
+        if let (Some((b0, _, _)), Some((b1, _, _))) =
+            (decompose_vowel(win[0]), decompose_vowel(win[1]))
+        {
+            let a0 = b0.to_ascii_lower();
+            let a1 = b1.to_ascii_lower();
+            let preceded_by_u = i > 0
+                && decompose_vowel(lower_chars[i - 1])
+                    .is_some_and(|(pb, _, _)| matches!(pb, VowelBase::U | VowelBase::UHorn));
+            let impossible_pair =
+                matches!(
+                    (a0, a1),
+                    ('a', 'e')
+                        | ('e', 'a')
+                        | ('e', 'e')
+                        | ('e', 'y')
+                        | ('o', 'y')
+                        | ('i', 'i')
+                        | ('y', 'y')
+                        | ('i', 'y')
+                        | ('y', 'i')
+                ) || (a0 == 'o' && b0 != VowelBase::OHorn && !preceded_by_u && a1 == 'u')
+                    || (b0 == VowelBase::U && b1 == VowelBase::U);
+            if impossible_pair {
                 return true;
             }
         }
