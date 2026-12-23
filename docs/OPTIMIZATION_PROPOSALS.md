@@ -7,9 +7,9 @@
 |---|---|
 | Phiên bản mới nhất | `v0.9.5` |
 | Số tệp nguồn Rust (`crates/`) | `33` tệp |
-| Từ điển ngoại lệ Tiếng Anh (`O(log N)`) | `132` từ |
+| Từ điển ngoại lệ Tiếng Anh (`O(log N)`) | `2171` từ |
 | Ngữ liệu văn/thơ/từ láy Tiếng Việt | `36` câu kiểm chứng |
-| Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `82.0 KiB` |
+| Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `109.1 KiB` |
 | Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `2904.2 KiB` |
 
 ## 2. Top 3 đề xuất tối ưu ưu tiên tiếp theo

@@ -185,7 +185,17 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
-    // 9. Exact match against sorted offline English/tech exception table (O(log N), zero alloc)
+    false
+}
+
+/// Exact boundary-only lookup against the offline English/tech exception table (`O(log N)`).
+/// Checked only on word boundary (`Space`/punctuation) so English words like `tree`/`soon`
+/// never hijack valid Vietnamese prefixes like `treen` (`trên`) or `soong` (`sông`) mid-word.
+#[must_use]
+pub fn is_english_exception_word(raw_ascii: &str) -> bool {
+    if raw_ascii.len() < 2 || !raw_ascii.is_ascii() {
+        return false;
+    }
     let lower_raw = raw_ascii.to_ascii_lowercase();
     COMMON_EN_EXCEPTIONS
         .binary_search(&lower_raw.as_str())

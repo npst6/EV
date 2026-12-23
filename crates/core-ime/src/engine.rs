@@ -21,7 +21,7 @@ use ime_protocol::{
 
 use crate::autocorrect::autocorrect_vietnamese_word;
 use crate::dictionary::BoundedDictionary;
-use crate::smart_restore::should_smart_restore;
+use crate::smart_restore::{is_english_exception_word, should_smart_restore};
 use crate::tables::{
     compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
     toggle_d_stroke, Tone, VowelBase,
@@ -401,11 +401,17 @@ impl VietImeEngine {
             return ImeAction::PassThrough;
         }
 
-        // Macro expansion check on word boundary (offline bounded dictionary),
-        // followed by deterministic Vietnamese fast-typing auto-correction.
+        // 1. Macro expansion check on word boundary (offline bounded dictionary)
+        // 2. Boundary-only English exception restore (prevents prefix collisions like `tree` vs `trên`, `soon` vs `sông`)
+        // 3. Deterministic Vietnamese fast-typing auto-correction
         let mut final_text = self.rendered.clone();
         if let Some(expanded) = self.dictionary.lookup(&self.raw_ascii) {
             final_text = expanded.to_owned();
+        } else if self.config.smart_restore
+            && !self.reverted_raw
+            && is_english_exception_word(&self.raw_ascii)
+        {
+            final_text = self.raw_ascii.clone();
         } else if self.config.auto_correct && !self.reverted_raw {
             if let Some(corrected) = autocorrect_vietnamese_word(&final_text) {
                 final_text = corrected;

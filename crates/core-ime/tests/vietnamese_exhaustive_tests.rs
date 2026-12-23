@@ -292,13 +292,33 @@ fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
         );
     }
 
-    // High-frequency English/tech exceptions stay English, while Vietnamese final-tone spelling stays Vietnamese
+    // High-frequency English/tech exceptions restore cleanly on Space (never hijacking Vietnamese prefixes like `treen` -> `trên`, `soong` -> `sông`)
     for en in [
         "test", "host", "list", "post", "more", "core", "use", "user", "rust", "port", "sort",
-        "best", "rest", "last", "cost", "most", "true",
+        "best", "rest", "last", "cost", "most", "true", "tree", "soon",
     ] {
-        assert_eq!(type_telex(en, TonePlacement::Modern), en);
+        let mut eng = VietImeEngine::new(LayoutConfig::default());
+        let focus = FocusContext {
+            focus_epoch: 1,
+            app_id: "test.app".to_owned(),
+            class_name: "TestView".to_owned(),
+            commit_mode: CommitMode::Composition,
+            ..FocusContext::default()
+        };
+        let mut seq = 1u64;
+        for ch in en.chars() {
+            let _ = eng.process_event(&focus, &ev(seq, KeyCode::Char(ch)));
+            seq += 1;
+        }
+        let committed = eng.process_event(&focus, &ev(seq, KeyCode::Space));
+        let want = format!("{en} ");
+        assert!(
+            matches!(committed, ime_protocol::ImeAction::CommitComposition { ref text, .. } if text == &want),
+            "EN exception failed on Space for {en}: got {committed:?}"
+        );
     }
+    assert_eq!(type_telex("treen", TonePlacement::Modern), "trên");
+    assert_eq!(type_telex("soong", TonePlacement::Modern), "sông");
     assert_eq!(type_telex("tets", TonePlacement::Modern), "tét");
     assert_eq!(type_telex("hots", TonePlacement::Modern), "hót");
     assert_eq!(type_telex("lits", TonePlacement::Modern), "lít");
@@ -519,7 +539,25 @@ fn verify_vietnamese_literary_and_reduplicative_corpus_file() {
         );
         for (rw, ew) in raw_words.into_iter().zip(exp_words) {
             tested += 1;
-            let got = type_telex(rw, TonePlacement::Modern);
+            let mut eng = VietImeEngine::new(LayoutConfig::default());
+            let focus = FocusContext {
+                focus_epoch: 1,
+                app_id: "test.app".to_owned(),
+                class_name: "TestView".to_owned(),
+                commit_mode: CommitMode::Composition,
+                ..FocusContext::default()
+            };
+            let mut seq = 1u64;
+            for ch in rw.chars() {
+                let _ = eng.process_event(&focus, &ev(seq, KeyCode::Char(ch)));
+                seq += 1;
+            }
+            let got = match eng.process_event(&focus, &ev(seq, KeyCode::Space)) {
+                ime_protocol::ImeAction::CommitComposition { text, .. } => {
+                    text.trim_end_matches(' ').to_owned()
+                }
+                _ => eng.current_rendered().to_owned(),
+            };
             if got != ew {
                 failures.push(format!("{rw:?} => got {got:?}, expected {ew:?}"));
             }
