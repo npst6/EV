@@ -267,6 +267,34 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
+        let remoteParent = NSMenuItem(
+            title: config.remoteMode == 0
+                ? EVL10n.t(lang, vi: "Điều khiển từ xa: Nhường máy kia", en: "Remote: Yield to Host")
+                : EVL10n.t(lang, vi: "Điều khiển từ xa: Gõ từ máy này", en: "Remote: Type Locally"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let remoteSub = NSMenu(title: EVL10n.t(lang, vi: "Điều khiển từ xa", en: "Remote Desktop"))
+        let rmPass = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Nhường máy kia (máy kia bật Tiếng Việt)", en: "Yield to Host (remote IME active)"),
+            action: #selector(selectRemotePassThrough),
+            keyEquivalent: ""
+        )
+        rmPass.target = self
+        rmPass.state = config.remoteMode == 0 ? .on : .off
+        remoteSub.addItem(rmPass)
+
+        let rmLocal = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Gõ Tiếng Việt từ máy này (máy kia để Tiếng Anh)", en: "Type Vietnamese Locally (remote in English)"),
+            action: #selector(selectRemoteSafeCommit),
+            keyEquivalent: ""
+        )
+        rmLocal.target = self
+        rmLocal.state = config.remoteMode == 1 ? .on : .off
+        remoteSub.addItem(rmLocal)
+        remoteParent.submenu = remoteSub
+        menu.addItem(remoteParent)
+
         let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt EV…", en: "EV Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
@@ -330,8 +358,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         isRemoteBrowserCached = isBrowserRemoteTabActive()
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
+        notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
+    private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
         guard let h = handle else { return }
-        bundleId.withCString { bPtr in
+        let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
+        effectiveBundle.withCString { bPtr in
             "CGEventTap".withCString { cPtr in
                 _ = vietime_mac_focus_changed(h, bPtr, cPtr)
             }
@@ -372,7 +405,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let isRemote = self.queryBrowserRemoteTab(pid: pid)
             DispatchQueue.main.async {
                 if self.activeBundleId == bundle {
+                    let changed = (self.isRemoteBrowserCached != isRemote)
                     self.isRemoteBrowserCached = isRemote
+                    if changed {
+                        self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
+                    }
                 }
             }
         }
@@ -600,7 +637,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         case VIETIME_MAC_INSERT_TEXT:
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
+            if config.remoteMode == 1 && (isRemoteBrowserCached || isNativeRemoteBundle(activeBundleId)) {
+                injectRemoteSafeCommit(proxy: proxy, text: text)
+            } else {
+                injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
+            }
             return nil
         default:
             return Unmanaged.passUnretained(event)
@@ -762,6 +803,115 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.tapPostEvent(proxy)
             }
         }
+    }
+
+    private func isNativeRemoteBundle(_ bundleId: String) -> Bool {
+        let lower = bundleId.lowercased()
+        let kws = ["rustdesk", "anydesk", "teamviewer", "rdc", "vnc", "parsec", "splashtop", "nomachine", "moonlight", "screensharing", "todesk", "sunlogin", "utm", "vmware", "parallels", "virtualbox"]
+        return kws.contains { lower.contains($0) }
+    }
+
+    private func ansiKeyCodeForAscii(_ ch: Character) -> (UInt16, Bool)? {
+        let map: [Character: (UInt16, Bool)] = [
+            "a": (0x00, false), "s": (0x01, false), "d": (0x02, false), "f": (0x03, false),
+            "h": (0x04, false), "g": (0x05, false), "z": (0x06, false), "x": (0x07, false),
+            "c": (0x08, false), "v": (0x09, false), "b": (0x0B, false), "q": (0x0C, false),
+            "w": (0x0D, false), "e": (0x0E, false), "r": (0x0F, false), "y": (0x10, false),
+            "t": (0x11, false), "1": (0x12, false), "2": (0x13, false), "3": (0x14, false),
+            "4": (0x15, false), "6": (0x16, false), "5": (0x17, false), "=": (0x18, false),
+            "9": (0x19, false), "7": (0x1A, false), "-": (0x1B, false), "8": (0x1C, false),
+            "0": (0x1D, false), "]": (0x1E, false), "o": (0x1F, false), "u": (0x20, false),
+            "[": (0x21, false), "i": (0x22, false), "p": (0x23, false), "l": (0x25, false),
+            "j": (0x26, false), "'": (0x27, false), "k": (0x28, false), ";": (0x29, false),
+            "\\": (0x2A, false), ",": (0x2B, false), "/": (0x2C, false), "n": (0x2D, false),
+            "m": (0x2E, false), ".": (0x2F, false), "`": (0x32, false), " ": (0x31, false),
+            "\n": (0x24, false), "\t": (0x30, false),
+        ]
+        if let hit = map[ch] { return hit }
+        let lower = Character(ch.lowercased())
+        if lower != ch, let hit = map[lower] { return (hit.0, true) }
+        return nil
+    }
+
+    /// Sends completed Vietnamese words into Chrome Remote Desktop / VNC / RustDesk when the remote host
+    /// has NO Vietnamese IME (remoteMode == 1):
+    /// - Pure ASCII words use true ANSI virtual keycodes (never 0x2A `\`).
+    /// - Words containing Vietnamese Unicode diacritics commit atomically via Clipboard Sync + Ctrl+V
+    ///   and restore the user's previous clipboard after 180ms if untouched.
+    private func injectRemoteSafeCommit(proxy: CGEventTapProxy, text: String) {
+        guard !text.isEmpty else { return }
+        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
+        let isPureAscii = text.unicodeScalars.allSatisfy { $0.value < 128 }
+        if isPureAscii {
+            var allMapped = true
+            for ch in text {
+                guard let (vk, needShift) = ansiKeyCodeForAscii(ch) else {
+                    allMapped = false
+                    break
+                }
+                if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
+                   let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
+                    let f: CGEventFlags = needShift ? .maskShift : []
+                    down.flags = f
+                    up.flags = f
+                    down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    down.tapPostEvent(proxy)
+                    up.tapPostEvent(proxy)
+                }
+            }
+            if allMapped { return }
+        }
+
+        // Non-ASCII Vietnamese word: atomic clipboard paste (Ctrl+V for Windows/Linux remote targets)
+        let pb = NSPasteboard.general
+        let savedText = pb.string(forType: .string)
+        pb.clearContents()
+        pb.setString(text, forType: .string)
+        let expectedChangeCount = pb.changeCount
+
+        // Give Chrome Remote Desktop clipboard sync ~15ms, then send Ctrl+V (0x09 = kVK_ANSI_V)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
+            let pasteSrc = self?.eventSource ?? CGEventSource(stateID: .privateState)
+            if let down = CGEvent(keyboardEventSource: pasteSrc, virtualKey: 0x09, keyDown: true),
+               let up = CGEvent(keyboardEventSource: pasteSrc, virtualKey: 0x09, keyDown: false) {
+                down.flags = .maskControl
+                up.flags = .maskControl
+                down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                down.post(tap: .cghidEventTap)
+                up.post(tap: .cghidEventTap)
+            }
+            // Restore previous clipboard only if user didn't copy anything else in the meantime
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                if pb.changeCount == expectedChangeCount {
+                    pb.clearContents()
+                    if let prev = savedText {
+                        pb.setString(prev, forType: .string)
+                    }
+                }
+            }
+        }
+    }
+
+    @objc private func selectRemotePassThrough() {
+        config.remoteMode = 0
+        if let h = handle {
+            vietime_mac_set_remote_policy(h, 0)
+        }
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        config.save()
+        rebuildMenu()
+    }
+
+    @objc private func selectRemoteSafeCommit() {
+        config.remoteMode = 1
+        if let h = handle {
+            vietime_mac_set_remote_policy(h, 1)
+        }
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        config.save()
+        rebuildMenu()
     }
 
     @objc private func toggleVietnamese() {
