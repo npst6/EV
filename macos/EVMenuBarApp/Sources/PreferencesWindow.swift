@@ -814,6 +814,10 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let scroll = NSScrollView()
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.verticalScroller?.controlSize = .mini
         scroll.drawsBackground = false
         scroll.backgroundColor = .clear
         scroll.contentView.drawsBackground = false
@@ -852,6 +856,10 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let scroll = NSScrollView()
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = false
+        scroll.scrollerStyle = .overlay
+        scroll.autohidesScrollers = true
+        scroll.verticalScroller?.controlSize = .mini
         scroll.drawsBackground = false
         scroll.backgroundColor = .clear
         scroll.contentView.drawsBackground = false

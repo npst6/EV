@@ -393,6 +393,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func syncFocus(bundleId: String) {
+        // Ensure CGEventTap is immediately enabled on every app switch (0ms recovery from any OS disable)
+        if let tap = eventTap, !CGEvent.tapIsEnabled(tap: tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
         let switchedApp = (bundleId != activeBundleId)
         activeBundleId = bundleId
         isBrowserCached = isBrowserBundle(bundleId)
@@ -661,6 +665,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
+            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
             return Unmanaged.passUnretained(event)
         }
         if type == .flagsChanged {
@@ -938,13 +943,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.tapPostEvent(proxy)
             }
         }
-        if backspaces > 0 {
-            // Reliable Electron/Chromium IPC pacing: 320us single-backspace & 550us multi-backspace
-            // on Apple Silicon prevents Chromium renderers from dropping or reordering synthetic backspaces.
+        if backspaces >= 2 {
+            // Single backspace needs 0us sleep because tapPostEvent(proxy) is strictly FIFO;
+            // only multi-backspace (>1) adds a tiny 180us breath so Electron never reorders events
+            // and CGEventTap callback never stalls into tapDisabledByTimeout.
             #if arch(arm64)
-            let pacingUs: useconds_t = isLowPowerCached ? 700 : (backspaces == 1 ? 320 : 550)
+            let pacingUs: useconds_t = isLowPowerCached ? 400 : 180
             #else
-            let pacingUs: useconds_t = 700
+            let pacingUs: useconds_t = 400
             #endif
             usleep(pacingUs)
         }
