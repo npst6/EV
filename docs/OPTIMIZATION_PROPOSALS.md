@@ -1,17 +1,17 @@
-# Đề xuất Tối ưu & Tự học hỏi — EV (`v0.9.9`)
+# Đề xuất Tối ưu & Tự học hỏi — EV (`v0.9.10`)
 
 *Cập nhật tự động ngày 2026-12-24 bởi `scripts/project-audit.py`.*
 
 ## 1. Chỉ số sức khỏe hiện tại
 | Chỉ số | Giá trị đo được |
 |---|---|
-| Phiên bản mới nhất | `v0.9.9` |
+| Phiên bản mới nhất | `v0.9.10` |
 | Số tệp nguồn Rust (`crates/`) | `36` tệp |
 | Từ điển Tiếng Anh (`O(1)` Bloom Filter) | `176,634` từ (`215.6 KiB`) |
 | Âm tiết Tiếng Việt (`O(1)` Bloom Filter) | `20,760` âm tiết (`35.5 KiB`) |
 | Ngữ liệu văn/thơ/từ láy kiểm chứng | `219` câu kiểm chứng |
 | Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `332.9 KiB` |
-| Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `1046.1 KiB` |
+| Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `1047.3 KiB` |
 
 ## 2. Top 3 đề xuất tối ưu ưu tiên tiếp theo
 1. **Giữ quyền Accessibility cố định qua mọi bản build macOS (Chứng chỉ ký số ổn định):**
