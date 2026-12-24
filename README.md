@@ -1,44 +1,61 @@
+<div align="center">
+
+<img src="docs/favicon.png" alt="EV Logo" width="84" height="84" />
+
 # EV
 
+**Bộ gõ Tiếng Việt đa nền tảng viết bằng Rust — Siêu nhẹ, siêu nhanh, 100% Offline.**
+
 [![CI](https://github.com/npst6/EV/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/EV/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/npst6/EV?display_name=tag&color=e53935)](https://github.com/npst6/EV/releases/latest)
-[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](docs/legal/COPYRIGHT)
-[![Website](https://img.shields.io/badge/web-npst6.github.io%2FEV-success.svg)](https://npst6.github.io/EV/)
+[![Release](https://img.shields.io/github/v/release/npst6/EV?display_name=tag&color=007AFF)](https://github.com/npst6/EV/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
+[![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EV/)
 
-Bộ gõ tiếng Việt đa nền tảng viết bằng **Rust** (`zero-dependency` core, **100% offline**, không telemetry, không quảng cáo).
+[Tải bản mới nhất `v0.9.13`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
-- **Phiên bản mới nhất:** `v0.9.13` · [Tải bản phát hành](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WebAssembly)](https://npst6.github.io/EV/)
-- **Tác giả duy nhất:** [Nguyen Phuc Son Tung](docs/legal/AUTHORS.md) (`npst66@gmail.com`)
-- **Bản quyền:** Copyright © 2026 Nguyen Phuc Son Tung — Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE) ([COPYRIGHT](docs/legal/COPYRIGHT) · [NOTICE](docs/legal/NOTICE) · [CITATION.cff](docs/legal/CITATION.cff)).
+</div>
 
-## Cài đặt nhanh bằng 1 lệnh
+---
 
-### macOS (Apple Silicon / Intel)
-```bash
-curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash
-```
-Tự cài vào `/Applications/EV.app` và hiển thị ngay biểu tượng **V / E** trên thanh menu (hoặc tải [EV-macos-arm64.dmg](https://github.com/npst6/EV/releases/latest) kéo vào `Applications`).
+## Cài đặt nhanh (1 lệnh · Xác thực SHA-256)
 
-### Windows (PowerShell)
-```powershell
-irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex
-```
-Hoặc tải trực tiếp `EV-windows-x64.zip` từ [Releases](https://github.com/npst6/EV/releases/latest).
+| Nền tảng | Lệnh cài đặt tự động | Tải trực tiếp |
+|---|---|---|
+| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh \| bash` | [EV-macos-arm64.dmg](https://github.com/npst6/EV/releases/latest) |
+| **Windows** *(x64 · PowerShell)* | `irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 \| iex` | [EV-windows-x64.zip](https://github.com/npst6/EV/releases/latest) |
+| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh \| bash` | [.deb / .tar.gz](https://github.com/npst6/EV/releases/latest) |
 
-### Linux (x86_64)
-```bash
-curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash
-```
-Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://github.com/npst6/EV/releases/latest).
+> **macOS:** Tự cài vào `/Applications/EV.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
+> **Windows:** Tự tạo lối tắt Start Menu/Desktop có icon EV, chạy gọn dưới System Tray.
 
-## Tính năng chính
+---
 
-- **Kiểu gõ & Bảng mã:** Telex (mở rộng `w`/`]`→`ư`, `[`→`ơ`, hoàn tác `ww`/`aaa`/`eee`/`ooo`/`ddd`/`aww`/`oww`/`uww`), VNI, VIQR · đặt dấu kiểu mới (`hoà/khoẻ/thuý`) & kiểu cũ (`hòa/khỏe/thúy`) · chuyển mã Unicode ↔ TCVN3 ↔ VNI Windows.
-- **Snapshot Undo & Smart Restore:** Hoàn nguyên chính xác theo ngăn xếp snapshot; tự bảo toàn tiếng Anh, code, URL + phím `RevertRaw`.
-- **Chống xóa lan & xung đột:** Đồng bộ 2 chiều `focus_epoch + seq`, trần cứng `max_backspaces_cap`, tự nhận diện ứng dụng điều khiển từ xa (`SafeCommit`) và loại trừ theo từng ứng dụng.
-- **Bảo mật & Riêng tư tuyệt đối:** 100% offline, không quyền mạng, tự động `PassThrough` ở ô mật khẩu (`IsSecureEventInputEnabled` / `ES_PASSWORD` / `isSecureTextEntry`), `RedactedRingBuffer` ẩn ký tự, `BoundedDictionary` trần RAM cứng (`256 KiB` trên di động).
+## Điểm nổi bật
 
-## Kiến trúc Workspace (`8` crates)
+| Hạng mục | Chi tiết |
+|---|---|
+| **Gõ chuẩn xác & thông minh** | Telex mở rộng (`w`/`]`→`ư`, `[`→`ơ`, hoàn tác `ww`/`aaa`/`ddd`…), VNI, VIQR · đặt dấu kiểu mới (`hoà/khoẻ/thuý`) & kiểu cũ · từ điển `O(1)` Bloom Filter (**197.394 từ**, chỉ ~251 KiB) · Smart Restore tự bảo toàn tiếng Anh, URL, CLI/code (`--flag`, `$VAR`). |
+| **Chống đá nhau 2 bộ gõ (4 OS)** | Tự động nhận diện & nhường (`PassThrough` 0ms) khi điều khiển máy khác qua **Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC, Guacamole, Parsec** trên macOS, Windows, Linux và Android. |
+| **Siêu nhẹ & độ trễ cực thấp** | Lõi Rust `p99 < 50 µs/phím`, thích ứng phần cứng (`HardwareTuning`), chống giật phím giữ trong game (`WASD`), trần 50ms AX IPC chống treo khi trình duyệt đứng. |
+| **Bảo mật & Riêng tư tuyệt đối** | **100% Offline** (0 thư viện mạng, 0 telemetry), tự động `PassThrough` ở ô mật khẩu trên mọi OS, sao lưu nguyên tử `config.json.bak` (`0600`), nhật ký chẩn đoán `RedactedRingBuffer` che toàn bộ ký tự. |
+| **Giao diện & Công cụ** | Giao diện **Apple Tahoe Liquid Glass** (Sáng/Tối tự theo OS, song ngữ Việt/Anh), Gõ tắt (Macro), loại trừ theo ứng dụng, chuyển mã Clipboard **Unicode ↔ TCVN3 ↔ VNI**. |
+
+---
+
+## Phím tắt mặc định
+
+| Thao tác | macOS | Windows |
+|---|---|---|
+| Đổi Tiếng Việt `[V]` ↔ Tiếng Anh `[E]` | `Option + Z` *(tùy chỉnh được)* | `Alt + Z` |
+| Khôi phục từ gốc tiếng Anh (`RevertRaw`) | `Ctrl + Option + Z` | `Ctrl + Alt + Z` |
+| Xả bộ đệm tức thì (`Panic Reset`) | `Ctrl + Option + Esc` | `Ctrl + Alt + Esc` |
+
+---
+
+<details>
+<summary><strong>Kiến trúc Workspace (8 crates) & Build từ mã nguồn</strong></summary>
+
+### Các crate trong Workspace
 
 | Crate | Vai trò |
 |---|---|
@@ -51,14 +68,16 @@ Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://gith
 | `adapter-mobile` | Adapter iOS / Android (trần RAM cứng 256 KiB, không đòi Full Access) |
 | `ev-wasm` | Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline |
 
-## Build & Kiểm chứng từ mã nguồn
+### Kiểm chứng & Tự động hóa
 
 ```bash
-./scripts/verify.sh
-./scripts/mutate-core.sh
-./macos/EVMenuBarApp/build_menubar_app.sh
-./packaging/macos/build_dmg.sh
+python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn + 10 cổng verify
+./scripts/verify.sh                         # Kiểm tra 10 cổng CI cục bộ
+./scripts/mutate-core.sh                    # Kiểm thử đột biến lõi IME
+./macos/EVMenuBarApp/build_menubar_app.sh   # Build EV.app trên macOS
 ```
+
+</details>
 
 ## Bản phát hành gần đây
 
@@ -68,20 +87,13 @@ Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://gith
 - [`v0.9.8`](https://github.com/npst6/EV/releases/tag/v0.9.8) (2026-12-24)
 - [`v0.9.7`](https://github.com/npst6/EV/releases/tag/v0.9.7) (2026-12-24)
 
-## Ủng hộ tác giả (Donate)
+---
 
-Nếu **EV** giúp bạn gõ tiếng Việt mượt hơn mỗi ngày, bạn có thể mời tác giả một ly cà phê để duy trì và phát triển dự án mã nguồn mở này:
+<div align="center">
 
-- **Ngân hàng:** Cake by VPBank (Cake Bank)
-- **Số tài khoản:** `0964401998`
-- **Chủ tài khoản:** `NGUYEN PHUC SON TUNG`
+Phát triển bởi **[Nguyen Phuc Son Tung](docs/legal/AUTHORS.md)** (`npst66@gmail.com`)  
+Copyright © 2026 · Giấy phép nguồn mở kép **[MIT](LICENSE-MIT)** OR **[Apache-2.0](LICENSE-APACHE)** · [COPYRIGHT](docs/legal/COPYRIGHT) · [NOTICE](docs/legal/NOTICE) · [CITATION](docs/legal/CITATION.cff)
 
-<img src="https://img.vietqr.io/image/CAKE-0964401998-compact2.png?addInfo=Ung%20ho%20EV&accountName=NGUYEN%20PHUC%20SON%20TUNG" alt="VietQR Donate EV - Cake Bank 0964401998" width="220" />
-
-## Bản quyền & Pháp lý
-
-- [COPYRIGHT](docs/legal/COPYRIGHT) — Tuyên bố quyền tác giả đầy đủ (`Copyright © 2026 Nguyen Phuc Son Tung`)
-- [LICENSE-MIT](LICENSE-MIT) / [LICENSE-APACHE](LICENSE-APACHE) — Giấy phép mã nguồn mở kép `MIT OR Apache-2.0`
-- [NOTICE](docs/legal/NOTICE) · [AUTHORS.md](docs/legal/AUTHORS.md) · [CITATION.cff](docs/legal/CITATION.cff) · [SECURITY.md](.github/SECURITY.md)
+</div>
 
 <!-- Auto-generated by scripts/update-readme.py -->
