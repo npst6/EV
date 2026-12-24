@@ -58,3 +58,9 @@ Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu
 - **MỌI lỗi đã từng xảy ra và được sửa** PHẢI được ghi ngay 1 dòng vào `docs/LESSONS.md` (Ngày · Triệu chứng · Nguyên nhân gốc · Cách sửa & Cổng chặn).
 - **Không được chỉ sửa bằng miệng:** Mỗi lỗi nghiêm trọng phải có ít nhất 1 test hồi quy (unit/integration/exhaust) hoặc 1 kiểm tra tự động trong **Gate 10 (`scripts/verify.sh`)** để đảm bảo không bao giờ tái phạm.
 - **Mọi AI trước khi sửa code** BẮT BUỘC đọc `docs/LESSONS.md` để không lặp lại bất kỳ sai lầm cũ nào.
+
+### 13. Luật Báo Cáo Nhược Điểm & Vấn Đề Phải Kèm Đề Xuất Xử Lý Có Phản Biện
+- **MỌI lần liệt kê nhược điểm, lỗi hoặc vấn đề** trong dự án BẮT BUỘC đi kèm ngay bên dưới từng mục:
+  1. **Đề xuất cách xử lý cụ thể** (nên làm hay cố tình không làm / trì hoãn).
+  2. **Tư duy phản biện & giải thích lý do** (tại sao chọn hướng đó, rủi ro nếu làm vội hoặc làm sai hướng, đánh đổi về độ ổn định/hiệu năng/chi phí bảo trì).
+- Tuyệt đối không chỉ liệt kê vấn đề suông rồi bỏ lửng cho người dùng tự đoán hướng giải quyết.

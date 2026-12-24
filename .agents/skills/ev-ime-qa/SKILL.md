@@ -27,3 +27,6 @@ Khi sửa `crates/core-ime/**`, `crates/adapter-*/**`, `macos/EVMenuBarApp/**`, 
 
 ### 4. UI & Website
 - Ô chọn gọn ôm nội dung (`sizeToFit()` + `.required` horizontal hugging), `scroll-margin-top` cho mọi mục neo, ẩn scrollbar thô trên khối CLI, tôn trọng `prefers-reduced-motion`, văn phong tự nhiên 100% tiếng Việt/Anh.
+
+### 5. Quy tắc báo cáo nhược điểm & vấn đề (Bắt buộc)
+- Mọi khi liệt kê nhược điểm hoặc bất kỳ vấn đề nào đều PHẢI kèm **đề xuất xử lý cụ thể + phản biện & giải thích lý do** (vì sao chọn hướng đó, đánh đổi là gì, rủi ro nếu làm vội) — tuyệt đối không liệt kê suông.
