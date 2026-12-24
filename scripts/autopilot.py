@@ -106,12 +106,17 @@ def auto_heal() -> list[str]:
         if res.returncode == 0:
             actions.append("Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)")
 
-    # 4. Sync README.md & CITATION.cff
+    # 4. Sync README.md, CITATION.cff & CHANGELOG.md
     sync_script = ROOT / "scripts/update-readme.py"
     if sync_script.exists():
         res = run_cmd([sys.executable, str(sync_script)])
         if res.returncode == 0:
             actions.append("Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`")
+    changelog_script = ROOT / "scripts/update-changelog.py"
+    if changelog_script.exists():
+        res = run_cmd([sys.executable, str(changelog_script)])
+        if res.returncode == 0:
+            actions.append("Đã sinh tự động `CHANGELOG.md` từ Git tags")
 
     return actions
 
