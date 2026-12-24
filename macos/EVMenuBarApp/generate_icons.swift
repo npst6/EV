@@ -46,7 +46,7 @@ func renderScaled(px: Int) -> Data? {
     return rep.representation(using: .png, properties: [:])
 }
 
-// Full Retina iconset up to 512px (instant native Spotlight/Launchpad icon without upscaling)
+// Lean Retina iconset up to 256px (crisp on Finder/Dock/Spotlight while cutting AppIcon.icns ~65%)
 let specs: [(String, Int)] = [
     ("icon_16x16.png", 16),
     ("icon_16x16@2x.png", 32),
@@ -54,8 +54,6 @@ let specs: [(String, Int)] = [
     ("icon_32x32@2x.png", 64),
     ("icon_128x128.png", 128),
     ("icon_128x128@2x.png", 256),
-    ("icon_256x256.png", 256),
-    ("icon_256x256@2x.png", 512),
 ]
 
 for (name, px) in specs {
