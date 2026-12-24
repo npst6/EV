@@ -115,6 +115,24 @@ private struct EVMenuConfig: Codable {
     }
 }
 
+/// Khóa cho mượn ưu tiên: luồng chính giữ khóa lúc máy quá tải thì được đẩy lên bằng luồng bắt phím.
+/// NSLock không có tính chất này.
+final class PriorityLock {
+    private let raw: os_unfair_lock_t = {
+        let pointer = os_unfair_lock_t.allocate(capacity: 1)
+        pointer.initialize(to: os_unfair_lock())
+        return pointer
+    }()
+
+    func lock() { os_unfair_lock_lock(raw) }
+    func unlock() { os_unfair_lock_unlock(raw) }
+
+    deinit {
+        raw.deinitialize(count: 1)
+        raw.deallocate()
+    }
+}
+
 final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private enum ToggleHotkeyKind: UInt8 {
         case ctrlShift = 0
@@ -154,8 +172,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private var statusItem: NSStatusItem?
     private var handle: OpaquePointer?
-    private let engineLock = NSLock()
-    private let tapStateLock = NSLock()
+    private let engineLock = PriorityLock()
+    private let tapStateLock = PriorityLock()
+    /// Bộ nghe phụ: thấy phím lọt qua lúc bộ bắt phím chính bị macOS ngắt.
+    private var listenTap: CFMachPort?
     private var tapState = TapStateSnapshot()
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
@@ -312,6 +332,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             NSEvent.removeMonitor(monitor)
         }
         if let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+        }
+        if let tap = listenTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
         if let rl = tapRunLoop {
@@ -930,6 +953,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.tapRunLoop = rl
             CFRunLoopAddSource(rl, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
+            Self.makeThreadRealtime()
+            self.startListenTap(on: rl)
             self.startKeepingWarm(on: rl)
             CFRunLoopRun()
         }
@@ -1007,6 +1032,68 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return result
     }
 
+    /// Xử lý một phím chỉ mất chưa tới một mili giây nhưng không được phép trễ: xếp cùng hạng với luồng
+    /// âm thanh để máy tải nặng vẫn được chạy ngay. Hỏng thì vẫn giữ mức ưu tiên cũ.
+    private static func makeThreadRealtime() {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        guard base.numer > 0 else { return }
+        let ticksPerMs = 1_000_000 * Double(base.denom) / Double(base.numer)
+        var policy = thread_time_constraint_policy_data_t(
+            period: 0,
+            computation: UInt32(2 * ticksPerMs),
+            constraint: UInt32(10 * ticksPerMs),
+            preemptible: 1
+        )
+        let count = MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size
+        withUnsafeMutablePointer(to: &policy) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: count) {
+                _ = thread_policy_set(
+                    pthread_mach_thread_np(pthread_self()),
+                    thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY),
+                    $0,
+                    mach_msg_type_number_t(count)
+                )
+            }
+        }
+    }
+
+    /// Nhật ký 25/12/2026: macOS ngắt bộ bắt phím mà không gửi báo, bộ canh 3 giây để lọt cả câu chữ
+    /// thô. Bộ nghe này chỉ xem, không chặn phím, nên phím đầu tiên lọt qua là bật lại được ngay.
+    private func startListenTap(on loop: CFRunLoop?) {
+        let tap = CGEvent.tapCreate(
+            tap: .cgAnnotatedSessionEventTap,
+            place: .tailAppendEventTap,
+            options: .listenOnly,
+            eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
+            callback: { _, type, event, userInfo in
+                if let userInfo = userInfo {
+                    let delegate = Unmanaged<EVMenuBarAppDelegate>.fromOpaque(userInfo).takeUnretainedValue()
+                    if type != .keyDown, let own = delegate.listenTap {
+                        CGEvent.tapEnable(tap: own, enable: true)
+                    }
+                    delegate.reviveTapIfDisabled()
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        )
+        guard let tap = tap else { return }
+        listenTap = tap
+        CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    /// Chỉ gọi trên luồng bắt phím.
+    private func reviveTapIfDisabled() {
+        guard let tap = eventTap, !CGEvent.tapIsEnabled(tap: tap), AXIsProcessTrusted() else { return }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        // Phím đã lọt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
+        let snap = readTapState()
+        notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+        logEvent("tap-bi-tat-bat-lai-ngay")
+    }
+
     /// Máy thiếu RAM thì macOS đẩy app ít chạy ra ổ cứng; phím kế tiếp phải chờ nạp lại. Đo 25/12/2026:
     /// 20,2 / 21,2 MB của EnVi nằm ngoài RAM lúc người dùng gõ ra chữ thô. Mỗi 2 giây gõ thử một câu
     /// cố định trên bộ lõi phụ, ngay luồng bắt phím, để đường xử lý phím không bị đẩy ra.
@@ -1014,7 +1101,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         warmHandle = vietime_mac_new(0, 1)
         if let h = warmHandle { vietime_mac_set_legacy_mode(h, 1) }
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 2, 2, 0, 0) { [weak self] _ in
-            guard let self = self, let h = self.warmHandle else { return }
+            guard let self = self else { return }
+            self.reviveTapIfDisabled()
+            guard let h = self.warmHandle else { return }
             for scalar in "nguwowfi ddawngj test ".unicodeScalars {
                 let res = vietime_mac_handle_key(h, scalar == " " ? 49 : 0, 0, scalar.value, 0, 0, 0)
                 if res.text_utf8 != nil { vietime_mac_free_string(res.text_utf8) }
