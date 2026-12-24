@@ -646,7 +646,7 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.7 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.8 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>

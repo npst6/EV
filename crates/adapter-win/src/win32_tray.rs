@@ -777,7 +777,7 @@ mod win32_impl {
                 continue;
             }
             let mut buf = [0u16; 2];
-            for &unit in ch.encode_utf16(&mut buf) {
+            for unit in ch.encode_utf16(&mut buf).iter().copied() {
                 inputs.push(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
