@@ -14,8 +14,9 @@ use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 /// Exact high-frequency English/tech words that take priority on word boundary even if
 /// their Telex rendering happens to resemble a rare Vietnamese syllable (e.g., `host`/`hót`).
 const EXACT_EN_PRIORITY: &[&str] = &[
-    "best", "core", "cost", "host", "last", "list", "more", "most", "port", "post", "rest", "rust",
-    "soon", "sort", "test", "tree", "true", "use", "user",
+    "aws", "best", "core", "cost", "css", "for", "git", "host", "jsx", "jwt", "last", "list",
+    "more", "most", "port", "post", "raw", "rest", "rust", "soon", "sort", "sql", "ssh", "test",
+    "tree", "true", "tsx", "use", "user", "var",
 ];
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
@@ -34,7 +35,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         return false;
     }
 
-    // 1. URL / email / file path / code symbols
+    // 1. URL / email / file path / CLI flags / code symbols
     // Check `rendered` for `.` so VIQR nặng tone (`.`, e.g. `Vie^t.` -> `Việt`) is never false-restored.
     if raw_ascii.contains("://")
         || raw_ascii.contains('@')
@@ -42,6 +43,9 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         || rendered.contains('.')
         || raw_ascii.contains('/')
         || raw_ascii.contains('\\')
+        || raw_ascii.starts_with("--")
+        || raw_ascii.starts_with('$')
+        || raw_ascii.starts_with('~')
     {
         return true;
     }

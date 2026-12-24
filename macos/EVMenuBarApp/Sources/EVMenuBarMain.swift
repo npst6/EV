@@ -61,12 +61,23 @@ private struct EVMenuConfig: Codable {
         return base.appendingPathComponent("EV", isDirectory: true).appendingPathComponent("config.json")
     }
 
+    static var backupFileURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("config.json.bak")
+    }
+
     static func load() -> EVMenuConfig {
-        guard let data = try? Data(contentsOf: fileURL),
-              let decoded = try? JSONDecoder().decode(EVMenuConfig.self, from: data) else {
-            return EVMenuConfig()
+        if let data = try? Data(contentsOf: fileURL),
+           !data.isEmpty,
+           let decoded = try? JSONDecoder().decode(EVMenuConfig.self, from: data) {
+            return decoded
         }
-        return decoded
+        // Auto-recover from config.json.bak if primary config.json was corrupted / 0-byte on power loss
+        if let bakData = try? Data(contentsOf: backupFileURL),
+           !bakData.isEmpty,
+           let recovered = try? JSONDecoder().decode(EVMenuConfig.self, from: bakData) {
+            return recovered
+        }
+        return EVMenuConfig()
     }
 
     private static let ioQueue = DispatchQueue(label: "io.github.npst6.ev.config-io", qos: .utility)
@@ -74,12 +85,18 @@ private struct EVMenuConfig: Codable {
     func save() {
         let snapshot = self
         Self.ioQueue.async {
+            let fm = FileManager.default
             let dir = Self.fileURL.deletingLastPathComponent()
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            if let data = try? JSONEncoder().encode(snapshot) {
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(snapshot), !data.isEmpty {
+                // Keep a rolling 0600 backup of the previous valid config before atomic overwrite
+                if let prev = try? Data(contentsOf: Self.fileURL), !prev.isEmpty {
+                    try? prev.write(to: Self.backupFileURL, options: .atomic)
+                    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.backupFileURL.path)
+                }
                 try? data.write(to: Self.fileURL, options: .atomic)
                 // Enforce owner-only 0600 permissions for local privacy (macros & app list)
-                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
             }
         }
     }
@@ -110,6 +127,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isDrainingRemotePaste: Bool = false
     private var savedClipboardSnapshot: [[NSPasteboard.PasteboardType: Data]]?
     private var remotePasteExpectedChangeCount: Int = -1
+    private var isUpdating: Bool = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Single-instance guard: never allow two CGEventTap hooks to run simultaneously.
@@ -638,6 +656,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
 
+        // Instant Panic Reset (Ctrl+Option+Esc): drain remote paste queue, restore clipboard, reset Rust engine
+        if isCtrl && isOpt && !isCmd && keyCode == 53 {
+            DispatchQueue.main.async { [weak self] in self?.panicResetAll() }
+            return nil
+        }
+
         if !config.vietnameseEnabled {
             return Unmanaged.passUnretained(event)
         }
@@ -665,10 +689,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isOpt { nsMods |= (1 << 19) }
         if isCmd { nsMods |= (1 << 20) }
 
-        // Smooth 60fps deletion: holding Backspace (auto-repeat) resets word buffer and passes straight through.
-        if keyCode == 51 && event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+        // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
+        // resets the composing word cleanly and passes straight through without mutating held keys.
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
             activeBundleId.withCString { bPtr in
-                "AutoRepeatBackspace".withCString { cPtr in
+                "AutoRepeatKey".withCString { cPtr in
                     _ = vietime_mac_focus_changed(h, bPtr, cPtr)
                 }
             }
@@ -1216,14 +1241,66 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }.resume()
     }
 
+    private func panicResetAll() {
+        pendingCtrlShiftToggle = false
+        remotePasteQueue.removeAll()
+        remoteTrailingKeys.removeAll()
+        if let snap = savedClipboardSnapshot {
+            let pb = NSPasteboard.general
+            if pb.changeCount == remotePasteExpectedChangeCount {
+                restorePasteboard(pb, snapshot: snap)
+            }
+            savedClipboardSnapshot = nil
+        }
+        isDrainingRemotePaste = false
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
     private func runAutoUpdateInstaller() {
+        guard !isUpdating else { return }
+        isUpdating = true
+        let lang = config.uiLanguage
+        prefsWindow?.setUpdateStatus(
+            EVL10n.t(lang, vi: "Đang tải & xác thực SHA-256…", en: "Downloading & verifying SHA-256…"),
+            isBusy: true,
+            color: .systemBlue
+        )
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         proc.arguments = [
             "-c",
             "curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash"
         ]
-        try? proc.run()
+        proc.terminationHandler = { [weak self] p in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.isUpdating = false
+                let curLang = self.config.uiLanguage
+                if p.terminationStatus == 0 {
+                    self.prefsWindow?.setUpdateStatus(
+                        EVL10n.t(curLang, vi: "✓ Đã cập nhật EV thành công", en: "✓ EV updated successfully"),
+                        isBusy: false,
+                        color: .systemGreen
+                    )
+                } else {
+                    self.prefsWindow?.setUpdateStatus(
+                        EVL10n.t(curLang, vi: "⚠ Lỗi tải hoặc sai SHA-256 (bản cũ vẫn an toàn)", en: "⚠ Download or SHA-256 error (current version safe)"),
+                        isBusy: false,
+                        color: .systemOrange
+                    )
+                }
+            }
+        }
+        do {
+            try proc.run()
+        } catch {
+            isUpdating = false
+            prefsWindow?.setUpdateStatus(
+                EVL10n.t(lang, vi: "⚠ Không khởi chạy được trình cập nhật", en: "⚠ Failed to launch updater"),
+                isBusy: false,
+                color: .systemOrange
+            )
+        }
     }
 
     @objc private func openPreferences() {
