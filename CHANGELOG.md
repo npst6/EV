@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.14](https://github.com/npst6/VnKey/releases/tag/v1.0.14) — 2026-12-24
+
+- feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
+
 ## [v1.0.13](https://github.com/npst6/VnKey/releases/tag/v1.0.13) — 2026-12-24
 
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
@@ -93,9 +97,6 @@
 ## [v0.9.20](https://github.com/npst6/VnKey/releases/tag/v0.9.20) — 2026-12-24
 
 - Phát hành EV v0.9.20: giải mã VK_PACKET (0xE7) & fallback ANSI trên Windows để gõ tiếng Việt 100% trên máy Windows bị điều khiển từ xa (`2f26e65`)
-
-## [v0.9.19](https://github.com/npst6/VnKey/releases/tag/v0.9.19) — 2026-12-24
-
 - Phát hành EV v0.9.19: sửa toàn bộ lỗi bảng Cài đặt Windows (-STA/Hidden, mở lại icon bật Cài đặt, tìm đúng Program Files, lưu JSON sạch, update ngầm) (`61401fa`)
 - Phát hành EV v0.9.18: thêm icon khay hệ thống V đỏ / E xanh trên Windows và ghi nhớ tab Remote Desktop chống xung đột Win->Mac (`029e4aa`)
 - Phát hành EV v0.9.17: sửa triệt để gõ từ Windows sang Mac (fallback keyCode khi unicodeString rỗng) và sửa lỗi mất chữ đúp ee/dd/aa/oo/uu trên Windows (`83ec436`)
@@ -107,4 +108,3 @@
 - Tạo 3 skill chuyên biệt cho dự án EV (ev-autopilot, ev-release, ev-ime-qa) (`4bd8568`)
 - Bật Swatinem/rust-cache cho GitHub Pages và Nightly Mutation CI (`dd4e1a8`)
 - Tối ưu tốc độ test local (verify.sh --fast + 5 lá chắn mới) & bật rust-cache cho Release CI (`47de9b7`)
-- Sửa toàn bộ lỗi nhỏ nhất (Ctrl+Opt+Z/B macOS, Gế->Ghế + luật c/k, TIS detector, IBus 50ms select, Win High-DPI, iOS 123/V-E, WASM cache-bust) (`d1f95c2`)
