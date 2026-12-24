@@ -25,7 +25,7 @@ pub fn is_valid_vietnamese_syllable(word: &str) -> bool {
     if word.is_empty() || VN_BLOOM_BITS.is_empty() {
         return false;
     }
-    let lower = word.to_lowercase();
+    let lower = crate::tables::vn_to_lower(word);
     let num_bits = (VN_BLOOM_BITS.len() as u64) * 8;
     let h1 = fnv1a_64(lower.as_bytes(), 0xcbf2_9ce4_8422_2325);
     let h2 = fnv1a_64(lower.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;

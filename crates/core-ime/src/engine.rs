@@ -24,7 +24,7 @@ use crate::dictionary::BoundedDictionary;
 use crate::smart_restore::{is_english_exception_word, should_smart_restore};
 use crate::tables::{
     compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
-    toggle_d_stroke, Tone, VowelBase,
+    toggle_d_stroke, vn_to_lower, Tone, VowelBase,
 };
 
 /// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
@@ -544,7 +544,7 @@ impl VietImeEngine {
             'j' => Tone::Dot,
             _ => return false,
         };
-        let lower = self.rendered.to_lowercase();
+        let lower = vn_to_lower(&self.rendered);
         let is_ooc = lower.ends_with("ooc") && matches!(tone, Tone::Acute | Tone::Dot);
         let is_oong = lower.ends_with("oong");
         if !is_ooc && !is_oong {

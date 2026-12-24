@@ -9,11 +9,11 @@
 //! Only operates on words that already carry Vietnamese diacritics (`!word.is_ascii()`)
 //! so English words, code identifiers, and URLs are never altered.
 
-use crate::tables::{decompose_vowel, Tone};
+use crate::tables::{decompose_vowel, is_vn_alpha, is_vn_upper, vn_to_lower_char, Tone};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
 fn match_case(template: char, lower_target: char) -> char {
-    if template.is_uppercase() {
+    if is_vn_upper(template) {
         lower_target.to_ascii_uppercase()
     } else {
         lower_target
@@ -34,7 +34,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     if word.len() < 2 || word.is_ascii() {
         return None;
     }
-    if !word.chars().all(char::is_alphabetic) {
+    if !word.chars().all(is_vn_alpha) {
         return None;
     }
     // Never touch any syllable that is already a valid Vietnamese dictionary syllable!
@@ -47,7 +47,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     // Pass 1 & 2: collapse consecutive identical chars & diacritic vowel + plain same-base vowel.
     for ch in word.chars() {
         if let Some(&prev) = chars.last() {
-            if prev.to_lowercase().eq(ch.to_lowercase()) {
+            if vn_to_lower_char(prev) == vn_to_lower_char(ch) {
                 continue;
             }
             if let (Some((pb, _, _)), Some((cb, ct, _))) =

@@ -157,6 +157,60 @@ pub fn is_vietnamese_vowel(ch: char) -> bool {
     decompose_vowel(ch).is_some()
 }
 
+/// Fast, zero-table alphabetic check for ASCII + Vietnamese letters (avoids pulling ~100KB std Unicode tables).
+#[inline]
+#[must_use]
+pub fn is_vn_alpha(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || matches!(ch, 'đ' | 'Đ') || decompose_vowel(ch).is_some()
+}
+
+/// Fast, zero-table uppercase check for ASCII + Vietnamese letters.
+#[inline]
+#[must_use]
+pub fn is_vn_upper(ch: char) -> bool {
+    ch.is_ascii_uppercase() || ch == 'Đ' || decompose_vowel(ch).is_some_and(|(_, _, u)| u)
+}
+
+/// Fast, zero-table lowercase conversion for ASCII + Vietnamese letters.
+#[inline]
+#[must_use]
+pub fn vn_to_lower_char(ch: char) -> char {
+    if ch.is_ascii() {
+        ch.to_ascii_lowercase()
+    } else if ch == 'Đ' {
+        'đ'
+    } else if let Some((b, t, true)) = decompose_vowel(ch) {
+        compose_vowel(b, t, false)
+    } else {
+        ch
+    }
+}
+
+/// Fast, zero-table uppercase conversion for ASCII + Vietnamese letters.
+#[inline]
+#[must_use]
+pub fn vn_to_upper_char(ch: char) -> char {
+    if ch.is_ascii() {
+        ch.to_ascii_uppercase()
+    } else if ch == 'đ' {
+        'Đ'
+    } else if let Some((b, t, false)) = decompose_vowel(ch) {
+        compose_vowel(b, t, true)
+    } else {
+        ch
+    }
+}
+
+#[must_use]
+pub fn vn_to_lower(s: &str) -> String {
+    s.chars().map(vn_to_lower_char).collect()
+}
+
+#[must_use]
+pub fn vn_to_upper(s: &str) -> String {
+    s.chars().map(vn_to_upper_char).collect()
+}
+
 /// Find the indices of nucleus vowels in `chars`, accurately handling `qu` and `gi` onsets.
 ///
 /// Examples:

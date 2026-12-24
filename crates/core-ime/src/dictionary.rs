@@ -9,6 +9,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::tables::{is_vn_alpha, is_vn_upper, vn_to_lower, vn_to_upper, vn_to_upper_char};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DictError {
     MemoryLimitExceeded,
@@ -77,7 +79,7 @@ impl BoundedDictionary {
         if let Some(v) = self.entries.get(key) {
             return Some(v.as_str());
         }
-        let lower = key.to_lowercase();
+        let lower = vn_to_lower(key);
         self.entries.get(&lower).map(String::as_str)
     }
 
@@ -87,26 +89,21 @@ impl BoundedDictionary {
         if let Some(exact) = self.entries.get(key) {
             return Some(exact.clone());
         }
-        let lower = key.to_lowercase();
+        let lower = vn_to_lower(key);
         let val = self.entries.get(&lower)?;
         let mut chars = key.chars();
-        let first_upper = chars.next().is_some_and(char::is_uppercase);
+        let first_upper = chars.next().is_some_and(is_vn_upper);
         let all_upper = first_upper
-            && key.chars().filter(|c| c.is_alphabetic()).count() >= 2
-            && key
-                .chars()
-                .filter(|c| c.is_alphabetic())
-                .all(char::is_uppercase);
+            && key.chars().filter(|&c| is_vn_alpha(c)).count() >= 2
+            && key.chars().filter(|&c| is_vn_alpha(c)).all(is_vn_upper);
         if all_upper {
-            Some(val.to_uppercase())
+            Some(vn_to_upper(val))
         } else if first_upper {
             let mut vchars = val.chars();
             match vchars.next() {
                 Some(first) => {
                     let mut out = String::with_capacity(val.len());
-                    for uc in first.to_uppercase() {
-                        out.push(uc);
-                    }
+                    out.push(vn_to_upper_char(first));
                     out.push_str(vchars.as_str());
                     Some(out)
                 }

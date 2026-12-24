@@ -237,7 +237,7 @@ def sync_vietnamese_dictionary() -> int:
         "    if word.is_empty() || VN_BLOOM_BITS.is_empty() {\n"
         "        return false;\n"
         "    }\n"
-        "    let lower = word.to_lowercase();\n"
+        "    let lower = crate::tables::vn_to_lower(word);\n"
         "    let num_bits = (VN_BLOOM_BITS.len() as u64) * 8;\n"
         "    let h1 = fnv1a_64(lower.as_bytes(), 0xcbf2_9ce4_8422_2325);\n"
         "    let h2 = fnv1a_64(lower.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;\n"

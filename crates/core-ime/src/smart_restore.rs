@@ -8,7 +8,7 @@
 //! and impossible Vietnamese consonant clusters so the engine restores raw ASCII cleanly.
 
 use crate::en_dict_generated::is_common_english_exception;
-use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
+use crate::tables::{decompose_vowel, is_vietnamese_vowel, is_vn_alpha, vn_to_lower, VowelBase};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
 /// Exact high-frequency English/tech words that take priority on word boundary when typed
@@ -62,11 +62,11 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
             return true;
         }
     }
-    if rendered.chars().any(|c| c.is_ascii_digit()) && rendered.chars().any(char::is_alphabetic) {
+    if rendered.chars().any(|c| c.is_ascii_digit()) && rendered.chars().any(is_vn_alpha) {
         return true;
     }
 
-    let lower_rendered = rendered.to_lowercase();
+    let lower_rendered = vn_to_lower(rendered);
     // 3. Rendered syllable still contains `f`, `j`, `w`, `z`
     if lower_rendered
         .chars()
@@ -87,7 +87,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     let mut cons_run = 0usize;
     let mut run_buf = String::new();
     for ch in lower_rendered.chars() {
-        if ch.is_alphabetic() && !is_vietnamese_vowel(ch) {
+        if is_vn_alpha(ch) && !is_vietnamese_vowel(ch) {
             cons_run += 1;
             run_buf.push(ch);
             if cons_run >= 3 && run_buf != "ngh" {
@@ -112,7 +112,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
                 in_vowel_group = true;
             }
             last_vowel_pos = Some(idx);
-        } else if ch.is_alphabetic() {
+        } else if is_vn_alpha(ch) {
             in_vowel_group = false;
         }
     }
@@ -129,7 +129,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         let coda: String = lower_chars[v_end + 1..]
             .iter()
             .copied()
-            .filter(|c| c.is_alphabetic())
+            .filter(|&c| is_vn_alpha(c))
             .collect();
         let has_vn_diacritic = !rendered.is_ascii();
         let lower_raw_tail = raw_ascii.to_ascii_lowercase();

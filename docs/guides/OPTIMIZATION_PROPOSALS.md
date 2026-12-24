@@ -10,7 +10,7 @@
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `35` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `51.2 KiB` | ≤ 300 KiB |
-| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `142.0 KiB` | ≤ 450 KiB |
+| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `124.7 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
