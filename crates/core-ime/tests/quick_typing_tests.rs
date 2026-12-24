@@ -7,9 +7,14 @@ fn run(config: LayoutConfig, keys: &str) -> String {
     drive(VietImeEngine::new(config), keys)
 }
 
-fn drive(mut engine: VietImeEngine, keys: &str) -> String {
+fn drive(engine: VietImeEngine, keys: &str) -> String {
+    drive_in("", engine, keys)
+}
+
+fn drive_in(app_id: &str, mut engine: VietImeEngine, keys: &str) -> String {
     let focus = FocusContext {
         focus_epoch: 1,
+        app_id: app_id.to_owned(),
         commit_mode: CommitMode::LegacyInject,
         ..FocusContext::default()
     };
@@ -92,4 +97,35 @@ fn macros_only_mode_types_literally_but_still_expands() {
         macros_only("vn tieengs vieetj, vn<<n "),
         "Việt Nam tieengs vieetj, n "
     );
+}
+
+/// Chủ dự án chốt 25/12/2026: cùng một app vừa chat vừa viết code. Câu đang có chữ Việt thì ra "vả",
+/// dòng code thì giữ `var`; ngoài trình soạn code luôn ra "vả".
+#[test]
+fn var_follows_the_line_being_typed() {
+    let typed_in =
+        |app: &str, keys: &str| drive_in(app, VietImeEngine::new(LayoutConfig::default()), keys);
+    let editors = [
+        "com.microsoft.VSCode",
+        "com.google.antigravity-ide",
+        "com.apple.dt.Xcode",
+        "Code.exe",
+    ];
+    for app in editors {
+        // Viết code.
+        assert_eq!(typed_in(app, "var x"), "var x", "{app}");
+        assert_eq!(typed_in(app, "for (var i"), "for (var i", "{app}");
+        // Chat.
+        assert_eq!(typed_in(app, "nhowf var "), "nhờ vả ", "{app}");
+        assert_eq!(
+            typed_in(app, "vieecj nayf kho var "),
+            "việc này kho vả ",
+            "{app}"
+        );
+        // Ghi chú tiếng Việt xong xuống dòng viết code.
+        assert_eq!(typed_in(app, "ghi chus\nvar "), "ghi chú\nvar ", "{app}");
+    }
+    for app in ["", "com.google.Chrome", "com.apple.Notes", "barcode.exe"] {
+        assert_eq!(typed_in(app, "var "), "vả ", "{app}");
+    }
 }

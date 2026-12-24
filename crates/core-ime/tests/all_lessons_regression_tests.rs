@@ -94,7 +94,10 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
         ("https://a.vn ", "https://a.vn "),
         ("aws ", "aws "),
         ("raw ", "raw "),
-        ("var ", "var "),
+        // Chủ dự án chốt 25/12/2026: "vả" thắng `var`; dòng code trong trình soạn code vẫn giữ `var`.
+        ("var ", "vả "),
+        ("Var ", "Vả "),
+        ("varr ", "var "),
         ("for ", "for "),
         ("git ", "git "),
         ("ssh ", "ssh "),

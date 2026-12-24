@@ -16,8 +16,37 @@ use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 /// `rút`, `trê`) ALWAYS take priority when typing Vietnamese (matching classic IME behavior).
 const EXACT_EN_PRIORITY: &[&str] = &[
     "aws", "beep", "core", "css", "for", "git", "jsx", "jwt", "more", "port", "raw", "soon",
-    "sort", "sql", "ssh", "true", "tsx", "use", "user", "usr", "var",
+    "sort", "sql", "ssh", "true", "tsx", "use", "user", "usr",
 ];
+
+/// Từ khóa lập trình trùng chữ Việt (`var` / "vả"): chỉ giữ nguyên trong trình soạn code.
+const CODE_ONLY_WORDS: [&str; 1] = ["var"];
+
+/// Đầu mã app (macOS) hoặc tên tệp chạy (Windows) của trình soạn code, viết thường.
+const CODE_EDITORS: [&str; 12] = [
+    "com.microsoft.vscode",
+    "com.vscodium",
+    "com.google.antigravity",
+    "com.apple.dt.xcode",
+    "com.jetbrains.",
+    "com.sublimetext.",
+    "dev.zed.zed",
+    "code.exe",
+    "devenv.exe",
+    "idea64.exe",
+    "sublime_text.exe",
+    "antigravity",
+];
+
+/// `true` khi đang ở trình soạn code và gõ đúng một từ khóa trùng chữ Việt.
+#[must_use]
+pub fn is_code_word_in_editor(raw_ascii: &str, app_id: &str) -> bool {
+    let app = app_id.to_ascii_lowercase();
+    CODE_ONLY_WORDS
+        .iter()
+        .any(|w| raw_ascii.eq_ignore_ascii_case(w))
+        && CODE_EDITORS.iter().any(|editor| app.starts_with(editor))
+}
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
 const NON_VIETNAMESE_LETTERS: [char; 4] = ['f', 'j', 'w', 'z'];

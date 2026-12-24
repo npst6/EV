@@ -21,7 +21,9 @@ use ime_protocol::{
 
 use crate::autocorrect::autocorrect_vietnamese_word;
 use crate::dictionary::BoundedDictionary;
-use crate::smart_restore::{is_english_exception_word, should_smart_restore};
+use crate::smart_restore::{
+    is_code_word_in_editor, is_english_exception_word, should_smart_restore,
+};
 use crate::tables::{
     compose_vowel, decompose_vowel, find_vowel_nucleus_indices, is_vietnamese_vowel,
     select_tone_target, toggle_d_stroke, vn_to_lower, Tone, VowelBase,
@@ -544,6 +546,11 @@ impl VietImeEngine {
         }
     }
 
+    /// Dòng đang gõ đã có chữ Việt: đang chat / ghi chú chứ không phải viết code.
+    fn line_has_vietnamese(&self) -> bool {
+        self.committed.iter().any(|w| !w.rendered.is_ascii())
+    }
+
     fn handle_boundary(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         if self.rendered.is_empty() {
             // Thêm một dấu cách / dấu câu sau từ đã chốt (24/12): con trỏ không còn sát từ đó,
@@ -579,7 +586,9 @@ impl VietImeEngine {
         if final_text == self.rendered {
             if self.config.smart_restore
                 && !self.reverted_raw
-                && is_english_exception_word(&self.raw_ascii, &self.rendered)
+                && (is_english_exception_word(&self.raw_ascii, &self.rendered)
+                    || (is_code_word_in_editor(&self.raw_ascii, &focus.app_id)
+                        && !self.line_has_vietnamese()))
             {
                 final_text = self.raw_ascii.clone();
             } else if self.config.smart_restore
