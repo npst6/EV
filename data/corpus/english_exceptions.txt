@@ -12562,6 +12562,7 @@ awin
 awing
 awink
 awiwi
+awk
 awkward
 awkwardish
 awkwardly
@@ -12635,6 +12636,7 @@ axis
 axised
 axisymmetric
 axisymmetrical
+axit
 axite
 axle
 axled

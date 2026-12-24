@@ -156,7 +156,10 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
                     | "ngg"
                     | "chh"
             );
-        if !is_recoverable_vn_typo {
+        // "ăk" là địa danh Tây Nguyên (Đắk Lắk, Pắk). Từ Anh kiểu "hawk" vẫn được trả lại ở dấu cách.
+        let is_highland_ak =
+            coda == "k" && matches!(lower_chars[v_end], 'ă' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ');
+        if !is_recoverable_vn_typo && !is_highland_ak {
             if let Some(first_coda) = coda.chars().next() {
                 if !matches!(first_coda, 'c' | 'm' | 'n' | 'p' | 't') {
                     return true;

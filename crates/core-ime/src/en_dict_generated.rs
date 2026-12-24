@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Ultra-compact zero-relocation Bloom filter (8312 reachable monosyllabic English/tech words from 176634 corpus in 14552 bytes, 0.12% FPR, O(1) lookup).
+/// Ultra-compact zero-relocation Bloom filter (8314 reachable monosyllabic English/tech words from 176636 corpus in 14552 bytes, 0.12% FPR, O(1) lookup).
 const EN_BLOOM_BITS: &[u8] = include_bytes!("en_dict.bin");
 const BLOOM_K: u64 = 10;
 

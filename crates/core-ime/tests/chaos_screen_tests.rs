@@ -240,3 +240,30 @@ fn common_tech_tokens_are_restored() {
     assert_eq!(typed("beep "), "beep ");
     assert_eq!(typed("/usr/"), "/usr/");
 }
+
+/// Gõ nhầm một phím làm từ bị trả về chữ thô: xóa phím đó phải lấy lại đúng chữ tiếng Việt trước đó.
+#[test]
+fn deleting_the_typo_keeps_typing_vietnamese() {
+    assert_eq!(typed("tieenb<gs "), "tiếng ");
+    assert_eq!(typed("vieeb<tj "), "việt ");
+    assert_eq!(typed("dduob<wcj "), "được ");
+    assert_eq!(typed("hafq< "), "hà ");
+    assert_eq!(typed("phongfn< "), "phòng ");
+    assert_eq!(typed("tieenbk<<gs "), "tiếng ");
+    assert_eq!(typed("Tieenb<gs "), "Tiếng ");
+}
+
+#[test]
+fn highland_place_names_are_not_restored() {
+    assert_eq!(typed("DDawks Lawks "), "Đắk Lắk ");
+    assert_eq!(typed("pawks "), "pắk ");
+    assert_eq!(typed("hawk awk gawk "), "hawk awk gawk ");
+    assert_eq!(typed("axit "), "axit ");
+}
+
+/// Lỡ bấm cách giữa từ: xóa ký tự thừa rồi xóa dấu cách vẫn bỏ dấu tiếp được cho từ trước.
+#[test]
+fn stray_space_inside_word_can_be_undone() {
+    assert_eq!(typed("thoang r<<r "), "thoảng ");
+    assert_eq!(typed("tieen gs<<<gs "), "tiếng ");
+}

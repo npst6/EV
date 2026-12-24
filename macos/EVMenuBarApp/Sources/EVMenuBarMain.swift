@@ -179,6 +179,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var ctrlShiftResetGen: UInt64 = 0
     private var currentFocusEpoch: UInt64 = 0
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
+    private var ctrlShiftDownAt: TimeInterval = 0
+    private let eventLogQueue = DispatchQueue(label: "io.github.npst6.ev.event-log", qos: .utility)
     private var isCheckingUpdates: Bool = false
     private var isUpdating: Bool = false
     private var pendingUpdateTag: String = ""
@@ -584,6 +586,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let tap = eventTap, !CGEvent.tapIsEnabled(tap: tap) {
             CGEvent.tapEnable(tap: tap, enable: true)
         }
+        // Lỡ mất thông báo đổi nguồn nhập thì cờ "nhường bộ gõ macOS" kẹt: đọc lại mỗi lần đổi app.
+        refreshMacInputSourceState()
         let switchedApp = (bundleId != activeBundleId)
         activeBundleId = bundleId
         isBrowserCached = isBrowserBundle(bundleId)
@@ -663,6 +667,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         if isMacBuiltinVnCached != builtinVn {
             isMacBuiltinVnCached = builtinVn
+            logEvent(builtinVn ? "nhuong-bo-go-macos" : "het-nhuong-bo-go-macos")
             publishTapState()
             notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
         }
@@ -910,6 +915,34 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         rebuildMenu()
     }
 
+    /// Chỉ coi là bấm Ctrl+Shift để chuyển Anh/Việt khi bấm nhả nhanh và giữa chừng không có phím hay
+    /// chuột nào. Phím tắt toàn cục của app khác nuốt mất keyDown nên tap không thấy, phải hỏi hệ thống.
+    private func isCleanModifierTap() -> Bool {
+        let held = ProcessInfo.processInfo.systemUptime - ctrlShiftDownAt
+        guard held < 1.0 else { return false }
+        return [CGEventType.keyDown, .leftMouseDown, .scrollWheel].allSatisfy {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) > held
+        }
+    }
+
+    /// Ghi lý do bộ gõ đổi trạng thái để lần ra lỗi chập chờn. Chỉ thời điểm, lý do, mã app:
+    /// KHÔNG ghi phím hay chữ đã gõ. Nằm trên máy, tự xóa khi quá 200 KB.
+    private func logEvent(_ reason: String) {
+        let app = readTapState().activeBundleId
+        eventLogQueue.async {
+            let url = EVMenuConfig.fileURL.deletingLastPathComponent().appendingPathComponent("events.log")
+            let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(reason) \(app)\n".utf8)
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+            if let size = size, size < 200_000, let file = try? FileHandle(forWritingTo: url) {
+                _ = try? file.seekToEnd()
+                try? file.write(contentsOf: line)
+                try? file.close()
+            } else {
+                try? line.write(to: url)
+            }
+        }
+    }
+
     private func handleCGEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         return autoreleasepool {
             handleCGEventInner(proxy: proxy, type: type, event: event)
@@ -929,6 +962,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
             // Ctrl+Shift dở dang lúc tap bị tắt không được lật chế độ về sau.
             pendingCtrlShiftToggle = false
+            logEvent("tap-bi-tat")
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
@@ -939,10 +973,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
             if snap.toggleHotkeyKind == .ctrlShift {
                 if hasCtrl && hasShift && !hasOther {
+                    if !pendingCtrlShiftToggle { ctrlShiftDownAt = ProcessInfo.processInfo.systemUptime }
                     pendingCtrlShiftToggle = true
                 } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
                     pendingCtrlShiftToggle = false
-                    DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+                    if isCleanModifierTap() {
+                        DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+                    }
                 } else if hasOther {
                     pendingCtrlShiftToggle = false
                 }
@@ -1058,6 +1095,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // resets the composing word cleanly and passes straight through.
         // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 || actualLen > 1 {
+            if actualLen > 1 { logEvent("phim-nhieu-ky-tu") }
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
@@ -1428,6 +1466,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleVietnamese() {
         config.vietnameseEnabled.toggle()
+        logEvent(config.vietnameseEnabled ? "chuyen-sang-Viet" : "chuyen-sang-Anh")
         if !activeBundleId.isEmpty {
             config.appInputStates[activeBundleId] = config.vietnameseEnabled
         }

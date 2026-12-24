@@ -80,6 +80,8 @@ pub struct VietImeEngine {
     reverted_raw: bool,
     /// Last word committed via Space (allows Backspace right after Space to resume editing it).
     last_committed: Option<WordSnapshot>,
+    /// Từ ngay trước từ đang gõ: xóa hết từ đang gõ (vd. lỡ tay bấm cách rồi gõ tiếp) thì nhớ lại được.
+    behind: Option<WordSnapshot>,
     bypassed_apps: BTreeSet<String>,
     dictionary: BoundedDictionary,
     diagnostics: RedactedRingBuffer<128>,
@@ -98,6 +100,7 @@ impl VietImeEngine {
             rendered: String::with_capacity(MAX_WORD_CHARS),
             reverted_raw: false,
             last_committed: None,
+            behind: None,
             bypassed_apps: BTreeSet::new(),
             dictionary: BoundedDictionary::new(max_dict),
             diagnostics: RedactedRingBuffer::new(),
@@ -217,7 +220,10 @@ impl VietImeEngine {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
-        if let Some(mut last) = self.last_committed.take() {
+        for mut last in [self.last_committed.take(), self.behind.take()]
+            .into_iter()
+            .flatten()
+        {
             zeroize_string(&mut last.raw_ascii);
             zeroize_string(&mut last.rendered);
         }
@@ -399,9 +405,31 @@ impl VietImeEngine {
             // exactly 1 trailing visible character natively via `PassThrough` (0 synthetic backspaces!).
             // Preserve ASCII `raw_ascii` from snapshot history when available so Smart Restore,
             // RevertRaw, and Macros keep working after pressing Backspace mid-word.
+            // Phím vừa xóa chính là phím gõ nhầm làm cả từ bị trả về chữ thô: lấy lại chữ Việt
+            // trước đó, nếu không từ này kẹt ở "tiếng Anh" tới hết (25/12).
+            if let Some(before) = self.snapshot_before_auto_restore() {
+                self.history.pop();
+                let on_screen = std::mem::replace(&mut self.rendered, before.rendered.clone());
+                self.raw_ascii = before.raw_ascii.clone();
+                self.reverted_raw = false;
+                return self.emit_legacy_replace_text(event, &on_screen, before.rendered.clone());
+            }
             let _ = self.rendered.pop();
             if self.rendered.is_empty() {
-                self.reset_word();
+                self.drop_current_word();
+                return ImeAction::PassThrough;
+            }
+            if let Some(pos) = self
+                .history
+                .iter()
+                .rposition(|s| s.rendered == self.rendered)
+            {
+                // Giữ các mốc cũ hơn: gõ nhầm hai, ba phím vẫn lùi được về chữ Việt.
+                self.history.truncate(pos + 1);
+                if let Some(seen) = self.history.last() {
+                    self.raw_ascii = seen.raw_ascii.clone();
+                    self.reverted_raw = seen.reverted_raw;
+                }
             } else {
                 let target_len = self.rendered.chars().count();
                 let restored_raw = self
@@ -412,12 +440,13 @@ impl VietImeEngine {
                     .map(|s| s.raw_ascii.clone());
                 self.raw_ascii = restored_raw
                     .unwrap_or_else(|| crate::charset::strip_vietnamese_diacritics(&self.rendered));
-                // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
-                if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
-                    self.reverted_raw = false;
-                }
-                self.history.clear();
+                self.history
+                    .retain(|s| s.rendered.chars().count() < target_len);
                 self.push_snapshot();
+            }
+            // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
+            if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
+                self.reverted_raw = false;
             }
             return ImeAction::PassThrough;
         }
@@ -429,7 +458,7 @@ impl VietImeEngine {
             self.rendered = std::mem::take(&mut last.rendered);
             self.reverted_raw = last.reverted_raw;
         } else {
-            self.reset_word();
+            self.drop_current_word();
         }
 
         match focus.commit_mode {
@@ -510,6 +539,7 @@ impl VietImeEngine {
         };
         self.clear_active_word_keep_last();
         self.last_committed = recalled;
+        self.behind = None;
 
         let sep = match event.key {
             KeyCode::Space => Some(' '),
@@ -551,8 +581,12 @@ impl VietImeEngine {
     }
 
     fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
-        // Any new typed character clears post-space recall of the prior word.
-        self.last_committed = None;
+        // Từ mới bắt đầu: con trỏ rời từ trước, chỉ nhớ lại nếu từ mới bị xóa sạch.
+        if self.rendered.is_empty() {
+            self.behind = self.last_committed.take();
+        } else {
+            self.last_committed = None;
+        }
         let is_viqr_mod = self.config.method == InputMethod::Viqr
             && matches!(ch, '\'' | '^' | '(' | '+' | '.' | '?' | '~' | '`');
         let is_telex_bracket =
@@ -644,6 +678,28 @@ impl VietImeEngine {
             }
         }
         false
+    }
+
+    /// Xóa sạch từ đang gõ bằng Backspace: con trỏ quay về sát từ trước, cho nhớ lại nó.
+    fn drop_current_word(&mut self) {
+        let behind = self.behind.take();
+        self.reset_word();
+        self.last_committed = behind;
+    }
+
+    /// Mốc ngay trước khi phím cuối làm Smart Restore tự trả cả từ về chữ thô.
+    fn snapshot_before_auto_restore(&self) -> Option<WordSnapshot> {
+        let [.., before, last] = self.history.as_slice() else {
+            return None;
+        };
+        let restored_by_last_key = last.reverted_raw
+            && !before.reverted_raw
+            && last.rendered == self.rendered
+            && last.raw_ascii == self.rendered
+            && !before.rendered.is_ascii()
+            && last.raw_ascii.len() == before.raw_ascii.len() + 1
+            && last.raw_ascii.starts_with(&before.raw_ascii);
+        restored_by_last_key.then(|| before.clone())
     }
 
     fn push_snapshot(&mut self) {
