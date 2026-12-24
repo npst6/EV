@@ -110,7 +110,7 @@ def main() -> int:
 
     # 7. Auto-attach locally signed macOS DMG + SHA256SUMS as soon as Windows/Linux publish the release
     if staged_dmg and tmp_dmg_dir:
-        gh = shutil.which("gh") or "/opt/homebrew/bin/gh"
+        gh = "/opt/homebrew/bin/gh" if pathlib.Path("/opt/homebrew/bin/gh").exists() else (shutil.which("gh") or "gh")
         tag = f"v{new_ver}"
         print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
         try:
