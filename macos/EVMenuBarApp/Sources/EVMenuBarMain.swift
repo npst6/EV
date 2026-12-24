@@ -105,6 +105,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private struct TapStateSnapshot {
         var vietnameseEnabled: Bool = true
         var toggleHotkey: String = "opt+z"
+        var remoteMode: UInt8 = 0
         var activeBundleId: String = ""
         var isBypassApp: Bool = false
         var isBrowser: Bool = false
@@ -485,6 +486,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let snap = TapStateSnapshot(
             vietnameseEnabled: config.vietnameseEnabled,
             toggleHotkey: config.toggleHotkey,
+            remoteMode: config.remoteMode == 1 ? 1 : 0,
             activeBundleId: activeBundleId,
             isBypassApp: isBypassAppCached,
             isBrowser: isBrowserCached,
@@ -541,9 +543,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func effectiveRemoteMode() -> UInt8 {
-        // Automatic zero-conflict Remote Desktop handling: always yield cleanly (PassThrough)
-        // so Chrome Remote Desktop / RustDesk / AnyDesk never garble or double-type characters.
-        return 0
+        // 0 = PassThroughToRemote (default: yield to remote IME), 1 = LocalSafeCommit (compose locally for remote hosts without VN IME)
+        return config.remoteMode == 1 ? 1 : 0
     }
 
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
@@ -842,10 +843,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self?.refreshRemoteBrowserAsync()
             }
         }
-        // Auto-yield on any Remote Desktop app (RustDesk/AnyDesk/RDP/VNC) or Remote browser tab (Chrome Remote Desktop)
-        // so local EV and remote Vietnamese IME NEVER fight each other (0us overhead).
-        let curRemoteMode = effectiveRemoteMode()
-        if curRemoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote) {
+        // Remote Desktop handling:
+        // - mode 0 (default): yield cleanly so remote Vietnamese IME handles typing without conflict.
+        // - mode 1: compose locally via SafeCommit so users can type Vietnamese into remote PCs without a VN IME.
+        if snap.remoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote) {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -1169,7 +1170,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.21"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.22"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,

@@ -1,11 +1,11 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.21`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.22`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v0.9.21` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v0.9.22` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `37` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
@@ -18,7 +18,8 @@
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
 - **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 1525 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1476 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1477 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/PreferencesWindow.swift` có 1415 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |

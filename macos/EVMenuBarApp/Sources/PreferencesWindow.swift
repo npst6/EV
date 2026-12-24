@@ -515,7 +515,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         header.translatesAutoresizingMaskIntoConstraints = false
         detail.addSubview(header)
 
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.15"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.22"
         let footerLbl = NSTextField(labelWithString: "EV v\(ver) · 100% Offline · 197.394 từ")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         footerLbl.textColor = .tertiaryLabelColor
@@ -956,6 +956,18 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let acSw = makeSwitch(state.autoCorrect)
         self.autoCorrectSwitch = acSw
 
+        let rmPop = NSPopUpButton(frame: .zero, pullsDown: false)
+        rmPop.addItems(withTitles: [
+            L("Tự nhường máy từ xa", "Yield to remote IME"),
+            L("Gõ trực tiếp từ máy này", "Type directly from here"),
+        ])
+        rmPop.selectItem(at: Int(min(state.remoteMode, 1)))
+        rmPop.target = self; rmPop.action = #selector(generalChanged)
+        rmPop.setContentHuggingPriority(.required, for: .horizontal)
+        rmPop.setContentCompressionResistancePriority(.required, for: .horizontal)
+        rmPop.sizeToFit()
+        self.remoteModePopUp = rmPop
+
         let card2 = makeCard(rows: [
             makeRow(
                 title: L("Đặt dấu kiểu mới", "Modern Tone Placement"),
@@ -973,10 +985,17 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             ),
             makeRow(
                 title: L("Tự động sửa lỗi chính tả", "Vietnamese Auto-Correct"),
-                subtitle: L("Bảo vệ 20.760 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 20,760 VN syllables · Fixes transpositions & g/gh"),
+                subtitle: L("Bảo vệ 21.627 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 21,627 VN syllables · Fixes transpositions & g/gh"),
                 symbol: "checkmark.seal.fill",
                 tint: .systemBlue,
                 control: acSw
+            ),
+            makeRow(
+                title: L("Điều khiển từ xa", "Remote Desktop"),
+                subtitle: L("Chọn gõ trực tiếp nếu máy từ xa chưa cài bộ gõ Việt", "Choose direct typing if the remote PC has no VN IME"),
+                symbol: "desktopcomputer",
+                tint: .systemPurple,
+                control: rmPop
             ),
         ])
         page.addArrangedSubview(card2)

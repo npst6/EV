@@ -107,16 +107,25 @@ def main() -> None:
         tab_gen, text=t("Smart Restore (176.634 từ Tiếng Anh & code)", "Smart Restore (176,634 English & code words)"), variable=smart_var
     ).grid(row=3, column=0, columnspan=2, sticky="w", pady=5)
     ttk.Checkbutton(
-        tab_gen, text=t("Tự động sửa lỗi chính tả (20.760 âm tiết)", "Vietnamese Auto-Correct (20,760 syllables)"), variable=ac_var
+        tab_gen, text=t("Tự động sửa lỗi chính tả (21.627 âm tiết)", "Vietnamese Auto-Correct (21,627 syllables)"), variable=ac_var
     ).grid(row=4, column=0, columnspan=2, sticky="w", pady=5)
+    remote_opts = [
+        t("Tự nhường máy từ xa (Mặc định)", "Yield to remote IME (Default)"),
+        t("Gõ trực tiếp từ máy này", "Type directly from here"),
+    ]
+    remote_var = tk.StringVar(value=remote_opts[1 if int(cfg.get("remoteMode", 0)) == 1 else 0])
+    ttk.Label(tab_gen, text=t("Điều khiển từ xa:", "Remote Desktop:")).grid(row=5, column=0, sticky="w", pady=8)
+    ttk.Combobox(tab_gen, textvariable=remote_var, values=remote_opts, state="readonly", width=26).grid(
+        row=5, column=1, sticky="e", pady=8
+    )
     ttk.Label(
         tab_gen,
         text=t(
-            "✓ Tự động thích ứng mượt mà với Remote Desktop (X11/Wayland) & ô mật khẩu.",
-            "✓ Auto-protects Remote Desktop (X11/Wayland) & password fields.",
+            "Chọn 'Gõ trực tiếp' nếu máy từ xa chưa cài bộ gõ tiếng Việt.",
+            "Choose 'Type directly' if the remote PC has no Vietnamese IME.",
         ),
         foreground="gray",
-    ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(14, 0))
+    ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
     # --- Tab 2: Macros ---
     tab_mac = ttk.Frame(nb, padding=14)
@@ -278,7 +287,7 @@ def main() -> None:
             "smartRestore": smart_var.get(),
             "autoCorrect": ac_var.get(),
             "macroEnabled": macro_var.get(),
-            "remoteMode": 0,
+            "remoteMode": remote_opts.index(remote_var.get()),
             "uiLanguage": "vi" if li == 1 else ("en" if li == 2 else "auto"),
             "macros": macros_dict,
             "bypassApps": bypass_list,
