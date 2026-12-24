@@ -82,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`v1.0.4`](https://github.com/npst6/VnKey/releases/tag/v1.0.4) (2026-12-24)
 - [`v1.0.3`](https://github.com/npst6/VnKey/releases/tag/v1.0.3) (2026-12-24)
 - [`v1.0.2`](https://github.com/npst6/VnKey/releases/tag/v1.0.2) (2026-12-24)
 - [`v1.0.1`](https://github.com/npst6/VnKey/releases/tag/v1.0.1) (2026-12-24)
 - [`v1.0.0`](https://github.com/npst6/VnKey/releases/tag/v1.0.0) (2026-12-24)
-- [`v0.9.24`](https://github.com/npst6/VnKey/releases/tag/v0.9.24) (2026-12-24)
 
 ---
 
