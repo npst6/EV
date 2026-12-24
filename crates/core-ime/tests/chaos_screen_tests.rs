@@ -281,3 +281,16 @@ fn editing_reaches_back_across_several_words() {
     // Từ vừa được sửa "ươ" thành "uơ" vẫn sửa tiếp được.
     assert_eq!(typed("thuowr roi <<<<<<<<<thuowr "), "thuở ");
 }
+
+/// Bấm cách nhầm giữa chừng: xóa dấu cách rồi gõ tiếp phải như chưa từng bấm.
+#[test]
+fn typing_on_after_deleting_a_stray_space_is_like_never_pressing_it() {
+    assert_eq!(typed("tuow <ng "), "tương ");
+    assert_eq!(typed("law <jng "), "lặng ");
+    assert_eq!(typed("taw <st "), "tắt ");
+    assert_eq!(typed("muows <t "), "mướt ");
+    assert_eq!(typed("duowj <c "), "dược ");
+    // Chỉ xóa dấu cách rồi cách lại thì chữ trên màn hình giữ nguyên.
+    assert_eq!(typed("law < "), "law ");
+    assert_eq!(typed("thuowr < "), "thuở ");
+}

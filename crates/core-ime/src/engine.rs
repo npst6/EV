@@ -38,6 +38,8 @@ struct WordSnapshot {
     raw_ascii: String,
     rendered: String,
     reverted_raw: bool,
+    /// Trạng thái trước khi dấu cách sửa / trả từ: gõ tiếp sau khi xóa dấu cách phải ghép từ đây.
+    unfinished: Option<(String, bool)>,
 }
 
 /// Overwrite a `String`'s UTF-8 buffer (up to full capacity) with NUL bytes using
@@ -61,6 +63,9 @@ impl Drop for WordSnapshot {
     fn drop(&mut self) {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
+        if let Some((composed, _)) = &mut self.unfinished {
+            zeroize_string(composed);
+        }
     }
 }
 
@@ -83,6 +88,8 @@ pub struct VietImeEngine {
     /// Các từ đã chốt còn nằm trước con trỏ, mỗi mục ứng với MỘT ký tự ngăn cách trên màn hình
     /// (mục rỗng = dấu cách thừa). Xóa lùi tới đâu nhớ lại tới đó, nhờ vậy sửa được cả câu dài.
     committed: Vec<WordSnapshot>,
+    /// Có giá trị khi vừa nhớ lại một từ đã bị dấu cách sửa; dùng ở phím chữ kế tiếp.
+    resume: Option<(String, bool)>,
     bypassed_apps: BTreeSet<String>,
     dictionary: BoundedDictionary,
     diagnostics: RedactedRingBuffer<128>,
@@ -101,6 +108,7 @@ impl VietImeEngine {
             rendered: String::with_capacity(MAX_WORD_CHARS),
             reverted_raw: false,
             committed: Vec::with_capacity(MAX_RECALL_WORDS),
+            resume: None,
             bypassed_apps: BTreeSet::new(),
             dictionary: BoundedDictionary::new(max_dict),
             diagnostics: RedactedRingBuffer::new(),
@@ -220,6 +228,7 @@ impl VietImeEngine {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
+        self.resume = None;
         for mut last in self.committed.drain(..) {
             zeroize_string(&mut last.raw_ascii);
             zeroize_string(&mut last.rendered);
@@ -228,6 +237,7 @@ impl VietImeEngine {
 
     /// Xóa từ đang gõ, giữ các từ đã chốt phía trước.
     fn clear_active_word(&mut self) {
+        self.resume = None;
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
             zeroize_string(&mut snap.rendered);
@@ -393,11 +403,13 @@ impl VietImeEngine {
                 self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
                 self.rendered = std::mem::take(&mut prev_word.rendered);
                 self.reverted_raw = prev_word.reverted_raw;
+                self.resume = prev_word.unfinished.take();
                 self.push_snapshot();
             }
             return ImeAction::PassThrough;
         }
 
+        self.resume = None;
         if focus.commit_mode == CommitMode::LegacyInject {
             // In LegacyInject (macOS CGEventTap / Windows hook), ALWAYS let the OS delete
             // exactly 1 trailing visible character natively via `PassThrough` (0 synthetic backspaces!).
@@ -482,6 +494,7 @@ impl VietImeEngine {
                     raw_ascii: String::new(),
                     rendered: String::new(),
                     reverted_raw: false,
+                    unfinished: None,
                 });
             } else {
                 self.forget_committed();
@@ -539,6 +552,7 @@ impl VietImeEngine {
                 raw_ascii: self.raw_ascii.clone(),
                 rendered: final_text.clone(),
                 reverted_raw: self.reverted_raw || literal,
+                unfinished: (final_text != prev).then(|| (prev.clone(), self.reverted_raw)),
             }
         });
         self.clear_active_word();
@@ -611,6 +625,10 @@ impl VietImeEngine {
         }
 
         let prev_rendered = self.rendered.clone();
+        if let Some((composed, reverted)) = self.resume.take() {
+            self.rendered = composed;
+            self.reverted_raw = reverted;
+        }
         self.raw_ascii.push(ch);
 
         if self.reverted_raw {
@@ -717,6 +735,7 @@ impl VietImeEngine {
             raw_ascii: self.raw_ascii.clone(),
             rendered: self.rendered.clone(),
             reverted_raw: self.reverted_raw,
+            unfinished: None,
         });
     }
 
