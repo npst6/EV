@@ -615,26 +615,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return queryBrowserRemoteTab(pid: pid)
     }
 
-    private func queryBrowserRemoteTab(pid: pid_t) -> Bool {
-        let appElem = AXUIElementCreateApplication(pid)
-        var winObj: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
-              let winElem = winObj else {
-            return false
-        }
-        var titleObj: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(winElem as! AXUIElement, kAXTitleAttribute as CFString, &titleObj) == .success,
-              let title = titleObj as? String else {
-            return false
-        }
-        let lower = title.lowercased()
+    private func matchesRemoteMarker(_ text: String) -> Bool {
+        let lower = text.lowercased()
         let remoteMarkers = [
+            "remotedesktop.google",
+            "remotedesktop",
             "chrome remote desktop",
             "máy tính từ xa của chrome",
             "máy tính từ xa",
             "remote desktop",
-            "remotedesktop.google",
-            "remotedesktop",
             "novnc",
             "guacamole",
             "parsec",
@@ -651,6 +640,83 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             "kasm",
         ]
         return remoteMarkers.contains { lower.contains($0) }
+    }
+
+    private func extractAXString(_ elem: AXUIElement, attr: String) -> String? {
+        var obj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(elem, attr as CFString, &obj) == .success,
+              let val = obj else {
+            return nil
+        }
+        if let s = val as? String {
+            return s
+        }
+        if let u = val as? URL {
+            return u.absoluteString
+        }
+        return nil
+    }
+
+    private func queryBrowserRemoteTab(pid: pid_t) -> Bool {
+        let appElem = AXUIElementCreateApplication(pid)
+
+        // 1. Check focused window title & AXDocument
+        var winObj: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+           let winRef = winObj {
+            let winElem = winRef as! AXUIElement
+            if let title = extractAXString(winElem, attr: kAXTitleAttribute as String),
+               matchesRemoteMarker(title) {
+                return true
+            }
+            if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
+               matchesRemoteMarker(doc) {
+                return true
+            }
+
+            // 2. Fast ancestor walk from AXFocusedUIElement (catches AXWebArea AXURL in ~0.3ms)
+            var focusedObj: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElem, kAXFocusedUIElementAttribute as CFString, &focusedObj) == .success,
+               let fRef = focusedObj {
+                var cur: AXUIElement = fRef as! AXUIElement
+                for _ in 0..<12 {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
+                        return true
+                    }
+                    var parentObj: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parentObj) == .success,
+                          let pRef = parentObj else {
+                        break
+                    }
+                    cur = pRef as! AXUIElement
+                }
+            }
+
+            // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar (AXTextField AXValue) & AXWebArea AXURL
+            var queue: [AXUIElement] = [winElem]
+            var visited = 0
+            while !queue.isEmpty && visited < 160 {
+                let cur = queue.removeFirst()
+                visited += 1
+                let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
+                if role == "AXWebArea" {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
+                        return true
+                    }
+                } else if role == "AXTextField" || role == "AXComboBox" {
+                    if let val = extractAXString(cur, attr: kAXValueAttribute as String),
+                       matchesRemoteMarker(val) {
+                        return true
+                    }
+                }
+                var childrenObj: CFTypeRef?
+                if AXUIElementCopyAttributeValue(cur, kAXChildrenAttribute as CFString, &childrenObj) == .success,
+                   let children = childrenObj as? [AXUIElement] {
+                    queue.append(contentsOf: children)
+                }
+            }
+        }
+        return false
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
