@@ -13,6 +13,7 @@
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `124.7 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
+- Tự đồng bộ phiên bản `v1.0.8` & URL trên 9 manifest đa nền tảng
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 

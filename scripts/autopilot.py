@@ -49,6 +49,40 @@ def auto_heal() -> list[str]:
                 p.write_bytes(b"\xef\xbb\xbf" + raw)
                 actions.append(f"Tự vá UTF-8 BOM cho `{rel}`")
 
+    # 1b. Single-source version & URL sync from Cargo.toml across all platform manifests
+    ver = read_version()
+    ver_targets = [
+        ("docs/index.html", r'"softwareVersion":\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'"softwareVersion": "{ver}"'),
+        ("docs/index.html", r'ev_wasm\.wasm\?v=[0-9]+\.[0-9]+\.[0-9]+', f'ev_wasm.wasm?v={ver}'),
+        ("macos/EVMenuBarApp/Info.plist", r'<key>CFBundleShortVersionString</key>\s*<string>[0-9]+\.[0-9]+\.[0-9]+</string>', f'<key>CFBundleShortVersionString</key>\n    <string>{ver}</string>'),
+        ("packaging/macos/ev.rb", r'version\s+"[0-9]+\.[0-9]+\.[0-9]+"', f'version "{ver}"'),
+        ("packaging/windows/EV.iss", r'#define EV_VERSION "[0-9]+\.[0-9]+\.[0-9]+"', f'#define EV_VERSION "{ver}"'),
+        ("packaging/windows/ev-settings.ps1", r'VnKey v[0-9]+\.[0-9]+\.[0-9]+', f'VnKey v{ver}'),
+        ("packaging/windows/AppxManifest.xml", r'Version="[0-9]+\.[0-9]+\.[0-9]+\.0"', f'Version="{ver}.0"'),
+        ("packaging/linux/build_deb.sh", r'VERSION="[0-9]+\.[0-9]+\.[0-9]+"', f'VERSION="{ver}"'),
+        ("packaging/linux/ev.xml", r'<version>[0-9]+\.[0-9]+\.[0-9]+</version>', f'<version>{ver}</version>'),
+        ("packaging/linux/ev.xml", r'https://npst6\.github\.io/EV/', 'https://npst6.github.io/VnKey/'),
+        ("packaging/linux/ibus-engine-ev", r'"[0-9]+\.[0-9]+\.[0-9]+",\s*\n(\s*"MIT)', f'"{ver}",\n\\1'),
+        ("packaging/linux/io.github.npst6.EV.metainfo.xml", r'release version="[0-9]+\.[0-9]+\.[0-9]+"', f'release version="{ver}"'),
+        ("packaging/linux/snapcraft.yaml", r'version:\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'version: "{ver}"'),
+        ("packaging/android/build.gradle.kts", r'versionName\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'versionName = "{ver}"'),
+        ("packaging/ios/EVOnboardingViewController.swift", r'\?\?\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'?? "{ver}"'),
+    ]
+    synced = 0
+    for rel, pat, repl in ver_targets:
+        p = ROOT / rel
+        if not p.exists():
+            continue
+        raw = p.read_bytes()
+        has_bom = raw.startswith(b"\xef\xbb\xbf") or rel.endswith(".ps1")
+        txt = raw[3:].decode("utf-8") if raw.startswith(b"\xef\xbb\xbf") else raw.decode("utf-8")
+        new_txt = re.sub(pat, repl, txt)
+        if new_txt != txt:
+            p.write_bytes((b"\xef\xbb\xbf" if has_bom else b"") + new_txt.encode("utf-8"))
+            synced += 1
+    if synced:
+        actions.append(f"Tự đồng bộ phiên bản `v{ver}` & URL trên {synced} manifest đa nền tảng")
+
     # 2. Clean stray Python bytecode / macOS Finder clutter
     cleaned = 0
     for pattern in ("__pycache__", ".DS_Store"):
