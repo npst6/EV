@@ -138,6 +138,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         var isMacBuiltinVnActive: Bool = false
         var fixAutocomplete: Bool = false
         var ctrlShiftResetGen: UInt64 = 0
+        var focusEpoch: UInt64 = 0
     }
 
     private var statusItem: NSStatusItem?
@@ -175,6 +176,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingCtrlShiftToggle = false
     private var lastCtrlShiftResetGen: UInt64 = 0
     private var ctrlShiftResetGen: UInt64 = 0
+    private var currentFocusEpoch: UInt64 = 0
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
     private var isCheckingUpdates: Bool = false
     private var isUpdating: Bool = false
@@ -629,7 +631,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isLowPower: isLowPowerCached,
             isMacBuiltinVnActive: isMacBuiltinVnCached,
             fixAutocomplete: config.fixAutocomplete,
-            ctrlShiftResetGen: ctrlShiftResetGen
+            ctrlShiftResetGen: ctrlShiftResetGen,
+            focusEpoch: currentFocusEpoch
         )
         tapStateLock.lock()
         tapState = snap
@@ -685,15 +688,23 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
+        var newEpoch: UInt64 = 0
         engineLock.lock()
-        defer { engineLock.unlock() }
-        guard let h = handle else { return }
-        vietime_mac_set_remote_policy(h, effectiveRemoteMode())
-        let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
-        effectiveBundle.withCString { bPtr in
-            "CGEventTap".withCString { cPtr in
-                _ = vietime_mac_focus_changed(h, bPtr, cPtr)
+        if let h = handle {
+            vietime_mac_set_remote_policy(h, effectiveRemoteMode())
+            let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
+            effectiveBundle.withCString { bPtr in
+                "CGEventTap".withCString { cPtr in
+                    newEpoch = vietime_mac_focus_changed(h, bPtr, cPtr)
+                }
             }
+        }
+        engineLock.unlock()
+        if newEpoch != 0 {
+            tapStateLock.lock()
+            currentFocusEpoch = newEpoch
+            tapState.focusEpoch = newEpoch
+            tapStateLock.unlock()
         }
     }
 
@@ -1054,6 +1065,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         case VIETIME_MAC_HANDLED_NO_OP:
             return nil
         case VIETIME_MAC_INSERT_TEXT:
+            // Cross-window focus-epoch guard: if focus switched between Rust processing and
+            // CGEvent injection (e.g. Cmd+Tab / mouse click), drop stale backspaces completely
+            // so we NEVER delete characters in the newly focused app or text field.
+            let latestEpoch = readTapState().focusEpoch
+            if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch != latestEpoch {
+                return Unmanaged.passUnretained(event)
+            }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
             let cancelAc = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser && res.backspaces > 0
             injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, cancelAutocomplete: cancelAc)

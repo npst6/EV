@@ -633,13 +633,65 @@ mod win32_impl {
             .unwrap_or(false)
     }
 
+    /// Fast pre-filter before spawning UIA URL probe: skip obvious multi-word web page titles
+    /// (YouTube, Facebook, Gmail, news articles) so we never waste RAM/CPU spawning PowerShell
+    /// on normal browsing, while still probing single-token machine names (`B660M`, `192.168.1.5`)
+    /// and titles containing remote/VM hints.
+    fn title_could_be_remote_host(host: &str) -> bool {
+        let lower = host.to_ascii_lowercase();
+        const HINTS: [&str; 13] = [
+            "remote",
+            "vnc",
+            "rdp",
+            "parsec",
+            "rustdesk",
+            "anydesk",
+            "teamviewer",
+            "guacamole",
+            "citrix",
+            "vmware",
+            "horizon",
+            "proxmox",
+            "desktop",
+        ];
+        if HINTS.iter().any(|h| lower.contains(h)) {
+            return true;
+        }
+        // Single-token ASCII machine hostname or IP (e.g. `B660M`, `PC-01`, `192.168.1.10`)
+        !host.is_empty()
+            && host.len() <= 24
+            && host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
+            && !matches!(
+                lower.as_str(),
+                "youtube"
+                    | "facebook"
+                    | "gmail"
+                    | "github"
+                    | "google"
+                    | "chatgpt"
+                    | "notion"
+                    | "figma"
+                    | "slack"
+                    | "discord"
+                    | "messenger"
+                    | "zalo"
+                    | "shopee"
+                    | "tiktok"
+            )
+    }
+
     /// Off-thread zero-false-positive Chrome/Edge URL probe via Windows UIAutomation.
     /// Extracts ONLY actual URL strings and validates the hostname with
     /// `ev_runtime::url_is_remote_desktop` (never matches search queries or page content,
     /// never persists to `config.json`).
     fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
         let host = host_from_browser_title(&tab_title);
-        if host.chars().count() < 2 || ev_runtime::is_generic_browser_title(&host) {
+        if host.chars().count() < 2
+            || ev_runtime::is_generic_browser_title(&host)
+            || !title_could_be_remote_host(&host)
+        {
             return;
         }
         // Re-probe at most once every 120s per negative title and never run >1 probe concurrently
@@ -1268,6 +1320,7 @@ mod win32_impl {
     }
 
     fn send_backspaces_and_unicode(
+        expected_fg: *mut c_void,
         backspaces: usize,
         text: &str,
         fix_browser_autocomplete: bool,
@@ -1441,7 +1494,7 @@ mod win32_impl {
             (lshift_held, VK_LSHIFT as u16),
             (rshift_held, VK_RSHIFT as u16),
         ] {
-            if held {
+            if held && unsafe { GetAsyncKeyState(i32::from(vk)) } < 0 {
                 push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
@@ -1462,6 +1515,11 @@ mod win32_impl {
             &heap_buf
         };
         if !slice.is_empty() {
+            // Cross-window focus guard: if foreground HWND changed before `SendInput`,
+            // abort immediately so we NEVER delete characters in the newly focused window.
+            if !expected_fg.is_null() && unsafe { GetForegroundWindow() } != expected_fg {
+                return false;
+            }
             let Ok(expected) = u32::try_from(slice.len()) else {
                 return false;
             };
@@ -1852,16 +1910,16 @@ mod win32_impl {
                             && st.last_fg_is_browser
                             && !st.last_fg_remote
                             && backspaces > 0;
-                        if !send_backspaces_and_unicode(backspaces, &text, fix_ac) {
-                            // UIPI or partial send blocked injection -> reset engine buffer cleanly
-                            // so subsequent keystrokes never emit destructive backspaces.
+                        if !send_backspaces_and_unicode(fg, backspaces, &text, fix_ac) {
+                            // UIPI, focus switch, or partial send blocked injection -> reset engine
+                            // buffer cleanly so subsequent keystrokes never emit destructive backspaces.
                             st.session.reset_word();
                         }
                         true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
                     | WinDirective::TsfCommitComposition { text, .. } => {
-                        if !send_backspaces_and_unicode(0, &text, false) {
+                        if !send_backspaces_and_unicode(fg, 0, &text, false) {
                             st.session.reset_word();
                         }
                         true

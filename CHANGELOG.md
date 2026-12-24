@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.31](https://github.com/npst6/VnKey/releases/tag/v1.0.31) — 2026-12-24
+
+- v1.0.31: familiar Ctrl+Shift & F5/F6/F9 defaults, Rust FFI/memory soundness, zero-PowerShell WinHTTP + macOS IPC/RAM optimization, and website upgrades (v1.0.31) (`9f095dc`)
+
 ## [v1.0.30](https://github.com/npst6/VnKey/releases/tag/v1.0.30) — 2026-12-24
 
 - fix: deep OS input stack, security, concurrency & core-ime fixes (pass/buffer/error, dDi/aA, VNI undo, Win32 15ms hook timeout, Shift preserve, Clipboard History exclude, macOS data-race & updater lock) (v1.0.30) (`f41fd65`)
@@ -80,9 +84,6 @@
 ## [v1.0.12](https://github.com/npst6/VnKey/releases/tag/v1.0.12) — 2026-12-24
 
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
-
-## [v1.0.11](https://github.com/npst6/VnKey/releases/tag/v1.0.11) — 2026-12-24
-
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
 - Bật kiểm tra biên dịch chéo Windows ngay tại macOS, tự động gộp PR Dependabot, cơ chế rollback cập nhật và gỡ cài đặt sạch macOS (`7c9ef74`)
@@ -94,4 +95,3 @@
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`1907011`)
 - Bảo vệ đường dẫn PSScriptRoot khi chạy kiểm thử WPF live trên CI Windows (`3ca2f8c`)
 - Sửa lỗi cửa sổ WPF không mở được qua Remote Desktop (bỏ AllowsTransparency, thêm DWM Dark Titlebar & test WPF live trên CI Windows) v1.0.9 (`aaa670b`)
-- Tự động đồng bộ phiên bản v1.0.8 & link tải VnKey trên toàn bộ 15 manifest, website và app local (`59b46fc`)
