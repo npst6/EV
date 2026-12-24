@@ -152,7 +152,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.openPreferences()
+            guard let self = self, Date().timeIntervalSince(self.launchTime) > 3.0 else { return }
+            self.openPreferences()
         }
         self.eventSource = CGEventSource(stateID: .privateState)
         let h = vietime_mac_new(config.method, config.modernTone)
@@ -184,8 +185,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        // Stay quiet in the menu bar on initial launch / login; only open Settings when user explicitly reopens EV later.
-        guard Date().timeIntervalSince(launchTime) > 1.5 else {
+        // Stay quiet in the menu bar on initial launch, install, reinstall, or update;
+        // only open Settings when user explicitly reopens EV after it is already running.
+        guard Date().timeIntervalSince(launchTime) > 3.0 else {
             return false
         }
         openPreferences()

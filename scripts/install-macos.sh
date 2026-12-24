@@ -58,8 +58,9 @@ EOF
 launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
 
-echo "==> Launching EV.app (look for the 'V' icon in your top-right menu bar)..."
-open "/Applications/EV.app"
+echo "==> Launching EV.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
+sleep 0.5
+pgrep -x EV >/dev/null 2>&1 || open -g "/Applications/EV.app"
 
 echo ""
 echo "Installed & launched /Applications/EV.app (auto-start after reboot enabled)."
