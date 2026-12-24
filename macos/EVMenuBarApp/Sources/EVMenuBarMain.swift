@@ -1094,7 +1094,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
         // resets the composing word cleanly and passes straight through.
         // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 || actualLen > 1 {
+        // Giữ Delete để xóa thì mỗi nhịp vẫn đúng một ký tự: đưa cho bộ lõi để còn nhớ từ phía trước.
+        let heldDelete = keyCode == 51 && !isCmd && !isOpt && !isCtrl
+        if (event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !heldDelete) || actualLen > 1 {
             if actualLen > 1 { logEvent("phim-nhieu-ky-tu") }
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)

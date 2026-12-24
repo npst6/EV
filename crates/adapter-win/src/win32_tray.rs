@@ -1973,7 +1973,8 @@ mod win32_impl {
                     && vk < 256
                     && std::mem::replace(&mut st.key_is_down[vk], true);
                 st.last_key_time = kb.time;
-                if is_held_repeat {
+                // Giữ Backspace: mỗi nhịp xóa đúng một ký tự, bộ lõi vẫn theo được.
+                if is_held_repeat && kb.vk_code != u32::from(VK_BACK) {
                     st.session.reset_word();
                     return false;
                 }

@@ -267,3 +267,17 @@ fn stray_space_inside_word_can_be_undone() {
     assert_eq!(typed("thoang r<<r "), "thoảng ");
     assert_eq!(typed("tieen gs<<<gs "), "tiếng ");
 }
+
+/// Tin dài: xóa lùi qua nhiều từ rồi sửa dấu vẫn phải ra tiếng Việt (mỗi `<` là một Backspace).
+#[test]
+fn editing_reaches_back_across_several_words() {
+    assert_eq!(typed("tieen roi <<<<<s "), "tiến ");
+    assert_eq!(typed("tieen roi nhe <<<<<<<<<s "), "tiến ");
+    assert_eq!(typed("thoang, roi. <<<<<<<r "), "thoảng ");
+    // Hai dấu cách: xóa đủ cả hai mới quay lại từ trước.
+    assert_eq!(typed("tieen  roi <<<<<<s "), "tiến ");
+    // Từ được trả về tiếng Anh ở giữa không làm mất các từ trước nó.
+    assert_eq!(typed("tieen beep <<<<<<s "), "tiến ");
+    // Từ vừa được sửa "ươ" thành "uơ" vẫn sửa tiếp được.
+    assert_eq!(typed("thuowr roi <<<<<<<<<thuowr "), "thuở ");
+}

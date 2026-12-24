@@ -29,6 +29,8 @@ use crate::tables::{
 
 /// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
 pub const MAX_WORD_CHARS: usize = 64;
+/// Số ký tự ngăn cách tối đa còn xóa lùi qua mà vẫn nhớ lại được từ.
+const MAX_RECALL_WORDS: usize = 32;
 
 /// Immutable snapshot of word composition state after each keystroke.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,10 +80,9 @@ pub struct VietImeEngine {
     raw_ascii: String,
     rendered: String,
     reverted_raw: bool,
-    /// Last word committed via Space (allows Backspace right after Space to resume editing it).
-    last_committed: Option<WordSnapshot>,
-    /// Từ ngay trước từ đang gõ: xóa hết từ đang gõ (vd. lỡ tay bấm cách rồi gõ tiếp) thì nhớ lại được.
-    behind: Option<WordSnapshot>,
+    /// Các từ đã chốt còn nằm trước con trỏ, mỗi mục ứng với MỘT ký tự ngăn cách trên màn hình
+    /// (mục rỗng = dấu cách thừa). Xóa lùi tới đâu nhớ lại tới đó, nhờ vậy sửa được cả câu dài.
+    committed: Vec<WordSnapshot>,
     bypassed_apps: BTreeSet<String>,
     dictionary: BoundedDictionary,
     diagnostics: RedactedRingBuffer<128>,
@@ -99,8 +100,7 @@ impl VietImeEngine {
             raw_ascii: String::with_capacity(MAX_WORD_CHARS),
             rendered: String::with_capacity(MAX_WORD_CHARS),
             reverted_raw: false,
-            last_committed: None,
-            behind: None,
+            committed: Vec::with_capacity(MAX_RECALL_WORDS),
             bypassed_apps: BTreeSet::new(),
             dictionary: BoundedDictionary::new(max_dict),
             diagnostics: RedactedRingBuffer::new(),
@@ -220,16 +220,14 @@ impl VietImeEngine {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
-        for mut last in [self.last_committed.take(), self.behind.take()]
-            .into_iter()
-            .flatten()
-        {
+        for mut last in self.committed.drain(..) {
             zeroize_string(&mut last.raw_ascii);
             zeroize_string(&mut last.rendered);
         }
     }
 
-    fn clear_active_word_keep_last(&mut self) {
+    /// Xóa từ đang gõ, giữ các từ đã chốt phía trước.
+    fn clear_active_word(&mut self) {
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
             zeroize_string(&mut snap.rendered);
@@ -390,8 +388,8 @@ impl VietImeEngine {
 
     fn handle_backspace(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         if self.rendered.is_empty() {
-            // Recall previous Space-committed word so user can continue editing its tone/diacritics.
-            if let Some(mut prev_word) = self.last_committed.take() {
+            // Backspace này xóa một ký tự ngăn cách: nhớ lại từ đứng trước nó để sửa tiếp.
+            if let Some(mut prev_word) = self.committed.pop().filter(|w| !w.rendered.is_empty()) {
                 self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
                 self.rendered = std::mem::take(&mut prev_word.rendered);
                 self.reverted_raw = prev_word.reverted_raw;
@@ -416,7 +414,7 @@ impl VietImeEngine {
             }
             let _ = self.rendered.pop();
             if self.rendered.is_empty() {
-                self.drop_current_word();
+                self.clear_active_word();
                 return ImeAction::PassThrough;
             }
             if let Some(pos) = self
@@ -458,7 +456,7 @@ impl VietImeEngine {
             self.rendered = std::mem::take(&mut last.rendered);
             self.reverted_raw = last.reverted_raw;
         } else {
-            self.drop_current_word();
+            self.clear_active_word();
         }
 
         match focus.commit_mode {
@@ -479,7 +477,15 @@ impl VietImeEngine {
         if self.rendered.is_empty() {
             // Thêm một dấu cách / dấu câu sau từ đã chốt (24/12): con trỏ không còn sát từ đó,
             // nhớ lại sẽ làm phím sau xóa lấn vào dấu cách của người dùng.
-            self.last_committed = None;
+            if is_recallable_separator(event.key) && !self.committed.is_empty() {
+                self.remember(WordSnapshot {
+                    raw_ascii: String::new(),
+                    rendered: String::new(),
+                    reverted_raw: false,
+                });
+            } else {
+                self.forget_committed();
+            }
             return ImeAction::PassThrough;
         }
 
@@ -523,23 +529,23 @@ impl VietImeEngine {
         if final_text == prev {
             final_text = unhorn_open_uo(final_text);
         }
-        // Dấu câu cũng là ranh giới: xóa nó đi rồi vẫn bỏ dấu tiếp được cho từ vừa gõ.
-        let recallable = matches!(
-            event.key,
-            KeyCode::Space | KeyCode::Char(',' | '.' | ';' | '!' | '?')
-        );
-        let recalled = if recallable && final_text == prev {
-            Some(WordSnapshot {
+        // Nhớ lại từ vừa chốt, kể cả khi nó vừa được sửa hay trả về tiếng Anh: nếu bỏ, mọi từ
+        // đứng trước cũng mất theo. Gõ tắt và Enter/Tab thì quên hết (màn hình đã khác).
+        let expanded = allow_macro && self.dictionary.lookup_smart_case(&self.raw_ascii).is_some();
+        let remembered = (is_recallable_separator(event.key) && !expanded).then(|| {
+            // Từ đã trả về chữ thô thì giữ nguyên chữ thô khi xóa lùi tới.
+            let literal = final_text != prev && final_text == self.raw_ascii;
+            WordSnapshot {
                 raw_ascii: self.raw_ascii.clone(),
-                rendered: self.rendered.clone(),
-                reverted_raw: self.reverted_raw,
-            })
-        } else {
-            None
-        };
-        self.clear_active_word_keep_last();
-        self.last_committed = recalled;
-        self.behind = None;
+                rendered: final_text.clone(),
+                reverted_raw: self.reverted_raw || literal,
+            }
+        });
+        self.clear_active_word();
+        match remembered {
+            Some(word) => self.remember(word),
+            None => self.forget_committed(),
+        }
 
         let sep = match event.key {
             KeyCode::Space => Some(' '),
@@ -581,12 +587,6 @@ impl VietImeEngine {
     }
 
     fn handle_char(&mut self, focus: &FocusContext, event: &InputEvent, ch: char) -> ImeAction {
-        // Từ mới bắt đầu: con trỏ rời từ trước, chỉ nhớ lại nếu từ mới bị xóa sạch.
-        if self.rendered.is_empty() {
-            self.behind = self.last_committed.take();
-        } else {
-            self.last_committed = None;
-        }
         let is_viqr_mod = self.config.method == InputMethod::Viqr
             && matches!(ch, '\'' | '^' | '(' | '+' | '.' | '?' | '~' | '`');
         let is_telex_bracket =
@@ -605,6 +605,8 @@ impl VietImeEngine {
             // Stay in `reverted_raw` PassThrough until a real word boundary (Space/Enter/Tab)
             // so char 65+ of a long URL/code token NEVER starts a new Vietnamese word mid-token.
             self.reverted_raw = true;
+            // Phím này không vào bộ đệm nên số ký tự trên màn hình không còn khớp: quên các từ trước.
+            self.forget_committed();
             return ImeAction::PassThrough;
         }
 
@@ -680,11 +682,16 @@ impl VietImeEngine {
         false
     }
 
-    /// Xóa sạch từ đang gõ bằng Backspace: con trỏ quay về sát từ trước, cho nhớ lại nó.
-    fn drop_current_word(&mut self) {
-        let behind = self.behind.take();
-        self.reset_word();
-        self.last_committed = behind;
+    fn remember(&mut self, word: WordSnapshot) {
+        if self.committed.len() >= MAX_RECALL_WORDS {
+            self.committed.remove(0);
+        }
+        self.committed.push(word);
+    }
+
+    /// `WordSnapshot` tự xóa trắng RAM khi bị hủy.
+    fn forget_committed(&mut self) {
+        self.committed.clear();
     }
 
     /// Mốc ngay trước khi phím cuối làm Smart Restore tự trả cả từ về chữ thô.
@@ -1322,4 +1329,11 @@ fn unhorn_open_uo(word: String) -> String {
         _ => return word,
     };
     chars.into_iter().collect()
+}
+
+fn is_recallable_separator(key: KeyCode) -> bool {
+    matches!(
+        key,
+        KeyCode::Space | KeyCode::Char(',' | '.' | ';' | '!' | '?')
+    )
 }
