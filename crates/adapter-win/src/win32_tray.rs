@@ -95,8 +95,6 @@ mod win32_impl {
     const IDM_CLIP_TCVN3: usize = 1010;
     const IDM_CLIP_TO_UNI: usize = 1011;
     const IDM_CLIP_VNI: usize = 1012;
-    const IDM_MARK_REMOTE: usize = 1013;
-    const IDM_KEYLOG: usize = 1014;
     const IDM_UPDATE_NOW: usize = 1015;
     const IDM_CHECK_UPDATE: usize = 1016;
     const IDM_CLIP_VNI_TO_UNI: usize = 1017;
@@ -105,26 +103,6 @@ mod win32_impl {
     const IDM_CLIP_LOWER: usize = 1020;
     const IDM_CLIP_TITLE: usize = 1021;
     const IDM_CLIP_INVERT: usize = 1022;
-    const WM_TIMER: u32 = 0x0113;
-    const KEYLOG_TIMER_ID: usize = 77;
-    const KEYLOG_DURATION_MS: u32 = 120_000;
-
-    /// Opt-in diagnostic key log (tray menu, 2 minutes): records raw hook data + decisions so a
-    /// failing remote-desktop keystroke can be traced instead of guessed. Never active by default.
-    static DIAG_UNTIL: AtomicU32 = AtomicU32::new(0);
-    static DIAG_LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-    fn diag_push(now: u32, line: impl FnOnce() -> String) {
-        let until = DIAG_UNTIL.load(Ordering::Relaxed);
-        if until == 0 || (until.wrapping_sub(now) as i32) <= 0 {
-            return;
-        }
-        if let Ok(mut v) = DIAG_LINES.try_lock() {
-            if v.len() < 5_000 {
-                v.push(line());
-            }
-        }
-    }
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -300,13 +278,6 @@ mod win32_impl {
         fn RegisterWindowMessageW(lp_string: *const u16) -> u32;
         fn SetProcessDPIAware() -> i32;
         fn IsDialogMessageW(h_dlg: *mut c_void, lp_msg: *mut MSG) -> i32;
-        fn SetTimer(
-            h_wnd: *mut c_void,
-            id_event: usize,
-            u_elapse: u32,
-            lp_timer_func: *const c_void,
-        ) -> usize;
-        fn KillTimer(h_wnd: *mut c_void, id_event: usize) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -780,11 +751,9 @@ mod win32_impl {
         let _ = std::thread::Builder::new()
             .name("vnkey-update-check".to_owned())
             .spawn(|| {
-                std::thread::sleep(std::time::Duration::from_secs(20));
+                std::thread::sleep(std::time::Duration::from_secs(5));
                 loop {
-                    let enabled =
-                        win_config_path().map_or(true, |p| load_config_with_backup(&p).auto_update);
-                    if enabled && pending_update_tag().is_empty() {
+                    if pending_update_tag().is_empty() {
                         check_for_update(false);
                     }
                     std::thread::sleep(std::time::Duration::from_secs(21_600));
@@ -916,114 +885,6 @@ mod win32_impl {
 
     fn same_host(a: &str, b: &str) -> bool {
         a.trim().to_lowercase() == b.trim().to_lowercase()
-    }
-
-    /// Tray action: add / remove the last-used browser tab's host title to `remoteHosts`.
-    fn toggle_mark_remote(hwnd: *mut c_void) {
-        let title = HOST.with(|cell| {
-            cell.try_borrow()
-                .ok()
-                .and_then(|g| g.as_ref().map(|s| s.last_browser_title.clone()))
-                .unwrap_or_default()
-        });
-        let host = host_from_browser_title(&title);
-        if host.chars().count() < 2 {
-            return;
-        }
-        HOST.with(|cell| {
-            if let Ok(mut g) = cell.try_borrow_mut() {
-                if let Some(st) = g.as_mut() {
-                    st.auto_remote_hosts.retain(|h| !same_host(h, &host));
-                }
-            }
-        });
-        let Some(path) = win_config_path() else {
-            return;
-        };
-        let mut rt = load_config_with_backup(&path);
-        if let Some(pos) = rt.remote_hosts.iter().position(|h| same_host(h, &host)) {
-            rt.remote_hosts.remove(pos);
-        } else {
-            rt.remote_hosts.push(host);
-        }
-        if save_config_atomic(&path, &rt).is_ok() {
-            // SAFETY: `hwnd` is the live tray window owned by this thread.
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_COMMAND, IDM_RELOAD, 0);
-            }
-        }
-    }
-
-    fn start_keylog(hwnd: *mut c_void) {
-        if let Ok(mut v) = DIAG_LINES.lock() {
-            v.clear();
-        }
-        // SAFETY: Plain Win32 tick query + timer on the live tray window.
-        unsafe {
-            let until = GetTickCount().wrapping_add(KEYLOG_DURATION_MS).max(1);
-            DIAG_UNTIL.store(until, Ordering::Relaxed);
-            let _ = SetTimer(hwnd, KEYLOG_TIMER_ID, KEYLOG_DURATION_MS, ptr::null());
-        }
-    }
-
-    fn finish_keylog(hwnd: *mut c_void) {
-        // SAFETY: Killing our own timer id on the live tray window.
-        unsafe {
-            let _ = KillTimer(hwnd, KEYLOG_TIMER_ID);
-        }
-        DIAG_UNTIL.store(0, Ordering::Relaxed);
-        let lines = DIAG_LINES
-            .lock()
-            .map(|mut v| std::mem::take(&mut *v))
-            .unwrap_or_default();
-        let header = HOST.with(|cell| {
-            cell.try_borrow()
-                .ok()
-                .and_then(|g| {
-                    g.as_ref().map(|s| {
-                        format!(
-                            "VnKey v{} key log\r\nenabled={} method={:?} hotkey={} remote_policy={:?} remote_hosts={:?} bypass_apps={:?}\r\n\r\n",
-                            env!("CARGO_PKG_VERSION"),
-                            s.vietnamese_enabled,
-                            s.method,
-                            s.toggle_hotkey.label(),
-                            s.current_cfg.remote_policy,
-                            s.remote_hosts,
-                            s.bypass_apps
-                        )
-                    })
-                })
-                .unwrap_or_default()
-        });
-        let dir = std::env::var("USERPROFILE")
-            .ok()
-            .map(|p| std::path::PathBuf::from(p).join("Desktop"))
-            .filter(|d| d.is_dir())
-            .or_else(|| {
-                win_config_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
-            });
-        let Some(dir) = dir else {
-            return;
-        };
-        let out = dir.join("vnkey-keylog.txt");
-        let body = format!("{header}{}\r\n", lines.join("\r\n"));
-        if std::fs::write(&out, body.as_bytes()).is_ok() {
-            if let Some(out_str) = out.to_str() {
-                let verb = to_wide_null("open");
-                let file = to_wide_null(out_str);
-                // SAFETY: NUL-terminated wide strings live across the call.
-                unsafe {
-                    let _ = ShellExecuteW(
-                        hwnd,
-                        verb.as_ptr(),
-                        file.as_ptr(),
-                        ptr::null(),
-                        ptr::null(),
-                        SW_SHOWNORMAL,
-                    );
-                }
-            }
-        }
     }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -1444,24 +1305,6 @@ mod win32_impl {
             let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
-            diag_push(kb.time, || {
-                format!(
-                    "t={} vk=0x{:02X} sc=0x{:X} flags=0x{:X}{} extra={} shift={} ctrl={} alt={}",
-                    kb.time,
-                    kb.vk_code,
-                    kb.scan_code,
-                    kb.flags,
-                    if kb.flags & 0x10 != 0 {
-                        " INJECTED"
-                    } else {
-                        ""
-                    },
-                    kb.dw_extra_info != 0,
-                    shift,
-                    ctrl,
-                    alt
-                )
-            });
 
             // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
             if is_ctrl_or_shift_vk(kb.vk_code) {
@@ -1676,7 +1519,10 @@ mod win32_impl {
                             let candidate = host_from_browser_title(trimmed_title);
                             if candidate.chars().count() >= 2
                                 && !ev_runtime::is_generic_browser_title(&candidate)
-                                && !st.auto_remote_hosts.iter().any(|h| same_host(h, &candidate))
+                                && !st
+                                    .auto_remote_hosts
+                                    .iter()
+                                    .any(|h| same_host(h, &candidate))
                             {
                                 if st.auto_remote_hosts.len() >= 16 {
                                     st.auto_remote_hosts.clear();
@@ -1766,18 +1612,6 @@ mod win32_impl {
                         }
                     })
                 };
-                diag_push(kb.time, || {
-                    format!(
-                        "    app={} browser={} remote_tab={} title={:?} enabled={} bypass={} char={:?}",
-                        st.last_proc_name,
-                        st.last_fg_is_browser,
-                        st.last_fg_remote,
-                        st.last_fg_title,
-                        st.vietnamese_enabled,
-                        st.last_fg_bypassed,
-                        uni_char
-                    )
-                });
 
                 // True held-key auto-repeat guard (games WASD / held Backspace):
                 // Require BOTH `key_is_down[vk]` AND short repeat interval (`<= 120ms`) so a
@@ -1815,7 +1649,6 @@ mod win32_impl {
                 };
 
                 let directive = st.session.handle_key(&ev);
-                diag_push(kb.time, || format!("    -> {directive:?}"));
                 match directive {
                     WinDirective::PassThrough
                     | WinDirective::UipiElevatedPassThrough { .. }
@@ -1827,7 +1660,8 @@ mod win32_impl {
                     WinDirective::LegacySendInput {
                         backspaces, text, ..
                     } => {
-                        let fix_ac = st.fix_autocomplete && st.last_fg_is_browser && !st.last_fg_remote;
+                        let fix_ac =
+                            st.fix_autocomplete && st.last_fg_is_browser && !st.last_fg_remote;
                         send_backspaces_and_unicode(backspaces, &text, fix_ac);
                         true
                     }
@@ -1981,16 +1815,8 @@ mod win32_impl {
                     IDM_CLIP_LOWER => convert_clipboard_charset(hwnd, 6),
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
-                    IDM_MARK_REMOTE => toggle_mark_remote(hwnd),
                     IDM_UPDATE_NOW => start_update_install(),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
-                    IDM_KEYLOG => {
-                        if DIAG_UNTIL.load(Ordering::Relaxed) == 0 {
-                            start_keylog(hwnd);
-                        } else {
-                            finish_keylog(hwnd);
-                        }
-                    }
                     IDM_DIAG => HOST.with(|cell| {
                         if let Ok(guard) = cell.try_borrow() {
                             if let Some(st) = guard.as_ref() {
@@ -2010,12 +1836,6 @@ mod win32_impl {
                         let _ = DestroyWindow(hwnd);
                     }
                     _ => {}
-                }
-                0
-            }
-            WM_TIMER => {
-                if w_param == KEYLOG_TIMER_ID {
-                    finish_keylog(hwnd);
                 }
                 0
             }
@@ -2156,10 +1976,7 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt VnKey…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
-        let lbl_chk = to_wide_null(&format!(
-            "Kiểm tra cập nhật (v{})",
-            env!("CARGO_PKG_VERSION")
-        ));
+        let lbl_chk = to_wide_null(&format!("Cập nhật (v{})", env!("CARGO_PKG_VERSION")));
         let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_exit = to_wide_null("Thoát VnKey");

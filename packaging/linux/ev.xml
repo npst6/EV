@@ -3,7 +3,7 @@
   <name>io.github.npst6.EV</name>
   <description>EV Vietnamese Input Method (Rust)</description>
   <exec>/usr/libexec/ibus-engine-ev --ibus</exec>
-  <version>1.0.26</version>
+  <version>1.0.27</version>
   <author>Nguyen Phuc Son Tung &lt;npst66@gmail.com&gt;</author>
   <license>MIT OR Apache-2.0</license>
   <homepage>https://npst6.github.io/VnKey/</homepage>

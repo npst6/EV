@@ -220,14 +220,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
         // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2 + SHA-256 verified, zero popup).
+        config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-            guard let self = self, self.config.autoUpdate else { return }
-            self.checkForUpdates(silent: true)
+            self?.checkForUpdates(silent: true)
         }
         autoUpdateTimer?.invalidate()
         let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
-            guard let self = self, self.config.autoUpdate else { return }
-            self.checkForUpdates(silent: true)
+            self?.checkForUpdates(silent: true)
         }
         updTimer.tolerance = 300
         autoUpdateTimer = updTimer
@@ -493,7 +492,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let curVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
         let chkItem = NSMenuItem(
-            title: EVL10n.t(lang, vi: "Kiểm tra cập nhật (v\(curVer))", en: "Check for Updates (v\(curVer))"),
+            title: EVL10n.t(lang, vi: "Cập nhật (v\(curVer))", en: "Update (v\(curVer))"),
             action: #selector(checkForUpdatesManually),
             keyEquivalent: ""
         )

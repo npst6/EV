@@ -1249,13 +1249,14 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let axBtn = NSButton(title: L("Mở Accessibility…", "Open Accessibility…"), target: self, action: #selector(openAccessibility))
         axBtn.bezelStyle = .rounded
 
-        let autoUpdSw = makeSwitch(state.autoUpdate)
+        let autoUpdSw = makeSwitch(true)
+        autoUpdSw.isEnabled = false
         self.autoUpdateSwitch = autoUpdSw
-        let updBtn = NSButton(title: L("Kiểm tra ngay", "Check Now"), target: self, action: #selector(checkUpdatesClicked))
+        let updBtn = NSButton(title: L("Cập nhật", "Update"), target: self, action: #selector(checkUpdatesClicked))
         updBtn.bezelStyle = .rounded
         updBtn.bezelColor = .controlAccentColor
         self.checkUpdateButton = updBtn
-        let updCtrl = NSStackView(views: [autoUpdSw, updBtn])
+        let updCtrl = NSStackView(views: [updBtn])
         updCtrl.orientation = .horizontal
         updCtrl.spacing = 10
 
@@ -1263,7 +1264,13 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(title: L("Tự khởi động cùng macOS", "Launch at Login"), symbol: "bolt.fill", tint: .systemOrange, control: loginSw),
             makeRow(title: L("Biểu tượng thanh menu", "Menu Bar Icon"), symbol: "menubar.rectangle", tint: .systemTeal, control: badgePop),
             makeRow(title: L("Quyền Trợ năng (Accessibility)", "Accessibility Permission"), symbol: "lock.shield.fill", tint: .systemGreen, control: axBtn),
-            makeRow(title: L("Tự động cập nhật (SHA-256)", "Auto-Update (SHA-256)"), symbol: "arrow.triangle.2.circlepath", tint: .systemBlue, control: updCtrl),
+            makeRow(
+                title: L("Cập nhật tự động (SHA-256)", "Auto-Update (SHA-256)"),
+                subtitle: L("Luôn tự kiểm tra ngầm · Bấm Cập nhật để cài ngay", "Always checks quietly · Click Update to install"),
+                symbol: "arrow.triangle.2.circlepath",
+                tint: .systemBlue,
+                control: updCtrl
+            ),
         ])
         page.addArrangedSubview(sysCard)
         sysCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
