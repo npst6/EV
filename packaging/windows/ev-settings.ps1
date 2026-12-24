@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-# Modern Bilingual (VI/EN) + Light/Dark/System Windows Settings GUI for EV (zero external dependencies).
+# Full 4-Tab Bilingual (VI/EN) + Light/Dark/System Windows Settings GUI for EV (zero external dependencies).
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
@@ -8,6 +8,7 @@ Add-Type -AssemblyName System.Drawing
 
 $cfgDir = Join-Path $env:APPDATA "EV"
 $cfgPath = Join-Path $cfgDir "config.json"
+$bakPath = Join-Path $cfgDir "config.json.bak"
 if (-not (Test-Path $cfgDir)) { New-Item -ItemType Directory -Path $cfgDir -Force | Out-Null }
 
 $cfg = [ordered]@{
@@ -16,23 +17,38 @@ $cfg = [ordered]@{
     vietnameseEnabled = $true
     smartRestore      = $true
     autoCorrect       = $true
+    macroEnabled      = $true
     autoUpdate        = $true
     remoteMode        = 0
     toggleHotkey      = "alt+z"
     uiLanguage        = "auto"
     appearanceMode    = 0
+    macros            = [ordered]@{}
+    bypassApps        = @()
 }
-if (Test-Path $cfgPath) {
+
+$srcFile = if (Test-Path $cfgPath) { $cfgPath } elseif (Test-Path $bakPath) { $bakPath } else { $null }
+if ($srcFile) {
     try {
-        $loaded = Get-Content $cfgPath -Raw | ConvertFrom-Json
+        $loaded = Get-Content $srcFile -Raw -Encoding UTF8 | ConvertFrom-Json
         foreach ($k in @("method","modernTone","remoteMode","appearanceMode")) {
             if ($null -ne $loaded.$k) { $cfg[$k] = [int]$loaded.$k }
         }
-        foreach ($k in @("vietnameseEnabled","smartRestore","autoCorrect","autoUpdate")) {
+        foreach ($k in @("vietnameseEnabled","smartRestore","autoCorrect","macroEnabled","autoUpdate")) {
             if ($null -ne $loaded.$k) { $cfg[$k] = [bool]$loaded.$k }
         }
         foreach ($k in @("toggleHotkey","uiLanguage")) {
             if ($null -ne $loaded.$k) { $cfg[$k] = [string]$loaded.$k }
+        }
+        if ($null -ne $loaded.macros) {
+            $m = [ordered]@{}
+            foreach ($prop in $loaded.macros.PSObject.Properties) {
+                $m[$prop.Name] = [string]$prop.Value
+            }
+            $cfg["macros"] = $m
+        }
+        if ($null -ne $loaded.bypassApps) {
+            $cfg["bypassApps"] = @($loaded.bypassApps | ForEach-Object { [string]$_ } | Where-Object { $_.Trim() -ne "" })
         }
     } catch {}
 }
@@ -56,14 +72,15 @@ $isEn = Get-IsEnglish $cfg.uiLanguage
 $isDark = Get-IsDark $cfg.appearanceMode
 function T([string]$vi, [string]$en) { if ($script:isEn) { $en } else { $vi } }
 
-$bgColor   = if ($isDark) { [System.Drawing.Color]::FromArgb(28, 28, 30) } else { [System.Drawing.Color]::FromArgb(245, 245, 247) }
-$cardColor = if ($isDark) { [System.Drawing.Color]::FromArgb(44, 44, 46) } else { [System.Drawing.Color]::White }
+$bgColor   = if ($isDark) { [System.Drawing.Color]::FromArgb(24, 24, 27) } else { [System.Drawing.Color]::FromArgb(245, 245, 247) }
+$cardColor = if ($isDark) { [System.Drawing.Color]::FromArgb(39, 39, 42) } else { [System.Drawing.Color]::White }
 $fgColor   = if ($isDark) { [System.Drawing.Color]::FromArgb(245, 245, 247) } else { [System.Drawing.Color]::FromArgb(29, 29, 31) }
-$subColor  = if ($isDark) { [System.Drawing.Color]::FromArgb(165, 165, 172) } else { [System.Drawing.Color]::FromArgb(99, 99, 102) }
+$subColor  = if ($isDark) { [System.Drawing.Color]::FromArgb(161, 161, 170) } else { [System.Drawing.Color]::FromArgb(99, 99, 102) }
+$accentCol = [System.Drawing.Color]::FromArgb(0, 113, 227)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = T "Cài đặt EV" "EV Settings"
-$form.Size = New-Object System.Drawing.Size(470, 505)
+$form.Size = New-Object System.Drawing.Size(520, 470)
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 $form.StartPosition = "CenterScreen"
@@ -78,118 +95,252 @@ if (Test-Path $icoPath) {
     try { $form.Icon = New-Object System.Drawing.Icon($icoPath) } catch {}
 }
 
-$lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = T "EV — Bộ gõ Tiếng Việt (197.394 từ offline)" "EV — Vietnamese Input (197,394 offline words)"
-$lblTitle.Font = New-Object System.Drawing.Font("Segoe UI", 11.5, [System.Drawing.FontStyle]::Bold)
-$lblTitle.Location = New-Object System.Drawing.Point(20, 14)
-$lblTitle.AutoSize = $true
+$tabs = New-Object System.Windows.Forms.TabControl
+$tabs.Location = New-Object System.Drawing.Point(14, 14)
+$tabs.Size = New-Object System.Drawing.Size(476, 336)
+
+# --- Tab 1: General ---
+$tabGen = New-Object System.Windows.Forms.TabPage (T "Cơ bản" "General")
+$tabGen.BackColor = $bgColor
+$tabGen.ForeColor = $fgColor
 
 $chkEnabled = New-Object System.Windows.Forms.CheckBox
 $chkEnabled.Text = T "Bật gõ Tiếng Việt (Alt+Z chuyển V/E)" "Enable Vietnamese Input (Alt+Z to toggle V/E)"
 $chkEnabled.Checked = $cfg.vietnameseEnabled
-$chkEnabled.Location = New-Object System.Drawing.Point(20, 50)
+$chkEnabled.Location = New-Object System.Drawing.Point(18, 22)
 $chkEnabled.AutoSize = $true
 
 $lblMethod = New-Object System.Windows.Forms.Label
 $lblMethod.Text = T "Kiểu gõ:" "Input Method:"
-$lblMethod.Location = New-Object System.Drawing.Point(20, 86)
+$lblMethod.Location = New-Object System.Drawing.Point(18, 64)
 $lblMethod.AutoSize = $true
 
 $cbMethod = New-Object System.Windows.Forms.ComboBox
 $cbMethod.DropDownStyle = "DropDownList"
 [void]$cbMethod.Items.AddRange(@("Telex", "VNI", "VIQR"))
 $cbMethod.SelectedIndex = [Math]::Min([Math]::Max($cfg.method, 0), 2)
-$cbMethod.Location = New-Object System.Drawing.Point(215, 82)
-$cbMethod.Width = 220
+$cbMethod.Location = New-Object System.Drawing.Point(210, 60)
+$cbMethod.Width = 235
 
 $chkModern = New-Object System.Windows.Forms.CheckBox
 $chkModern.Text = T "Đặt dấu kiểu mới (hoà, khoẻ, thuý)" "Modern tone placement (hoà, khoẻ, thuý)"
 $chkModern.Checked = ($cfg.modernTone -ne 0)
-$chkModern.Location = New-Object System.Drawing.Point(20, 120)
+$chkModern.Location = New-Object System.Drawing.Point(18, 108)
 $chkModern.AutoSize = $true
 
 $chkSmart = New-Object System.Windows.Forms.CheckBox
 $chkSmart.Text = T "Smart Restore (giữ 176.634 từ Tiếng Anh & code)" "Smart Restore (preserve 176,634 English & code words)"
 $chkSmart.Checked = $cfg.smartRestore
-$chkSmart.Location = New-Object System.Drawing.Point(20, 150)
+$chkSmart.Location = New-Object System.Drawing.Point(18, 144)
 $chkSmart.AutoSize = $true
 
 $chkAutoCorrect = New-Object System.Windows.Forms.CheckBox
 $chkAutoCorrect.Text = T "Tự động sửa lỗi chính tả (bảo vệ 20.760 âm tiết)" "Vietnamese Auto-Correct (protects 20,760 syllables)"
 $chkAutoCorrect.Checked = $cfg.autoCorrect
-$chkAutoCorrect.Location = New-Object System.Drawing.Point(20, 180)
+$chkAutoCorrect.Location = New-Object System.Drawing.Point(18, 180)
 $chkAutoCorrect.AutoSize = $true
 
-$lblRemote = New-Object System.Windows.Forms.Label
-$lblRemote.Text = T "Điều khiển từ xa (Remote/VM):" "Remote Desktop / VM:"
-$lblRemote.Location = New-Object System.Drawing.Point(20, 218)
-$lblRemote.AutoSize = $true
+$lblAutoShield = New-Object System.Windows.Forms.Label
+$lblAutoShield.Text = T "✓ Tự động chống đá nhau Remote Desktop, ô mật khẩu & game auto-repeat." "✓ Auto-protects Remote Desktop, password fields & game key-repeat."
+$lblAutoShield.ForeColor = $subColor
+$lblAutoShield.Location = New-Object System.Drawing.Point(18, 232)
+$lblAutoShield.Size = New-Object System.Drawing.Size(435, 42)
 
-$cbRemote = New-Object System.Windows.Forms.ComboBox
-$cbRemote.DropDownStyle = "DropDownList"
-[void]$cbRemote.Items.AddRange(@(
-    (T "Tự nhường máy kia (PassThrough)" "Yield to Remote (PassThrough)"),
-    (T "Gõ tại máy này (SafeCommit)" "Type Locally (SafeCommit)")
-))
-$cbRemote.SelectedIndex = [Math]::Min([Math]::Max($cfg.remoteMode, 0), 1)
-$cbRemote.Location = New-Object System.Drawing.Point(215, 214)
-$cbRemote.Width = 220
+$tabGen.Controls.AddRange(@($chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblAutoShield))
+
+# --- Tab 2: Macros ---
+$tabMac = New-Object System.Windows.Forms.TabPage (T "Gõ tắt" "Macros")
+$tabMac.BackColor = $bgColor
+$tabMac.ForeColor = $fgColor
+
+$chkMacro = New-Object System.Windows.Forms.CheckBox
+$chkMacro.Text = T "Bật tính năng Gõ tắt (Macro)" "Enable Text Expansion (Macros)"
+$chkMacro.Checked = $cfg.macroEnabled
+$chkMacro.Location = New-Object System.Drawing.Point(16, 14)
+$chkMacro.AutoSize = $true
+
+$lbMacros = New-Object System.Windows.Forms.ListBox
+$lbMacros.Location = New-Object System.Drawing.Point(16, 46)
+$lbMacros.Size = New-Object System.Drawing.Size(436, 186)
+$lbMacros.BackColor = $cardColor
+$lbMacros.ForeColor = $fgColor
+function Refresh-Macros {
+    $lbMacros.Items.Clear()
+    foreach ($k in $cfg["macros"].Keys) {
+        [void]$lbMacros.Items.Add("$k -> $($cfg['macros'][$k])")
+    }
+}
+Refresh-Macros
+
+$txtTrig = New-Object System.Windows.Forms.TextBox
+$txtTrig.Location = New-Object System.Drawing.Point(16, 244)
+$txtTrig.Width = 105
+$txtTrig.BackColor = $cardColor
+$txtTrig.ForeColor = $fgColor
+
+$txtRepl = New-Object System.Windows.Forms.TextBox
+$txtRepl.Location = New-Object System.Drawing.Point(128, 244)
+$txtRepl.Width = 190
+$txtRepl.BackColor = $cardColor
+$txtRepl.ForeColor = $fgColor
+
+$btnAddMac = New-Object System.Windows.Forms.Button
+$btnAddMac.Text = T "Thêm" "Add"
+$btnAddMac.Location = New-Object System.Drawing.Point(324, 242)
+$btnAddMac.Size = New-Object System.Drawing.Size(60, 27)
+$btnAddMac.BackColor = $cardColor
+$btnAddMac.ForeColor = $fgColor
+$btnAddMac.Add_Click({
+    $k = $txtTrig.Text.Trim()
+    $v = $txtRepl.Text.Trim()
+    if ($k -ne "" -and $v -ne "") {
+        $cfg["macros"][$k] = $v
+        $txtTrig.Text = ""
+        $txtRepl.Text = ""
+        Refresh-Macros
+    }
+})
+
+$btnDelMac = New-Object System.Windows.Forms.Button
+$btnDelMac.Text = T "Xóa" "Del"
+$btnDelMac.Location = New-Object System.Drawing.Point(390, 242)
+$btnDelMac.Size = New-Object System.Drawing.Size(62, 27)
+$btnDelMac.BackColor = $cardColor
+$btnDelMac.ForeColor = $fgColor
+$btnDelMac.Add_Click({
+    if ($lbMacros.SelectedIndex -ge 0) {
+        $sel = [string]$lbMacros.SelectedItem
+        $k = ($sel -split " -> ", 2)[0]
+        $cfg["macros"].Remove($k)
+        Refresh-Macros
+    }
+})
+
+$lblMacHint = New-Object System.Windows.Forms.Label
+$lblMacHint.Text = T "Cú pháp: [Từ tắt]  [Nội dung thay thế] (VD: vn -> Việt Nam)" "Format: [Trigger]  [Replacement] (e.g. vn -> Việt Nam)"
+$lblMacHint.ForeColor = $subColor
+$lblMacHint.Location = New-Object System.Drawing.Point(16, 276)
+$lblMacHint.AutoSize = $true
+
+$tabMac.Controls.AddRange(@($chkMacro, $lbMacros, $txtTrig, $txtRepl, $btnAddMac, $btnDelMac, $lblMacHint))
+
+# --- Tab 3: Bypass Apps ---
+$tabApp = New-Object System.Windows.Forms.TabPage (T "Ứng dụng" "Apps")
+$tabApp.BackColor = $bgColor
+$tabApp.ForeColor = $fgColor
+
+$lblAppDesc = New-Object System.Windows.Forms.Label
+$lblAppDesc.Text = T "Danh sách tiến trình luôn gõ Tiếng Anh (VD: code.exe, wt.exe):" "Processes that always pass through raw English (e.g. code.exe, wt.exe):"
+$lblAppDesc.Location = New-Object System.Drawing.Point(16, 16)
+$lblAppDesc.AutoSize = $true
+
+$lbApps = New-Object System.Windows.Forms.ListBox
+$lbApps.Location = New-Object System.Drawing.Point(16, 44)
+$lbApps.Size = New-Object System.Drawing.Size(436, 192)
+$lbApps.BackColor = $cardColor
+$lbApps.ForeColor = $fgColor
+function Refresh-Apps {
+    $lbApps.Items.Clear()
+    foreach ($a in $cfg["bypassApps"]) { [void]$lbApps.Items.Add($a) }
+}
+Refresh-Apps
+
+$txtApp = New-Object System.Windows.Forms.TextBox
+$txtApp.Location = New-Object System.Drawing.Point(16, 248)
+$txtApp.Width = 302
+$txtApp.BackColor = $cardColor
+$txtApp.ForeColor = $fgColor
+
+$btnAddApp = New-Object System.Windows.Forms.Button
+$btnAddApp.Text = T "Thêm" "Add"
+$btnAddApp.Location = New-Object System.Drawing.Point(324, 246)
+$btnAddApp.Size = New-Object System.Drawing.Size(60, 27)
+$btnAddApp.BackColor = $cardColor
+$btnAddApp.ForeColor = $fgColor
+$btnAddApp.Add_Click({
+    $a = $txtApp.Text.Trim()
+    if ($a -ne "" -and ($cfg["bypassApps"] -notcontains $a)) {
+        $cfg["bypassApps"] = @($cfg["bypassApps"]) + $a
+        $txtApp.Text = ""
+        Refresh-Apps
+    }
+})
+
+$btnDelApp = New-Object System.Windows.Forms.Button
+$btnDelApp.Text = T "Xóa" "Del"
+$btnDelApp.Location = New-Object System.Drawing.Point(390, 246)
+$btnDelApp.Size = New-Object System.Drawing.Size(62, 27)
+$btnDelApp.BackColor = $cardColor
+$btnDelApp.ForeColor = $fgColor
+$btnDelApp.Add_Click({
+    if ($lbApps.SelectedIndex -ge 0) {
+        $sel = [string]$lbApps.SelectedItem
+        $cfg["bypassApps"] = @($cfg["bypassApps"] | Where-Object { $_ -ne $sel })
+        Refresh-Apps
+    }
+})
+
+$tabApp.Controls.AddRange(@($lblAppDesc, $lbApps, $txtApp, $btnAddApp, $btnDelApp))
+
+# --- Tab 4: System ---
+$tabSys = New-Object System.Windows.Forms.TabPage (T "Hệ thống" "System")
+$tabSys.BackColor = $bgColor
+$tabSys.ForeColor = $fgColor
 
 $lblTheme = New-Object System.Windows.Forms.Label
 $lblTheme.Text = T "Giao diện (Sáng / Tối):" "Appearance (Light / Dark):"
-$lblTheme.Location = New-Object System.Drawing.Point(20, 254)
+$lblTheme.Location = New-Object System.Drawing.Point(18, 26)
 $lblTheme.AutoSize = $true
 
 $cbTheme = New-Object System.Windows.Forms.ComboBox
 $cbTheme.DropDownStyle = "DropDownList"
-[void]$cbTheme.Items.AddRange(@(
-    (T "Theo hệ điều hành" "Follow System"),
-    (T "Sáng" "Light"),
-    (T "Tối" "Dark")
-))
+[void]$cbTheme.Items.AddRange(@((T "Theo hệ điều hành" "Follow System"), (T "Sáng" "Light"), (T "Tối" "Dark")))
 $cbTheme.SelectedIndex = [Math]::Min([Math]::Max($cfg.appearanceMode, 0), 2)
-$cbTheme.Location = New-Object System.Drawing.Point(215, 250)
-$cbTheme.Width = 220
+$cbTheme.Location = New-Object System.Drawing.Point(210, 22)
+$cbTheme.Width = 235
 
 $lblLang = New-Object System.Windows.Forms.Label
 $lblLang.Text = T "Ngôn ngữ ứng dụng:" "App Language:"
-$lblLang.Location = New-Object System.Drawing.Point(20, 290)
+$lblLang.Location = New-Object System.Drawing.Point(18, 66)
 $lblLang.AutoSize = $true
 
 $cbLang = New-Object System.Windows.Forms.ComboBox
 $cbLang.DropDownStyle = "DropDownList"
 [void]$cbLang.Items.AddRange(@((T "Theo hệ điều hành" "Follow System"), "Tiếng Việt", "English"))
 $cbLang.SelectedIndex = if ($cfg.uiLanguage -eq "vi") { 1 } elseif ($cfg.uiLanguage -eq "en") { 2 } else { 0 }
-$cbLang.Location = New-Object System.Drawing.Point(215, 286)
-$cbLang.Width = 220
+$cbLang.Location = New-Object System.Drawing.Point(210, 62)
+$cbLang.Width = 235
 
 $btnAdmin = New-Object System.Windows.Forms.Button
 $btnAdmin.Text = T "Tự chạy quyền Admin khi mở máy (vượt UIPI)" "Auto-Start as Administrator (Bypass UIPI)"
-$btnAdmin.Location = New-Object System.Drawing.Point(20, 330)
-$btnAdmin.Size = New-Object System.Drawing.Size(415, 32)
+$btnAdmin.Location = New-Object System.Drawing.Point(18, 118)
+$btnAdmin.Size = New-Object System.Drawing.Size(427, 34)
 $btnAdmin.BackColor = $cardColor
 $btnAdmin.ForeColor = $fgColor
 $btnAdmin.Add_Click({
     $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.exe"
     $dir = Split-Path $exe
     if (Test-Path $exe) {
-        $cmd = "`$a=New-ScheduledTaskAction -Execute '$exe' -WorkingDirectory '$dir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$($env:USERNAME)'; `$p=New-ScheduledTaskPrincipal -UserId '$($env:USERNAME)' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName 'EV-AutoStart-Admin' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null"
+        $safeExe = $exe -replace "'", "''"
+        $safeDir = $dir -replace "'", "''"
+        $safeUser = $env:USERNAME -replace "'", "''"
+        $cmd = "`$a=New-ScheduledTaskAction -Execute '$safeExe' -WorkingDirectory '$safeDir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$safeUser'; `$p=New-ScheduledTaskPrincipal -UserId '$safeUser' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName 'EV-AutoStart-Admin' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null"
         Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$cmd`"" -Wait
-        [System.Windows.Forms.MessageBox]::Show((T "Đã đăng ký EV tự động khởi chạy quyền Admin sau mỗi lần mở máy." "Registered EV to auto-start with Administrator privileges."), "EV") | Out-Null
+        $lblStatus.Text = T "✓ Đã đăng ký tự chạy quyền Admin." "✓ Registered Admin auto-start."
     }
 })
 
 $btnUpdate = New-Object System.Windows.Forms.Button
-$btnUpdate.Text = T "Kiểm tra cập nhật (SHA-256)…" "Check for Updates (SHA-256)…"
-$btnUpdate.Location = New-Object System.Drawing.Point(20, 372)
-$btnUpdate.Size = New-Object System.Drawing.Size(210, 34)
+$btnUpdate.Text = T "Kiểm tra cập nhật tự động (TLS 1.2 + SHA-256)…" "Check for Updates (TLS 1.2 + SHA-256)…"
+$btnUpdate.Location = New-Object System.Drawing.Point(18, 162)
+$btnUpdate.Size = New-Object System.Drawing.Size(427, 34)
 $btnUpdate.BackColor = $cardColor
 $btnUpdate.ForeColor = $fgColor
 $btnUpdate.Add_Click({
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/npst6/EV/releases/latest" -Headers @{ "User-Agent" = "EV-AutoUpdater" } -TimeoutSec 8
-        $ans = [System.Windows.Forms.MessageBox]::Show((T "Phiên bản mới nhất trên GitHub: $($rel.tag_name). Tải, xác thực SHA-256 và cập nhật ngay?" "Latest release on GitHub: $($rel.tag_name). Download, verify SHA-256, and update now?"), "EV Auto-Update", "YesNo")
+        $ans = [System.Windows.Forms.MessageBox]::Show((T "Phiên bản mới nhất: $($rel.tag_name). Tải, xác thực SHA-256 và cập nhật ngay?" "Latest release: $($rel.tag_name). Download, verify SHA-256, and update now?"), "EV Auto-Update", "YesNo")
         if ($ans -eq "Yes") {
             Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex`""
         }
@@ -198,17 +349,20 @@ $btnUpdate.Add_Click({
     }
 })
 
+$tabSys.Controls.AddRange(@($lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate))
+$tabs.TabPages.AddRange(@($tabGen, $tabMac, $tabApp, $tabSys))
+
 $lblStatus = New-Object System.Windows.Forms.Label
 $lblStatus.Text = ""
 $lblStatus.ForeColor = [System.Drawing.Color]::FromArgb(40, 167, 69)
-$lblStatus.Location = New-Object System.Drawing.Point(20, 414)
-$lblStatus.AutoSize = $true
+$lblStatus.Location = New-Object System.Drawing.Point(16, 366)
+$lblStatus.Size = New-Object System.Drawing.Size(320, 22)
 
 $btnSave = New-Object System.Windows.Forms.Button
 $btnSave.Text = T "Lưu cài đặt" "Save Settings"
-$btnSave.Location = New-Object System.Drawing.Point(305, 372)
-$btnSave.Size = New-Object System.Drawing.Size(130, 34)
-$btnSave.BackColor = [System.Drawing.Color]::FromArgb(10, 122, 255)
+$btnSave.Location = New-Object System.Drawing.Point(356, 360)
+$btnSave.Size = New-Object System.Drawing.Size(134, 34)
+$btnSave.BackColor = $accentCol
 $btnSave.ForeColor = [System.Drawing.Color]::White
 $btnSave.FlatStyle = "Flat"
 $btnSave.Add_Click({
@@ -217,22 +371,24 @@ $btnSave.Add_Click({
     $cfg.modernTone = if ($chkModern.Checked) { 1 } else { 0 }
     $cfg.smartRestore = $chkSmart.Checked
     $cfg.autoCorrect = $chkAutoCorrect.Checked
-    $cfg.remoteMode = $cbRemote.SelectedIndex
+    $cfg.macroEnabled = $chkMacro.Checked
+    $cfg.remoteMode = 0
     $cfg.appearanceMode = $cbTheme.SelectedIndex
     $cfg.uiLanguage = if ($cbLang.SelectedIndex -eq 1) { "vi" } elseif ($cbLang.SelectedIndex -eq 2) { "en" } else { "auto" }
-    # Atomic config write (prevents 0-byte corruption on sudden power loss)
+    # Rolling backup + atomic config write
+    if (Test-Path $cfgPath) { Copy-Item -Path $cfgPath -Destination $bakPath -Force -ErrorAction SilentlyContinue }
     $tmp = "$cfgPath.tmp"
-    $cfg | ConvertTo-Json | Set-Content -Path $tmp -Encoding UTF8
+    $cfg | ConvertTo-Json -Depth 4 | Set-Content -Path $tmp -Encoding UTF8
     Move-Item -Path $tmp -Destination $cfgPath -Force
-    $lblStatus.Text = T "✓ Đã lưu cấu hình EV (tự áp dụng khi đóng cửa sổ)." "✓ EV settings saved (auto-applied on close)."
+    $lblStatus.Text = T "✓ Đã lưu (tự áp dụng ngay khi đóng)." "✓ Saved (auto-applied on close)."
 })
 
 $lblFoot = New-Object System.Windows.Forms.Label
 $lblFoot.Text = "EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung"
 $lblFoot.ForeColor = $subColor
-$lblFoot.Location = New-Object System.Drawing.Point(20, 438)
+$lblFoot.Location = New-Object System.Drawing.Point(16, 404)
 $lblFoot.AutoSize = $true
 
 $form.AcceptButton = $btnSave
-$form.Controls.AddRange(@($lblTitle, $chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblRemote, $cbRemote, $lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate, $btnSave, $lblStatus, $lblFoot))
+$form.Controls.AddRange(@($tabs, $lblStatus, $btnSave, $lblFoot))
 [void]$form.ShowDialog()
