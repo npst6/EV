@@ -34,7 +34,7 @@
     "alternateName": ["EV IME", "EV Vietnamese Input Method"],
     "url": "https://npst6.github.io/EV/",
     "downloadUrl": "https://github.com/npst6/EV/releases/latest",
-    "softwareVersion": "0.9.17",
+    "softwareVersion": "0.9.18",
     "operatingSystem": "macOS, Windows, Linux, Android, iOS",
     "applicationCategory": "UtilitiesApplication",
     "inLanguage": ["vi", "en"],
@@ -762,7 +762,7 @@
     <section class="hero">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div>
-        <span class="badge"><span class="dot"></span><span>EV v0.9.17 · Rust · 100% Offline</span></span>
+        <span class="badge"><span class="dot"></span><span>EV v0.9.18 · Rust · 100% Offline</span></span>
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
@@ -1165,7 +1165,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm?v=0.9.17")
+    fetch("ev_wasm.wasm?v=0.9.18")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {

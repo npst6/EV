@@ -22,7 +22,7 @@ pub fn run_windows_tray_ime() {
 #[allow(unsafe_code, clippy::upper_case_acronyms)]
 mod win32_impl {
     use std::cell::RefCell;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::ffi::c_void;
     use std::mem::size_of;
     use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -138,6 +138,15 @@ mod win32_impl {
         hbr_background: *mut c_void,
         lpsz_menu_name: *const u16,
         lpsz_class_name: *const u16,
+    }
+
+    #[repr(C)]
+    struct ICONINFO {
+        f_icon: i32,
+        x_hotspot: u32,
+        y_hotspot: u32,
+        hbm_mask: *mut c_void,
+        hbm_color: *mut c_void,
     }
 
     #[repr(C)]
@@ -275,6 +284,20 @@ mod win32_impl {
             fu_load: u32,
         ) -> *mut c_void;
         fn LoadIconW(h_inst: *mut c_void, lp_icon_name: *const u16) -> *mut c_void;
+        fn CreateIconIndirect(piconinfo: *const ICONINFO) -> *mut c_void;
+        fn DestroyIcon(h_icon: *mut c_void) -> i32;
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateBitmap(
+            n_width: i32,
+            n_height: i32,
+            n_planes: u32,
+            n_bit_count: u32,
+            lp_bits: *const c_void,
+        ) -> *mut c_void;
+        fn DeleteObject(ho: *mut c_void) -> i32;
     }
 
     #[link(name = "shell32")]
@@ -296,11 +319,14 @@ mod win32_impl {
         vietnamese_enabled: bool,
         method: InputMethod,
         hwnd: *mut c_void,
-        hicon: *mut c_void,
+        hicon_v: *mut c_void,
+        hicon_e: *mut c_void,
         last_fg_hwnd: u64,
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
+        last_fg_was_remote_browser: bool,
+        known_remote_titles: BTreeSet<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_vk: u32,
@@ -542,6 +568,81 @@ mod win32_impl {
         }
     }
 
+    /// Draw a crisp 32x32 32-bit BGRA System Tray icon (Scarlet Red `V` or Apple Blue `E`)
+    /// using pure Win32 GDI `CreateBitmap` + `CreateIconIndirect` (zero external dependencies).
+    fn create_letter_tray_icon(is_v: bool) -> *mut c_void {
+        const S: usize = 32;
+        let mut pixels = [0u32; S * S];
+        let (r, g, b): (u32, u32, u32) = if is_v { (235, 56, 51) } else { (32, 126, 245) };
+        let fg: u32 = (0xFF << 24) | (r << 16) | (g << 8) | b;
+
+        let mut set_px = |x: i32, y: i32| {
+            if x >= 0 && x < S as i32 && y >= 0 && y < S as i32 {
+                pixels[(y as usize) * S + (x as usize)] = fg;
+            }
+        };
+
+        if is_v {
+            // Bold geometric `V` (y = 4..28, left stroke x: 4->16, right stroke x: 27->15, thickness 5px)
+            for y in 4..=27i32 {
+                let t = (y - 4) as f32 / 23.0;
+                let lx = (4.0 + t * 11.5) as i32;
+                let rx = (27.0 - t * 11.5) as i32;
+                for dx in -2..=2i32 {
+                    set_px(lx + dx, y);
+                    set_px(rx + dx, y);
+                }
+            }
+        } else {
+            // Bold geometric `E` (vertical spine x = 6..11, 3 horizontal bars at top/mid/bottom)
+            for y in 4..=27i32 {
+                for x in 6..=11i32 {
+                    set_px(x, y);
+                }
+            }
+            for x in 6..=25i32 {
+                for y in 4..=8i32 {
+                    set_px(x, y);
+                }
+                for y in 23..=27i32 {
+                    set_px(x, y);
+                }
+            }
+            for x in 6..=22i32 {
+                for y in 13..=17i32 {
+                    set_px(x, y);
+                }
+            }
+        }
+
+        let mask = [0u8; (S / 8) * S];
+        // SAFETY: `pixels` and `mask` are valid stack arrays matching 32x32 32bpp/1bpp dimensions.
+        unsafe {
+            let hbm_color = CreateBitmap(S as i32, S as i32, 1, 32, pixels.as_ptr().cast());
+            let hbm_mask = CreateBitmap(S as i32, S as i32, 1, 1, mask.as_ptr().cast());
+            if hbm_color.is_null() || hbm_mask.is_null() {
+                if !hbm_color.is_null() {
+                    let _ = DeleteObject(hbm_color);
+                }
+                if !hbm_mask.is_null() {
+                    let _ = DeleteObject(hbm_mask);
+                }
+                return ptr::null_mut();
+            }
+            let ii = ICONINFO {
+                f_icon: 1,
+                x_hotspot: 0,
+                y_hotspot: 0,
+                hbm_mask,
+                hbm_color,
+            };
+            let hicon = CreateIconIndirect(&ii);
+            let _ = DeleteObject(hbm_color);
+            let _ = DeleteObject(hbm_mask);
+            hicon
+        }
+    }
+
     fn update_tray_tip(state: &HostState) {
         let mut nid = NOTIFYICONDATAW {
             cb_size: size_of::<NOTIFYICONDATAW>() as u32,
@@ -549,7 +650,11 @@ mod win32_impl {
             u_id: 1,
             u_flags: NIF_TIP | NIF_ICON,
             u_callback_message: WM_TRAYICON,
-            h_icon: state.hicon,
+            h_icon: if state.vietnamese_enabled {
+                state.hicon_v
+            } else {
+                state.hicon_e
+            },
             sz_tip: [0; 128],
         };
         let label = if state.vietnamese_enabled {
@@ -858,10 +963,13 @@ mod win32_impl {
                         .any(|b| b.eq_ignore_ascii_case(&proc_name));
                     st.last_proc_name = proc_name;
                     st.last_fg_title.clear();
+                    st.last_fg_was_remote_browser = false;
                 }
 
                 // Re-check browser window title (~2us) so switching to/from Chrome Remote Desktop
                 // or noVNC tabs inside the same Chrome HWND immediately yields to the remote IME.
+                // Remember connected host titles (e.g. MacBook / B660M) when transitioning from a
+                // remote-desktop tab on the same browser HWND so Windows EV never fights Mac EV!
                 if hwnd_changed || st.last_fg_is_browser {
                     let cur_title = if st.last_fg_is_browser {
                         foreground_window_title(fg)
@@ -869,10 +977,38 @@ mod win32_impl {
                         String::new()
                     };
                     if hwnd_changed || cur_title != st.last_fg_title {
-                        st.last_fg_title = cur_title;
-                        let effective_proc = if st.last_fg_is_browser
-                            && title_is_remote_session(&st.last_fg_title)
+                        let trimmed_title = cur_title.trim().to_owned();
+                        let direct_remote =
+                            st.last_fg_is_browser && title_is_remote_session(&trimmed_title);
+                        let is_generic = matches!(
+                            trimmed_title.to_lowercase().as_str(),
+                            "" | "google chrome"
+                                | "chrome"
+                                | "new tab"
+                                | "thẻ mới"
+                                | "microsoft edge"
+                                | "brave"
+                                | "firefox"
+                                | "untitled"
+                        );
+                        if !hwnd_changed
+                            && st.last_fg_is_browser
+                            && st.last_fg_was_remote_browser
+                            && !direct_remote
+                            && !is_generic
+                            && trimmed_title.len() <= 80
                         {
+                            if st.known_remote_titles.len() >= 32 {
+                                st.known_remote_titles.clear();
+                            }
+                            st.known_remote_titles.insert(trimmed_title.clone());
+                        }
+                        let is_remote_tab = direct_remote
+                            || (st.last_fg_is_browser
+                                && st.known_remote_titles.contains(&trimmed_title));
+                        st.last_fg_was_remote_browser = is_remote_tab;
+                        st.last_fg_title = cur_title;
+                        let effective_proc = if is_remote_tab {
                             "chrome.remotedesktop.exe".to_owned()
                         } else {
                             st.last_proc_name.clone()
@@ -1213,13 +1349,13 @@ mod win32_impl {
                 return;
             }
 
-            let mut hicon: *mut c_void = ptr::null_mut();
+            let mut fallback_icon: *mut c_void = ptr::null_mut();
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(dir) = exe.parent() {
                     let ico = dir.join("EV.ico");
                     if let Some(ico_str) = ico.to_str() {
                         let w_ico = to_wide_null(ico_str);
-                        hicon = LoadImageW(
+                        fallback_icon = LoadImageW(
                             ptr::null_mut(),
                             w_ico.as_ptr(),
                             IMAGE_ICON,
@@ -1230,23 +1366,54 @@ mod win32_impl {
                     }
                 }
             }
-            if hicon.is_null() {
-                hicon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
+            if fallback_icon.is_null() {
+                fallback_icon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
             }
+            let raw_v = create_letter_tray_icon(true);
+            let raw_e = create_letter_tray_icon(false);
+            let hicon_v = if raw_v.is_null() {
+                fallback_icon
+            } else {
+                raw_v
+            };
+            let hicon_e = if raw_e.is_null() {
+                fallback_icon
+            } else {
+                raw_e
+            };
+            let raw_v = create_letter_tray_icon(true);
+            let raw_e = create_letter_tray_icon(false);
+            let hicon_v = if raw_v.is_null() {
+                fallback_icon
+            } else {
+                raw_v
+            };
+            let hicon_e = if raw_e.is_null() {
+                fallback_icon
+            } else {
+                raw_e
+            };
 
+            let loaded = load_windows_config();
             let mut nid = NOTIFYICONDATAW {
                 cb_size: size_of::<NOTIFYICONDATAW>() as u32,
                 h_wnd: hwnd,
                 u_id: 1,
                 u_flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
                 u_callback_message: WM_TRAYICON,
-                h_icon: hicon,
+                h_icon: if loaded.enabled { hicon_v } else { hicon_e },
                 sz_tip: [0; 128],
             };
-            fill_tip(&mut nid.sz_tip, "EV: Tiếng Việt [V] (Alt+Z đổi)");
+            fill_tip(
+                &mut nid.sz_tip,
+                if loaded.enabled {
+                    "EV: Tiếng Việt [V] (Alt+Z đổi)"
+                } else {
+                    "EV: Tiếng Anh [E] (Alt+Z đổi)"
+                },
+            );
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
-            let loaded = load_windows_config();
             let init_method = loaded.cfg.method;
             let mut init_session = WinSession::new(loaded.cfg.clone());
             apply_macros(&mut init_session, &loaded.macros);
@@ -1257,11 +1424,14 @@ mod win32_impl {
                     vietnamese_enabled: loaded.enabled,
                     method: init_method,
                     hwnd,
-                    hicon,
+                    hicon_v,
+                    hicon_e,
                     last_fg_hwnd: 0,
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
+                    last_fg_was_remote_browser: false,
+                    known_remote_titles: BTreeSet::new(),
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
@@ -1294,6 +1464,12 @@ mod win32_impl {
                 let _ = UnhookWindowsHookEx(mouse_hook);
             }
             let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
+            if !raw_v.is_null() {
+                let _ = DestroyIcon(raw_v);
+            }
+            if !raw_e.is_null() {
+                let _ = DestroyIcon(raw_e);
+            }
             if !mutex.is_null() {
                 let _ = CloseHandle(mutex);
             }
