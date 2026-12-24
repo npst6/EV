@@ -30,7 +30,12 @@ mod win32_impl {
     use std::ptr;
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
-    use ev_runtime::{generate_synthetic_nonce, load_config_with_backup, ToggleHotkey};
+    use std::sync::Mutex;
+
+    use ev_runtime::{
+        generate_synthetic_nonce, host_from_browser_title, load_config_with_backup,
+        save_config_atomic, title_matches_remote_host, ToggleHotkey,
+    };
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
@@ -90,6 +95,28 @@ mod win32_impl {
     const IDM_CLIP_TCVN3: usize = 1010;
     const IDM_CLIP_TO_UNI: usize = 1011;
     const IDM_CLIP_VNI: usize = 1012;
+    const IDM_MARK_REMOTE: usize = 1013;
+    const IDM_KEYLOG: usize = 1014;
+    const WM_TIMER: u32 = 0x0113;
+    const KEYLOG_TIMER_ID: usize = 77;
+    const KEYLOG_DURATION_MS: u32 = 120_000;
+
+    /// Opt-in diagnostic key log (tray menu, 2 minutes): records raw hook data + decisions so a
+    /// failing remote-desktop keystroke can be traced instead of guessed. Never active by default.
+    static DIAG_UNTIL: AtomicU32 = AtomicU32::new(0);
+    static DIAG_LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    fn diag_push(now: u32, line: impl FnOnce() -> String) {
+        let until = DIAG_UNTIL.load(Ordering::Relaxed);
+        if until == 0 || now > until {
+            return;
+        }
+        if let Ok(mut v) = DIAG_LINES.try_lock() {
+            if v.len() < 5_000 {
+                v.push(line());
+            }
+        }
+    }
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -218,6 +245,9 @@ mod win32_impl {
             lp_name: *const u16,
         ) -> *mut c_void;
         fn GetLastError() -> u32;
+        fn GetTickCount() -> u32;
+        fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+        fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
         fn OpenProcess(
             dw_desired_access: u32,
             b_inherit_handle: i32,
@@ -260,6 +290,15 @@ mod win32_impl {
         fn PostQuitMessage(n_exit_code: i32);
         fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
         fn RegisterWindowMessageW(lp_string: *const u16) -> u32;
+        fn SetProcessDPIAware() -> i32;
+        fn IsDialogMessageW(h_dlg: *mut c_void, lp_msg: *mut MSG) -> i32;
+        fn SetTimer(
+            h_wnd: *mut c_void,
+            id_event: usize,
+            u_elapse: u32,
+            lp_timer_func: *const c_void,
+        ) -> usize;
+        fn KillTimer(h_wnd: *mut c_void, id_event: usize) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -363,6 +402,9 @@ mod win32_impl {
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
+        last_fg_remote: bool,
+        last_browser_title: String,
+        remote_hosts: Vec<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_vk: u32,
@@ -389,19 +431,21 @@ mod win32_impl {
         toggle_hotkey: ToggleHotkey,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
+        remote_hosts: Vec<String>,
+    }
+
+    fn win_config_path() -> Option<std::path::PathBuf> {
+        std::env::var("APPDATA")
+            .ok()
+            .map(|a| std::path::PathBuf::from(a).join("EV").join("config.json"))
     }
 
     /// Unified loader backed by `ev_runtime` for `%APPDATA%\EV\config.json` (with `.json.bak` recovery).
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
-        let rt = if let Ok(appdata) = std::env::var("APPDATA") {
-            let cfg_path = std::path::PathBuf::from(appdata)
-                .join("EV")
-                .join("config.json");
-            load_config_with_backup(&cfg_path)
-        } else {
-            ev_runtime::EvRuntimeConfig::default()
-        };
+        let rt = win_config_path()
+            .map(|p| load_config_with_backup(&p))
+            .unwrap_or_default();
         cfg.method = rt.engine.method;
         cfg.tone_placement = rt.engine.tone_placement;
         cfg.smart_restore = rt.engine.smart_restore;
@@ -411,8 +455,14 @@ mod win32_impl {
             cfg,
             enabled: rt.vietnamese_enabled,
             toggle_hotkey: rt.toggle_hotkey,
-            macros: rt.macros,
+            // Macros stay saved in `config.json` when disabled; only the engine dictionary is cleared.
+            macros: if rt.macro_enabled {
+                rt.macros
+            } else {
+                BTreeMap::new()
+            },
             bypass_apps: rt.bypass_apps,
+            remote_hosts: rt.remote_hosts,
         }
     }
 
@@ -472,6 +522,15 @@ mod win32_impl {
                 std::thread::sleep(std::time::Duration::from_secs(15));
                 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
                 loop {
+                    // Honor the user's "Tự động cập nhật" setting (re-read every cycle).
+                    let cfg_path = win_config_path();
+                    let enabled = cfg_path
+                        .as_ref()
+                        .map_or(true, |p| load_config_with_backup(p).auto_update);
+                    if !enabled {
+                        std::thread::sleep(std::time::Duration::from_secs(21_600));
+                        continue;
+                    }
                     let ps_cmd = format!(
                         "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
                         $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' -Headers @{{'User-Agent'='VnKey-AutoUpdater'}} -TimeoutSec 10;\
@@ -479,7 +538,7 @@ mod win32_impl {
                         if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
                         irm \"https://raw.githubusercontent.com/npst6/VnKey/$t/scripts/install-windows.ps1\" | iex }}"
                     );
-                    let _ = std::process::Command::new("powershell.exe")
+                    let result = std::process::Command::new("powershell.exe")
                         .args([
                             "-NoProfile",
                             "-WindowStyle",
@@ -490,7 +549,30 @@ mod win32_impl {
                             &ps_cmd,
                         ])
                         .creation_flags(CREATE_NO_WINDOW)
-                        .spawn();
+                        .output();
+                    // Record the outcome so a blocked PowerShell / network never fails silently.
+                    if let Some(dir) = cfg_path.as_ref().and_then(|p| p.parent()) {
+                        let secs = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map_or(0, |d| d.as_secs());
+                        let status = match &result {
+                            Ok(o) if o.status.success() => "OK (đã kiểm tra, không lỗi)".to_owned(),
+                            Ok(o) => format!(
+                                "LỖI exit={:?}: {}",
+                                o.status.code(),
+                                String::from_utf8_lossy(&o.stderr)
+                                    .chars()
+                                    .take(800)
+                                    .collect::<String>()
+                                    .replace(['\r', '\n'], " ")
+                            ),
+                            Err(e) => format!("LỖI không chạy được powershell.exe: {e}"),
+                        };
+                        let _ = std::fs::write(
+                            dir.join("update.log"),
+                            format!("unix={secs} VnKey v{cur_ver} {status}\n"),
+                        );
+                    }
                     // Re-check every 6 hours silently (0% CPU while sleeping)
                     std::thread::sleep(std::time::Duration::from_secs(21_600));
                 }
@@ -516,6 +598,139 @@ mod win32_impl {
             String::from_utf16_lossy(&buf[..len as usize])
         } else {
             String::new()
+        }
+    }
+
+    fn tray_tip_text(enabled: bool, hk: ToggleHotkey) -> String {
+        if enabled {
+            format!("VnKey: Tiếng Việt [V] ({} đổi)", hk.label())
+        } else {
+            format!("VnKey: Tiếng Anh [E] ({} đổi)", hk.label())
+        }
+    }
+
+    /// Declare System-DPI awareness so the Settings window and tray menu render crisp at
+    /// 125–200% scaling. Resolved dynamically so `VnKey.exe` still starts on older Windows.
+    unsafe fn enable_dpi_awareness() {
+        let user32 = to_wide_null("user32.dll");
+        let h = LoadLibraryW(user32.as_ptr());
+        if !h.is_null() {
+            let p = GetProcAddress(h, b"SetProcessDpiAwarenessContext\0".as_ptr());
+            if !p.is_null() {
+                let f = std::mem::transmute::<*const c_void, unsafe extern "system" fn(isize) -> i32>(
+                    p,
+                );
+                // DPI_AWARENESS_CONTEXT_SYSTEM_AWARE = -2
+                if f(-2) != 0 {
+                    return;
+                }
+            }
+        }
+        let _ = SetProcessDPIAware();
+    }
+
+    fn same_host(a: &str, b: &str) -> bool {
+        a.trim().to_lowercase() == b.trim().to_lowercase()
+    }
+
+    /// Tray action: add / remove the last-used browser tab's host title to `remoteHosts`.
+    fn toggle_mark_remote(hwnd: *mut c_void) {
+        let title = HOST.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|g| g.as_ref().map(|s| s.last_browser_title.clone()))
+                .unwrap_or_default()
+        });
+        let host = host_from_browser_title(&title);
+        if host.chars().count() < 2 {
+            return;
+        }
+        let Some(path) = win_config_path() else {
+            return;
+        };
+        let mut rt = load_config_with_backup(&path);
+        if let Some(pos) = rt.remote_hosts.iter().position(|h| same_host(h, &host)) {
+            rt.remote_hosts.remove(pos);
+        } else {
+            rt.remote_hosts.push(host);
+        }
+        if save_config_atomic(&path, &rt).is_ok() {
+            // SAFETY: `hwnd` is the live tray window owned by this thread.
+            unsafe {
+                let _ = PostMessageW(hwnd, WM_COMMAND, IDM_RELOAD, 0);
+            }
+        }
+    }
+
+    fn start_keylog(hwnd: *mut c_void) {
+        if let Ok(mut v) = DIAG_LINES.lock() {
+            v.clear();
+        }
+        // SAFETY: Plain Win32 tick query + timer on the live tray window.
+        unsafe {
+            let until = GetTickCount().wrapping_add(KEYLOG_DURATION_MS).max(1);
+            DIAG_UNTIL.store(until, Ordering::Relaxed);
+            let _ = SetTimer(hwnd, KEYLOG_TIMER_ID, KEYLOG_DURATION_MS, ptr::null());
+        }
+    }
+
+    fn finish_keylog(hwnd: *mut c_void) {
+        // SAFETY: Killing our own timer id on the live tray window.
+        unsafe {
+            let _ = KillTimer(hwnd, KEYLOG_TIMER_ID);
+        }
+        DIAG_UNTIL.store(0, Ordering::Relaxed);
+        let lines = DIAG_LINES
+            .lock()
+            .map(|mut v| std::mem::take(&mut *v))
+            .unwrap_or_default();
+        let header = HOST.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|g| {
+                    g.as_ref().map(|s| {
+                        format!(
+                            "VnKey v{} key log\r\nenabled={} method={:?} hotkey={} remote_policy={:?} remote_hosts={:?} bypass_apps={:?}\r\n\r\n",
+                            env!("CARGO_PKG_VERSION"),
+                            s.vietnamese_enabled,
+                            s.method,
+                            s.toggle_hotkey.label(),
+                            s.current_cfg.remote_policy,
+                            s.remote_hosts,
+                            s.bypass_apps
+                        )
+                    })
+                })
+                .unwrap_or_default()
+        });
+        let dir = std::env::var("USERPROFILE")
+            .ok()
+            .map(|p| std::path::PathBuf::from(p).join("Desktop"))
+            .filter(|d| d.is_dir())
+            .or_else(|| {
+                win_config_path().and_then(|p| p.parent().map(std::path::Path::to_path_buf))
+            });
+        let Some(dir) = dir else {
+            return;
+        };
+        let out = dir.join("vnkey-keylog.txt");
+        let body = format!("{header}{}\r\n", lines.join("\r\n"));
+        if std::fs::write(&out, body.as_bytes()).is_ok() {
+            if let Some(out_str) = out.to_str() {
+                let verb = to_wide_null("open");
+                let file = to_wide_null(out_str);
+                // SAFETY: NUL-terminated wide strings live across the call.
+                unsafe {
+                    let _ = ShellExecuteW(
+                        hwnd,
+                        verb.as_ptr(),
+                        file.as_ptr(),
+                        ptr::null(),
+                        ptr::null(),
+                        SW_SHOWNORMAL,
+                    );
+                }
+            }
         }
     }
 
@@ -619,12 +834,8 @@ mod win32_impl {
             },
             sz_tip: [0; 128],
         };
-        let label = if state.vietnamese_enabled {
-            "VnKey: Tiếng Việt [V] (Alt+Z đổi)"
-        } else {
-            "VnKey: Tiếng Anh [E] (Alt+Z đổi)"
-        };
-        fill_tip(&mut nid.sz_tip, label);
+        let label = tray_tip_text(state.vietnamese_enabled, state.toggle_hotkey);
+        fill_tip(&mut nid.sz_tip, &label);
         // SAFETY: `nid` is a valid initialized `NOTIFYICONDATAW` for `state.hwnd`.
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
@@ -890,6 +1101,24 @@ mod win32_impl {
             let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
+            diag_push(kb.time, || {
+                format!(
+                    "t={} vk=0x{:02X} sc=0x{:X} flags=0x{:X}{} extra={} shift={} ctrl={} alt={}",
+                    kb.time,
+                    kb.vk_code,
+                    kb.scan_code,
+                    kb.flags,
+                    if kb.flags & 0x10 != 0 {
+                        " INJECTED"
+                    } else {
+                        ""
+                    },
+                    kb.dw_extra_info != 0,
+                    shift,
+                    ctrl,
+                    alt
+                )
+            });
 
             // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
             if is_ctrl_or_shift_vk(kb.vk_code) {
@@ -1110,8 +1339,13 @@ mod win32_impl {
                     };
                     if hwnd_changed || cur_title != st.last_fg_title {
                         let trimmed_title = cur_title.trim();
-                        let is_remote_tab =
-                            st.last_fg_is_browser && title_is_remote_session(trimmed_title);
+                        let is_remote_tab = st.last_fg_is_browser
+                            && (title_is_remote_session(trimmed_title)
+                                || title_matches_remote_host(trimmed_title, &st.remote_hosts));
+                        if st.last_fg_is_browser && !trimmed_title.is_empty() {
+                            st.last_browser_title = trimmed_title.to_owned();
+                        }
+                        st.last_fg_remote = is_remote_tab;
                         st.last_fg_title = cur_title;
                         let effective_proc = if is_remote_tab {
                             "chrome.remotedesktop.exe".to_owned()
@@ -1127,6 +1361,18 @@ mod win32_impl {
                         });
                     }
                 }
+                diag_push(kb.time, || {
+                    format!(
+                        "    app={} browser={} remote_tab={} title={:?} enabled={} bypass={} char={:?}",
+                        st.last_proc_name,
+                        st.last_fg_is_browser,
+                        st.last_fg_remote,
+                        st.last_fg_title,
+                        st.vietnamese_enabled,
+                        st.last_fg_bypassed,
+                        uni_char
+                    )
+                });
                 if !st.vietnamese_enabled || st.last_fg_bypassed {
                     return false;
                 }
@@ -1166,7 +1412,9 @@ mod win32_impl {
                     is_synthetic: false,
                 };
 
-                match st.session.handle_key(&ev) {
+                let directive = st.session.handle_key(&ev);
+                diag_push(kb.time, || format!("    -> {directive:?}"));
+                match directive {
                     WinDirective::PassThrough
                     | WinDirective::UipiElevatedPassThrough { .. }
                     | WinDirective::ResetWord { .. }
@@ -1294,6 +1542,10 @@ mod win32_impl {
                                 st.toggle_hotkey = loaded.toggle_hotkey;
                                 st.current_cfg = loaded.cfg.clone();
                                 st.bypass_apps = loaded.bypass_apps;
+                                st.remote_hosts = loaded.remote_hosts;
+                                // Force focus re-evaluation so new bypass / remote-host lists apply
+                                // on the very next keystroke in the current window.
+                                st.last_fg_hwnd = 0;
                                 st.last_fg_bypassed = st
                                     .bypass_apps
                                     .iter()
@@ -1307,6 +1559,14 @@ mod win32_impl {
                     IDM_CLIP_TCVN3 => convert_clipboard_charset(hwnd, 0),
                     IDM_CLIP_TO_UNI => convert_clipboard_charset(hwnd, 1),
                     IDM_CLIP_VNI => convert_clipboard_charset(hwnd, 2),
+                    IDM_MARK_REMOTE => toggle_mark_remote(hwnd),
+                    IDM_KEYLOG => {
+                        if DIAG_UNTIL.load(Ordering::Relaxed) == 0 {
+                            start_keylog(hwnd);
+                        } else {
+                            finish_keylog(hwnd);
+                        }
+                    }
                     IDM_DIAG => HOST.with(|cell| {
                         if let Ok(guard) = cell.try_borrow() {
                             if let Some(st) = guard.as_ref() {
@@ -1326,6 +1586,12 @@ mod win32_impl {
                         let _ = DestroyWindow(hwnd);
                     }
                     _ => {}
+                }
+                0
+            }
+            WM_TIMER => {
+                if w_param == KEYLOG_TIMER_ID {
+                    finish_keylog(hwnd);
                 }
                 0
             }
@@ -1361,11 +1627,7 @@ mod win32_impl {
                                 };
                                 fill_tip(
                                     &mut nid.sz_tip,
-                                    if st.vietnamese_enabled {
-                                        "VnKey: Tiếng Việt [V]"
-                                    } else {
-                                        "VnKey: Tiếng Anh [E]"
-                                    },
+                                    &tray_tip_text(st.vietnamese_enabled, st.toggle_hotkey),
                                 );
                                 let _ = Shell_NotifyIconW(NIM_ADD, &nid);
                             }
@@ -1383,17 +1645,31 @@ mod win32_impl {
         if menu.is_null() {
             return;
         }
-        let (enabled, method) = HOST.with(|cell| {
+        let (enabled, method, hk, browser_title, remote_hosts) = HOST.with(|cell| {
             cell.borrow()
                 .as_ref()
-                .map(|s| (s.vietnamese_enabled, s.method))
-                .unwrap_or((true, InputMethod::Telex))
+                .map(|s| {
+                    (
+                        s.vietnamese_enabled,
+                        s.method,
+                        s.toggle_hotkey,
+                        s.last_browser_title.clone(),
+                        s.remote_hosts.clone(),
+                    )
+                })
+                .unwrap_or((
+                    true,
+                    InputMethod::Telex,
+                    ToggleHotkey::AltZ,
+                    String::new(),
+                    Vec::new(),
+                ))
         });
 
-        let lbl_toggle = to_wide_null(if enabled {
-            "Tiếng Việt [V]  (Alt+Z)"
+        let lbl_toggle = to_wide_null(&if enabled {
+            format!("Tiếng Việt [V]  ({})", hk.label())
         } else {
-            "Tiếng Anh [E]  (Alt+Z)"
+            format!("Tiếng Anh [E]  ({})", hk.label())
         });
         let _ = AppendMenuW(
             menu,
@@ -1439,6 +1715,35 @@ mod win32_impl {
         }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let host = host_from_browser_title(&browser_title);
+        if host.chars().count() >= 2 {
+            let short: String = host.chars().take(40).collect();
+            let marked = remote_hosts.iter().any(|h| same_host(h, &host));
+            let lbl = to_wide_null(&if marked {
+                format!("Máy từ xa: {short} (bấm để bỏ)")
+            } else {
+                format!("Đánh dấu tab \"{short}\" là máy từ xa")
+            });
+            let _ = AppendMenuW(
+                menu,
+                MF_STRING | if marked { MF_CHECKED } else { 0 },
+                IDM_MARK_REMOTE,
+                lbl.as_ptr(),
+            );
+        }
+        let keylog_on = DIAG_UNTIL.load(Ordering::Relaxed) != 0;
+        let lbl_kl = to_wide_null(if keylog_on {
+            "Dừng và mở log chẩn đoán phím"
+        } else {
+            "Ghi log chẩn đoán phím (2 phút)"
+        });
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | if keylog_on { MF_CHECKED } else { 0 },
+            IDM_KEYLOG,
+            lbl_kl.as_ptr(),
+        );
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt VnKey…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_exit = to_wide_null("Thoát VnKey");
@@ -1456,6 +1761,7 @@ mod win32_impl {
         // SAFETY: All Win32 handles are checked for null and released before exit.
         unsafe {
             let _ = FreeConsole();
+            enable_dpi_awareness();
             let mutex_name = to_wide_null("Local\\VnKey_IME_SINGLE_INSTANCE");
             let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
             if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
@@ -1550,11 +1856,7 @@ mod win32_impl {
             };
             fill_tip(
                 &mut nid.sz_tip,
-                if loaded.enabled {
-                    "VnKey: Tiếng Việt [V] (Alt+Z đổi)"
-                } else {
-                    "VnKey: Tiếng Anh [E] (Alt+Z đổi)"
-                },
+                &tray_tip_text(loaded.enabled, loaded.toggle_hotkey),
             );
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
@@ -1575,6 +1877,9 @@ mod win32_impl {
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
+                    last_fg_remote: false,
+                    last_browser_title: String::new(),
+                    remote_hosts: loaded.remote_hosts,
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
@@ -1599,6 +1904,11 @@ mod win32_impl {
                 pt: POINT { x: 0, y: 0 },
             };
             while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
+                // Route Tab / Shift+Tab / Enter / Esc to the native Settings window.
+                let settings = crate::win32_settings::current_settings_hwnd() as *mut c_void;
+                if !settings.is_null() && IsDialogMessageW(settings, &mut msg) != 0 {
+                    continue;
+                }
                 let _ = TranslateMessage(&msg);
                 let _ = DispatchMessageW(&msg);
             }

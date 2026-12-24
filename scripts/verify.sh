@@ -49,7 +49,6 @@ for req in \
     macos/EVMenuBarApp/Assets/AppIcon-1024.png \
     macos/EVMenuBarApp/Sources/PreferencesWindow.swift \
     packaging/windows/EV.ico \
-    packaging/windows/ev-settings.ps1 \
     crates/adapter-win/src/win32_tray.rs \
     packaging/linux/ev.png \
     packaging/linux/ev-settings \
@@ -118,7 +117,9 @@ checks = [
     ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
     ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
-    ("packaging/windows/ev-settings.ps1", "SetProcessDpiAwarenessContext", "Windows High-DPI PerMonitorV2 guard"),
+    ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
+    ("crates/adapter-win/src/win32_settings.rs", "save_config_atomic", "Windows Settings atomic config save"),
+    ("crates/ev-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
     ("docs/index.html", "ev_wasm.wasm?v=", "Website WASM cache-busting query string"),
     (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
 ]
@@ -127,7 +128,7 @@ for rel, needle, label in checks:
     if needle not in txt:
         sys.exit(f"FAIL: Anti-regression guard missing '{needle}' ({label}) in {rel}")
 
-for ps1 in ("packaging/windows/ev-settings.ps1", "scripts/install-windows.ps1"):
+for ps1 in ("scripts/install-windows.ps1",):
     raw = pathlib.Path(ps1).read_bytes()
     if not raw.startswith(b"\xef\xbb\xbf"):
         sys.exit(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)")

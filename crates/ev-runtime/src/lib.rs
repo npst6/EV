@@ -33,6 +33,9 @@ pub struct EvRuntimeConfig {
     pub macros: BTreeMap<String, String>,
     /// Process / app identifiers where EV always passes through raw English.
     pub bypass_apps: Vec<String>,
+    /// User-declared remote desktop host names (e.g. `MacBook`, `B660M`). A browser tab whose
+    /// title (minus the browser suffix) equals one of these is treated as a remote session.
+    pub remote_hosts: Vec<String>,
 }
 
 impl Default for EvRuntimeConfig {
@@ -46,6 +49,7 @@ impl Default for EvRuntimeConfig {
             toggle_hotkey: ToggleHotkey::AltZ,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
+            remote_hosts: Vec::new(),
         }
     }
 }
@@ -85,6 +89,17 @@ impl ToggleHotkey {
             Self::CtrlShiftE => "ctrl+shift+e",
             Self::CtrlAltE => "ctrl+alt+e",
             Self::CtrlShift => "ctrl+shift",
+        }
+    }
+
+    /// Human-readable label shown in tray menus and tooltips.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AltZ => "Alt+Z",
+            Self::CtrlShiftZ => "Ctrl+Shift+Z",
+            Self::CtrlShiftE => "Ctrl+Shift+E",
+            Self::CtrlAltE => "Ctrl+Alt+E",
+            Self::CtrlShift => "Ctrl+Shift",
         }
     }
 
@@ -273,11 +288,300 @@ pub fn parse_config_json(raw: &str) -> EvRuntimeConfig {
     if let Some(hk) = parse_json_string(raw, "toggleHotkey") {
         out.toggle_hotkey = ToggleHotkey::from_config_str(&hk);
     }
-    if out.macro_enabled {
-        out.macros = parse_json_string_map(raw, "macros");
-    }
+    // Always load macros (even when disabled) so saving settings never wipes the user's list;
+    // callers decide whether to apply them based on `macro_enabled`.
+    out.macros = parse_json_string_map(raw, "macros");
     out.bypass_apps = parse_json_string_array(raw, "bypassApps");
+    out.remote_hosts = parse_json_string_array(raw, "remoteHosts");
     out
+}
+
+/// Keys owned by `EvRuntimeConfig`; any other top-level key in `config.json` is preserved verbatim.
+const KNOWN_CONFIG_KEYS: &[&str] = &[
+    "schemaVersion",
+    "vietnameseEnabled",
+    "method",
+    "modernTone",
+    "smartRestore",
+    "autoCorrect",
+    "macroEnabled",
+    "autoUpdate",
+    "remoteMode",
+    "toggleHotkey",
+    "macros",
+    "bypassApps",
+    "remoteHosts",
+];
+
+/// Escape a string as a complete RFC-8259 JSON string literal (including surrounding quotes).
+pub fn json_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// Return the end index (exclusive) of the JSON value starting at `start`, or `None` if malformed.
+fn json_value_end(raw: &str, start: usize) -> Option<usize> {
+    let bytes = raw.as_bytes();
+    let mut i = start;
+    let mut depth = 0i32;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => {
+                let (_, next) = parse_json_quoted(raw, i)?;
+                i = next;
+                if depth == 0 {
+                    return Some(i);
+                }
+                continue;
+            }
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => {
+                if depth == 0 {
+                    return Some(i);
+                }
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            b',' if depth == 0 => return Some(i),
+            _ => {}
+        }
+        i += 1;
+    }
+    if depth == 0 {
+        Some(i)
+    } else {
+        None
+    }
+}
+
+/// Extract top-level `(key, raw_value)` pairs from a JSON object, preserving raw value text.
+/// Returns an empty list for malformed input (never panics).
+pub fn top_level_entries(raw: &str) -> Vec<(String, String)> {
+    let mut out = Vec::new();
+    let trimmed = raw.trim_start_matches('\u{feff}');
+    let bytes = trimmed.as_bytes();
+    let Some(mut i) = trimmed.find('{').map(|p| p + 1) else {
+        return out;
+    };
+    loop {
+        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'"' {
+            return out;
+        }
+        let Some((key, next)) = parse_json_quoted(trimmed, i) else {
+            return out;
+        };
+        i = next;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if bytes.get(i) != Some(&b':') {
+            return out;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let Some(end) = json_value_end(trimmed, i) else {
+            return out;
+        };
+        let Some(val) = trimmed.get(i..end) else {
+            return out;
+        };
+        let val = val.trim();
+        if val.is_empty() {
+            return out;
+        }
+        out.push((key, val.to_owned()));
+        i = end;
+    }
+}
+
+/// Serialize `cfg` to pretty JSON, preserving any unknown top-level keys from `existing_raw`.
+pub fn serialize_config(cfg: &EvRuntimeConfig, existing_raw: Option<&str>) -> String {
+    let method_i = match cfg.engine.method {
+        InputMethod::Vni => 1,
+        InputMethod::Viqr => 2,
+        _ => 0,
+    };
+    let tone_i = match cfg.engine.tone_placement {
+        TonePlacement::Classic => 0,
+        TonePlacement::Modern => 1,
+    };
+    let remote_i = match cfg.engine.remote_policy {
+        RemoteCommitPolicy::LocalSafeCommit => 1,
+        RemoteCommitPolicy::PassThroughToRemote => 0,
+    };
+    let list = |items: &[String]| -> String {
+        let parts: Vec<String> = items.iter().map(|s| json_escape(s)).collect();
+        format!("[{}]", parts.join(", "))
+    };
+    let macros: Vec<String> = cfg
+        .macros
+        .iter()
+        .map(|(k, v)| format!("{}: {}", json_escape(k), json_escape(v)))
+        .collect();
+    let mut entries: Vec<(String, String)> = vec![
+        (
+            "schemaVersion".into(),
+            cfg.schema_version.max(1).to_string(),
+        ),
+        (
+            "vietnameseEnabled".into(),
+            cfg.vietnamese_enabled.to_string(),
+        ),
+        ("method".into(), method_i.to_string()),
+        ("modernTone".into(), tone_i.to_string()),
+        ("smartRestore".into(), cfg.engine.smart_restore.to_string()),
+        ("autoCorrect".into(), cfg.engine.auto_correct.to_string()),
+        ("macroEnabled".into(), cfg.macro_enabled.to_string()),
+        ("autoUpdate".into(), cfg.auto_update.to_string()),
+        ("remoteMode".into(), remote_i.to_string()),
+        (
+            "toggleHotkey".into(),
+            json_escape(cfg.toggle_hotkey.as_config_str()),
+        ),
+        ("macros".into(), format!("{{{}}}", macros.join(", "))),
+        ("bypassApps".into(), list(&cfg.bypass_apps)),
+        ("remoteHosts".into(), list(&cfg.remote_hosts)),
+    ];
+    if let Some(raw) = existing_raw {
+        for (k, v) in top_level_entries(raw) {
+            if !KNOWN_CONFIG_KEYS.contains(&k.as_str()) && !entries.iter().any(|(ek, _)| *ek == k) {
+                entries.push((k, v));
+            }
+        }
+    }
+    let body: Vec<String> = entries
+        .iter()
+        .map(|(k, v)| format!("  {}: {}", json_escape(k), v))
+        .collect();
+    format!("{{\n{}\n}}\n", body.join(",\n"))
+}
+
+/// Atomically save `cfg` to `path`: keep a `.bak` of the previous file, write `.tmp`, flush to disk,
+/// then rename over the original (a crash mid-write can never leave a truncated `config.json`).
+pub fn save_config_atomic(path: &Path, cfg: &EvRuntimeConfig) -> std::io::Result<()> {
+    use std::io::Write;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let existing = std::fs::read_to_string(path).ok();
+    let json = serialize_config(cfg, existing.as_deref());
+    if let Some(prev) = existing.as_deref() {
+        if prev.trim_start_matches('\u{feff}').trim().starts_with('{') {
+            let mut bak = path.as_os_str().to_os_string();
+            bak.push(".bak");
+            let _ = std::fs::write(std::path::PathBuf::from(bak), prev.as_bytes());
+        }
+    }
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    let tmp = std::path::PathBuf::from(tmp);
+    {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(json.as_bytes())?;
+        f.sync_all()?;
+    }
+    std::fs::rename(&tmp, path)
+}
+
+/// Parse a multi-line `abbreviation = replacement` text box into a macro map.
+pub fn parse_macro_lines(text: &str) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for line in text.lines() {
+        if let Some((k, v)) = line.split_once('=') {
+            let k = k.trim();
+            let v = v.trim();
+            if !k.is_empty() && !v.is_empty() && !k.contains(char::is_whitespace) {
+                out.insert(k.to_owned(), v.to_owned());
+            }
+        }
+    }
+    out
+}
+
+/// Format a macro map as `abbreviation = replacement` lines joined by `\r\n` (Win32 edit control).
+pub fn format_macro_lines(macros: &BTreeMap<String, String>) -> String {
+    macros
+        .iter()
+        .map(|(k, v)| format!("{k} = {}", v.replace(['\r', '\n'], " ")))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+}
+
+/// Parse a multi-line list text box: trims, drops empty lines and case-insensitive duplicates.
+pub fn parse_list_lines(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if !t.is_empty() && !out.iter().any(|e| e.eq_ignore_ascii_case(t)) {
+            out.push(t.to_owned());
+        }
+    }
+    out
+}
+
+/// Browser window-title suffixes stripped to recover the page (host) title.
+const BROWSER_TITLE_SUFFIXES: &[&str] = &[
+    "google chrome",
+    "microsoft edge",
+    "microsoft\u{200b} edge",
+    "brave",
+    "mozilla firefox",
+    "firefox",
+    "opera",
+    "vivaldi",
+    "cốc cốc",
+    "coc coc",
+    "arc",
+    "chromium",
+];
+
+/// Strip a trailing ` - Google Chrome` style browser suffix (and Edge's ` and N more pages`).
+pub fn host_from_browser_title(title: &str) -> String {
+    let mut t = title.trim();
+    for sep in [" - ", " — ", " – "] {
+        if let Some((head, tail)) = t.rsplit_once(sep) {
+            let tail_l = tail.trim().to_lowercase();
+            if BROWSER_TITLE_SUFFIXES.iter().any(|s| tail_l == *s) {
+                t = head.trim();
+                break;
+            }
+        }
+    }
+    t.to_owned()
+}
+
+/// Return `true` if the browser `title` (minus browser suffix) exactly equals a declared remote host
+/// (case-insensitive). Exact match avoids false positives like host `Mac` vs page `Macros`.
+pub fn title_matches_remote_host(title: &str, hosts: &[String]) -> bool {
+    let base = host_from_browser_title(title);
+    if base.chars().count() < 2 {
+        return false;
+    }
+    let base_l = base.to_lowercase();
+    hosts.iter().any(|h| {
+        let h = h.trim();
+        h.chars().count() >= 2 && h.to_lowercase() == base_l
+    })
 }
 
 /// Find the value slice immediately following a top-level JSON key `"key":` while skipping string literals.
@@ -546,6 +850,117 @@ mod tests {
         assert!(!mem.is_remote("Google Chrome"));
         mem.remember("B660M");
         assert!(mem.is_remote("B660M"));
+    }
+
+    #[test]
+    fn disabled_macros_are_still_loaded_and_never_wiped_on_save() {
+        let json = r#"{"macroEnabled": false, "macros": {"vn": "Việt Nam"}}"#;
+        let cfg = parse_config_json(json);
+        assert!(!cfg.macro_enabled);
+        assert_eq!(cfg.macros.get("vn").map(String::as_str), Some("Việt Nam"));
+        let out = serialize_config(&cfg, Some(json));
+        let back = parse_config_json(&out);
+        assert_eq!(back.macros, cfg.macros);
+        assert!(!back.macro_enabled);
+    }
+
+    #[test]
+    fn serialize_round_trips_all_fields_and_preserves_unknown_keys() {
+        let mut cfg = EvRuntimeConfig {
+            vietnamese_enabled: false,
+            auto_update: false,
+            toggle_hotkey: ToggleHotkey::CtrlShift,
+            bypass_apps: vec!["code.exe".into()],
+            remote_hosts: vec!["MacBook".into()],
+            ..Default::default()
+        };
+        cfg.engine.method = InputMethod::Viqr;
+        cfg.engine.tone_placement = TonePlacement::Classic;
+        cfg.engine.remote_policy = RemoteCommitPolicy::LocalSafeCommit;
+        cfg.macros
+            .insert("q".into(), "a \"b\" \\ c\td\r\u{1}".into());
+        let existing = r#"{"method": 0, "futureKey": {"a": [1, 2, "x,}"]}, "other": "s"}"#;
+        let out = serialize_config(&cfg, Some(existing));
+        let back = parse_config_json(&out);
+        assert_eq!(back, cfg);
+        let entries = top_level_entries(&out);
+        assert!(entries
+            .iter()
+            .any(|(k, v)| k == "futureKey" && v == r#"{"a": [1, 2, "x,}"]}"#));
+        assert!(entries.iter().any(|(k, v)| k == "other" && v == "\"s\""));
+        assert_eq!(entries.iter().filter(|(k, _)| k == "method").count(), 1);
+    }
+
+    #[test]
+    fn top_level_entries_never_panics_on_malformed_input() {
+        for s in [
+            "",
+            "{",
+            "{\"a\"",
+            "{\"a\":",
+            "{\"a\":[1,",
+            "x",
+            "{\"a\":1,\"b\"}",
+        ] {
+            let _ = top_level_entries(s);
+        }
+        assert_eq!(
+            top_level_entries("{\"a\":1}"),
+            vec![("a".into(), "1".into())]
+        );
+    }
+
+    #[test]
+    fn save_config_atomic_writes_backup_and_no_tmp_left() {
+        let dir = std::env::temp_dir().join(format!("vnkey-cfg-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("config.json");
+        std::fs::create_dir_all(&dir).ok();
+        std::fs::write(&path, r#"{"keepMe": 7, "method": 1}"#).ok();
+        let mut cfg = load_config_with_backup(&path);
+        cfg.macros.insert("vn".into(), "Việt Nam".into());
+        assert!(save_config_atomic(&path, &cfg).is_ok());
+        let saved = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(saved.contains("\"keepMe\": 7"));
+        assert_eq!(load_config_with_backup(&path), cfg);
+        assert!(dir.join("config.json.bak").exists());
+        assert!(!dir.join("config.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn macro_and_list_text_boxes_round_trip() {
+        let m =
+            parse_macro_lines("vn = Việt Nam\r\n  bad line\r\nhn=Hà Nội\r\n = x\r\na b = c\r\n");
+        assert_eq!(m.len(), 2);
+        assert_eq!(m.get("hn").map(String::as_str), Some("Hà Nội"));
+        assert_eq!(parse_macro_lines(&format_macro_lines(&m)), m);
+        assert_eq!(
+            parse_list_lines(" code.exe \r\n\r\nCODE.EXE\r\nwt.exe"),
+            vec!["code.exe", "wt.exe"]
+        );
+    }
+
+    #[test]
+    fn remote_host_matching_is_exact_after_stripping_browser_suffix() {
+        let hosts = vec!["MacBook".to_owned(), "B660M".to_owned()];
+        assert!(title_matches_remote_host("MacBook - Google Chrome", &hosts));
+        assert!(title_matches_remote_host("b660m — Mozilla Firefox", &hosts));
+        assert!(title_matches_remote_host("B660M", &hosts));
+        assert!(!title_matches_remote_host(
+            "MacBook Pro review - Google Chrome",
+            &hosts
+        ));
+        assert!(!title_matches_remote_host("Gmail - Google Chrome", &hosts));
+        assert!(!title_matches_remote_host("", &["".to_owned()]));
+        assert_eq!(host_from_browser_title("A - B - Microsoft Edge"), "A - B");
+        assert_eq!(ToggleHotkey::CtrlShift.label(), "Ctrl+Shift");
+    }
+
+    #[test]
+    fn json_escape_handles_control_characters() {
+        assert_eq!(json_escape("a\u{1}b"), "\"a\\u0001b\"");
+        assert_eq!(json_escape("\r\n\t"), "\"\\r\\n\\t\"");
     }
 
     #[test]

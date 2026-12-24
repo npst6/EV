@@ -42,11 +42,11 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
 
-# Verify bundled Windows Settings GUI & App Icon (both verified via SHA-256 inside VnKey-windows-x64.zip)
-$GuiPath = Join-Path $InstallDir "ev-settings.ps1"
+# Settings window is native inside VnKey.exe; remove the legacy PowerShell GUI from old installs.
+Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "ev-settings.ps1")
 $IcoPath = Join-Path $InstallDir "EV.ico"
-if (-not (Test-Path $GuiPath) -or -not (Test-Path $IcoPath)) {
-    throw "Incomplete archive: missing ev-settings.ps1 or EV.ico inside verified $Archive."
+if (-not (Test-Path $IcoPath)) {
+    throw "Incomplete archive: missing EV.ico inside verified $Archive."
 }
 
 # Create Start Menu & Desktop shortcuts with real EV.ico icon so EV shows in Windows Search

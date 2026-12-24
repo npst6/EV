@@ -53,7 +53,7 @@ jobs:
           Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/VnKey-windows-x64/
           Copy-Item target/i686-pc-windows-msvc/release/VnKey.exe dist/VnKey-windows-x86/
           Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/VnKey-windows-x86/
-          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/ev-settings.ps1, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/VnKey-windows-x64/
+          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/VnKey-windows-x64/
           Compress-Archive -Path dist/VnKey-windows-x64/* -DestinationPath dist/VnKey-windows-x64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DEV_VERSION=$ver" packaging/windows/EV.iss
@@ -105,7 +105,11 @@ jobs:
   publish-release:
     name: Publish GitHub Release with SHA256SUMS
     needs: [build-macos, build-windows, build-linux]
-    if: startsWith(github.ref, 'refs/tags/v')
+    # Publish Windows + Linux even when the hosted macOS runner is congested/cancelled, so a
+    # stuck macOS queue can never block Windows users from getting a fix.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v') &&
+      needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8

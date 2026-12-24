@@ -122,22 +122,10 @@ jobs:
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
-      - name: Verify VnKey.exe self-test, PowerShell/WPF XAML syntax & MSVC EvTsfDll.cpp
+      - name: Verify VnKey.exe self-test & MSVC EvTsfDll.cpp
         shell: pwsh
         run: |
           ./target/release/VnKey.exe --self-test
-          $tokens = $null; $errs = $null
-          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path packaging\windows\ev-settings.ps1).Path, [ref]$tokens, [ref]$errs)
-          if ($errs.Count -gt 0) { $errs | ForEach-Object { Write-Error $_.Message }; exit 1 }
-          $psRaw = Get-Content -Raw -Encoding UTF8 packaging\windows\ev-settings.ps1
-          $m = [regex]::Match($psRaw, '\[xml\]\$xaml\s*=\s*@"\r?\n(.*?)\r?\n"@', [System.Text.RegularExpressions.RegexOptions]::Singleline)
-          if (-not $m.Success) { Write-Error "WPF XAML block missing"; exit 1 }
-          [void][xml]$m.Groups[1].Value
-          # Verify real WPF XamlReader instantiation in STA PowerShell 5.1 (catches runtime XAML errors!)
-          $testCode = '$ErrorActionPreference="Stop"; Add-Type -AssemblyName PresentationFramework; $t=Get-Content -Raw -Encoding UTF8 packaging\windows\ev-settings.ps1; $t=$t -replace "\[void\]\$win\.ShowDialog\(\)","Write-Host ''WPF_LOAD_OK''"; Invoke-Expression $t'
-          powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -Command $testCode
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          Write-Host "PowerShell + WPF XAML live load: OK"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
           if ($vcVars) {

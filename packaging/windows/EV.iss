@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for VnKey
 
 #ifndef EV_VERSION
-  #define EV_VERSION "1.0.10"
+  #define EV_VERSION "1.0.11"
 #endif
 
 [Setup]
@@ -40,11 +40,13 @@ Source: "..\..\dist\VnKey-windows-x64\VnKey.exe"; DestDir: "{app}"; Check: Is64B
 Source: "..\..\dist\VnKey-windows-x64\adapter_win.dll"; DestDir: "{app}"; Check: Is64BitInstallMode; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x86\VnKey.exe"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x86\adapter_win.dll"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
-Source: "..\..\dist\VnKey-windows-x64\ev-settings.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x64\EV.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x64\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x64\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\VnKey-windows-x64\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+
+[InstallDelete]
+Type: files; Name: "{app}\ev-settings.ps1"
 
 [Icons]
 Name: "{autoprograms}\VnKey"; Filename: "{app}\VnKey.exe"; IconFilename: "{app}\EV.ico"; Comment: "VnKey — Bộ gõ Tiếng Việt (Rust)"

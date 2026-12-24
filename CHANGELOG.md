@@ -2,6 +2,18 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.10](https://github.com/npst6/VnKey/releases/tag/v1.0.10) — 2026-12-24
+
+- fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
+- Bật kiểm tra biên dịch chéo Windows ngay tại macOS, tự động gộp PR Dependabot, cơ chế rollback cập nhật và gỡ cài đặt sạch macOS (`7c9ef74`)
+- Bổ sung tự động kiểm toán bảo mật offline (security-audit.yml), khóa ngân sách tốc độ/dung lượng (bench-guard.py) và tự gắn nhãn PR (`2756891`)
+- Bổ sung Dependabot hàng tuần, tự sinh CHANGELOG.md và công cụ chẩn đoán 1 lệnh doctor.sh (`ab66681`)
+- Tự động đồng bộ phiên bản & link tải trực tiếp từ GitHub Releases trên website VnKey (`601c376`)
+- Bổ sung tự động hóa phát hành 1 lệnh (release.py), giám sát link tải hàng tuần (health-watch.yml) và pre-commit hook (`446d581`)
+- Hiển thị rõ số phiên bản (v1.0.9) trực tiếp trên các nút tải của website và tự động đồng bộ qua autopilot (`e327555`)
+- docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`1907011`)
+- Bảo vệ đường dẫn PSScriptRoot khi chạy kiểm thử WPF live trên CI Windows (`3ca2f8c`)
+
 ## [v1.0.9](https://github.com/npst6/VnKey/releases/tag/v1.0.9) — 2026-12-24
 
 - Sửa lỗi cửa sổ WPF không mở được qua Remote Desktop (bỏ AllowsTransparency, thêm DWM Dark Titlebar & test WPF live trên CI Windows) v1.0.9 (`aaa670b`)
@@ -106,18 +118,3 @@
 - Bỏ chữ EV dư cạnh biểu tượng trên thanh menu website (`d99af63`)
 - Thêm hiệu ứng chuyển động mượt (GPU-only, tôn trọng prefers-reduced-motion) trên website EV (`ee24cc6`)
 - Tối ưu bố cục chữ & căn dòng cân đối trên website EV (text-wrap: balance, đồng bộ 21.627 âm tiết) (`c7b00c7`)
-
-## [v0.9.15](https://github.com/npst6/VnKey/releases/tag/v0.9.15) — 2026-12-24
-
-- phát hành EV v0.9.15: logo vector E (xanh) V (đỏ) sắc nét tự động đồng bộ 4 nền tảng + website (sync-logo.swift), gộp Windows 64-bit & 32-bit thành 1 bộ cài duy nhất EV-Setup.exe (`20273dc`)
-- phát hành EV v0.9.14: bổ sung bộ cài 1 chạm Windows (EV-Setup-x64.exe) & EV-linux-x86_64.deb, sửa triệt để lỗi xuống dòng & làm mới UI/UX website tải 1 chạm (`36673e4`)
-- tối ưu SEO toàn diện cho website EV (canonical, OpenGraph, Twitter Card, JSON-LD SoftwareApplication, robots.txt, sitemap.xml và GitHub topics) (`b27e256`)
-- đồng bộ đủ 4 tab tính năng (Cơ bản, Gõ tắt Macro, Ứng dụng bỏ qua, Hệ thống + sao lưu config.json.bak) cho giao diện cài đặt Windows & Linux ngang bằng macOS (`f224105`)
-- thiết kế lại trang web intro chuẩn Apple Tahoe Liquid Glass, khóa bảo mật CSP 0 bên thứ 3 & 0 innerHTML, tự động nhận diện OS thành 1 nút tải trực tiếp duy nhất (`80dddbb`)
-- bỏ mục Donate khỏi README và trình bày lại giao diện README gọn đẹp, hiện đại (`f23f628`)
-- xây dựng chế độ tự động hóa toàn diện EV Autopilot (7 vòng lặp, 14 lá chắn tình huống xấu, tự chữa lành & đề xuất) và gom tài liệu vào docs/guides/ (`22394be`)
-- dọn gọn thư mục gốc GitHub: gom tệp cộng đồng vào .github/ và tệp pháp lý vào docs/legal/ (`426bb45`)
-- dọn sạch thư mục thừa macos/VietImeApp cũ (gộp PreferencesWindow & entitlements vào EVMenuBarApp) (`b956692`)
-- sắp xếp gọn cấu trúc thư mục project: gom script phụ vào scripts/dev, xóa ev-ime.service thừa, cập nhật PROJECT_MAP, OPTIMIZATION_PROPOSALS và .gitignore (`7ea1f2a`)
-- docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`0bd4f45`)
-- phát hành EV v0.9.13: chống đá nhau 2 bộ gõ trên cả 4 nền tảng, đồng bộ Macro/Bypass/Diagnostics Windows & Linux, AX timeout 50ms & macOS Universal Binary (`70cb024`)

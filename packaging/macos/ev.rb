@@ -1,5 +1,5 @@
 cask "ev" do
-  version "1.0.10"
+  version "1.0.11"
   sha256 :no_check
 
   url "https://github.com/npst6/VnKey/releases/download/v#{version}/VnKey-macos-arm64.dmg"

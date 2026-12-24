@@ -22,7 +22,7 @@ Khi sửa `crates/core-ime/**`, `crates/adapter-*/**`, `macos/EVMenuBarApp/**`, 
 - Phím tắt `Ctrl+Option+Z/B` phải bắt cả `KVK_ANSI_Z`/`KVK_ANSI_B` (tránh ký tự `Ω`/`∫`).
 
 ### 3. Windows & Linux
-- **Windows**: Cài Admin vào `%ProgramFiles%\EV` (chống `CWE-426`), thư mục tạm GUID (chống `TOCTOU`), `ToUnicode` cờ `0x04` (giữ dead-key), `ev-settings.ps1` có `PerMonitorV2` + UTF-8 BOM, parser JSON chịu được `,`, `:`, `}`, `\"` và fallback `config.json.bak` khi file 0 byte.
+- **Windows**: Cài Admin vào `%ProgramFiles%\EV` (chống `CWE-426`), thư mục tạm GUID (chống `TOCTOU`), `ToUnicode` cờ `0x04` (giữ dead-key), cửa sổ Cài đặt Win32 gốc (System-DPI aware, lưu config nguyên tử `.tmp` → rename), parser JSON chịu được `,`, `:`, `}`, `\"` và fallback `config.json.bak` khi file 0 byte.
 - **Linux**: `ibus-engine-ev` bọc `select.select(..., 0.05)` chống đơ bàn phím, xử lý `ENTER` qua daemon, Sway chỉ kiểm tra node `focused == True`, dọn daemon trong `do_destroy`.
 
 ### 4. UI & Website

@@ -17,9 +17,8 @@ if (Test-Path $evExe) {
     Write-Warning "VnKey.exe not found at $evExe (check GitHub Release assets)."
 }
 
-$gui = Join-Path $installDir "ev-settings.ps1"
-if (Test-Path $gui) {
-    Write-Host "==> [3/3] Opening EV Windows Settings GUI..."
-    Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$gui`""
+if (Test-Path $evExe) {
+    Write-Host "==> [3/3] Opening native VnKey Settings window (second launch routes to tray)..."
+    Start-Process $evExe
 }
 Write-Host "PASS: Windows host verification complete."

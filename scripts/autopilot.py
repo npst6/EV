@@ -41,7 +41,7 @@ def auto_heal() -> list[str]:
     actions: list[str] = []
 
     # 1. Enforce UTF-8 BOM on Windows PowerShell scripts containing Vietnamese
-    for rel in ("packaging/windows/ev-settings.ps1", "scripts/install-windows.ps1"):
+    for rel in ("scripts/install-windows.ps1",):
         p = ROOT / rel
         if p.exists():
             raw = p.read_bytes()
@@ -60,7 +60,6 @@ def auto_heal() -> list[str]:
         ("macos/EVMenuBarApp/Info.plist", r'<key>CFBundleShortVersionString</key>\s*<string>[0-9]+\.[0-9]+\.[0-9]+</string>', f'<key>CFBundleShortVersionString</key>\n    <string>{ver}</string>'),
         ("packaging/macos/ev.rb", r'version\s+"[0-9]+\.[0-9]+\.[0-9]+"', f'version "{ver}"'),
         ("packaging/windows/EV.iss", r'#define EV_VERSION "[0-9]+\.[0-9]+\.[0-9]+"', f'#define EV_VERSION "{ver}"'),
-        ("packaging/windows/ev-settings.ps1", r'VnKey v[0-9]+\.[0-9]+\.[0-9]+', f'VnKey v{ver}'),
         ("packaging/windows/AppxManifest.xml", r'Version="[0-9]+\.[0-9]+\.[0-9]+\.0"', f'Version="{ver}.0"'),
         ("packaging/linux/build_deb.sh", r'VERSION="[0-9]+\.[0-9]+\.[0-9]+"', f'VERSION="{ver}"'),
         ("packaging/linux/ev.xml", r'<version>[0-9]+\.[0-9]+\.[0-9]+</version>', f'<version>{ver}</version>'),
@@ -235,7 +234,7 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 
 ## 5. Lộ trình Đề xuất Nâng cấp Tiếp theo (Ưu tiên theo Tác động)
 1. **[Bảo mật & Phân phối]** Bổ sung Apple Developer ID Notarization & Windows Authenticode vào `.github/workflows/release.yml` để bỏ cảnh báo Gatekeeper/SmartScreen và giữ quyền Accessibility bền vững khi cập nhật.
-2. **[Windows Native UX]** Nối trực tiếp `EvTsfDll.cpp` (TSF COM) vào `adapter-win` FFI để hỗ trợ gạch chân preedit gốc và tự vượt UIPI mà không cần chạy quyền Admin; nâng cấp `ev-settings.ps1` thêm giao diện quản lý Macro & Bypass Apps tương đương macOS.
+2. **[Windows Native UX]** Nối trực tiếp `EvTsfDll.cpp` (TSF COM) vào `adapter-win` FFI để hỗ trợ gạch chân preedit gốc và tự vượt UIPI mà không cần chạy quyền Admin; cửa sổ Cài đặt Win32 gốc đã có Gõ tắt, App loại trừ và Tên máy từ xa (giữ đồng bộ với macOS). Giao diện quản lý Macro & Bypass Apps tương đương macOS.
 3. **[Linux Wayland & fcitx5]** Bổ sung bridge `fcitx5` dùng chung `ev-ime-daemon` và tối ưu probe cửa sổ X11 bằng thư viện nhẹ thay vì fork `xprop`.
 4. **[Đa kiến trúc ARM64]** Thêm target phát hành `aarch64-pc-windows-msvc` (Surface Snapdragon X) và `aarch64-unknown-linux-gnu` (Raspberry Pi / Linux ARM).
 5. **[Mobile Hoàn chỉnh]** Dựng bộ build CI xuất `.apk` (Android với tầng số/ký tự đặc biệt) và `.ipa` (iOS Keyboard Extension).
