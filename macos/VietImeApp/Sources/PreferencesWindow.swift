@@ -403,7 +403,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 596, height: 504),
+            contentRect: NSRect(x: 0, y: 0, width: 612, height: 514),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -713,7 +713,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 NSLayoutConstraint.activate([
                     div.topAnchor.constraint(equalTo: divWrap.topAnchor),
                     div.bottomAnchor.constraint(equalTo: divWrap.bottomAnchor),
-                    div.leadingAnchor.constraint(equalTo: divWrap.leadingAnchor, constant: 14),
+                    div.leadingAnchor.constraint(equalTo: divWrap.leadingAnchor, constant: 50),
                     div.trailingAnchor.constraint(equalTo: divWrap.trailingAnchor, constant: -14),
                 ])
                 stack.addArrangedSubview(divWrap)
@@ -723,10 +723,41 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         return card
     }
 
-    private func makeRow(title: String, subtitle: String? = nil, control: NSView) -> NSView {
+    private func makeRowIcon(symbol: String, color: NSColor) -> NSView {
+        let box = NSView()
+        box.wantsLayer = true
+        box.layer?.cornerRadius = 7
+        box.layer?.cornerCurve = .continuous
+        box.layer?.backgroundColor = color.withAlphaComponent(0.15).cgColor
+        box.translatesAutoresizingMaskIntoConstraints = false
+        box.widthAnchor.constraint(equalToConstant: 26).isActive = true
+        box.heightAnchor.constraint(equalToConstant: 26).isActive = true
+
+        let iv = NSImageView()
+        if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) {
+            let cfg = NSImage.SymbolConfiguration(pointSize: 12.5, weight: .semibold)
+            iv.image = sym.withSymbolConfiguration(cfg)
+        }
+        iv.contentTintColor = color
+        iv.translatesAutoresizingMaskIntoConstraints = false
+        box.addSubview(iv)
+        NSLayoutConstraint.activate([
+            iv.centerXAnchor.constraint(equalTo: box.centerXAnchor),
+            iv.centerYAnchor.constraint(equalTo: box.centerYAnchor),
+        ])
+        return box
+    }
+
+    private func makeRow(
+        title: String,
+        subtitle: String? = nil,
+        symbol: String? = nil,
+        tint: NSColor = .systemBlue,
+        control: NSView
+    ) -> NSView {
         let container = AppleInteractiveRowView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 38 : 48
+        let fixedH: CGFloat = subtitle == nil ? 40 : 50
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -737,7 +768,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
         let t = NSTextField(labelWithString: title)
-        t.font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
+        t.font = NSFont.systemFont(ofSize: 13, weight: .medium)
         t.textColor = .labelColor
         textStack.addArrangedSubview(t)
 
@@ -752,8 +783,19 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         container.addSubview(textStack)
         container.addSubview(control)
 
+        if let sym = symbol {
+            let iconBox = makeRowIcon(symbol: sym, color: tint)
+            container.addSubview(iconBox)
+            NSLayoutConstraint.activate([
+                iconBox.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
+                iconBox.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+                textStack.leadingAnchor.constraint(equalTo: iconBox.trailingAnchor, constant: 10),
+            ])
+        } else {
+            textStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14).isActive = true
+        }
+
         NSLayoutConstraint.activate([
-            textStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
             textStack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             textStack.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -14),
             control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
@@ -876,15 +918,21 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(
                 title: L("Bật gõ tiếng Việt", "Enable Vietnamese Input"),
                 subtitle: L("Tự động ghi nhớ trạng thái V/E theo từng ứng dụng", "Automatically remembers V/E state per application"),
+                symbol: "power",
+                tint: .systemGreen,
                 control: enSw
             ),
             makeRow(
                 title: L("Kiểu gõ", "Input Method"),
                 subtitle: L("Telex mở rộng hỗ trợ w/]/[ → ư/ơ và hoàn tác đúp phím", "Extended Telex supports w/]/[ → ư/ơ and double-key undo"),
+                symbol: "keyboard",
+                tint: .systemBlue,
                 control: seg
             ),
             makeRow(
                 title: L("Phím tắt chuyển V ↔ E", "Toggle Shortcut (V ↔ E)"),
+                symbol: "command",
+                tint: .systemIndigo,
                 control: hkPop
             ),
         ])
@@ -902,16 +950,22 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(
                 title: L("Đặt dấu kiểu mới", "Modern Tone Placement"),
                 subtitle: L("Bật: hoà, khoẻ, thuý · Tắt: hòa, khỏe, thúy", "On: hoà, khoẻ, thuý · Off: hòa, khỏe, thúy"),
+                symbol: "character.textbox",
+                tint: .systemTeal,
                 control: toneSw
             ),
             makeRow(
                 title: L("Smart Restore thông minh", "Smart English Restore"),
                 subtitle: L("Tự giữ nguyên 176.634 từ tiếng Anh, mã nguồn, URL", "Preserves 176,634 English words, code identifiers & URLs"),
+                symbol: "sparkles",
+                tint: .systemOrange,
                 control: srSw
             ),
             makeRow(
                 title: L("Tự động sửa lỗi chính tả", "Vietnamese Auto-Correct"),
                 subtitle: L("Bảo vệ 20.760 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 20,760 VN syllables · Fixes transpositions & g/gh"),
+                symbol: "checkmark.seal.fill",
+                tint: .systemBlue,
                 control: acSw
             ),
         ])
@@ -940,6 +994,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         let addBtn = NSButton(title: L("Thêm", "Add"), target: self, action: #selector(addMacroClicked))
         addBtn.bezelStyle = .rounded
+        addBtn.bezelColor = .controlAccentColor
         addBtn.keyEquivalent = "\r"
         self.macroKeyField = kField; self.macroValField = vField
 
@@ -952,8 +1007,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         addStack.translatesAutoresizingMaskIntoConstraints = false
         addRow.addSubview(addStack)
         NSLayoutConstraint.activate([
-            addStack.leadingAnchor.constraint(equalTo: addRow.leadingAnchor, constant: 12),
-            addStack.trailingAnchor.constraint(equalTo: addRow.trailingAnchor, constant: -12),
+            addStack.leadingAnchor.constraint(equalTo: addRow.leadingAnchor, constant: 14),
+            addStack.trailingAnchor.constraint(equalTo: addRow.trailingAnchor, constant: -14),
             addStack.centerYAnchor.constraint(equalTo: addRow.centerYAnchor),
         ])
 
@@ -961,6 +1016,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(
                 title: L("Bật gõ tắt (Macro)", "Enable Text Macros"),
                 subtitle: L("Tự mở rộng từ viết tắt khi kết thúc bằng Space", "Expands abbreviations when pressing Space"),
+                symbol: "text.badge.plus",
+                tint: .systemIndigo,
                 control: mSw
             ),
             addRow,
@@ -1030,14 +1087,17 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         let addBtn = NSButton(title: L("Loại trừ", "Exclude"), target: self, action: #selector(addBypassApp))
         addBtn.bezelStyle = .rounded
+        addBtn.bezelColor = .controlAccentColor
         addBtn.controlSize = .small
         let delBtn = NSButton(title: L("Xóa", "Remove"), target: self, action: #selector(removeBypassApp))
         delBtn.bezelStyle = .rounded
         delBtn.controlSize = .small
-        let pickStack = NSStackView(views: [appPop, addBtn, delBtn])
+        let appIcon = makeRowIcon(symbol: "app.badge.checkmark.fill", color: .systemGreen)
+        let pickStack = NSStackView(views: [appIcon, appPop, addBtn, delBtn])
         pickStack.orientation = .horizontal
-        pickStack.spacing = 6
-        pickStack.heightAnchor.constraint(equalToConstant: 26).isActive = true
+        pickStack.alignment = .centerY
+        pickStack.spacing = 8
+        pickStack.heightAnchor.constraint(equalToConstant: 28).isActive = true
 
         let table = NSTableView()
         let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("app"))
@@ -1103,10 +1163,14 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(
                 title: L("Giao diện", "Appearance"),
                 subtitle: L("Mặc định tự đổi Sáng / Tối theo macOS", "Defaults to macOS Light / Dark mode"),
+                symbol: "circle.lefthalf.filled",
+                tint: .systemIndigo,
                 control: appSeg
             ),
             makeRow(
                 title: L("Ngôn ngữ ứng dụng", "App Language"),
+                symbol: "globe",
+                tint: .systemBlue,
                 control: langPop
             ),
         ])
@@ -1134,16 +1198,17 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.autoUpdateSwitch = autoUpdSw
         let updBtn = NSButton(title: L("Kiểm tra ngay", "Check Now"), target: self, action: #selector(checkUpdatesClicked))
         updBtn.bezelStyle = .rounded
+        updBtn.bezelColor = .controlAccentColor
         self.checkUpdateButton = updBtn
         let updCtrl = NSStackView(views: [autoUpdSw, updBtn])
         updCtrl.orientation = .horizontal
         updCtrl.spacing = 10
 
         let sysCard = makeCard(rows: [
-            makeRow(title: L("Tự khởi động cùng macOS", "Launch at Login"), control: loginSw),
-            makeRow(title: L("Biểu tượng thanh menu", "Menu Bar Icon"), control: badgePop),
-            makeRow(title: L("Quyền Trợ năng (Accessibility)", "Accessibility Permission"), control: axBtn),
-            makeRow(title: L("Tự động cập nhật (SHA-256)", "Auto-Update (SHA-256)"), control: updCtrl),
+            makeRow(title: L("Tự khởi động cùng macOS", "Launch at Login"), symbol: "bolt.fill", tint: .systemOrange, control: loginSw),
+            makeRow(title: L("Biểu tượng thanh menu", "Menu Bar Icon"), symbol: "menubar.rectangle", tint: .systemTeal, control: badgePop),
+            makeRow(title: L("Quyền Trợ năng (Accessibility)", "Accessibility Permission"), symbol: "lock.shield.fill", tint: .systemGreen, control: axBtn),
+            makeRow(title: L("Tự động cập nhật (SHA-256)", "Auto-Update (SHA-256)"), symbol: "arrow.triangle.2.circlepath", tint: .systemBlue, control: updCtrl),
         ])
         page.addArrangedSubview(sysCard)
         sysCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
@@ -1154,9 +1219,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let b3 = NSButton(title: "Uni → VNI", target: self, action: #selector(convUniToVni)); b3.bezelStyle = .rounded
         let convStack = NSStackView(views: [b1, b2, b3])
         convStack.orientation = .horizontal
-        convStack.spacing = 8
+        convStack.spacing = 6
         let toolCard = makeCard(rows: [
-            makeRow(title: L("Chuyển mã Clipboard", "Clipboard Charset"), control: convStack),
+            makeRow(title: L("Chuyển mã Clipboard", "Clipboard Charset"), symbol: "doc.on.clipboard", tint: .systemGray, control: convStack),
         ])
         page.addArrangedSubview(toolCard)
         toolCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
