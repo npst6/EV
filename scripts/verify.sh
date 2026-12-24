@@ -57,6 +57,7 @@ for req in \
     scripts/install-windows.ps1 \
     scripts/install-linux.sh \
     packaging/windows/EV.iss \
+    packaging/windows/EnVi.exe.manifest \
     docs/legal/COPYRIGHT docs/legal/AUTHORS.md docs/legal/CITATION.cff; do
     if [ ! -f "$req" ]; then
         echo "FAIL: Missing required 3-OS release asset: $req"
