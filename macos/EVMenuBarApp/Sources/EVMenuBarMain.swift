@@ -113,6 +113,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private var isRemoteBrowserCached: Bool = false
+    private var isBrowserCached: Bool = false
+    private var isBypassAppCached: Bool = false
+    private var isLowPowerCached: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
     private var activeRemoteHostTitle: String = ""
     private var knownRemoteTitles: Set<String> = []
     private var axObserver: AXObserver?
@@ -346,6 +349,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.pendingCtrlShiftToggle = false
             self.syncFocus(bundleId: self.activeBundleId)
         }
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.isLowPowerCached = ProcessInfo.processInfo.isLowPowerModeEnabled
+        }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
             // Fast path (<1us): reset composing word while PRESERVING remote-browser SafeCommit mode!
@@ -360,6 +370,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private func syncFocus(bundleId: String) {
         let switchedApp = (bundleId != activeBundleId)
         activeBundleId = bundleId
+        isBrowserCached = isBrowserBundle(bundleId)
+        isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
         pendingCtrlShiftToggle = false
         if switchedApp, !bundleId.isEmpty, let remembered = config.appInputStates[bundleId] {
             if config.vietnameseEnabled != remembered {
@@ -655,14 +667,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
 
-        if !config.vietnameseEnabled {
-            return Unmanaged.passUnretained(event)
-        }
-        if config.bypassApps.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }) {
+        if !config.vietnameseEnabled || isBypassAppCached {
             return Unmanaged.passUnretained(event)
         }
         // Refresh cached remote-tab state when user switches browser tabs via keyboard (Cmd+1..9, Ctrl+Tab, Cmd+Option+Arrows)
-        if isBrowserBundle(activeBundleId) && (isCmd || isCtrl) {
+        if isBrowserCached && (isCmd || isCtrl) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
                 self?.refreshRemoteBrowserAsync()
             }
@@ -864,12 +873,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if backspaces > 0 {
-            // Hardware-adaptive micro-pacing: Apple Silicon handles rapid CGEvent bursts at 350us;
-            // Intel or macOS Low Power Mode uses 850us to prevent Electron/Chromium keystroke drops.
+            // Hardware-adaptive ultra-low micro-pacing (zero ObjC bridge call on hot path):
+            // Apple Silicon handles single-backspace tone updates at 120us and multi-backspace at 240us.
             #if arch(arm64)
-            let pacingUs: useconds_t = ProcessInfo.processInfo.isLowPowerModeEnabled ? 850 : 350
+            let pacingUs: useconds_t = isLowPowerCached ? 650 : (backspaces == 1 ? 120 : 240)
             #else
-            let pacingUs: useconds_t = 850
+            let pacingUs: useconds_t = 650
             #endif
             usleep(pacingUs)
         }
@@ -1381,6 +1390,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.appearanceMode = st.appearanceMode
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
+                self.isBypassAppCached = st.bypassApps.contains { $0.caseInsensitiveCompare(self.activeBundleId) == .orderedSame }
 
                 if oldAppearance != st.appearanceMode {
                     EVL10n.applyAppearance(st.appearanceMode)
