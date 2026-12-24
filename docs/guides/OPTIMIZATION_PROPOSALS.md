@@ -1,24 +1,25 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.9`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.10`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.9` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.10` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `37` bài học | Tăng dần, 0 tái diễn |
-| Số tệp nguồn Rust (`crates/`) | `38` tệp | 0 `unwrap`/`panic` |
+| Số tệp nguồn Rust (`crates/`) | `39` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `51.2 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `124.7 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Tự đồng bộ phiên bản `v1.0.9` & URL trên 12 manifest đa nền tảng
+- Tự đồng bộ phiên bản `v1.0.10` & URL trên 16 manifest đa nền tảng
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
+- Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 1671 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 1624 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1514 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/PreferencesWindow.swift` có 1415 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 

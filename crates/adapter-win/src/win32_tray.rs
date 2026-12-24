@@ -30,9 +30,7 @@ mod win32_impl {
     use std::ptr;
     use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
-    use ev_runtime::{
-        generate_synthetic_nonce, load_config_with_backup, RemoteTabMemory, ToggleHotkey,
-    };
+    use ev_runtime::{generate_synthetic_nonce, load_config_with_backup, ToggleHotkey};
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
@@ -275,7 +273,6 @@ mod win32_impl {
         fn SendInput(c_inputs: u32, p_inputs: *const INPUT, cb_size: i32) -> u32;
         fn GetAsyncKeyState(v_key: i32) -> i16;
         fn GetKeyState(n_virt_key: i32) -> i16;
-        fn GetKeyboardState(lp_key_state: *mut u8) -> i32;
         fn GetKeyboardLayout(id_thread: u32) -> *mut c_void;
         fn ToUnicodeEx(
             w_virt_key: u32,
@@ -366,8 +363,6 @@ mod win32_impl {
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
-        last_fg_was_remote_browser: bool,
-        remote_memory: RemoteTabMemory,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_vk: u32,
@@ -720,8 +715,25 @@ mod win32_impl {
 
     fn send_backspaces_and_unicode(backspaces: usize, text: &str) {
         let tag = synthetic_tag();
+        // Release held Shift briefly around synthetic Backspaces so uppercase typing (`Tiếng`,
+        // `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` to apps/terminals/Remote Desktop.
+        let shift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
         let mut inputs: Vec<INPUT> =
-            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2);
+            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 4);
+        if shift_held {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: VK_SHIFT as u16,
+                        w_scan: 0,
+                        dw_flags: KEYEVENTF_KEYUP,
+                        time: 0,
+                        dw_extra_info: tag,
+                    },
+                },
+            });
+        }
         for _ in 0..backspaces {
             inputs.push(INPUT {
                 r#type: INPUT_KEYBOARD,
@@ -742,6 +754,20 @@ mod win32_impl {
                         w_vk: VK_BACK,
                         w_scan: 0,
                         dw_flags: KEYEVENTF_KEYUP,
+                        time: 0,
+                        dw_extra_info: tag,
+                    },
+                },
+            });
+        }
+        if shift_held {
+            inputs.push(INPUT {
+                r#type: INPUT_KEYBOARD,
+                u: INPUT_UNION {
+                    ki: KEYBDINPUT {
+                        w_vk: VK_SHIFT as u16,
+                        w_scan: 0,
+                        dw_flags: 0,
                         time: 0,
                         dw_extra_info: tag,
                     },
@@ -1001,7 +1027,9 @@ mod win32_impl {
                 char::from_u32(kb.scan_code)
             } else {
                 let from_to_uni = unsafe {
-                    let _ = GetKeyboardState(key_state.as_mut_ptr());
+                    // Use a clean zeroed keyboard-state buffer with ONLY current Shift + CapsLock
+                    // (never `GetKeyboardState`, which returns this hidden tray thread's stale state
+                    // and can poison `ToUnicodeEx` when remote desktop injects keys).
                     if shift {
                         key_state[VK_SHIFT as usize] |= 0x80;
                     }
@@ -1070,13 +1098,10 @@ mod win32_impl {
                         .any(|b| b.eq_ignore_ascii_case(&proc_name));
                     st.last_proc_name = proc_name;
                     st.last_fg_title.clear();
-                    st.last_fg_was_remote_browser = false;
                 }
 
-                // Re-check browser window title (~2us) so switching to/from Chrome Remote Desktop
-                // or noVNC tabs inside the same Chrome HWND immediately yields to the remote IME.
-                // Remember connected host titles (e.g. MacBook / B660M) when transitioning from a
-                // remote-desktop tab on the same browser HWND so Windows EV never fights Mac EV!
+                // Re-check browser window title (~2us) so Chrome Remote Desktop / noVNC tabs yield
+                // cleanly to the remote IME without ever poisoning normal Chrome tabs on tab switch.
                 if hwnd_changed || st.last_fg_is_browser {
                     let cur_title = if st.last_fg_is_browser {
                         foreground_window_title(fg)
@@ -1084,19 +1109,9 @@ mod win32_impl {
                         String::new()
                     };
                     if hwnd_changed || cur_title != st.last_fg_title {
-                        let trimmed_title = cur_title.trim().to_owned();
-                        let direct_remote =
-                            st.last_fg_is_browser && title_is_remote_session(&trimmed_title);
-                        if !hwnd_changed
-                            && st.last_fg_is_browser
-                            && st.last_fg_was_remote_browser
-                            && !direct_remote
-                        {
-                            st.remote_memory.remember(&trimmed_title);
-                        }
+                        let trimmed_title = cur_title.trim();
                         let is_remote_tab =
-                            st.last_fg_is_browser && st.remote_memory.is_remote(&trimmed_title);
-                        st.last_fg_was_remote_browser = is_remote_tab;
+                            st.last_fg_is_browser && title_is_remote_session(trimmed_title);
                         st.last_fg_title = cur_title;
                         let effective_proc = if is_remote_tab {
                             "chrome.remotedesktop.exe".to_owned()
@@ -1244,69 +1259,9 @@ mod win32_impl {
                         }
                     }),
                     IDM_SETTINGS => {
-                        let mut candidates = Vec::new();
-                        if let Ok(exe) = std::env::current_exe() {
-                            if let Some(dir) = exe.parent() {
-                                candidates.push(dir.join("ev-settings.ps1"));
-                            }
-                        }
-                        if let Ok(pf) = std::env::var("ProgramFiles") {
-                            candidates.push(
-                                std::path::PathBuf::from(&pf)
-                                    .join("VnKey")
-                                    .join("ev-settings.ps1"),
-                            );
-                            candidates.push(
-                                std::path::PathBuf::from(pf)
-                                    .join("EV")
-                                    .join("ev-settings.ps1"),
-                            );
-                        }
-                        if let Ok(la) = std::env::var("LOCALAPPDATA") {
-                            candidates.push(
-                                std::path::PathBuf::from(&la)
-                                    .join("VnKey")
-                                    .join("ev-settings.ps1"),
-                            );
-                            candidates.push(
-                                std::path::PathBuf::from(la)
-                                    .join("EV")
-                                    .join("ev-settings.ps1"),
-                            );
-                        }
-                        if let Some(gui) = candidates.into_iter().find(|p| p.exists()) {
-                            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                            if let Ok(mut child) = std::process::Command::new("powershell.exe")
-                                .args([
-                                    "-STA",
-                                    "-NoProfile",
-                                    "-WindowStyle",
-                                    "Hidden",
-                                    "-ExecutionPolicy",
-                                    "Bypass",
-                                    "-File",
-                                ])
-                                .arg(gui)
-                                .creation_flags(CREATE_NO_WINDOW)
-                                .spawn()
-                            {
-                                let hwnd_raw = hwnd as usize;
-                                let _ = std::thread::Builder::new()
-                                    .name("ev-settings-wait".to_owned())
-                                    .spawn(move || {
-                                        let _ = child.wait();
-                                        // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
-                                        unsafe {
-                                            let _ = PostMessageW(
-                                                hwnd_raw as *mut c_void,
-                                                WM_COMMAND,
-                                                IDM_RELOAD,
-                                                0,
-                                            );
-                                        }
-                                    });
-                            }
-                        }
+                        // Open native Win32 Settings window directly inside `VnKey.exe` (< 5ms,
+                        // 0 PowerShell/WPF crashes over Remote Desktop, instant hot-reload).
+                        crate::win32_settings::open_native_settings(hwnd);
                     }
                     IDM_ELEVATE => {
                         if let Ok(exe) = std::env::current_exe() {
@@ -1620,8 +1575,6 @@ mod win32_impl {
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
-                    last_fg_was_remote_browser: false,
-                    remote_memory: RemoteTabMemory::new(),
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
