@@ -6,13 +6,13 @@
   IgnorableNamespaces="uap rescap">
 
   <Identity
-    Name="npst6.VnKey"
+    Name="npst6.EnVi"
     Publisher="CN=Nguyen Phuc Son Tung"
     Version="1.0.32.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>VnKey — Bộ gõ Tiếng Việt</DisplayName>
+    <DisplayName>EnVi — Bộ gõ Tiếng Việt</DisplayName>
     <PublisherDisplayName>Nguyen Phuc Son Tung</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -27,9 +27,9 @@
   </Resources>
 
   <Applications>
-    <Application Id="VnKey" Executable="VnKey.exe" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="EnVi" Executable="EnVi.exe" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
-        DisplayName="VnKey"
+        DisplayName="EnVi"
         Description="100% offline Vietnamese Input Method Engine written in Rust (Telex/VNI/VIQR, zero telemetry)."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

@@ -11,7 +11,7 @@ rust-version.workspace = true
 crate-type = ["lib", "staticlib", "cdylib"]
 
 [[bin]]
-name = "VnKey"
+name = "EnVi"
 path = "src/bin/ev.rs"
 
 [dependencies]

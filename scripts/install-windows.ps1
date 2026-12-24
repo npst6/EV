@@ -2,11 +2,11 @@
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "npst6/VnKey"
-$Archive = "VnKey-windows-x64.zip"
+$Archive = "EnVi-windows-x64.zip"
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # CWE-426 protection: Admin installs MUST live under Program Files (non-writable by standard users);
 # standard-user installs stay in LocalAppData and never register an Admin scheduled task.
-$InstallDir = if ($IsAdmin) { Join-Path $env:ProgramFiles "VnKey" } else { Join-Path $env:LOCALAPPDATA "VnKey" }
+$InstallDir = if ($IsAdmin) { Join-Path $env:ProgramFiles "EnVi" } else { Join-Path $env:LOCALAPPDATA "EnVi" }
 # TOCTOU protection: use an isolated GUID temp directory instead of a predictable path in %TEMP%.
 $WorkTmp = Join-Path $env:TEMP ("ev-install-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $WorkTmp | Out-Null
@@ -33,8 +33,8 @@ if ($ExpectedSha -ne $ActualSha) {
 Remove-Item -Force $TmpSums -ErrorAction SilentlyContinue
 Write-Host "SHA-256 OK ($ActualSha)"
 
-# Stop any existing VnKey.exe instance cleanly ONLY after archive integrity is verified
-Get-Process -Name "EV","VnKey" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Stop any existing EnVi.exe instance cleanly ONLY after archive integrity is verified
+Get-Process -Name "EV","EnVi" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
 Write-Host "==> Extracting to $InstallDir..."
@@ -42,7 +42,7 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
 
-# Settings window is native inside VnKey.exe; remove the legacy PowerShell GUI from old installs.
+# Settings window is native inside EnVi.exe; remove the legacy PowerShell GUI from old installs.
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "ev-settings.ps1")
 $IcoPath = Join-Path $InstallDir "EV.ico"
 if (-not (Test-Path $IcoPath)) {
@@ -50,25 +50,25 @@ if (-not (Test-Path $IcoPath)) {
 }
 
 # Create Start Menu & Desktop shortcuts with real EV.ico icon so EV shows in Windows Search
-$ExePath = Join-Path $InstallDir "VnKey.exe"
+$ExePath = Join-Path $InstallDir "EnVi.exe"
 if (Test-Path $ExePath) {
     $WshShell = New-Object -ComObject WScript.Shell
     foreach ($lnkPath in @(
-        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\VnKey.lnk"),
-        (Join-Path ([Environment]::GetFolderPath("Desktop")) "VnKey.lnk")
+        (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\EnVi.lnk"),
+        (Join-Path ([Environment]::GetFolderPath("Desktop")) "EnVi.lnk")
     )) {
         $Shortcut = $WshShell.CreateShortcut($lnkPath)
         $Shortcut.TargetPath = $ExePath
         $Shortcut.WorkingDirectory = $InstallDir
         $Shortcut.IconLocation = "$IcoPath,0"
-        $Shortcut.Description = "VnKey — Bộ gõ Tiếng Việt (Rust)"
+        $Shortcut.Description = "EnVi — Bộ gõ Tiếng Việt (Rust)"
         $Shortcut.Save()
     }
     Write-Host "==> Created Start Menu & Desktop shortcuts with EV icon"
 
     # Register auto-start with Windows: ONLY register RunLevel Highest Scheduled Task when installed
     # under admin-protected Program Files (`$IsAdmin`), preventing local privilege escalation (CWE-426).
-    $TaskName = "VnKey-AutoStart"
+    $TaskName = "EnVi-AutoStart"
     $AdminTaskRegistered = $false
     if ($IsAdmin) {
         try {

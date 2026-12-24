@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-macos:
-    name: macOS VnKey.app & DMG
+    name: macOS EnVi.app & DMG
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -39,7 +39,7 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KP" "$KC" >/dev/null
           security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
           security find-identity -p codesigning | grep '"EV Local Dev"'
-      - name: Build Universal Menu-Bar VnKey.app (arm64 + x86_64) and DMG
+      - name: Build Universal Menu-Bar EnVi.app (arm64 + x86_64) and DMG
         env:
           UNIVERSAL: "1"
         run: |
@@ -48,8 +48,8 @@ jobs:
           ./packaging/macos/build_dmg.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: VnKey-macos
-          path: dist/VnKey-macos-*.dmg
+          name: EnVi-macos
+          path: dist/EnVi-macos-*.dmg
       - name: Attach DMG + checksum to the GitHub Release (independent of Windows/Linux publish)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -62,18 +62,18 @@ jobs:
             sleep 20
           done
           # Avoid racing/clobbering SHA256SUMS if the locally signed macOS DMG was already attached.
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'VnKey-macos-arm64.dmg'; then
-            echo "VnKey-macos-arm64.dmg already attached to $TAG — skipping duplicate upload."
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'EnVi-macos-arm64.dmg'; then
+            echo "EnVi-macos-arm64.dmg already attached to $TAG — skipping duplicate upload."
             exit 0
           fi
           cd dist
           gh release download "$TAG" -p SHA256SUMS.txt -D . --clobber || touch SHA256SUMS.txt
-          for f in VnKey-macos-*.dmg; do
+          for f in EnVi-macos-*.dmg; do
             grep -v " \*\?$f\$" SHA256SUMS.txt > SHA256SUMS.tmp || true
             mv SHA256SUMS.tmp SHA256SUMS.txt
             shasum -a 256 "$f" >> SHA256SUMS.txt
           done
-          gh release upload "$TAG" VnKey-macos-*.dmg SHA256SUMS.txt --clobber
+          gh release upload "$TAG" EnVi-macos-*.dmg SHA256SUMS.txt --clobber
 
   build-windows:
     name: Windows Universal Installer (64-bit + 32-bit)
@@ -84,28 +84,28 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
-      - name: Build adapter-win release & VnKey.exe (x64 + x86)
+      - name: Build adapter-win release & EnVi.exe (x64 + x86)
         run: |
           cargo build --release --target x86_64-pc-windows-msvc -p adapter-win --bins --lib
           cargo build --release --target i686-pc-windows-msvc -p adapter-win --bins --lib
-      - name: Stage Windows release archives & Universal VnKey-Setup.exe
+      - name: Stage Windows release archives & Universal EnVi-Setup.exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/VnKey-windows-x64, dist/VnKey-windows-x86 | Out-Null
-          Copy-Item target/x86_64-pc-windows-msvc/release/VnKey.exe dist/VnKey-windows-x64/
-          Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/VnKey-windows-x64/
-          Copy-Item target/i686-pc-windows-msvc/release/VnKey.exe dist/VnKey-windows-x86/
-          Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/VnKey-windows-x86/
-          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/VnKey-windows-x64/
-          Compress-Archive -Path dist/VnKey-windows-x64/* -DestinationPath dist/VnKey-windows-x64.zip -Force
+          New-Item -ItemType Directory -Force -Path dist/EnVi-windows-x64, dist/EnVi-windows-x86 | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x64/
+          Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x64/
+          Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
+          Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x86/
+          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
+          Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DEV_VERSION=$ver" packaging/windows/EV.iss
       - uses: actions/upload-artifact@v7
         with:
-          name: VnKey-windows
+          name: EnVi-windows
           path: |
-            dist/VnKey-Setup.exe
-            dist/VnKey-windows-x64.zip
+            dist/EnVi-Setup.exe
+            dist/EnVi-windows-x64.zip
 
   build-linux:
     name: Linux Shared Lib + Store Metadata
@@ -124,25 +124,25 @@ jobs:
         run: |
           chmod +x packaging/linux/ibus-engine-ev packaging/linux/build_deb.sh
           ./packaging/linux/build_deb.sh
-          mkdir -p dist/VnKey-linux
-          cp target/release/ev-ime-daemon dist/VnKey-linux/
-          cp target/release/libadapter_linux.so dist/VnKey-linux/
-          cp packaging/linux/ibus-engine-ev dist/VnKey-linux/
-          cp packaging/linux/ev-settings dist/VnKey-linux/
-          cp packaging/linux/ev.png dist/VnKey-linux/
-          cp packaging/linux/ev.xml dist/VnKey-linux/
-          cp packaging/linux/ev.desktop dist/VnKey-linux/
-          cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/VnKey-linux/
-          cp packaging/linux/snapcraft.yaml dist/VnKey-linux/
-          cp LICENSE-MIT LICENSE-APACHE docs/legal/NOTICE dist/VnKey-linux/
-          tar -czf dist/VnKey-linux-x86_64.tar.gz -C dist VnKey-linux
-          cp dist/ev-ime_*.deb dist/VnKey-linux-x86_64.deb
+          mkdir -p dist/EnVi-linux
+          cp target/release/ev-ime-daemon dist/EnVi-linux/
+          cp target/release/libadapter_linux.so dist/EnVi-linux/
+          cp packaging/linux/ibus-engine-ev dist/EnVi-linux/
+          cp packaging/linux/ev-settings dist/EnVi-linux/
+          cp packaging/linux/ev.png dist/EnVi-linux/
+          cp packaging/linux/ev.xml dist/EnVi-linux/
+          cp packaging/linux/ev.desktop dist/EnVi-linux/
+          cp packaging/linux/io.github.npst6.EV.metainfo.xml dist/EnVi-linux/
+          cp packaging/linux/snapcraft.yaml dist/EnVi-linux/
+          cp LICENSE-MIT LICENSE-APACHE docs/legal/NOTICE dist/EnVi-linux/
+          tar -czf dist/EnVi-linux-x86_64.tar.gz -C dist EnVi-linux
+          cp dist/ev-ime_*.deb dist/EnVi-linux-x86_64.deb
       - uses: actions/upload-artifact@v7
         with:
-          name: VnKey-linux
+          name: EnVi-linux
           path: |
-            dist/VnKey-linux-x86_64.tar.gz
-            dist/VnKey-linux-x86_64.deb
+            dist/EnVi-linux-x86_64.tar.gz
+            dist/EnVi-linux-x86_64.deb
             dist/ev-ime_*.deb
 
   publish-release:
@@ -160,6 +160,8 @@ jobs:
         run: |
           mkdir -p release-files
           find artifacts -type f -exec cp {} release-files/ \;
+          # Bản cũ (tên VnKey) trên Windows chỉ tìm tệp này để tự cập nhật; bỏ sau vài phiên bản.
+          cp release-files/EnVi-Setup.exe release-files/VnKey-Setup.exe
           (cd release-files && sha256sum * > SHA256SUMS.txt)
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

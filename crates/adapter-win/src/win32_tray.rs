@@ -546,7 +546,7 @@ mod win32_impl {
                 let _ = CloseClipboard();
                 show_balloon(
                     hwnd,
-                    "VnKey",
+                    "EnVi",
                     "Văn bản trong Clipboard vượt quá 2 triệu ký tự — đã giữ nguyên để tránh cắt cụt.",
                 );
                 return;
@@ -600,7 +600,7 @@ mod win32_impl {
             if converted_ok {
                 show_balloon(
                     hwnd,
-                    "VnKey",
+                    "EnVi",
                     "✓ Đã chuyển đổi văn bản trong Clipboard (Ctrl+V để dán).",
                 );
             }
@@ -609,9 +609,9 @@ mod win32_impl {
 
     // ---------------------------------------------------------------------------------------
     // Quiet one-click updater: silent background check -> shows only the `⬆ Cập nhật` row in
-    // the tray menu (zero balloons, zero popups) -> clicking it downloads `VnKey-Setup.exe`,
+    // the tray menu (zero balloons, zero popups) -> clicking it downloads `EnVi-Setup.exe`,
     // verifies SHA-256 against `SHA256SUMS.txt`, and runs the installer silently with admin
-    // rights (no prompt when VnKey already runs elevated via `VnKey-AutoStart`).
+    // rights (no prompt when EnVi already runs elevated via `EnVi-AutoStart`).
     // ---------------------------------------------------------------------------------------
 
     const NIF_INFO: u32 = 0x0000_0010;
@@ -859,7 +859,7 @@ mod win32_impl {
                 .map_or(0, |d| d.as_secs());
             let _ = std::fs::write(
                 dir.join("update.log"),
-                format!("unix={secs} VnKey v{} {line}\n", env!("CARGO_PKG_VERSION")),
+                format!("unix={secs} EnVi v{} {line}\n", env!("CARGO_PKG_VERSION")),
             );
         }
     }
@@ -869,7 +869,7 @@ mod win32_impl {
         const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
         const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
         const INTERNET_DEFAULT_HTTPS_PORT: u16 = 443;
-        let agent = to_wide_null("VnKey-Updater/1.0");
+        let agent = to_wide_null("EnVi-Updater/1.0");
         let w_host = to_wide_null(host);
         let w_verb = to_wide_null("GET");
         let w_path = to_wide_null(path);
@@ -958,7 +958,7 @@ mod win32_impl {
     }
 
     /// Query GitHub for the latest release via native `winhttp.dll` (zero `powershell.exe` spawn).
-    /// Only reports tags that actually ship `VnKey-Setup.exe`.
+    /// Only reports tags that actually ship `EnVi-Setup.exe`.
     fn check_for_update(manual: bool) {
         match winhttp_get_https(
             "api.github.com",
@@ -967,7 +967,7 @@ mod win32_impl {
         ) {
             Ok(body) => {
                 let tag = extract_json_tag_name(&body);
-                let has_setup = body.contains("\"VnKey-Setup.exe\"");
+                let has_setup = body.contains("\"EnVi-Setup.exe\"");
                 if has_setup
                     && ev_runtime::parse_semver_tag(&tag).is_some()
                     && ev_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
@@ -993,7 +993,7 @@ mod win32_impl {
         // Clean up any leftover installer folders from previous updates on startup.
         if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
             let upd_root = std::path::PathBuf::from(local_app)
-                .join("VnKey")
+                .join("EnVi")
                 .join("updates");
             let _ = std::fs::remove_dir_all(upd_root);
         }
@@ -1035,12 +1035,12 @@ mod win32_impl {
                     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
                     $b='https://github.com/npst6/VnKey/releases/download/{tag}';\
                     $g=[guid]::NewGuid().ToString('N');\
-                    $d=Join-Path $env:LOCALAPPDATA \"VnKey\\updates\\$g\";\
+                    $d=Join-Path $env:LOCALAPPDATA \"EnVi\\updates\\$g\";\
                     New-Item -ItemType Directory -Force -Path $d | Out-Null;\
-                    $exe=Join-Path $d 'VnKey-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
-                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/VnKey-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
+                    $exe=Join-Path $d 'EnVi-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/EnVi-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 20;\
-                    $line=Get-Content $sums | Where-Object {{ $_ -match '\\s\\*?VnKey-Setup\\.exe$' }} | Select-Object -First 1;\
+                    $line=Get-Content $sums | Where-Object {{ $_ -match '\\s\\*?EnVi-Setup\\.exe$' }} | Select-Object -First 1;\
                     $exp=($line -split '\\s+')[0];$act=(Get-FileHash -Algorithm SHA256 $exe).Hash;\
                     if(-not $exp -or $exp.ToLower() -ne $act.ToLower()){{ throw 'SHA-256 không khớp' }};\
                     Write-Output ('OK=' + $exe)"
@@ -1058,7 +1058,7 @@ mod win32_impl {
                         let file = to_wide_null(&exe);
                         let params = to_wide_null("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-");
                         // SAFETY: NUL-terminated wide strings live across `ShellExecuteW`.
-                        // `runas` shows no prompt when VnKey already runs elevated.
+                        // `runas` shows no prompt when EnVi already runs elevated.
                         let rc = unsafe {
                             ShellExecuteW(
                                 ptr::null_mut(),
@@ -1111,14 +1111,14 @@ mod win32_impl {
 
     fn tray_tip_text(enabled: bool, hk: ToggleHotkey) -> String {
         if enabled {
-            format!("VnKey: Tiếng Việt [V] ({} đổi)", hk.label())
+            format!("EnVi: Tiếng Việt [V] ({} đổi)", hk.label())
         } else {
-            format!("VnKey: Tiếng Anh [E] ({} đổi)", hk.label())
+            format!("EnVi: Tiếng Anh [E] ({} đổi)", hk.label())
         }
     }
 
     /// Declare System-DPI awareness so the Settings window and tray menu render crisp at
-    /// 125–200% scaling. Resolved dynamically so `VnKey.exe` still starts on older Windows.
+    /// 125–200% scaling. Resolved dynamically so `EnVi.exe` still starts on older Windows.
     unsafe fn enable_dpi_awareness() {
         // Use already-loaded `user32.dll` handle (avoids DLL search path & HMODULE refcount leak).
         let user32 = to_wide_null("user32.dll");
@@ -2066,7 +2066,7 @@ mod win32_impl {
                         }
                     }),
                     IDM_SETTINGS => {
-                        // Open native Win32 Settings window directly inside `VnKey.exe` (< 5ms,
+                        // Open native Win32 Settings window directly inside `EnVi.exe` (< 5ms,
                         // 0 PowerShell/WPF crashes over Remote Desktop, instant hot-reload).
                         crate::win32_settings::open_native_settings(hwnd);
                     }
@@ -2297,12 +2297,12 @@ mod win32_impl {
         }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_cfg = to_wide_null("Cài đặt VnKey…");
+        let lbl_cfg = to_wide_null("Cài đặt EnVi…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_chk = to_wide_null(&format!("Cập nhật (v{})", env!("CARGO_PKG_VERSION")));
         let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_exit = to_wide_null("Thoát VnKey");
+        let lbl_exit = to_wide_null("Thoát EnVi");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
         let mut pt = POINT { x: 0, y: 0 };

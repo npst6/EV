@@ -19,7 +19,7 @@ def git(args: list[str]) -> str:
 def main() -> int:
     tags = [t for t in git(["tag", "--sort=-v:refname"]).splitlines() if t.startswith("v")][:20]
     lines = [
-        "# Lịch sử phiên bản VnKey (Changelog)",
+        "# Lịch sử phiên bản EnVi (Changelog)",
         "",
         "> Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.",
         "",

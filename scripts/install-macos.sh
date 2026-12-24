@@ -2,11 +2,11 @@
 set -euo pipefail
 
 REPO="npst6/VnKey"
-DMG_NAME="VnKey-macos-arm64.dmg"
-echo "==> Detected macOS $(uname -m) (Universal VnKey.app binary supports both Apple Silicon & Intel)"
+DMG_NAME="EnVi-macos-arm64.dmg"
+echo "==> Detected macOS $(uname -m) (Universal EnVi.app binary supports both Apple Silicon & Intel)"
 LOCK_DIR="/tmp/vnkey-update.lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
-    echo "VnKey installer is already running — skipping duplicate invocation." >&2
+    echo "EnVi installer is already running — skipping duplicate invocation." >&2
     exit 0
 fi
 TMP_DIR="$(mktemp -d)"
@@ -30,29 +30,33 @@ echo "==> Mounting $DMG_NAME..."
 mkdir -p "$MOUNT_POINT"
 hdiutil attach "$TMP_DIR/$DMG_NAME" -mountpoint "$MOUNT_POINT" -nobrowse -quiet
 
-echo "==> Installing VnKey.app to /Applications/VnKey.app (with automatic rollback guard)..."
+echo "==> Installing EnVi.app to /Applications/EnVi.app (with automatic rollback guard)..."
 pkill -x EV 2>/dev/null || true
+pkill -x EnVi 2>/dev/null || true
 pkill -x VnKey 2>/dev/null || true
-rm -rf "/Applications/EV.app" "/Applications/VnKey.app.prev"
-if [ -d "/Applications/VnKey.app" ]; then
-    mv "/Applications/VnKey.app" "/Applications/VnKey.app.prev"
+rm -rf "/Applications/EV.app" "/Applications/EnVi.app.prev"
+if [ -d "/Applications/EnVi.app" ]; then
+    mv "/Applications/EnVi.app" "/Applications/EnVi.app.prev"
 fi
-if ! cp -R "$MOUNT_POINT/VnKey.app" "/Applications/VnKey.app" || ! codesign --verify --deep --strict "/Applications/VnKey.app" 2>/dev/null; then
-    echo "WARN: New VnKey.app failed verification — rolling back to previous version..." >&2
-    rm -rf "/Applications/VnKey.app"
-    if [ -d "/Applications/VnKey.app.prev" ]; then
-        mv "/Applications/VnKey.app.prev" "/Applications/VnKey.app"
+if ! cp -R "$MOUNT_POINT/EnVi.app" "/Applications/EnVi.app" || ! codesign --verify --deep --strict "/Applications/EnVi.app" 2>/dev/null; then
+    echo "WARN: New EnVi.app failed verification — rolling back to previous version..." >&2
+    rm -rf "/Applications/EnVi.app"
+    if [ -d "/Applications/EnVi.app.prev" ]; then
+        mv "/Applications/EnVi.app.prev" "/Applications/EnVi.app"
     fi
-    open -g "/Applications/VnKey.app" 2>/dev/null || true
+    open -g "/Applications/EnVi.app" 2>/dev/null || true
     exit 1
 fi
-rm -rf "/Applications/VnKey.app.prev"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/VnKey.app" 2>/dev/null || true
-mdimport "/Applications/VnKey.app" 2>/dev/null || true
+rm -rf "/Applications/EnVi.app.prev"
+# Tên cũ VnKey (đổi 24/12): chỉ gỡ sau khi bản EnVi đã cài và qua kiểm chữ ký.
+rm -rf "/Applications/VnKey.app"
+rm -f "$HOME/Library/LaunchAgents/io.github.npst6.VnKey.plist"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/EnVi.app" 2>/dev/null || true
+mdimport "/Applications/EnVi.app" 2>/dev/null || true
 
 echo "==> Registering LaunchAgent for automatic startup after reboot..."
 PLIST_DIR="$HOME/Library/LaunchAgents"
-PLIST_PATH="$PLIST_DIR/io.github.npst6.VnKey.plist"
+PLIST_PATH="$PLIST_DIR/io.github.npst6.EnVi.plist"
 mkdir -p "$PLIST_DIR"
 rm -f "$PLIST_DIR/io.github.npst6.ev.plist" 2>/dev/null || true
 cat > "$PLIST_PATH" <<'EOF'
@@ -61,10 +65,10 @@ cat > "$PLIST_PATH" <<'EOF'
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>io.github.npst6.VnKey</string>
+    <string>io.github.npst6.EnVi</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Applications/VnKey.app/Contents/MacOS/VnKey</string>
+        <string>/Applications/EnVi.app/Contents/MacOS/EnVi</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -79,10 +83,10 @@ EOF
 launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
 
-echo "==> Launching VnKey.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
+echo "==> Launching EnVi.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
 sleep 0.5
-pgrep -x VnKey >/dev/null 2>&1 || open -g "/Applications/VnKey.app"
+pgrep -x EnVi >/dev/null 2>&1 || open -g "/Applications/EnVi.app"
 
 echo ""
-echo "Installed & launched /Applications/VnKey.app (auto-start after reboot enabled)."
+echo "Installed & launched /Applications/EnVi.app (auto-start after reboot enabled)."
 echo "Toggle Vietnamese/English: Option+Z (keep Apple keyboard on ABC)."

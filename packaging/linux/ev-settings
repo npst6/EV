@@ -67,7 +67,7 @@ def main() -> None:
     t = lambda vi, en_s: en_s if en else vi
 
     root = tk.Tk()
-    root.title(t("Cài đặt VnKey", "VnKey Settings"))
+    root.title(t("Cài đặt EnVi", "EnVi Settings"))
     root.geometry("500x430")
     root.resizable(False, False)
     if ICON_PATH.exists():

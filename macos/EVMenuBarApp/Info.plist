@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>vi</string>
     <key>CFBundleExecutable</key>
-    <string>VnKey</string>
+    <string>EnVi</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.npst6.EV</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>VnKey</string>
+    <string>EnVi</string>
     <key>CFBundleDisplayName</key>
-    <string>VnKey</string>
+    <string>EnVi</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>NSHumanReadableCopyright</key>

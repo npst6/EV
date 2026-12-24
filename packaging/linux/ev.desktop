@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=VnKey — Bộ gõ Tiếng Việt
+Name=EnVi — Bộ gõ Tiếng Việt
 Comment=Cài đặt bộ gõ Tiếng Việt 100% offline viết bằng Rust
 Exec=ev-settings
 Icon=ev

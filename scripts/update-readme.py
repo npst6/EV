@@ -148,9 +148,9 @@ def generate_readme() -> str:
 
     return f"""<div align="center">
 
-<img src="docs/favicon.png" alt="VnKey Logo" width="84" height="84" />
+<img src="docs/favicon.png" alt="EnVi Logo" width="84" height="84" />
 
-# VnKey
+# EnVi
 
 **Bộ gõ Tiếng Việt đa nền tảng viết bằng Rust — Siêu nhẹ, siêu nhanh, 100% Offline.**
 
@@ -169,11 +169,11 @@ def generate_readme() -> str:
 
 | Nền tảng | Lệnh cài đặt tự động | Tải trực tiếp |
 |---|---|---|
-| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-macos.sh \| bash` | [VnKey-macos-arm64.dmg](https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg) |
-| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1 \| iex` | [VnKey-Setup.exe](https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe) |
-| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-linux.sh \| bash` | [VnKey-linux-x86_64.deb](https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb) |
+| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-macos.sh \| bash` | [EnVi-macos-arm64.dmg](https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg) |
+| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1 \| iex` | [EnVi-Setup.exe](https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe) |
+| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-linux.sh \| bash` | [EnVi-linux-x86_64.deb](https://github.com/npst6/VnKey/releases/latest/download/EnVi-linux-x86_64.deb) |
 
-> **macOS:** Tự cài vào `/Applications/VnKey.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
+> **macOS:** Tự cài vào `/Applications/EnVi.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
 > **Windows:** Cài đặt 1 chạm (0 nút Next), tự tạo lối tắt Start Menu/Desktop, tự chạy quyền Admin & khởi động cùng Windows dưới System Tray.
 
 ---
@@ -215,7 +215,7 @@ def generate_readme() -> str:
 python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn + 10 cổng verify
 ./scripts/verify.sh                         # Kiểm tra 10 cổng CI cục bộ
 ./scripts/mutate-core.sh                    # Kiểm thử đột biến lõi IME
-./macos/EVMenuBarApp/build_menubar_app.sh   # Build VnKey.app trên macOS
+./macos/EVMenuBarApp/build_menubar_app.sh   # Build EnVi.app trên macOS
 ```
 
 </details>

@@ -36,7 +36,7 @@ security import "$TMP/ev.p12" -k "$KEYCHAIN" -P "$PASS" -T /usr/bin/codesign
 security add-trusted-cert -r trustRoot -p codeSign -k "$KEYCHAIN" "$TMP/cert.pem"
 
 if security find-identity -v -p codesigning | grep -q "\"$NAME\""; then
-    echo "OK: '$NAME' created. Rebuild VnKey.app, then re-toggle VnKey ONCE in"
+    echo "OK: '$NAME' created. Rebuild EnVi.app, then re-toggle EnVi ONCE in"
     echo "    System Settings > Privacy & Security > Accessibility — it will now persist across rebuilds."
 else
     echo "FAIL: identity not visible to codesign." >&2

@@ -3,7 +3,7 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Native Win32 Settings window for `VnKey.exe` synchronized 1:1 with macOS `PreferencesWindow.swift`:
+//! Native Win32 Settings window for `EnVi.exe` synchronized 1:1 with macOS `PreferencesWindow.swift`:
 //! - Sleek `612 x 534` Apple landscape layout: unified top header (Brand + live green status dot
 //!   on the left, 4-tab floating capsule bar `Cơ bản | Gõ tắt | Ứng dụng | Hệ thống` on the right).
 //! - Soft 15%-tint Apple pastel icon tiles, anti-aliased GDI+ rounded cards (`r = 13`), delicate
@@ -1614,7 +1614,7 @@ mod win32_ui {
 
         // --- Delicate centered macOS-style footer ---
         let ver_text = format!(
-            "VnKey v{} · Gõ phím 100% Offline · 197.394 từ",
+            "EnVi v{} · Gõ phím 100% Offline · 197.394 từ",
             env!("CARGO_PKG_VERSION")
         );
         let _ = add(
@@ -1697,7 +1697,7 @@ mod win32_ui {
             right: sc(240),
             bottom: sc(33),
         };
-        let t_w = to_wide("VnKey");
+        let t_w = to_wide("EnVi");
         let _ = DrawTextW(hdc, t_w.as_ptr(), -1, &mut title_rc, DT_SINGLELINE);
 
         // Live green dot + "Đang hoạt động"
@@ -2461,7 +2461,7 @@ mod win32_ui {
                 return;
             }
             let h_inst = GetModuleHandleW(ptr::null());
-            let cls = to_wide("VnKeySettingsWindowClass");
+            let cls = to_wide("EnViSettingsWindowClass");
             if !REGISTERED.swap(true, Ordering::Relaxed) {
                 let wc = WNDCLASSW {
                     style: 0,
@@ -2496,7 +2496,7 @@ mod win32_ui {
             let sy = GetSystemMetrics(SM_CYSCREEN);
             let x = ((sx - w) / 2).max(0);
             let y = ((sy - h) / 2).max(0);
-            let title = to_wide("Cài đặt VnKey");
+            let title = to_wide("Cài đặt EnVi");
             let hwnd = CreateWindowExW(
                 0,
                 cls.as_ptr(),

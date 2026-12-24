@@ -339,7 +339,7 @@ private final class EVSettingsWindow: NSWindow {
     }
 }
 
-/// VnKey Settings window (Bilingual VI/EN + Light/Dark/System).
+/// EnVi Settings window (Bilingual VI/EN + Light/Dark/System).
 final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
@@ -412,7 +412,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             backing: .buffered,
             defer: false
         )
-        win.title = EVL10n.t(state.uiLanguage, vi: "Cài đặt VnKey", en: "VnKey Settings")
+        win.title = EVL10n.t(state.uiLanguage, vi: "Cài đặt EnVi", en: "EnVi Settings")
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
@@ -495,7 +495,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         content.subviews.forEach { $0.removeFromSuperview() }
         sidebarRows.removeAll()
         tabViews.removeAll()
-        window?.title = L("Cài đặt VnKey", "VnKey Settings")
+        window?.title = L("Cài đặt EnVi", "EnVi Settings")
         buildWindow()
     }
 
@@ -520,7 +520,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         detail.addSubview(header)
 
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.8"
-        let footerLbl = NSTextField(labelWithString: "VnKey v\(ver) · Gõ phím 100% Offline · 197.394 từ")
+        let footerLbl = NSTextField(labelWithString: "EnVi v\(ver) · Gõ phím 100% Offline · 197.394 từ")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.alignment = .center
@@ -583,7 +583,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         brandText.alignment = .leading
         brandText.spacing = 1
 
-        let nameLbl = NSTextField(labelWithString: "VnKey")
+        let nameLbl = NSTextField(labelWithString: "EnVi")
         nameLbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
 
         let statusRow = NSStackView()

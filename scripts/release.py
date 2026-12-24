@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""One-command end-to-end release automation for VnKey.
+"""One-command end-to-end release automation for EnVi.
 
 Usage:
   python3 scripts/release.py patch "Mô tả thay đổi"
@@ -54,7 +54,7 @@ def main() -> int:
         sys.exit("Could not read workspace version from Cargo.toml")
     cur_ver = m.group(1)
     new_ver = next_version(cur_ver, spec)
-    print(f"==> Releasing VnKey v{cur_ver} -> v{new_ver}")
+    print(f"==> Releasing EnVi v{cur_ver} -> v{new_ver}")
 
     # 1. Bump Cargo.toml (single source of truth)
     cargo.write_text(
@@ -68,24 +68,24 @@ def main() -> int:
     # 3. Run 7-mutant core invariant suite
     run(["./scripts/mutate-core.sh"])
 
-    # 4. On macOS, rebuild & quietly install /Applications/VnKey.app + build local DMG
+    # 4. On macOS, rebuild & quietly install /Applications/EnVi.app + build local DMG
     #    (so macOS release assets upload immediately even when GitHub's macos-15 queue is congested)
     staged_dmg: pathlib.Path | None = None
     tmp_dmg_dir: pathlib.Path | None = None
     if platform.system() == "Darwin":
         run(["./macos/EVMenuBarApp/build_menubar_app.sh"])
         run(["./packaging/macos/build_dmg.sh"])
-        dmgs = sorted((ROOT / "dist").glob("VnKey-macos-*.dmg"))
+        dmgs = sorted((ROOT / "dist").glob("EnVi-macos-*.dmg"))
         if dmgs:
             tmp_dmg_dir = pathlib.Path(tempfile.mkdtemp(prefix="vnkey-dmg-"))
             staged_dmg = tmp_dmg_dir / dmgs[0].name
             shutil.copy2(dmgs[0], staged_dmg)
-        subprocess.run(["pkill", "-x", "VnKey"], check=False)
+        subprocess.run(["pkill", "-x", "EnVi"], check=False)
         time.sleep(0.4)
-        dst = pathlib.Path("/Applications/VnKey.app")
+        dst = pathlib.Path("/Applications/EnVi.app")
         if dst.exists():
             shutil.rmtree(dst)
-        shutil.copytree(ROOT / "dist" / "VnKey.app", dst)
+        shutil.copytree(ROOT / "dist" / "EnVi.app", dst)
         run(["touch", str(dst)], check=False)
         run(
             [
@@ -106,7 +106,7 @@ def main() -> int:
     # 6. Commit, tag & push
     run(["git", "add", "-A"])
     run(["git", "commit", "-m", f"{msg} (v{new_ver})"])
-    run(["git", "tag", "-a", f"v{new_ver}", "-m", f"VnKey v{new_ver}"])
+    run(["git", "tag", "-a", f"v{new_ver}", "-m", f"EnVi v{new_ver}"])
     run(["git", "push", "origin", "main", f"v{new_ver}"])
 
     # 7. Auto-attach locally signed macOS DMG + SHA256SUMS as soon as Windows/Linux publish the release
@@ -146,7 +146,7 @@ def main() -> int:
         finally:
             shutil.rmtree(tmp_dmg_dir, ignore_errors=True)
 
-    print(f"RELEASE_OK: VnKey v{new_ver} live on Windows, macOS, Linux & Website.")
+    print(f"RELEASE_OK: EnVi v{new_ver} live on Windows, macOS, Linux & Website.")
     return 0
 
 

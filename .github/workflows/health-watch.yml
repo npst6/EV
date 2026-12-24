@@ -22,9 +22,9 @@ jobs:
             "https://npst6.github.io/VnKey/" \
             "https://npst6.github.io/VnKey/robots.txt" \
             "https://npst6.github.io/VnKey/sitemap.xml" \
-            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe" \
-            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg" \
-            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb"; do
+            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe" \
+            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg" \
+            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-linux-x86_64.deb"; do
             code="$(curl -sI -L -o /dev/null -w '%{http_code}' "$url")"
             echo "$code  $url"
             if [ "$code" != "200" ]; then

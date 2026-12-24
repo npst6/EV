@@ -3,9 +3,9 @@
   <assemblyIdentity
     version="1.0.0.0"
     processorArchitecture="*"
-    name="io.github.npst6.VnKey"
+    name="io.github.npst6.EnVi"
     type="win32"/>
-  <description>VnKey - Vietnamese Input Method Engine</description>
+  <description>EnVi - Vietnamese Input Method Engine</description>
   <dependency>
     <dependentAssembly>
       <assemblyIdentity

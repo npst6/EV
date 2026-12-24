@@ -96,9 +96,9 @@ jobs:
           ./packaging/linux/build_deb.sh
           dpkg-deb --info dist/ev-ime_*.deb
 
-  # 5. macOS Adapter & Menu-Bar VnKey.app Bundle (~50s)
+  # 5. macOS Adapter & Menu-Bar EnVi.app Bundle (~50s)
   adapter-macos:
-    name: macOS Adapter & VnKey.app
+    name: macOS Adapter & EnVi.app
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -106,10 +106,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test adapter-mac & adapter-mobile
         run: cargo test -p adapter-mac -p adapter-mobile
-      - name: Build & verify macOS Menu-Bar VnKey.app bundle
+      - name: Build & verify macOS Menu-Bar EnVi.app bundle
         run: ./macos/EVMenuBarApp/build_menubar_app.sh
 
-  # 6. Windows Adapter, VnKey.exe Self-Test & MSVC TSF COM DLL (~55s)
+  # 6. Windows Adapter, EnVi.exe Self-Test & MSVC TSF COM DLL (~55s)
   adapter-windows:
     name: Windows Adapter & TSF DLL
     runs-on: windows-latest
@@ -117,15 +117,15 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - name: Test & build adapter-win + VnKey.exe
+      - name: Test & build adapter-win + EnVi.exe
         run: |
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
-      - name: Verify VnKey.exe self-test & MSVC EvTsfDll.cpp
+      - name: Verify EnVi.exe self-test & MSVC EvTsfDll.cpp
         shell: pwsh
         run: |
-          ./target/release/VnKey.exe --self-test
+          ./target/release/EnVi.exe --self-test
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
           if ($vcVars) {

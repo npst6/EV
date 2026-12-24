@@ -181,7 +181,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isCheckingUpdates: Bool = false
     private var isUpdating: Bool = false
     private var pendingUpdateTag: String = ""
-    private static let macDmgName = "VnKey-macos-arm64.dmg"
+    private static let macDmgName = "EnVi-macos-arm64.dmg"
 
     private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
 
@@ -379,8 +379,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             btn.imagePosition = .imageOnly
             btn.toolTip = EVL10n.t(
                 lang,
-                vi: "VnKey: Thiếu quyền Trợ năng (bấm để cấp quyền)",
-                en: "VnKey: Missing Accessibility Permission (click to grant)"
+                vi: "EnVi: Thiếu quyền Trợ năng (bấm để cấp quyền)",
+                en: "EnVi: Missing Accessibility Permission (click to grant)"
             )
             return
         }
@@ -395,8 +395,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         default: hk = "Ctrl+Shift"
         }
         btn.toolTip = config.vietnameseEnabled
-            ? EVL10n.t(lang, vi: "VnKey: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
-            : EVL10n.t(lang, vi: "VnKey: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
+            ? EVL10n.t(lang, vi: "EnVi: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
+            : EVL10n.t(lang, vi: "EnVi: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
     }
 
     private func rebuildMenu() {
@@ -516,7 +516,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(clrItem)
         }
 
-        let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt VnKey…", en: "VnKey Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt EnVi…", en: "EnVi Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
 
@@ -531,7 +531,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát VnKey", en: "Quit VnKey"), action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát EnVi", en: "Quit EnVi"), action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -1570,12 +1570,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }
 
-    /// If `/Applications/VnKey.app` (or `/Applications`) is not writable by this user (e.g. it was
+    /// If `/Applications/EnVi.app` (or `/Applications`) is not writable by this user (e.g. it was
     /// installed by root), take ownership once via the standard macOS admin password dialog so this
     /// and all future one-click updates can replace the app without further prompts.
     private func ensureAppIsUpdatable() -> Bool {
         let fm = FileManager.default
-        let appPath = "/Applications/VnKey.app"
+        let appPath = "/Applications/EnVi.app"
         let appOk = !fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath)
         if fm.isWritableFile(atPath: "/Applications") && appOk {
             return true
@@ -1592,7 +1592,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         guard !isUpdating else { return }
         guard ensureAppIsUpdatable() else {
             prefsWindow?.setUpdateStatus(
-                EVL10n.t(config.uiLanguage, vi: "⚠ Cần quyền quản trị để cập nhật /Applications/VnKey.app", en: "⚠ Admin rights needed to update /Applications/VnKey.app"),
+                EVL10n.t(config.uiLanguage, vi: "⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", en: "⚠ Admin rights needed to update /Applications/EnVi.app"),
                 isBusy: false,
                 color: .systemOrange
             )
@@ -1612,7 +1612,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isBusy: true,
             color: .systemBlue
         )
-        // Detach installer via `nohup` into its own session so `pkill VnKey` inside `install-macos.sh`
+        // Detach installer via `nohup` into its own session so `pkill EnVi` inside `install-macos.sh`
         // cannot terminate the updater mid-copy.
         let script = """
         TMP="$(mktemp /tmp/ev-update.XXXXXX.sh)" && \
@@ -1628,7 +1628,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let curLang = self.config.uiLanguage
                 if p.terminationStatus == 0 {
                     self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "Đang cài đặt bản mới, VnKey sẽ tự khởi động lại…", en: "Installing update, VnKey will relaunch…"),
+                        EVL10n.t(curLang, vi: "Đang cài đặt bản mới, EnVi sẽ tự khởi động lại…", en: "Installing update, EnVi will relaunch…"),
                         isBusy: true,
                         color: .systemBlue
                     )
@@ -1790,7 +1790,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private var launchAgentURL: URL {
         URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.VnKey.plist")
+            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.EnVi.plist")
     }
 
     private func isLaunchAtLoginEnabled() -> Bool {
@@ -1809,8 +1809,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let dir = url.deletingLastPathComponent()
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
                 let plist: [String: Any] = [
-                    "Label": "io.github.npst6.VnKey",
-                    "ProgramArguments": ["/Applications/VnKey.app/Contents/MacOS/VnKey"],
+                    "Label": "io.github.npst6.EnVi",
+                    "ProgramArguments": ["/Applications/EnVi.app/Contents/MacOS/EnVi"],
                     "RunAtLoad": true,
                     "KeepAlive": ["SuccessfulExit": false],
                 ]

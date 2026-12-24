@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Automated Size & Performance Budget Guard for VnKey."""
+"""Automated Size & Performance Budget Guard for EnVi."""
 
 from __future__ import annotations
 

@@ -8,17 +8,17 @@ Write-Host "==> [1/3] Installing latest EV release on Windows..."
 irm "https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1" | iex
 
 $installDir = Join-Path $env:LOCALAPPDATA "EV"
-$evExe = Join-Path $installDir "VnKey.exe"
+$evExe = Join-Path $installDir "EnVi.exe"
 if (Test-Path $evExe) {
-    Write-Host "==> [2/3] Running VnKey.exe --self-test..."
+    Write-Host "==> [2/3] Running EnVi.exe --self-test..."
     & $evExe --version
     & $evExe --self-test
 } else {
-    Write-Warning "VnKey.exe not found at $evExe (check GitHub Release assets)."
+    Write-Warning "EnVi.exe not found at $evExe (check GitHub Release assets)."
 }
 
 if (Test-Path $evExe) {
-    Write-Host "==> [3/3] Opening native VnKey Settings window (second launch routes to tray)..."
+    Write-Host "==> [3/3] Opening native EnVi Settings window (second launch routes to tray)..."
     Start-Process $evExe
 }
 Write-Host "PASS: Windows host verification complete."

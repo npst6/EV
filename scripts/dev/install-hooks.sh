@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-# Install VnKey local Git pre-commit guard (UTF-8 BOM, WPF XAML XML, cargo fmt, anti-junk).
+# Install EnVi local Git pre-commit guard (UTF-8 BOM, WPF XAML XML, cargo fmt, anti-junk).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -33,4 +33,4 @@ fi
 EOF
 
 chmod +x "$HOOK_PATH"
-echo "Installed VnKey pre-commit hook at $HOOK_PATH"
+echo "Installed EnVi pre-commit hook at $HOOK_PATH"

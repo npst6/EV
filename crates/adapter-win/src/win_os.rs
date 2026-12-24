@@ -6,7 +6,7 @@
 //! Windows OS probe abstraction (focused child `Edit` control `ES_PASSWORD` via `GetGUIThreadInfo`,
 //! and `GetClipboardSequenceNumber`).
 
-/// Elevation / UIPI relationship between `VnKey` process and foreground window.
+/// Elevation / UIPI relationship between `EnVi` process and foreground window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WinElevationState {
     /// Same integrity level (allow normal SendInput / TSF handling).
