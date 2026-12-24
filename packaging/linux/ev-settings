@@ -112,7 +112,7 @@ def main() -> None:
     ttk.Label(
         tab_gen,
         text=t(
-            "✓ Tự động chống đá nhau Remote Desktop (X11/Wayland) & ô mật khẩu.",
+            "✓ Tự động thích ứng mượt mà với Remote Desktop (X11/Wayland) & ô mật khẩu.",
             "✓ Auto-protects Remote Desktop (X11/Wayland) & password fields.",
         ),
         foreground="gray",

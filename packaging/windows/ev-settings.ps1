@@ -141,7 +141,7 @@ $chkAutoCorrect.Location = New-Object System.Drawing.Point(18, 180)
 $chkAutoCorrect.AutoSize = $true
 
 $lblAutoShield = New-Object System.Windows.Forms.Label
-$lblAutoShield.Text = T "✓ Tự động chống đá nhau Remote Desktop, ô mật khẩu & game auto-repeat." "✓ Auto-protects Remote Desktop, password fields & game key-repeat."
+$lblAutoShield.Text = T "✓ Tự động thích ứng mượt mà với Remote Desktop, ô mật khẩu & game." "✓ Auto-adapts seamlessly for Remote Desktop, password fields & games."
 $lblAutoShield.ForeColor = $subColor
 $lblAutoShield.Location = New-Object System.Drawing.Point(18, 232)
 $lblAutoShield.Size = New-Object System.Drawing.Size(435, 42)
