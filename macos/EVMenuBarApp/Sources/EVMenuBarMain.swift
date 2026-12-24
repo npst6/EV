@@ -367,12 +367,25 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
-            // Fast path (<1us): reset composing word while PRESERVING remote-browser SafeCommit mode!
-            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
-            // If frontmost app is a browser (e.g. clicking a Chrome Remote Desktop tab), refresh cache off-main-thread
-            if self.isBrowserBundle(self.activeBundleId) {
+            // Fast path (<0.2ms): when clicking inside a browser (e.g. switching between Gmail and a known
+            // Chrome Remote Desktop tab like `B660M`), immediately sync `isRemoteBrowserCached` before async scan.
+            if self.isBrowserCached {
+                if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                    let (fastHit, fastTitle) = self.quickCheckBrowserTitle(pid: pid)
+                    if fastHit {
+                        self.isRemoteBrowserCached = true
+                        self.activeRemoteHostTitle = fastTitle
+                    } else if !fastTitle.isEmpty {
+                        self.isRemoteBrowserCached = false
+                        self.activeRemoteHostTitle = ""
+                    }
+                }
                 self.refreshRemoteBrowserAsync()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
+                    self?.refreshRemoteBrowserAsync()
+                }
             }
+            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
         }
     }
 
@@ -400,6 +413,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 if fastHit {
                     isRemoteBrowserCached = true
                     activeRemoteHostTitle = fastTitle
+                } else if !fastTitle.isEmpty {
+                    isRemoteBrowserCached = false
+                    activeRemoteHostTitle = ""
                 }
             }
             refreshRemoteBrowserAsync()
@@ -423,7 +439,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !title.isEmpty && (knownRemoteTitles.contains(title) || matchesRemoteMarker(title)) {
             return (true, title)
         }
-        return (false, "")
+        return (false, title)
     }
 
     private func currentRemoteHostKey() -> String? {
@@ -544,6 +560,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let delegate = Unmanaged<EVMenuBarAppDelegate>.fromOpaque(refcon).takeUnretainedValue()
             if (notification as String) == (kAXFocusedWindowChangedNotification as String) {
                 delegate.attachWindowTitleNotification(obs: obs, pid: delegate.axObservedPid)
+            }
+            // Instant (<0.2ms) sync check on title change so Cmd+Tab / tab click never drops the first word
+            let (fastHit, fastTitle) = delegate.quickCheckBrowserTitle(pid: delegate.axObservedPid)
+            if fastHit {
+                delegate.isRemoteBrowserCached = true
+                delegate.activeRemoteHostTitle = fastTitle
+                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: true)
+            } else if !fastTitle.isEmpty && delegate.isRemoteBrowserCached {
+                delegate.isRemoteBrowserCached = false
+                delegate.activeRemoteHostTitle = ""
+                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: false)
             }
             delegate.refreshRemoteBrowserAsync()
         }
@@ -680,9 +707,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !config.vietnameseEnabled || isBypassAppCached {
             return Unmanaged.passUnretained(event)
         }
-        // Refresh cached remote-tab state when user switches browser tabs via keyboard (Cmd+1..9, Ctrl+Tab, Cmd+Option+Arrows)
+        // Refresh cached remote-tab state quickly (25ms) when switching browser tabs via keyboard (Cmd+1..9, Ctrl+Tab)
         if isBrowserCached && (isCmd || isCtrl) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
                 self?.refreshRemoteBrowserAsync()
             }
         }
@@ -779,7 +806,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func rememberRemoteTitle(_ title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= 80 else { return }
+        guard trimmed.count >= 2, trimmed.count <= 80 else { return }
+        let lower = trimmed.lowercased()
+        let genericTitles = [
+            "google chrome", "chrome", "new tab", "thẻ mới", "untitled",
+            "safari", "microsoft edge", "brave", "arc", "firefox",
+        ]
+        guard !genericTitles.contains(lower) else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if !self.knownRemoteTitles.contains(trimmed) {

@@ -207,3 +207,32 @@ fn win_ffi_roundtrip_and_null_safety() {
     // SAFETY: Freed once.
     unsafe { vietime_win_free(h) };
 }
+
+#[test]
+fn win_remote_desktop_anti_conflict_browser_and_portable_clients() {
+    let mut session = WinSession::new(LayoutConfig::default());
+    for proc_name in [
+        "chrome.remotedesktop.exe",
+        "rustdesk.exe",
+        "rustdesk-1.3.8.exe",
+        "anydesk.exe",
+        "mstsc.exe",
+        "ultraviewer_desktop.exe",
+    ] {
+        let _ = session.on_focus_changed(&WinFocusInfo {
+            hwnd: 500,
+            process_name: proc_name.to_owned(),
+            class_name: String::new(),
+            tsf_available: false,
+        });
+        assert_eq!(
+            session.active_commit_mode(),
+            CommitMode::PassThrough,
+            "Windows remote client `{proc_name}` must auto-yield (PassThrough) to prevent 2-IME conflict"
+        );
+        assert_eq!(
+            session.handle_key(&key_ch('a', 10)),
+            WinDirective::PassThrough
+        );
+    }
+}

@@ -239,6 +239,7 @@ mod win32_impl {
             w_flags: u32,
         ) -> i32;
         fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
         fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
         fn GetCursorPos(lp_point: *mut POINT) -> i32;
         fn SetForegroundWindow(h_wnd: *mut c_void) -> i32;
@@ -292,6 +293,8 @@ mod win32_impl {
         hicon: *mut c_void,
         last_fg_hwnd: u64,
         last_proc_name: String,
+        last_fg_is_browser: bool,
+        last_fg_title: String,
         per_app_enabled: BTreeMap<String, bool>,
     }
 
@@ -395,6 +398,61 @@ mod win32_impl {
         unsafe {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
         }
+    }
+
+    fn foreground_window_title(hwnd: *mut c_void) -> String {
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; 256];
+        // SAFETY: `hwnd` is non-null and `buf` is a valid writable UTF-16 buffer.
+        let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf16_lossy(&buf[..len as usize])
+        } else {
+            String::new()
+        }
+    }
+
+    fn is_browser_process(proc_name: &str) -> bool {
+        let lower = proc_name.to_ascii_lowercase();
+        matches!(
+            lower.as_str(),
+            "chrome.exe"
+                | "msedge.exe"
+                | "brave.exe"
+                | "firefox.exe"
+                | "opera.exe"
+                | "vivaldi.exe"
+                | "arc.exe"
+                | "coccoc.exe"
+        )
+    }
+
+    fn title_is_remote_session(title: &str) -> bool {
+        if title.is_empty() {
+            return false;
+        }
+        let lower = title.to_lowercase();
+        [
+            "chrome remote desktop",
+            "máy tính từ xa",
+            "remote desktop",
+            "remotedesktop",
+            "novnc",
+            "guacamole",
+            "parsec",
+            "rustdesk",
+            "anydesk",
+            "teamviewer",
+            "citrix",
+            "splashtop",
+            "meshcentral",
+            "kasm",
+            "pikvm",
+        ]
+        .iter()
+        .any(|marker| lower.contains(marker))
     }
 
     fn foreground_process_name(hwnd: *mut c_void) -> String {
@@ -580,7 +638,8 @@ mod win32_impl {
                 let Some(st) = guard.as_mut() else {
                     return false;
                 };
-                if fg_id != st.last_fg_hwnd {
+                let hwnd_changed = fg_id != st.last_fg_hwnd;
+                if hwnd_changed {
                     st.last_fg_hwnd = fg_id;
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
@@ -591,13 +650,35 @@ mod win32_impl {
                             }
                         }
                     }
-                    st.last_proc_name = proc_name.clone();
-                    let _ = st.session.on_focus_changed(&WinFocusInfo {
-                        hwnd: fg_id,
-                        process_name: proc_name,
-                        class_name: String::new(),
-                        tsf_available: false,
-                    });
+                    st.last_fg_is_browser = is_browser_process(&proc_name);
+                    st.last_proc_name = proc_name;
+                    st.last_fg_title.clear();
+                }
+
+                // Re-check browser window title (~2us) so switching to/from Chrome Remote Desktop
+                // or noVNC tabs inside the same Chrome HWND immediately yields to the remote IME.
+                if hwnd_changed || st.last_fg_is_browser {
+                    let cur_title = if st.last_fg_is_browser {
+                        foreground_window_title(fg)
+                    } else {
+                        String::new()
+                    };
+                    if hwnd_changed || cur_title != st.last_fg_title {
+                        st.last_fg_title = cur_title;
+                        let effective_proc = if st.last_fg_is_browser
+                            && title_is_remote_session(&st.last_fg_title)
+                        {
+                            "chrome.remotedesktop.exe".to_owned()
+                        } else {
+                            st.last_proc_name.clone()
+                        };
+                        let _ = st.session.on_focus_changed(&WinFocusInfo {
+                            hwnd: fg_id,
+                            process_name: effective_proc,
+                            class_name: String::new(),
+                            tsf_available: false,
+                        });
+                    }
                 }
                 if !st.vietnamese_enabled {
                     return false;
@@ -935,6 +1016,8 @@ mod win32_impl {
                     hicon,
                     last_fg_hwnd: 0,
                     last_proc_name: String::new(),
+                    last_fg_is_browser: false,
+                    last_fg_title: String::new(),
                     per_app_enabled: BTreeMap::new(),
                 });
             });
