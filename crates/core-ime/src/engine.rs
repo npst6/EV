@@ -907,7 +907,7 @@ impl VietImeEngine {
     }
 
     fn apply_horn_only(&self, chars: &mut [char]) -> bool {
-        // Handle `uo` -> `ươ` pair atomically.
+        // Handle `uo` -> `ươ` and `uu` -> `ưu` pairs atomically.
         let vowels = find_vowel_nucleus_indices(chars);
         if vowels.len() >= 2 {
             let i0 = vowels[0];
@@ -923,6 +923,20 @@ impl VietImeEngine {
                     chars[i1] = compose_vowel(VowelBase::OHorn, t1, u1);
                     self.relocate_existing_tone(chars);
                     return true;
+                }
+                // `uu` -> `ưu` (`uuw` -> `ưu`, `luuw` -> `lưu`, `cuusw` -> `cứu`, `uu7` -> `ưu`).
+                // Always horn the 1st `u` (`uư` / `ưư` do not exist in Vietnamese).
+                if b0 == VowelBase::U && b1 == VowelBase::U {
+                    chars[i0] = compose_vowel(VowelBase::UHorn, t0, u0);
+                    self.relocate_existing_tone(chars);
+                    return true;
+                }
+                // Already `ưu` or `ươ` (e.g. `lưu` + `w`, `hươu` + `w`):
+                // do NOT horn the trailing `u` into `ưư` or `ươư`; let `apply_telex_w` undo cleanly.
+                if (b0 == VowelBase::UHorn && b1 == VowelBase::U)
+                    || (b0 == VowelBase::UHorn && b1 == VowelBase::OHorn)
+                {
+                    return false;
                 }
             }
         }

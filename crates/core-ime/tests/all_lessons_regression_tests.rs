@@ -160,3 +160,155 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
         "http2 "
     );
 }
+
+#[test]
+fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
+    let mut telex = VietImeEngine::new(LayoutConfig {
+        method: InputMethod::Telex,
+        tone_placement: TonePlacement::Modern,
+        smart_restore: true,
+        auto_correct: true,
+        ..LayoutConfig::default()
+    });
+
+    let telex_cases = [
+        // All `ưu` forms (standard `uwu`, free-order `uuw`, tone-before-w `cuusw`, extended `wu`, uppercase, undo)
+        ("uwu ", "ưu "),
+        ("uuw ", "ưu "),
+        ("Uuw ", "Ưu "),
+        ("UUW ", "ƯU "),
+        ("wu ", "ưu "),
+        ("wus ", "ứu "),
+        ("luuw ", "lưu "),
+        ("LUUW ", "LƯU "),
+        ("luwu ", "lưu "),
+        ("cuuws ", "cứu "),
+        ("cuusw ", "cứu "),
+        ("cuwus ", "cứu "),
+        ("cuwsu ", "cứu "),
+        ("cuuwf ", "cừu "),
+        ("buuw ", "bưu "),
+        ("muuw ", "mưu "),
+        ("huuw ", "hưu "),
+        ("huuwx ", "hữu "),
+        ("suuw ", "sưu "),
+        ("suuwr ", "sửu "),
+        ("tuuwj ", "tựu "),
+        ("tuuwr ", "tửu "),
+        ("nguuw ", "ngưu "),
+        ("luuwj ", "lựu "),
+        ("cuuwj ", "cựu "),
+        ("luuww ", "luuw "),
+        // `ươ` / `ươu` / `ươi` free-order
+        ("dduocwj ", "được "),
+        ("dduwocj ", "được "),
+        ("nguoiwf ", "người "),
+        ("nguwoif ", "người "),
+        ("truongwf ", "trường "),
+        ("truwongf ", "trường "),
+        ("huouw ", "hươu "),
+        ("huwowu ", "hươu "),
+        ("ruoujw ", "rượu "),
+        ("ruwouj ", "rượu "),
+        ("buouws ", "bướu "),
+        ("khuouws ", "khướu "),
+        ("nuouws ", "nướu "),
+        ("cuoiwf ", "cười "),
+        ("muoiwf ", "mười "),
+        ("buoiwr ", "bưởi "),
+        ("nuocws ", "nước "),
+        ("thuocwj ", "thược "),
+        // `ưa` free-order
+        ("muaw ", "mưa "),
+        ("muwa ", "mưa "),
+        ("cuawr ", "cửa "),
+        ("cuwar ", "cửa "),
+        ("luawr ", "lửa "),
+        ("suawx ", "sữa "),
+        ("chuaw ", "chưa "),
+        ("nhuawj ", "nhựa "),
+        ("thuawf ", "thừa "),
+        ("giuawx ", "giữa "),
+        ("giuwax ", "giữa "),
+        // `uô` / `uôi`
+        ("luoon ", "luôn "),
+        ("muoon ", "muôn "),
+        ("buoonf ", "buồn "),
+        ("cuoois ", "cuối "),
+        ("tuooir ", "tuổi "),
+        ("chuoois ", "chuối "),
+        // `iê` / `iêu` / `yê` / `yêu` / `uyê`
+        ("tieengs ", "tiếng "),
+        ("vieetj ", "việt "),
+        ("mieenf ", "miền "),
+        ("tieeu ", "tiêu "),
+        ("chieeuf ", "chiều "),
+        ("hieeur ", "hiểu "),
+        ("yeeu ", "yêu "),
+        ("yeen ", "yên "),
+        ("khuyeen ", "khuyên "),
+        ("chuyeenj ", "chuyện "),
+        ("nguyeenx ", "nguyễn "),
+        ("tuyeens ", "tuyến "),
+        ("uyeen ", "uyên "),
+        // `oa` / `oă` / `oe` / `oai` / `oay` / `uâ` (Modern tone: `hoà`, `khoẻ`, `thuý`)
+        ("hoaf ", "hoà "),
+        ("toans ", "toán "),
+        ("hoawcj ", "hoặc "),
+        ("xoawns ", "xoắn "),
+        ("ngoawcj ", "ngoặc "),
+        ("khoer ", "khoẻ "),
+        ("thuys ", "thuý "),
+        ("ngoaij ", "ngoại "),
+        ("xoay ", "xoay "),
+        ("xuaan ", "xuân "),
+        ("tuaanf ", "tuần "),
+        ("chuaanr ", "chuẩn "),
+        // `qu` / `gi`
+        ("quawnj ", "quặn "),
+        ("quawng ", "quăng "),
+        ("quow ", "quơ "),
+        ("quowr ", "quở "),
+        ("quaanf ", "quần "),
+        ("quas ", "quá "),
+        ("giaf ", "già "),
+        ("giuwx ", "giữ "),
+        ("giuwf ", "giừ "),
+        ("giuongwf ", "giường "),
+        // `oo` + `c/ng`
+        ("sooocs ", "soóc "),
+        ("mooocs ", "moóc "),
+        ("gooongf ", "goòng "),
+        // English `uu` words remain intact
+        ("vacuum ", "vacuum "),
+        ("continuum ", "continuum "),
+    ];
+
+    for (raw, expected) in telex_cases {
+        telex.reset_word();
+        let got = type_sequence(&mut telex, raw, CommitMode::Composition);
+        assert_eq!(got, expected, "Telex vowel-cluster check failed on `{raw}`");
+    }
+
+    // VNI `ưu` regression
+    let mut vni = VietImeEngine::new(LayoutConfig {
+        method: InputMethod::Vni,
+        tone_placement: TonePlacement::Modern,
+        smart_restore: true,
+        auto_correct: true,
+        ..LayoutConfig::default()
+    });
+    for (raw, expected) in [
+        ("uu7 ", "ưu "),
+        ("luu7 ", "lưu "),
+        ("cuu71 ", "cứu "),
+        ("cuu17 ", "cứu "),
+        ("tuu75 ", "tựu "),
+        ("cuu72 ", "cừu "),
+        ("huou7 ", "hươu "),
+    ] {
+        vni.reset_word();
+        let got = type_sequence(&mut vni, raw, CommitMode::Composition);
+        assert_eq!(got, expected, "VNI vowel-cluster check failed on `{raw}`");
+    }
+}

@@ -169,7 +169,10 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     // 8. Impossible Vietnamese vowel bigrams (never occur in any Vietnamese syllable, even mid-typing):
     //    `ae` (`case`, `base`, `care`), `ea` (`read`, `team`, `near`), `ee` (`here`, `there`),
     //    `ou` (`house`, `mouse`, `out`, `our`, `group`), `ey` (`key`, `they`), `oy` (`boy`, `deploy`),
-    //    `ii`, `yy`, `iy`, `yi`, and plain `uu` (distinct from valid Vietnamese `ưu` = `UHorn + U`).
+    //    `ii`, `yy`, `iy`, `yi`.
+    //    Note: plain `uu` is intentionally allowed mid-word so free-order Telex/VNI `uuw` / `luuw` /
+    //    `cuuws` / `cuusw` / `uu7` can form `ưu` / `lưu` / `cứu`; English `uu` words (`vacuum`, `continuum`)
+    //    carry no Vietnamese diacritics and are still restored cleanly on word boundary.
     for (i, win) in lower_chars.windows(2).enumerate() {
         if let (Some((b0, _, _)), Some((b1, _, _))) =
             (decompose_vowel(win[0]), decompose_vowel(win[1]))
@@ -191,8 +194,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
                         | ('y', 'y')
                         | ('i', 'y')
                         | ('y', 'i')
-                ) || (a0 == 'o' && b0 != VowelBase::OHorn && !preceded_by_u && a1 == 'u')
-                    || (b0 == VowelBase::U && b1 == VowelBase::U);
+                ) || (a0 == 'o' && b0 != VowelBase::OHorn && !preceded_by_u && a1 == 'u');
             if impossible_pair {
                 return true;
             }

@@ -1154,7 +1154,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         let langPop = NSPopUpButton(frame: .zero, pullsDown: false)
         langPop.addItems(withTitles: [
-            L("Theo hệ điều hành", "Follow System"),
+            L("Hệ thống", "System"),
             "Tiếng Việt",
             "English",
         ])
@@ -1164,7 +1164,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         default: langPop.selectItem(at: 0)
         }
         langPop.target = self; langPop.action = #selector(languageChanged)
-        langPop.widthAnchor.constraint(equalToConstant: 204).isActive = true
+        langPop.setContentHuggingPriority(.required, for: .horizontal)
+        langPop.setContentCompressionResistancePriority(.required, for: .horizontal)
+        langPop.sizeToFit()
         self.languagePopUp = langPop
 
         let appearanceCard = makeCard(rows: [
@@ -1191,12 +1193,14 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         let badgePop = NSPopUpButton(frame: .zero, pullsDown: false)
         badgePop.addItems(withTitles: [
-            L("Chữ V / E tối giản", "Minimal V / E Glyph"),
-            L("Biểu tượng màu V / E", "Colored V / E Badge"),
+            L("Tối giản (V / E)", "Minimal (V / E)"),
+            L("Biểu tượng màu", "Colored Badge"),
         ])
         badgePop.selectItem(at: Int(min(state.badgeStyle, 1)))
         badgePop.target = self; badgePop.action = #selector(generalChanged)
-        badgePop.widthAnchor.constraint(equalToConstant: 204).isActive = true
+        badgePop.setContentHuggingPriority(.required, for: .horizontal)
+        badgePop.setContentCompressionResistancePriority(.required, for: .horizontal)
+        badgePop.sizeToFit()
         self.badgeStylePopUp = badgePop
 
         let axBtn = NSButton(title: L("Mở Accessibility…", "Open Accessibility…"), target: self, action: #selector(openAccessibility))
