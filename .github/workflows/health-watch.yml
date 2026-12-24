@@ -1,0 +1,45 @@
+name: Weekly Live Health & Download Watch
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-health:
+    name: Verify Live Website, Download Links & Core Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Check live website, robots.txt, sitemap.xml & all 3 download links (HTTP 200)
+        run: |
+          for url in \
+            "https://npst6.github.io/VnKey/" \
+            "https://npst6.github.io/VnKey/robots.txt" \
+            "https://npst6.github.io/VnKey/sitemap.xml" \
+            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe" \
+            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg" \
+            "https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb"; do
+            code="$(curl -sI -L -o /dev/null -w '%{http_code}' "$url")"
+            echo "$code  $url"
+            if [ "$code" != "200" ]; then
+              echo "FAIL: $url returned HTTP $code"
+              exit 1
+            fi
+          done
+      - name: Run 14-shield Autopilot audit & 7-mutant core invariant suite
+        run: |
+          python3 scripts/autopilot.py --audit-only
+          chmod +x scripts/mutate-core.sh
+          ./scripts/mutate-core.sh
+      - name: Ping IndexNow to keep search engines fresh
+        continue-on-error: true
+        run: |
+          curl -fsSL -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{"host":"npst6.github.io","key":"f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e","keyLocation":"https://npst6.github.io/VnKey/f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e.txt","urlList":["https://npst6.github.io/VnKey/","https://npst6.github.io/VnKey/sitemap.xml"]}' || true
