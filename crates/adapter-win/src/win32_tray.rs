@@ -576,6 +576,76 @@ mod win32_impl {
     static PROMPTED_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_MSG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
+    static PROBED_TITLES: Mutex<std::collections::BTreeSet<String>> =
+        Mutex::new(std::collections::BTreeSet::new());
+
+    /// Off-thread zero-false-positive Chrome/Edge Omnibox URL probe via Windows UIAutomation.
+    /// Runs AT MOST ONCE per unseen browser tab title (0us on the keyboard hook!). When the active
+    /// tab URL is genuinely `remotedesktop.google.com` / noVNC / Parsec / Kasm, saves the host
+    /// title into `remoteHosts` and triggers `IDM_RELOAD` so BOTH Windows (V) and macOS (V) can
+    /// stay on Vietnamese simultaneously with zero conflict — even if the tab was already open!
+    fn probe_browser_url_async(fg_hwnd: usize, tab_title: String) {
+        let host = host_from_browser_title(&tab_title);
+        if host.chars().count() < 2 || ev_runtime::is_generic_browser_title(&host) {
+            return;
+        }
+        let should_probe = PROBED_TITLES
+            .lock()
+            .map(|mut set| {
+                if set.contains(&host) {
+                    false
+                } else {
+                    if set.len() >= 64 {
+                        set.clear();
+                    }
+                    set.insert(host.clone());
+                    true
+                }
+            })
+            .unwrap_or(false);
+        if !should_probe {
+            return;
+        }
+        let _ = std::thread::Builder::new()
+            .name("vnkey-url-probe".to_owned())
+            .spawn(move || {
+                let ps = format!(
+                    "$ErrorActionPreference='SilentlyContinue';\
+                    Add-Type -AssemblyName UIAutomationClient;\
+                    $el=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new({fg_hwnd}));\
+                    if($el){{\
+                      $c=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
+                      $edits=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$c);\
+                      foreach($e in $edits){{\
+                        $p=$null;\
+                        if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
+                          $u=[string]$p.Current.Value;\
+                          if($u -match 'remotedesktop\\.google|novnc|guacamole|parsec|kasm|meshcentral'){{ Write-Output 'REMOTE_URL_HIT'; break }}\
+                        }}\
+                      }}\
+                    }}"
+                );
+                if let Ok(out) = run_powershell(&ps) {
+                    if out.contains("REMOTE_URL_HIT") {
+                        if let Some(path) = win_config_path() {
+                            let mut rt = load_config_with_backup(&path);
+                            if !rt.remote_hosts.iter().any(|h| same_host(h, &host)) {
+                                rt.remote_hosts.push(host);
+                                if save_config_atomic(&path, &rt).is_ok() {
+                                    let tray = TRAY_HWND_G.load(Ordering::Relaxed) as *mut c_void;
+                                    if !tray.is_null() {
+                                        // SAFETY: Posting `IDM_RELOAD` to our live tray window.
+                                        unsafe {
+                                            let _ = PostMessageW(tray, WM_COMMAND, IDM_RELOAD, 0);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+    }
 
     #[repr(C)]
     struct NOTIFYICONDATAW_INFO {
@@ -966,6 +1036,13 @@ mod win32_impl {
         if host.chars().count() < 2 {
             return;
         }
+        HOST.with(|cell| {
+            if let Ok(mut g) = cell.try_borrow_mut() {
+                if let Some(st) = g.as_mut() {
+                    st.auto_remote_hosts.retain(|h| !same_host(h, &host));
+                }
+            }
+        });
         let Some(path) = win_config_path() else {
             return;
         };
@@ -1495,6 +1572,13 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
+                            // Force immediate tab-title re-check on the very next keystroke after
+                            // any mouse click, and record remote-tab presence if clicking inside
+                            // a Chrome Remote Desktop window.
+                            st.last_title_check_ms = 0;
+                            if st.last_fg_is_browser && st.last_fg_remote {
+                                st.last_remote_seen_ms = unsafe { GetTickCount() };
+                            }
                         }
                     }
                 });
@@ -1536,6 +1620,13 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
+                            // Force immediate tab-title re-check on the very next keystroke after
+                            // any mouse click, and record remote-tab presence if clicking inside
+                            // a Chrome Remote Desktop window.
+                            st.last_title_check_ms = 0;
+                            if st.last_fg_is_browser && st.last_fg_remote {
+                                st.last_remote_seen_ms = unsafe { GetTickCount() };
+                            }
                         }
                     }
                 });
@@ -1549,6 +1640,13 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
+                            // Force immediate tab-title re-check on the very next keystroke after
+                            // any mouse click, and record remote-tab presence if clicking inside
+                            // a Chrome Remote Desktop window.
+                            st.last_title_check_ms = 0;
+                            if st.last_fg_is_browser && st.last_fg_remote {
+                                st.last_remote_seen_ms = unsafe { GetTickCount() };
+                            }
                         }
                     }
                 });
@@ -1573,6 +1671,13 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
+                            // Force immediate tab-title re-check on the very next keystroke after
+                            // any mouse click, and record remote-tab presence if clicking inside
+                            // a Chrome Remote Desktop window.
+                            st.last_title_check_ms = 0;
+                            if st.last_fg_is_browser && st.last_fg_remote {
+                                st.last_remote_seen_ms = unsafe { GetTickCount() };
+                            }
                         }
                     }
                 });
@@ -1713,6 +1818,9 @@ mod win32_impl {
                             && (direct_remote
                                 || title_matches_remote_host(trimmed_title, &st.remote_hosts)
                                 || title_matches_remote_host(trimmed_title, &st.auto_remote_hosts));
+                        if st.last_fg_is_browser && !is_remote_tab && !trimmed_title.is_empty() {
+                            probe_browser_url_async(fg as usize, trimmed_title.to_owned());
+                        }
                         if st.last_fg_is_browser && !trimmed_title.is_empty() {
                             st.last_browser_title = trimmed_title.to_owned();
                         }
@@ -1823,6 +1931,13 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
+                            // Force immediate tab-title re-check on the very next keystroke after
+                            // any mouse click, and record remote-tab presence if clicking inside
+                            // a Chrome Remote Desktop window.
+                            st.last_title_check_ms = 0;
+                            if st.last_fg_is_browser && st.last_fg_remote {
+                                st.last_remote_seen_ms = unsafe { GetTickCount() };
+                            }
                         }
                     }
                 });

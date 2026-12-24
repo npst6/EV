@@ -667,10 +667,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         let winElem = winRef as! AXUIElement
         let title = (extractAXString(winElem, attr: kAXTitleAttribute as String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty && (knownRemoteTitles.contains(title) || matchesRemoteMarker(title)) {
-            return (true, title)
+        let baseTitle = Self.stripBrowserSuffix(title)
+        if !title.isEmpty && (knownRemoteTitles.contains(title) || knownRemoteTitles.contains(baseTitle) || matchesRemoteMarker(title)) {
+            return (true, baseTitle)
         }
-        return (false, title)
+        return (false, baseTitle)
     }
 
     private func effectiveRemoteMode() -> UInt8 {
@@ -1103,8 +1104,26 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         return nil
     }
 
+    private static func stripBrowserSuffix(_ title: String) -> String {
+        let suffixes = [
+            "google chrome", "microsoft edge", "brave", "mozilla firefox",
+            "firefox", "opera", "vivaldi", "cốc cốc", "arc", "safari", "chromium",
+        ]
+        var t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in [" - ", " — ", " – "] {
+            if let range = t.range(of: sep, options: .backwards) {
+                let tail = String(t[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if suffixes.contains(tail) {
+                    t = String(t[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    break
+                }
+            }
+        }
+        return t
+    }
+
     private func rememberRemoteTitle(_ title: String) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = Self.stripBrowserSuffix(title)
         guard trimmed.count >= 2, trimmed.count <= 80 else { return }
         let lower = trimmed.lowercased()
         let genericTitles = [
@@ -1137,10 +1156,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             let winTitle = extractAXString(winElem, attr: kAXTitleAttribute as String) ?? ""
             let trimmedTitle = winTitle.trimmingCharacters(in: .whitespacesAndNewlines)
             if !trimmedTitle.isEmpty {
-                // Fullscreen Session Title Memory: if we previously saw this exact title with remotedesktop.google.com,
-                // keep recognizing it even when macOS Fullscreen hides Chrome's address bar!
-                if knownRemoteTitles.contains(trimmedTitle) {
-                    return (true, trimmedTitle)
+                let baseTitle = Self.stripBrowserSuffix(trimmedTitle)
+                // Fullscreen Session Title Memory: match both full title and suffix-stripped host
+                // name so macOS Fullscreen (which drops " - Google Chrome") STILL auto-yields!
+                if knownRemoteTitles.contains(trimmedTitle) || knownRemoteTitles.contains(baseTitle) {
+                    return (true, baseTitle)
                 }
                 if matchesRemoteMarker(trimmedTitle) {
                     rememberRemoteTitle(trimmedTitle)

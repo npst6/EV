@@ -81,6 +81,7 @@ def main() -> int:
             staged_dmg = tmp_dmg_dir / dmgs[0].name
             shutil.copy2(dmgs[0], staged_dmg)
         subprocess.run(["pkill", "-x", "VnKey"], check=False)
+        time.sleep(0.4)
         dst = pathlib.Path("/Applications/VnKey.app")
         if dst.exists():
             shutil.rmtree(dst)

@@ -985,7 +985,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Kiểu gõ",
                 style: SS_NOPREFIX,
-                rect: (36, 191, 140, 20),
+                rect: (74, 191, 140, 20),
                 id: IDC_LBL_METHOD,
                 font: body,
             },
@@ -1011,7 +1011,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Phím tắt V ↔ E",
                 style: SS_NOPREFIX,
-                rect: (36, 231, 150, 20),
+                rect: (74, 231, 150, 20),
                 id: IDC_LBL_HOTKEY,
                 font: body,
             },
@@ -1042,7 +1042,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Điều khiển từ xa",
                 style: SS_NOPREFIX,
-                rect: (36, 537, 140, 20),
+                rect: (74, 537, 140, 20),
                 id: IDC_LBL_REMOTE,
                 font: body,
             },
@@ -1301,15 +1301,39 @@ mod win32_ui {
                     t.seg_track,
                     Some(t.border),
                 );
-                // Subtle inset dividers between single-line rows in Card 1
+                // Subtle inset dividers between single-line rows in Card 1 (aligned at x=74)
                 for y in [220, 259] {
                     let r = RECT {
-                        left: sc(36),
+                        left: sc(74),
                         top: sc(y),
                         right: sc(504),
                         bottom: sc(y) + 1,
                     };
                     let _ = FillRect(hdc, &r, div_br);
+                }
+                // Matching 26x26 colored Apple icon badges for single-line rows (100% aligned grid)
+                let semi_f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+                let old_ico_f = SelectObject(hdc, semi_f);
+                let _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
+                for (y, glyph, tint) in [
+                    (187, "⌨", rgb(0x25, 0x63, 0xEB)),
+                    (227, "⌘", rgb(0x63, 0x66, 0xF1)),
+                ] {
+                    aa_round_rect(hdc, (sc(36), sc(y), sc(26), sc(26)), scf(7.0), tint, None);
+                    let mut ir = RECT {
+                        left: sc(36),
+                        top: sc(y),
+                        right: sc(62),
+                        bottom: sc(y + 26),
+                    };
+                    let gw = to_wide(glyph);
+                    let _ = DrawTextW(
+                        hdc,
+                        gw.as_ptr(),
+                        -1,
+                        &mut ir,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                    );
                 }
                 // Card 2 (338..570)
                 aa_round_rect(
@@ -1327,6 +1351,28 @@ mod win32_ui {
                     t.seg_track,
                     Some(t.border),
                 );
+                aa_round_rect(
+                    hdc,
+                    (sc(36), sc(533), sc(26), sc(26)),
+                    scf(7.0),
+                    rgb(0x93, 0x33, 0xEA),
+                    None,
+                );
+                let mut ir_rm = RECT {
+                    left: sc(36),
+                    top: sc(533),
+                    right: sc(62),
+                    bottom: sc(559),
+                };
+                let gw_rm = to_wide("⇄");
+                let _ = DrawTextW(
+                    hdc,
+                    gw_rm.as_ptr(),
+                    -1,
+                    &mut ir_rm,
+                    DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+                );
+                let _ = SelectObject(hdc, old_ico_f);
             }
             1 => {
                 aa_round_rect(

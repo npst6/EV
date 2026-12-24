@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.21](https://github.com/npst6/VnKey/releases/tag/v1.0.21) — 2026-12-24
+
+- style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
+
 ## [v1.0.20](https://github.com/npst6/VnKey/releases/tag/v1.0.20) — 2026-12-24
 
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
@@ -96,9 +100,6 @@
 - Thiết kế lại toàn bộ UI Cài đặt Windows bằng WPF đồng bộ 1:1 với macOS (v1.0.2) (`cbd7dc4`)
 - Thêm thẻ xác minh Google Search Console cho VnKey (`844afbb`)
 - Tối ưu SEO Google (FAQPage JSON-LD, hreflang) và tự động gửi IndexNow khi deploy (`e4e8dcc`)
-
-## [v1.0.1](https://github.com/npst6/VnKey/releases/tag/v1.0.1) — 2026-12-24
-
 - Sửa triệt để lỗi gõ tiếng Việt 2 chiều qua điều khiển từ xa (v1.0.1) (`da31990`)
 - Đổi tên thương hiệu sang VnKey v1.0.0, đồng bộ đa nền tảng và tối ưu SEO Google (`360fdf1`)
 - Bộ cài Windows 1 chạm (0 nút Next, tự chạy quyền Admin & khởi động cùng hệ thống) v0.9.24 (`5977cb2`)
@@ -108,6 +109,3 @@
 - Phát hành EV v0.9.20: giải mã VK_PACKET (0xE7) & fallback ANSI trên Windows để gõ tiếng Việt 100% trên máy Windows bị điều khiển từ xa (`2f26e65`)
 - Phát hành EV v0.9.19: sửa toàn bộ lỗi bảng Cài đặt Windows (-STA/Hidden, mở lại icon bật Cài đặt, tìm đúng Program Files, lưu JSON sạch, update ngầm) (`61401fa`)
 - Phát hành EV v0.9.18: thêm icon khay hệ thống V đỏ / E xanh trên Windows và ghi nhớ tab Remote Desktop chống xung đột Win->Mac (`029e4aa`)
-- Phát hành EV v0.9.17: sửa triệt để gõ từ Windows sang Mac (fallback keyCode khi unicodeString rỗng) và sửa lỗi mất chữ đúp ee/dd/aa/oo/uu trên Windows (`83ec436`)
-- Loại bỏ hoàn toàn bảng Unicode 16.0 của Rust std bằng bộ xử lý tiếng Việt 0-table, giảm mạnh dung lượng binary & WASM (`e15f0d6`)
-- Cắt giảm 94% en_dict.bin (240->15 KB, độ chính xác gấp 4x), giảm ~35% dung lượng EV.app & 61% WASM (`3d88f81`)

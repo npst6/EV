@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/VnKey/)
 
-[Tải bản mới nhất `v1.0.21`](https://github.com/npst6/VnKey/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/VnKey/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v1.0.22`](https://github.com/npst6/VnKey/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/VnKey/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -82,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`v1.0.21`](https://github.com/npst6/VnKey/releases/tag/v1.0.21) (2026-12-24)
 - [`v1.0.20`](https://github.com/npst6/VnKey/releases/tag/v1.0.20) (2026-12-24)
 - [`v1.0.19`](https://github.com/npst6/VnKey/releases/tag/v1.0.19) (2026-12-24)
 - [`v1.0.18`](https://github.com/npst6/VnKey/releases/tag/v1.0.18) (2026-12-24)
 - [`v1.0.17`](https://github.com/npst6/VnKey/releases/tag/v1.0.17) (2026-12-24)
-- [`v1.0.16`](https://github.com/npst6/VnKey/releases/tag/v1.0.16) (2026-12-24)
 
 ---
 
