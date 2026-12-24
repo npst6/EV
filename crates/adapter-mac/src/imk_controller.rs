@@ -310,7 +310,13 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         if self.focus.is_remote_session {
             self.focus.commit_mode = match self.engine.config().remote_policy {
                 ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
-                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => {
+                    if self.prefer_legacy_inject {
+                        CommitMode::LegacyInject
+                    } else {
+                        CommitMode::SafeCommit
+                    }
+                }
             };
         }
     }
@@ -330,7 +336,13 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         self.focus.commit_mode = if is_remote {
             match self.engine.config().remote_policy {
                 ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
-                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => {
+                    if self.prefer_legacy_inject {
+                        CommitMode::LegacyInject
+                    } else {
+                        CommitMode::SafeCommit
+                    }
+                }
             }
         } else if self.prefer_legacy_inject {
             CommitMode::LegacyInject

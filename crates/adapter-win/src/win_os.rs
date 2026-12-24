@@ -61,6 +61,7 @@ mod win_probe_ffi {
     extern "system" {
         pub fn GetClipboardSequenceNumber() -> u32;
         fn GetWindowLongW(hwnd: isize, index: i32) -> i32;
+        fn GetClassNameW(hwnd: isize, lp_class_name: *mut u16, n_max_count: i32) -> i32;
         fn GetWindowThreadProcessId(hwnd: isize, lpdw_process_id: *mut u32) -> u32;
         fn GetGUIThreadInfo(id_thread: u32, lpgui: *mut GUITHREADINFO) -> i32;
     }
@@ -192,8 +193,22 @@ mod win_probe_ffi {
             {
                 gti.hwnd_focus
             } else {
-                foreground_hwnd as isize
+                return false;
             };
+            // `ES_PASSWORD (0x0020)` is ONLY defined for Win32 `Edit` / `RichEdit` controls!
+            // On Chrome/Electron/WPF/custom windows, bit `0x0020` has unrelated class meanings
+            // and checking it blindly would permanently force PassThrough on the whole app.
+            let mut cls_buf = [0u16; 64];
+            let cls_len = GetClassNameW(target, cls_buf.as_mut_ptr(), cls_buf.len() as i32);
+            if cls_len <= 0 {
+                return false;
+            }
+            let cls = String::from_utf16_lossy(&cls_buf[..cls_len as usize]);
+            let is_edit =
+                cls.eq_ignore_ascii_case("Edit") || cls.to_ascii_lowercase().contains("richedit");
+            if !is_edit {
+                return false;
+            }
             let style = GetWindowLongW(target, GWL_STYLE);
             (style & ES_PASSWORD) != 0
         }

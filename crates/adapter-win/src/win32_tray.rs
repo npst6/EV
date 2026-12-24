@@ -1011,11 +1011,15 @@ mod win32_impl {
                 }
 
                 // True held-key auto-repeat guard (games WASD / held Backspace):
-                // ONLY fires when the physical key was NEVER released (`WM_KEYUP`), so fast
-                // double-taps (`ee`, `dd`, `aa`, `oo`, `uu`) at 10–45ms ALWAYS transform cleanly!
+                // Require BOTH `key_is_down[vk]` AND short repeat interval (`<= 120ms`) so a
+                // dropped `WM_KEYUP` packet over Remote Desktop NEVER sticks a letter in repeat mode!
                 // Never treat `VK_PACKET` (`0xE7`) remote Unicode injections as held repeats.
                 let vk_idx = (kb.vk_code as usize).min(255);
-                let is_held_repeat = kb.vk_code != VK_PACKET && st.key_is_down[vk_idx];
+                let dt_ms = kb.time.saturating_sub(st.last_key_time);
+                let is_held_repeat = kb.vk_code != VK_PACKET
+                    && st.key_is_down[vk_idx]
+                    && kb.vk_code == st.last_vk
+                    && dt_ms <= 120;
                 if kb.vk_code != VK_PACKET {
                     st.key_is_down[vk_idx] = true;
                 }
