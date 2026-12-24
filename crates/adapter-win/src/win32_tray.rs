@@ -19,6 +19,7 @@ pub fn run_windows_tray_ime() {
 }
 
 #[cfg(target_os = "windows")]
+#[allow(unsafe_code, clippy::upper_case_acronyms)]
 mod win32_impl {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
