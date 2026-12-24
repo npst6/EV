@@ -186,7 +186,6 @@ mod win32_ui {
     const TRANSPARENT: i32 = 1;
     const DT_LEFT: u32 = 0x0000;
     const DT_CENTER: u32 = 0x0001;
-    const DT_RIGHT: u32 = 0x0002;
     const DT_VCENTER: u32 = 0x0004;
     const DT_SINGLELINE: u32 = 0x0020;
 
@@ -218,6 +217,7 @@ mod win32_ui {
     static FONT_TITLE: AtomicUsize = AtomicUsize::new(0);
     static FONT_SUB: AtomicUsize = AtomicUsize::new(0);
     static FONT_SEC: AtomicUsize = AtomicUsize::new(0);
+    static FONT_BADGE: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_BG: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_CARD: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_INPUT: AtomicUsize = AtomicUsize::new(0);
@@ -384,6 +384,14 @@ mod win32_ui {
             y: f32,
             width: f32,
             height: f32,
+        ) -> i32;
+        fn GdipDrawLine(
+            graphics: *mut c_void,
+            pen: *mut c_void,
+            x1: f32,
+            y1: f32,
+            x2: f32,
+            y2: f32,
         ) -> i32;
     }
 
@@ -587,6 +595,23 @@ mod win32_ui {
         let _ = GdipDeleteGraphics(g);
     }
 
+    /// Razor-sharp anti-aliased downward chevron via GDI+ (avoids fallback symbol fonts).
+    unsafe fn aa_chevron_down(hdc: *mut c_void, cx: f32, cy: f32, half: f32, color_rgb: u32) {
+        let mut g: *mut c_void = ptr::null_mut();
+        if GdipCreateFromHDC(hdc, &mut g) != 0 || g.is_null() {
+            return;
+        }
+        let _ = GdipSetSmoothingMode(g, 4);
+        let _ = GdipSetPixelOffsetMode(g, 2);
+        let mut pen: *mut c_void = ptr::null_mut();
+        if GdipCreatePen1(rgb_to_argb(color_rgb), scf(1.4), 2, &mut pen) == 0 && !pen.is_null() {
+            let _ = GdipDrawLine(g, pen, cx - half, cy - half * 0.45, cx, cy + half * 0.55);
+            let _ = GdipDrawLine(g, pen, cx, cy + half * 0.55, cx + half, cy - half * 0.45);
+            let _ = GdipDeletePen(pen);
+        }
+        let _ = GdipDeleteGraphics(g);
+    }
+
     fn detect_windows_dark_mode() -> bool {
         const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
         const RRF_RT_REG_DWORD: u32 = 0x0000_0010;
@@ -679,8 +704,9 @@ mod win32_ui {
     }
 
     unsafe fn make_font(px: i32, weight: i32) -> *mut c_void {
-        // Windows 11 native `Segoe UI Variable Text` (auto-falls back to `Segoe UI` on Win10).
-        let face = to_wide("Segoe UI Variable Text");
+        // Always use rock-solid `Segoe UI` with ClearType (classic GDI `CreateFontW` often fails
+        // to resolve DirectWrite `Segoe UI Variable Text` and silently falls back to bitmap System).
+        let face = to_wide("Segoe UI");
         CreateFontW(
             -sc(px),
             0,
@@ -713,11 +739,12 @@ mod win32_ui {
         replace_brush(&BRUSH_INPUT, t.input_bg);
 
         if FONT_BODY.load(Ordering::Relaxed) == 0 {
-            FONT_BODY.store(make_font(13, FW_NORMAL) as usize, Ordering::Relaxed);
-            FONT_SEMI.store(make_font(12, FW_SEMIBOLD) as usize, Ordering::Relaxed);
-            FONT_TITLE.store(make_font(17, FW_BOLD) as usize, Ordering::Relaxed);
+            FONT_BODY.store(make_font(14, FW_NORMAL) as usize, Ordering::Relaxed);
+            FONT_SEMI.store(make_font(13, FW_SEMIBOLD) as usize, Ordering::Relaxed);
+            FONT_TITLE.store(make_font(18, FW_BOLD) as usize, Ordering::Relaxed);
             FONT_SUB.store(make_font(12, FW_NORMAL) as usize, Ordering::Relaxed);
             FONT_SEC.store(make_font(11, FW_SEMIBOLD) as usize, Ordering::Relaxed);
+            FONT_BADGE.store(make_font(11, FW_BOLD) as usize, Ordering::Relaxed);
         }
     }
 
@@ -864,7 +891,7 @@ mod win32_ui {
             IDC_AUTOUPD => Some((
                 &ST_AUTOUPD,
                 "Tự động kiểm tra cập nhật",
-                "Kiểm tra 6 giờ/lần và hiện hộp thoại cài 1 chạm",
+                "Âm thầm kiểm tra 6 giờ/lần, hiện dòng cập nhật trong menu",
                 false,
             )),
             _ => None,
@@ -1311,13 +1338,13 @@ mod win32_ui {
                     };
                     let _ = FillRect(hdc, &r, div_br);
                 }
-                // Matching 26x26 colored Apple icon badges for single-line rows (100% aligned grid)
-                let semi_f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
-                let old_ico_f = SelectObject(hdc, semi_f);
+                // Matching 26x26 colored Apple icon badges for single-line rows (100% native Segoe UI glyphs)
+                let badge_f = FONT_BADGE.load(Ordering::Relaxed) as *mut c_void;
+                let old_ico_f = SelectObject(hdc, badge_f);
                 let _ = SetTextColor(hdc, rgb(0xFF, 0xFF, 0xFF));
                 for (y, glyph, tint) in [
-                    (187, "⌨", rgb(0x25, 0x63, 0xEB)),
-                    (227, "⌘", rgb(0x63, 0x66, 0xF1)),
+                    (187, "Aa", rgb(0x25, 0x63, 0xEB)),
+                    (227, "Z", rgb(0x63, 0x66, 0xF1)),
                 ] {
                     aa_round_rect(hdc, (sc(36), sc(y), sc(26), sc(26)), scf(7.0), tint, None);
                     let mut ir = RECT {
@@ -1364,7 +1391,7 @@ mod win32_ui {
                     right: sc(62),
                     bottom: sc(559),
                 };
-                let gw_rm = to_wide("⇄");
+                let gw_rm = to_wide("RD");
                 let _ = DrawTextW(
                     hdc,
                     gw_rm.as_ptr(),
@@ -1564,34 +1591,22 @@ mod win32_ui {
             &mut r_left,
             DT_LEFT | DT_VCENTER | DT_SINGLELINE,
         );
-        let _ = SetTextColor(dis.hdc, t.muted);
-        let mut r_right = RECT {
-            left: dis.rc_item.right - sc(20),
-            top: dis.rc_item.top,
-            right: dis.rc_item.right - sc(8),
-            bottom: dis.rc_item.bottom,
-        };
-        let chev = to_wide("▾");
-        let _ = DrawTextW(
-            dis.hdc,
-            chev.as_ptr(),
-            -1,
-            &mut r_right,
-            DT_RIGHT | DT_VCENTER | DT_SINGLELINE,
-        );
         let _ = SelectObject(dis.hdc, old_f);
+        let cx = (dis.rc_item.right - sc(13)) as f32;
+        let cy = ((dis.rc_item.top + dis.rc_item.bottom) as f32) * 0.5;
+        aa_chevron_down(dis.hdc, cx, cy, scf(3.6), t.muted);
     }
 
     fn toggle_badge(id: usize) -> (&'static str, u32) {
         match id {
             IDC_ENABLED => ("V", rgb(0xE5, 0x39, 0x35)),
             IDC_MODERN => ("ă", rgb(0x0D, 0x94, 0x88)),
-            IDC_SMART => ("A", rgb(0xEA, 0x58, 0x0C)),
-            IDC_AUTOCORR => ("✓", rgb(0x25, 0x63, 0xEB)),
+            IDC_SMART => ("En", rgb(0xEA, 0x58, 0x0C)),
+            IDC_AUTOCORR => ("OK", rgb(0x25, 0x63, 0xEB)),
             IDC_W_UHORN => ("ư", rgb(0x08, 0x91, 0xB2)),
             IDC_FIX_AUTO => ("G", rgb(0x16, 0xA3, 0x4A)),
-            IDC_MACRO_EN => ("⚡", rgb(0x7C, 0x3A, 0xED)),
-            IDC_AUTOUPD => ("↑", rgb(0x4F, 0x46, 0xE5)),
+            IDC_MACRO_EN => ("M", rgb(0x7C, 0x3A, 0xED)),
+            IDC_AUTOUPD => ("UP", rgb(0x4F, 0x46, 0xE5)),
             _ => ("•", rgb(0x6B, 0x72, 0x80)),
         }
     }
@@ -1610,7 +1625,7 @@ mod win32_ui {
 
         let body_f = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
         let sub_f = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
-        let semi_f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+        let badge_f = FONT_BADGE.load(Ordering::Relaxed) as *mut c_void;
 
         // Crisp 26x26 anti-aliased colored icon badge on the left (Apple Settings HIG)
         let (glyph, tint) = toggle_badge(dis.ctl_id as usize);
@@ -1618,7 +1633,7 @@ mod win32_ui {
         let ico_x = dis.rc_item.left;
         let ico_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - ico_s) / 2;
         aa_round_rect(dis.hdc, (ico_x, ico_y, ico_s, ico_s), scf(7.0), tint, None);
-        let old_f = SelectObject(dis.hdc, semi_f);
+        let old_f = SelectObject(dis.hdc, badge_f);
         let _ = SetTextColor(dis.hdc, rgb(0xFF, 0xFF, 0xFF));
         let mut ico_rc = RECT {
             left: ico_x,

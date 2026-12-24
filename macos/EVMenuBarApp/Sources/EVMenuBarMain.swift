@@ -5,7 +5,6 @@ import ApplicationServices
 import Carbon
 import Cocoa
 import Darwin
-import UserNotifications
 
 // Per-process random synthetic event nonce (prevents static tag spoofing across processes).
 private let EV_SYNTHETIC_TAG: Int64 = Int64(((UInt32(bitPattern: getpid()) &* 2_654_435_761) ^ arc4random()) | 1)
@@ -107,7 +106,7 @@ private struct EVMenuConfig: Codable {
     }
 }
 
-final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private struct TapStateSnapshot {
         var vietnameseEnabled: Bool = true
         var toggleHotkey: String = "opt+z"
@@ -158,9 +157,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
     private var isUpdating: Bool = false
     private var pendingUpdateTag: String = ""
-    private var notifiedUpdateTag: String = ""
-    private var promptedUpdateTag: String = ""
-    private static let updateNotificationId = "io.github.npst6.vnkey.update"
     private static let macDmgName = "VnKey-macos-arm64.dmg"
 
     private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
@@ -221,7 +217,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             config.save()
         }
         observeAppFocus()
-        UNUserNotificationCenter.current().delegate = self
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
         // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2 + SHA-256 verified, zero popup).
@@ -1437,14 +1432,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                     self.pendingUpdateTag = tagName
                     self.rebuildMenu()
                     if silent {
-                        // Visible, non-blocking: menu item + one system notification per version.
+                        // 100% quiet: no banner, no alert — only surface the menu row & Settings status.
                         self.prefsWindow?.setUpdateStatus(
                             EVL10n.t(curLang, vi: "Có bản mới \(tagName) — bấm Cập nhật trong menu", en: "\(tagName) available — click Update in the menu"),
                             isBusy: false,
                             color: .systemBlue
                         )
-                        self.postUpdateNotification(tagName: tagName)
-                        self.presentUpdatePromptOnce(tagName: tagName, currentVer: currentVer)
                     } else {
                         // User explicitly asked: install immediately (one click).
                         self.runAutoUpdateInstaller(tagName: tagName)
@@ -1475,68 +1468,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             return
         }
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
-    }
-
-    private func presentUpdatePromptOnce(tagName: String, currentVer: String) {
-        guard promptedUpdateTag != tagName else { return }
-        promptedUpdateTag = tagName
-        // Also show a clear 1-click alert once per version so updates are never hidden if macOS
-        // Notifications are disabled or in Focus mode.
-        let lang = config.uiLanguage
-        let alert = NSAlert()
-        alert.alertStyle = .informational
-        alert.messageText = EVL10n.t(lang, vi: "VnKey \(tagName) đã sẵn sàng", en: "VnKey \(tagName) is available")
-        alert.informativeText = EVL10n.t(
-            lang,
-            vi: "Bạn đang dùng v\(currentVer). Bấm \"Cập nhật ngay\" để tự động tải, xác thực SHA-256, cài đặt và khởi động lại.",
-            en: "You are on v\(currentVer). Click \"Update Now\" to download, verify SHA-256, install, and relaunch automatically."
-        )
-        alert.addButton(withTitle: EVL10n.t(lang, vi: "Cập nhật ngay", en: "Update Now"))
-        alert.addButton(withTitle: EVL10n.t(lang, vi: "Để sau", en: "Later"))
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn {
-            runAutoUpdateInstaller(tagName: tagName)
-        }
-    }
-
-    private func postUpdateNotification(tagName: String) {
-        guard notifiedUpdateTag != tagName else { return }
-        notifiedUpdateTag = tagName
-        let center = UNUserNotificationCenter.current()
-        let lang = config.uiLanguage
-        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-            guard granted else { return }
-            let content = UNMutableNotificationContent()
-            content.title = EVL10n.t(lang, vi: "VnKey \(tagName) đã sẵn sàng", en: "VnKey \(tagName) is available")
-            content.body = EVL10n.t(lang, vi: "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).", en: "Click to update now (download, verify, install automatically).")
-            content.userInfo = ["tag": tagName]
-            let req = UNNotificationRequest(identifier: Self.updateNotificationId, content: content, trigger: nil)
-            center.add(req, withCompletionHandler: nil)
-        }
-    }
-
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        if response.notification.request.identifier == Self.updateNotificationId {
-            let tag = (response.notification.request.content.userInfo["tag"] as? String) ?? ""
-            DispatchQueue.main.async { [weak self] in
-                guard let self = self else { return }
-                if !tag.isEmpty { self.pendingUpdateTag = tag }
-                self.installPendingUpdate()
-            }
-        }
-        completionHandler()
-    }
-
-    func userNotificationCenter(
-        _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification,
-        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
-    ) {
-        completionHandler([.banner, .sound])
     }
 
     /// If `/Applications/VnKey.app` (or `/Applications`) is not writable by this user (e.g. it was

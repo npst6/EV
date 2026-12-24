@@ -8,7 +8,7 @@
   <Identity
     Name="npst6.VnKey"
     Publisher="CN=Nguyen Phuc Son Tung"
-    Version="1.0.24.0"
+    Version="1.0.25.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -18,7 +18,7 @@
   </Properties>
 
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="1.0.24.0" MaxVersionTested="10.0.26100.0" />
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="1.0.25.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
 
   <Resources>

@@ -307,12 +307,6 @@ mod win32_impl {
             lp_timer_func: *const c_void,
         ) -> usize;
         fn KillTimer(h_wnd: *mut c_void, id_event: usize) -> i32;
-        fn MessageBoxW(
-            h_wnd: *mut c_void,
-            lp_text: *const u16,
-            lp_caption: *const u16,
-            u_type: u32,
-        ) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -557,25 +551,17 @@ mod win32_impl {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Visible one-click updater: background check -> tray balloon + menu item -> one click
-    // downloads `VnKey-Setup.exe`, verifies SHA-256 against `SHA256SUMS.txt`, then runs the
-    // installer silently with admin rights (no prompt when VnKey already runs elevated via the
-    // `VnKey-AutoStart` highest-privilege task; one UAC "Yes" otherwise).
+    // Quiet one-click updater: silent background check -> shows only the `⬆ Cập nhật` row in
+    // the tray menu (zero balloons, zero popups) -> clicking it downloads `VnKey-Setup.exe`,
+    // verifies SHA-256 against `SHA256SUMS.txt`, and runs the installer silently with admin
+    // rights (no prompt when VnKey already runs elevated via `VnKey-AutoStart`).
     // ---------------------------------------------------------------------------------------
 
-    const WM_UPDATE_EVENT: u32 = WM_USER + 20;
-    const NIN_BALLOONUSERCLICK: usize = 0x0405;
     const NIF_INFO: u32 = 0x0000_0010;
     const NIIF_INFO: u32 = 0x0000_0001;
-    const UPD_AVAILABLE: usize = 1;
-    const UPD_UP_TO_DATE: usize = 2;
-    const UPD_FAILED: usize = 3;
-    const UPD_INSTALLING: usize = 4;
 
     static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
-    static PROMPTED_TAG: Mutex<String> = Mutex::new(String::new());
-    static UPDATE_MSG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
     static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
 
@@ -701,19 +687,6 @@ mod win32_impl {
         }
     }
 
-    fn post_update_event(kind: usize, msg: &str) {
-        if let Ok(mut m) = UPDATE_MSG.lock() {
-            *m = msg.to_owned();
-        }
-        let hwnd = TRAY_HWND_G.load(Ordering::Relaxed) as *mut c_void;
-        if !hwnd.is_null() {
-            // SAFETY: Posting to our own live tray window from a worker thread is thread-safe.
-            unsafe {
-                let _ = PostMessageW(hwnd, WM_UPDATE_EVENT, kind, 0);
-            }
-        }
-    }
-
     fn pending_update_tag() -> String {
         UPDATE_TAG.lock().map(|t| t.clone()).unwrap_or_default()
     }
@@ -783,19 +756,15 @@ mod win32_impl {
                         *t = tag.clone();
                     }
                     write_update_log(&format!("có bản mới {tag}"));
-                    post_update_event(UPD_AVAILABLE, &tag);
+                    if manual {
+                        start_update_install();
+                    }
                 } else {
                     write_update_log("đang ở bản mới nhất");
-                    if manual {
-                        post_update_event(UPD_UP_TO_DATE, "");
-                    }
                 }
             }
             Err(e) => {
                 write_update_log(&format!("LỖI kiểm tra: {e}"));
-                if manual {
-                    post_update_event(UPD_FAILED, &format!("Không kiểm tra được cập nhật: {e}"));
-                }
             }
         }
     }
@@ -839,7 +808,6 @@ mod win32_impl {
         if UPDATE_BUSY.swap(1, Ordering::Relaxed) != 0 {
             return;
         }
-        post_update_event(UPD_INSTALLING, &tag);
         let _ = std::thread::Builder::new()
             .name("vnkey-update-install".to_owned())
             .spawn(move || {
@@ -886,92 +854,14 @@ mod win32_impl {
                         if rc <= 32 {
                             UPDATE_BUSY.store(0, Ordering::Relaxed);
                             write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
-                            post_update_event(
-                                UPD_FAILED,
-                                "Chưa cập nhật: bộ cài cần quyền quản trị (bấm Yes khi Windows hỏi).",
-                            );
                         }
                     }
                     Err(e) => {
                         UPDATE_BUSY.store(0, Ordering::Relaxed);
                         write_update_log(&format!("LỖI cập nhật {tag}: {e}"));
-                        post_update_event(
-                            UPD_FAILED,
-                            &format!("Cập nhật thất bại (bản hiện tại vẫn an toàn): {e}"),
-                        );
                     }
                 }
             });
-    }
-
-    fn handle_update_event(hwnd: *mut c_void, kind: usize) {
-        let msg = UPDATE_MSG.lock().map(|m| m.clone()).unwrap_or_default();
-        match kind {
-            UPD_AVAILABLE => {
-                show_balloon(
-                    hwnd,
-                    &format!("VnKey {msg} đã sẵn sàng"),
-                    "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).",
-                );
-                // Windows 11 Focus Assist often hides tray balloons — show an unmistakable
-                // non-blocking native Yes/No dialog once per new version on a worker thread.
-                let should_prompt = PROMPTED_TAG
-                    .lock()
-                    .map(|mut p| {
-                        if *p == msg {
-                            false
-                        } else {
-                            *p = msg.clone();
-                            true
-                        }
-                    })
-                    .unwrap_or(false);
-                if should_prompt {
-                    let tag = msg.clone();
-                    let _ = std::thread::Builder::new()
-                        .name("vnkey-update-prompt".to_owned())
-                        .spawn(move || {
-                            const MB_YESNO: u32 = 0x0000_0004;
-                            const MB_ICONINFORMATION: u32 = 0x0000_0040;
-                            const MB_SETFOREGROUND: u32 = 0x0001_0000;
-                            const MB_TOPMOST: u32 = 0x0004_0000;
-                            const IDYES: i32 = 6;
-                            let title = to_wide_null(&format!("Cập nhật VnKey {tag}"));
-                            let body = to_wide_null(&format!(
-                                "Đã có bản mới VnKey {tag} (đang dùng v{}).\r\n\r\n\
-                                Bấm Yes để tự động tải, xác thực SHA-256, tự cấp quyền quản trị và cài đặt ngay.",
-                                env!("CARGO_PKG_VERSION")
-                            ));
-                            // SAFETY: NUL-terminated UTF-16 buffers live across `MessageBoxW`.
-                            let ans = unsafe {
-                                MessageBoxW(
-                                    ptr::null_mut(),
-                                    body.as_ptr(),
-                                    title.as_ptr(),
-                                    MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST,
-                                )
-                            };
-                            if ans == IDYES {
-                                start_update_install();
-                            }
-                        });
-                }
-            }
-            UPD_UP_TO_DATE => show_balloon(
-                hwnd,
-                "VnKey",
-                &format!(
-                    "Bạn đang dùng bản mới nhất (v{}).",
-                    env!("CARGO_PKG_VERSION")
-                ),
-            ),
-            UPD_INSTALLING => show_balloon(
-                hwnd,
-                &format!("Đang cập nhật VnKey {msg}…"),
-                "Đang tải và xác thực SHA-256. VnKey sẽ tự khởi động lại sau khi cài xong.",
-            ),
-            _ => show_balloon(hwnd, "VnKey", &msg),
-        }
     }
 
     fn apply_macros(session: &mut WinSession, macros: &BTreeMap<String, String>) {
@@ -1999,13 +1889,7 @@ mod win32_impl {
                     });
                 } else if ev == WM_RBUTTONUP {
                     show_context_menu(hwnd);
-                } else if ev == NIN_BALLOONUSERCLICK && !pending_update_tag().is_empty() {
-                    start_update_install();
                 }
-                0
-            }
-            WM_UPDATE_EVENT => {
-                handle_update_event(hwnd, w_param);
                 0
             }
             WM_COMMAND => {

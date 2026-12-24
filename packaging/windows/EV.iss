@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for VnKey
 
 #ifndef EV_VERSION
-  #define EV_VERSION "1.0.24"
+  #define EV_VERSION "1.0.25"
 #endif
 
 [Setup]
@@ -28,6 +28,9 @@ UninstallDisplayIcon={app}\VnKey.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+WizardResizable=no
+ShowLanguageDialog=no
+DisableStartupPrompt=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
 RestartApplications=no
@@ -68,6 +71,27 @@ Filename: "taskkill.exe"; Parameters: "/IM VnKey.exe /F"; Flags: runhidden; RunO
 Filename: "schtasks.exe"; Parameters: "/delete /tn ""VnKey-AutoStart"" /f"; Flags: runhidden; RunOnceId: "DelVnKeyTask"
 
 [Code]
+procedure InitializeWizard;
+begin
+  // Compact, sleek Apple-style progress card (380x144) instead of the oversized default wizard.
+  WizardForm.ClientWidth := ScaleX(380);
+  WizardForm.ClientHeight := ScaleY(144);
+  WizardForm.Position := poScreenCenter;
+  WizardForm.OuterNotebook.SetBounds(0, 0, WizardForm.ClientWidth, WizardForm.ClientHeight);
+  WizardForm.InnerPage.SetBounds(0, 0, WizardForm.ClientWidth, WizardForm.ClientHeight);
+  WizardForm.MainPanel.SetBounds(0, 0, WizardForm.ClientWidth, ScaleY(54));
+  WizardForm.WizardSmallBitmapImage.Visible := False;
+  WizardForm.Bevel1.Visible := False;
+  WizardForm.Bevel.Visible := False;
+  WizardForm.CancelButton.Visible := False;
+  WizardForm.PageNameLabel.SetBounds(ScaleX(20), ScaleY(12), ScaleX(340), ScaleY(20));
+  WizardForm.PageDescriptionLabel.SetBounds(ScaleX(20), ScaleY(31), ScaleX(340), ScaleY(16));
+  WizardForm.InnerNotebook.SetBounds(ScaleX(20), ScaleY(60), ScaleX(340), ScaleY(76));
+  WizardForm.StatusLabel.SetBounds(0, ScaleY(4), ScaleX(340), ScaleY(16));
+  WizardForm.FilenameLabel.SetBounds(0, ScaleY(22), ScaleX(340), ScaleY(16));
+  WizardForm.ProgressGauge.SetBounds(0, ScaleY(44), ScaleX(340), ScaleY(18));
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
