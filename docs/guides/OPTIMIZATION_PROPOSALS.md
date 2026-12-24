@@ -7,12 +7,13 @@
 |---|---|---|
 | Phiên bản hiện tại | `v0.9.14` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/LESSONS.md`) | `30` bài học | Tăng dần, 0 tái diễn |
+| Số bài học chống tái diễn (`docs/LESSONS.md`) | `31` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `251.1 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `334.2 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
+- Tự vá UTF-8 BOM cho `packaging/windows/ev-settings.ps1`
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 

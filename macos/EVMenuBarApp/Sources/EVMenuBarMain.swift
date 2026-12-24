@@ -107,6 +107,9 @@ private struct EVMenuConfig: Codable {
 final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var handle: OpaquePointer?
+    private let engineLock = NSLock()
+    private var tapThread: Thread?
+    private var tapRunLoop: CFRunLoop?
     private var config: EVMenuConfig = EVMenuConfig.load()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -198,10 +201,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
+        if let rl = tapRunLoop {
+            CFRunLoopStop(rl)
+            tapRunLoop = nil
+        }
+        engineLock.lock()
         if let h = handle {
             vietime_mac_free(h)
             handle = nil
         }
+        engineLock.unlock()
     }
 
     private func setupStatusBar() {
@@ -456,6 +465,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
+        engineLock.lock()
+        defer { engineLock.unlock() }
         guard let h = handle else { return }
         vietime_mac_set_remote_policy(h, effectiveRemoteMode())
         let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
@@ -616,19 +627,31 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.eventTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         self.runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
 
-        // Energy-efficient watchdog: handleCGEvent already re-enables on tapDisabled events;
-        // 10s interval + 3s timer coalescing tolerance cuts idle CPU wakeups by 90%+.
+        // Run CGEventTap on a dedicated user-interactive thread so AppKit UI, menu rebuilds,
+        // or Accessibility IPC on the main thread can NEVER starve or time out keystroke capture.
+        let thread = Thread { [weak self] in
+            guard let self = self else { return }
+            let rl = CFRunLoopGetCurrent()
+            self.tapRunLoop = rl
+            CFRunLoopAddSource(rl, source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            CFRunLoopRun()
+        }
+        thread.name = "io.github.npst6.ev.event-tap"
+        thread.qualityOfService = .userInteractive
+        self.tapThread = thread
+        thread.start()
+
+        // Fast 1s watchdog ensures instant recovery if WindowServer disables the tap on sleep/wake.
         watchdogTimer?.invalidate()
-        let wd = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
-        wd.tolerance = 3.0
+        wd.tolerance = 0.2
         watchdogTimer = wd
         rebuildMenu()
     }
@@ -733,7 +756,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         let tsMs = UInt64(event.timestamp / 1_000_000)
+        engineLock.lock()
         let res = vietime_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
+        engineLock.unlock()
         defer {
             if res.text_utf8 != nil {
                 vietime_mac_free_string(res.text_utf8)
@@ -914,12 +939,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if backspaces > 0 {
-            // Hardware-adaptive ultra-low micro-pacing (zero ObjC bridge call on hot path):
-            // Apple Silicon handles single-backspace tone updates at 120us and multi-backspace at 240us.
+            // Reliable Electron/Chromium IPC pacing: 320us single-backspace & 550us multi-backspace
+            // on Apple Silicon prevents Chromium renderers from dropping or reordering synthetic backspaces.
             #if arch(arm64)
-            let pacingUs: useconds_t = isLowPowerCached ? 650 : (backspaces == 1 ? 120 : 240)
+            let pacingUs: useconds_t = isLowPowerCached ? 700 : (backspaces == 1 ? 320 : 550)
             #else
-            let pacingUs: useconds_t = 650
+            let pacingUs: useconds_t = 700
             #endif
             usleep(pacingUs)
         }
@@ -1172,12 +1197,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 if oldLaunch != st.launchAtLogin {
                     self.setLaunchAtLogin(st.launchAtLogin)
                 }
+                self.engineLock.lock()
                 if let h = self.handle {
                     vietime_mac_set_config(h, self.config.method, self.config.modernTone)
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
                     vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
+                self.engineLock.unlock()
                 self.config.save()
                 if oldEnabled != st.enabled || oldBadge != st.badgeStyle || oldLang != st.uiLanguage || oldHotkey != st.toggleHotkey {
                     self.updateStatusIcon()
@@ -1216,7 +1243,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func exportDiagnostics() {
-        guard let h = handle, let ptr = vietime_mac_export_diagnostics_json(h) else { return }
+        engineLock.lock()
+        let ptr = handle.flatMap { vietime_mac_export_diagnostics_json($0) }
+        engineLock.unlock()
+        guard let ptr = ptr else { return }
         defer { vietime_mac_free_string(ptr) }
         let json = String(cString: ptr)
         let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/ev-diagnostics.json")
@@ -1265,15 +1295,19 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyAndSave() {
+        engineLock.lock()
         if let h = handle {
             vietime_mac_set_config(h, config.method, config.modernTone)
         }
+        engineLock.unlock()
         config.save()
         updateStatusIcon()
         rebuildMenu()
     }
 
     private func loadMacrosIntoEngine() {
+        engineLock.lock()
+        defer { engineLock.unlock() }
         guard let h = handle else { return }
         vietime_mac_clear_macros(h)
         guard config.macroEnabled else { return }

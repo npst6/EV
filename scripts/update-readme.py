@@ -108,8 +108,15 @@ def sync_citation_version(ver: str) -> None:
     if idx.exists():
         itext = idx.read_text(encoding="utf-8")
         updated = re.sub(r"EV v\d+\.\d+\.\d+", f"EV v{ver}", itext)
+        updated = re.sub(r'"softwareVersion":\s*"[^"]+"', f'"softwareVersion": "{ver}"', updated)
         if updated != itext:
             idx.write_text(updated, encoding="utf-8")
+    sm = ROOT / "docs/sitemap.xml"
+    if sm.exists():
+        stext = sm.read_text(encoding="utf-8")
+        updated = re.sub(r"<lastmod>[^<]+</lastmod>", f"<lastmod>{today}</lastmod>", stext)
+        if updated != stext:
+            sm.write_text(updated, encoding="utf-8")
 
 
 def generate_readme() -> str:
