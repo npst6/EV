@@ -16,10 +16,10 @@
       runaway backspaces.
     </p>
   </description>
-  <url type="homepage">https://github.com/npst6/EV</url>
+  <url type="homepage">https://npst6.github.io/EV/</url>
   <url type="bugtracker">https://github.com/npst6/EV/issues</url>
   <releases>
-    <release version="0.1.0" date="2026-12-24" />
+    <release version="0.9.10" date="2026-12-24" />
   </releases>
   <content_rating type="oars-1.1" />
 </component>

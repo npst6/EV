@@ -8,8 +8,8 @@ $TmpZip = Join-Path $env:TEMP $Archive
 $TmpSums = Join-Path $env:TEMP "EV-SHA256SUMS.txt"
 
 Write-Host "==> Downloading $Archive & SHA256SUMS.txt from GitHub Releases ($Repo)..."
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing
+Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing -TimeoutSec 30
+Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing -TimeoutSec 15
 
 Write-Host "==> Verifying SHA-256 checksum..."
 $ExpectedLine = (Get-Content $TmpSums) | Where-Object { $_ -match "\s+\*?$([regex]::Escape($Archive))$" } | Select-Object -First 1
@@ -82,7 +82,10 @@ if (Test-Path $ExePath) {
         }
     } else {
         try {
-            $RegCmd = "`$a=New-ScheduledTaskAction -Execute '$ExePath' -WorkingDirectory '$InstallDir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$($env:USERNAME)'; `$p=New-ScheduledTaskPrincipal -UserId '$($env:USERNAME)' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName '$TaskName' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null; Start-ScheduledTask -TaskName '$TaskName'"
+            $SafeExe  = $ExePath -replace "'", "''"
+            $SafeDir  = $InstallDir -replace "'", "''"
+            $SafeUser = $env:USERNAME -replace "'", "''"
+            $RegCmd = "`$a=New-ScheduledTaskAction -Execute '$SafeExe' -WorkingDirectory '$SafeDir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$SafeUser'; `$p=New-ScheduledTaskPrincipal -UserId '$SafeUser' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName '$TaskName' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null; Start-ScheduledTask -TaskName '$TaskName'"
             $proc = Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$RegCmd`"" -Wait -PassThru
             if ($proc.ExitCode -eq 0) {
                 Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
