@@ -40,8 +40,6 @@ def spawn_daemon() -> subprocess.Popen[str]:
 
 
 REMOTE_MARKERS = (
-    "rustdesk",
-    "anydesk",
     "remmina",
     "xfreerdp",
     "wlfreerdp",
@@ -51,24 +49,12 @@ REMOTE_MARKERS = (
     "realvnc",
     "vinagre",
     "krdc",
-    "teamviewer",
-    "parsec",
     "moonlight",
     "nomachine",
-    "todesk",
-    "sunlogin",
     "virt-viewer",
     "chrome remote desktop",
-    "máy tính từ xa",
-    "remote desktop",
-    "remotedesktop",
-    "novnc",
-    "guacamole",
-    "citrix",
-    "splashtop",
-    "meshcentral",
-    "kasm",
-    "pikvm",
+    "remotedesktop.google.com",
+    "máy tính từ xa của chrome",
 )
 
 
@@ -346,7 +332,7 @@ def run_ibus_engine() -> None:
         comp = IBus.Component.new(
             "io.github.npst6.EV",
             "EV Vietnamese Input Method (Rust)",
-            "1.0.29",
+            "1.0.30",
             "MIT OR Apache-2.0",
             "Nguyen Phuc Son Tung",
             "https://npst6.github.io/VnKey/",

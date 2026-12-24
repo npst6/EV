@@ -147,17 +147,19 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         {
             // `gh` + `a/o/u` -> `g` (`ghà` -> `gà`, `ghỗ` -> `gỗ`)
             chars.remove(1);
-        } else if c0 == 'c'
+        } else if !is_vn_upper(chars[0])
+            && c0 == 'c'
             && decompose_vowel(chars[1])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'e' | 'i' | 'y'))
         {
-            // `c` + `e/ê/i/y` -> `k` (`cế` -> `kế`, `ciếm` -> `kiếm`, `cỳ` -> `kỳ`)
+            // `c` + `e/ê/i/y` -> `k` (`cế` -> `kế`, `ciếm` -> `kiếm`, `cỳ` -> `kỳ`; skip Capitalized proper nouns)
             chars[0] = match_case(chars[0], 'k');
-        } else if c0 == 'k'
+        } else if !is_vn_upper(chars[0])
+            && c0 == 'k'
             && decompose_vowel(chars[1])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'a' | 'o' | 'u'))
         {
-            // `k` + `a/ă/â/o/ô/ơ/u/ư` -> `c` (`kó` -> `có`, `ká` -> `cá`, `kũ` -> `cũ`)
+            // `k` + `a/ă/â/o/ô/ơ/u/ư` -> `c` (`kó` -> `có`, `ká` -> `cá`, `kũ` -> `cũ`; skip Capitalized proper nouns)
             chars[0] = match_case(chars[0], 'c');
         }
     }

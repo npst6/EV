@@ -38,6 +38,19 @@ struct WordSnapshot {
     reverted_raw: bool,
 }
 
+/// Overwrite a `String`'s UTF-8 buffer with NUL bytes before clearing so sensitive input
+/// (e.g. passwords typed before focus detection) does not linger in heap memory.
+fn zeroize_string(s: &mut String) {
+    if !s.is_empty() {
+        let len = s.len();
+        s.clear();
+        for _ in 0..len {
+            s.push('\0');
+        }
+        s.clear();
+    }
+}
+
 /// Pure, zero-dependency Vietnamese IME engine.
 #[derive(Debug, Clone)]
 pub struct VietImeEngine {
@@ -177,19 +190,30 @@ impl VietImeEngine {
         }
     }
 
-    /// Clear current word buffer, snapshot history, and post-space recall state.
+    /// Clear current word buffer, snapshot history, and post-space recall state (zeroizes RAM).
     pub fn reset_word(&mut self) {
+        for snap in &mut self.history {
+            zeroize_string(&mut snap.raw_ascii);
+            zeroize_string(&mut snap.rendered);
+        }
         self.history.clear();
-        self.raw_ascii.clear();
-        self.rendered.clear();
+        zeroize_string(&mut self.raw_ascii);
+        zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
-        self.last_committed = None;
+        if let Some(mut last) = self.last_committed.take() {
+            zeroize_string(&mut last.raw_ascii);
+            zeroize_string(&mut last.rendered);
+        }
     }
 
     fn clear_active_word_keep_last(&mut self) {
+        for snap in &mut self.history {
+            zeroize_string(&mut snap.raw_ascii);
+            zeroize_string(&mut snap.rendered);
+        }
         self.history.clear();
-        self.raw_ascii.clear();
-        self.rendered.clear();
+        zeroize_string(&mut self.raw_ascii);
+        zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
     }
 
@@ -356,12 +380,21 @@ impl VietImeEngine {
         if focus.commit_mode == CommitMode::LegacyInject {
             // In LegacyInject (macOS CGEventTap / Windows hook), ALWAYS let the OS delete
             // exactly 1 trailing visible character natively via `PassThrough` (0 synthetic backspaces!).
-            // This eliminates rapid-Backspace race conditions and prevents wiping a recalled word.
+            // Preserve ASCII `raw_ascii` from snapshot history when available so Smart Restore,
+            // RevertRaw, and Macros keep working after pressing Backspace mid-word.
             let _ = self.rendered.pop();
             if self.rendered.is_empty() {
                 self.reset_word();
             } else {
-                self.raw_ascii = self.rendered.clone();
+                let target_len = self.rendered.chars().count();
+                let restored_raw = self
+                    .history
+                    .iter()
+                    .rev()
+                    .find(|s| s.rendered.chars().count() == target_len && s.raw_ascii.is_ascii())
+                    .map(|s| s.raw_ascii.clone());
+                self.raw_ascii = restored_raw
+                    .unwrap_or_else(|| crate::charset::strip_vietnamese_diacritics(&self.rendered));
                 // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
                 if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
                     self.reverted_raw = false;
@@ -401,20 +434,38 @@ impl VietImeEngine {
             return ImeAction::PassThrough;
         }
 
-        // 1. Macro expansion check on word boundary (offline bounded dictionary)
-        // 2. Boundary-only English exception restore (prevents prefix collisions like `tree` vs `trên`, `soon` vs `sông`)
+        // 1. Macro expansion check on Space/punctuation boundary (NOT Enter/Tab so IDE/Omnibox autocomplete never misfires)
+        // 2. Boundary-only English exception restore (also heals double-tone undo English words like `pass`, `buffer`, `error`)
         // 3. Deterministic Vietnamese fast-typing auto-correction
         let mut final_text = self.rendered.clone();
-        if let Some(expanded) = self.dictionary.lookup_smart_case(&self.raw_ascii) {
-            final_text = expanded;
-        } else if self.config.smart_restore
-            && !self.reverted_raw
-            && is_english_exception_word(&self.raw_ascii, &self.rendered)
-        {
-            final_text = self.raw_ascii.clone();
-        } else if self.config.auto_correct && !self.reverted_raw {
-            if let Some(corrected) = autocorrect_vietnamese_word(&final_text) {
-                final_text = corrected;
+        let allow_macro = !matches!(event.key, KeyCode::Enter | KeyCode::Tab);
+        if allow_macro {
+            if let Some(expanded) = self.dictionary.lookup_smart_case(&self.raw_ascii) {
+                final_text = expanded;
+            }
+        }
+        if final_text == self.rendered {
+            if self.config.smart_restore
+                && !self.reverted_raw
+                && is_english_exception_word(&self.raw_ascii, &self.rendered)
+            {
+                final_text = self.raw_ascii.clone();
+            } else if self.config.smart_restore
+                && self.reverted_raw
+                && self.rendered != self.raw_ascii
+                && self.raw_ascii.is_ascii()
+                && self.rendered.is_ascii()
+                && self.raw_ascii.len() >= 4
+                && self.raw_ascii.len() == self.rendered.len() + 1
+                && !crate::en_dict_generated::is_common_english_exception(&self.rendered)
+                && crate::en_dict_generated::is_common_english_exception(&self.raw_ascii)
+            {
+                // Heal English double-letter words where Telex tone-undo ate 1 letter (`pass`->`pas`, `buffer`->`bufer`, `error`->`eror`).
+                final_text = self.raw_ascii.clone();
+            } else if self.config.auto_correct && !self.reverted_raw {
+                if let Some(corrected) = autocorrect_vietnamese_word(&final_text) {
+                    final_text = corrected;
+                }
             }
         }
 
@@ -666,7 +717,7 @@ impl VietImeEngine {
         let applied = match self.config.method {
             InputMethod::Telex => self.apply_telex(&mut chars, ch, skip_smart_restore),
             InputMethod::Vni => self.apply_vni(&mut chars, ch, skip_smart_restore),
-            InputMethod::Viqr => self.apply_viqr(&mut chars, ch),
+            InputMethod::Viqr => self.apply_viqr(&mut chars, ch, skip_smart_restore),
         };
         if applied {
             self.rendered = chars.into_iter().collect();
@@ -735,11 +786,11 @@ impl VietImeEngine {
         skip_smart_restore: &mut bool,
     ) -> bool {
         match ch {
-            '1' => self.apply_tone(chars, Tone::Acute),
-            '2' => self.apply_tone(chars, Tone::Grave),
-            '3' => self.apply_tone(chars, Tone::Hook),
-            '4' => self.apply_tone(chars, Tone::Tilde),
-            '5' => self.apply_tone(chars, Tone::Dot),
+            '1' => self.apply_tone_telex(chars, Tone::Acute, ch, skip_smart_restore),
+            '2' => self.apply_tone_telex(chars, Tone::Grave, ch, skip_smart_restore),
+            '3' => self.apply_tone_telex(chars, Tone::Hook, ch, skip_smart_restore),
+            '4' => self.apply_tone_telex(chars, Tone::Tilde, ch, skip_smart_restore),
+            '5' => self.apply_tone_telex(chars, Tone::Dot, ch, skip_smart_restore),
             '0' => self.remove_tone(chars),
             '6' => {
                 if self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
@@ -819,13 +870,18 @@ impl VietImeEngine {
         }
     }
 
-    fn apply_viqr(&self, chars: &mut [char], ch: char) -> bool {
+    fn apply_viqr(
+        &mut self,
+        chars: &mut Vec<char>,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
         match ch {
-            '\'' => self.apply_tone(chars, Tone::Acute),
-            '`' => self.apply_tone(chars, Tone::Grave),
-            '?' => self.apply_tone(chars, Tone::Hook),
-            '~' => self.apply_tone(chars, Tone::Tilde),
-            '.' => self.apply_tone(chars, Tone::Dot),
+            '\'' => self.apply_tone_telex(chars, Tone::Acute, ch, skip_smart_restore),
+            '`' => self.apply_tone_telex(chars, Tone::Grave, ch, skip_smart_restore),
+            '?' => self.apply_tone_telex(chars, Tone::Hook, ch, skip_smart_restore),
+            '~' => self.apply_tone_telex(chars, Tone::Tilde, ch, skip_smart_restore),
+            '.' => self.apply_tone_telex(chars, Tone::Dot, ch, skip_smart_restore),
             '^' => {
                 self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
                     || self.apply_circumflex_no_undo(chars, VowelBase::E, VowelBase::ECirc)
@@ -1126,33 +1182,6 @@ impl VietImeEngine {
                 }
             }
         }
-    }
-
-    fn apply_tone(&self, chars: &mut [char], new_tone: Tone) -> bool {
-        let Some(target_idx) = select_tone_target(chars, self.config.tone_placement) else {
-            return false;
-        };
-        // Clear any existing tone on other vowels first.
-        let mut existing_same = false;
-        for ch in chars.iter_mut() {
-            if let Some((base, tone, upper)) = decompose_vowel(*ch) {
-                if tone == new_tone {
-                    existing_same = true;
-                }
-                if tone != Tone::None {
-                    *ch = compose_vowel(base, Tone::None, upper);
-                }
-            }
-        }
-        // Double-pressing the same tone key removes the tone (classic Vietnamese IME toggle).
-        if existing_same {
-            return true;
-        }
-        if let Some((base, _, upper)) = decompose_vowel(chars[target_idx]) {
-            chars[target_idx] = compose_vowel(base, new_tone, upper);
-            return true;
-        }
-        false
     }
 
     fn remove_tone(&self, chars: &mut [char]) -> bool {

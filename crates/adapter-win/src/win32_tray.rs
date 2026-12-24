@@ -63,6 +63,10 @@ mod win32_impl {
     const WM_DESTROY: u32 = 0x0002;
     const WM_QUERYENDSESSION: u32 = 0x0011;
     const WM_ENDSESSION: u32 = 0x0016;
+    const WM_POWERBROADCAST: u32 = 0x0218;
+    const WM_GETTEXT: u32 = 0x000D;
+    const SMTO_BLOCK: u32 = 0x0001;
+    const SMTO_ABORTIFHUNG: u32 = 0x0002;
     const WM_RBUTTONUP: usize = 0x0205;
     const WM_LBUTTONUP: usize = 0x0202;
 
@@ -306,8 +310,17 @@ mod win32_impl {
         fn GetClipboardData(u_format: u32) -> *mut c_void;
         fn SetClipboardData(u_format: u32, h_mem: *mut c_void) -> *mut c_void;
         fn CloseClipboard() -> i32;
+        fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
+        fn SendMessageTimeoutW(
+            h_wnd: *mut c_void,
+            msg: u32,
+            w_param: usize,
+            l_param: isize,
+            fu_flags: u32,
+            u_timeout: u32,
+            lpdw_result: *mut usize,
+        ) -> isize;
         fn GetForegroundWindow() -> *mut c_void;
-        fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
         fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
         fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
         fn GetCursorPos(lp_point: *mut POINT) -> i32;
@@ -499,6 +512,29 @@ mod win32_impl {
                         if SetClipboardData(CF_UNICODETEXT, h_mem).is_null() {
                             let _ = GlobalFree(h_mem);
                         } else {
+                            // Prevent converted text from polluting Windows Clipboard History (Win+V) & Cloud sync.
+                            for fmt_name in [
+                                "ExcludeClipboardContentFromMonitorProcessing",
+                                "CanIncludeInClipboardHistory",
+                            ] {
+                                let w_fmt = to_wide_null(fmt_name);
+                                let fmt_id = RegisterClipboardFormatW(w_fmt.as_ptr());
+                                if fmt_id != 0 {
+                                    let h_flag = GlobalAlloc(GMEM_MOVEABLE, 4);
+                                    if !h_flag.is_null() {
+                                        let p = GlobalLock(h_flag).cast::<u32>();
+                                        if !p.is_null() {
+                                            *p = 0;
+                                            let _ = GlobalUnlock(h_flag);
+                                            if SetClipboardData(fmt_id, h_flag).is_null() {
+                                                let _ = GlobalFree(h_flag);
+                                            }
+                                        } else {
+                                            let _ = GlobalFree(h_flag);
+                                        }
+                                    }
+                                }
+                            }
                             converted_ok = true;
                         }
                     } else {
@@ -580,14 +616,14 @@ mod win32_impl {
                     $el=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new({fg_hwnd}));\
                     if($el){{\
                       $cEdit=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
-                      $cDoc=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Document);\
-                      $cond=New-Object System.Windows.Automation.OrCondition($cEdit,$cDoc);\
-                      $nodes=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond);\
+                      $nodes=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cEdit);\
+                      $seen=0;\
                       foreach($n in $nodes){{\
+                        $seen++; if($seen -gt 12){{ break }};\
                         $p=$null;\
                         if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
                           $u=[string]$p.Current.Value;\
-                          if($u -match '^(https?://)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{{2,}}(/|$|\\?)'){{ Write-Output ('URL=' + $u) }}\
+                          if($u -match '^(https?://)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{{2,}}(/|$|\\?)'){{ Write-Output ('URL=' + $u); break }}\
                         }}\
                       }}\
                     }}"
@@ -792,8 +828,8 @@ mod win32_impl {
                     $d=Join-Path $env:LOCALAPPDATA \"VnKey\\updates\\$g\";\
                     New-Item -ItemType Directory -Force -Path $d | Out-Null;\
                     $exe=Join-Path $d 'VnKey-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
-                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/VnKey-Setup.exe\" -OutFile $exe -TimeoutSec 600;\
-                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 60;\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/VnKey-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 20;\
                     $line=Get-Content $sums | Where-Object {{ $_ -match '\\s\\*?VnKey-Setup\\.exe$' }} | Select-Object -First 1;\
                     $exp=($line -split '\\s+')[0];$act=(Get-FileHash -Algorithm SHA256 $exe).Hash;\
                     if(-not $exp -or $exp.ToLower() -ne $act.ToLower()){{ throw 'SHA-256 không khớp' }};\
@@ -826,6 +862,11 @@ mod win32_impl {
                         if rc <= 32 {
                             UPDATE_BUSY.store(0, Ordering::Relaxed);
                             write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
+                        } else {
+                            // Safety valve: if the external installer fails or is cancelled without
+                            // replacing us, unlock `UPDATE_BUSY` after 60s so updates never stay wedged.
+                            std::thread::sleep(std::time::Duration::from_secs(60));
+                            UPDATE_BUSY.store(0, Ordering::Relaxed);
                         }
                     }
                     Err(e) => {
@@ -1003,10 +1044,23 @@ mod win32_impl {
             return String::new();
         }
         let mut buf = [0u16; 256];
-        // SAFETY: `hwnd` is non-null and `buf` is a valid writable UTF-16 buffer.
-        let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
-        if len > 0 {
-            String::from_utf16_lossy(&buf[..len as usize])
+        let mut copied: usize = 0;
+        // SAFETY: Strictly bounded 15ms `SMTO_ABORTIFHUNG` query so a hung browser window can
+        // NEVER stall `WH_KEYBOARD_LL` past Windows' 300ms `LowLevelHooksTimeout`.
+        let ok = unsafe {
+            SendMessageTimeoutW(
+                hwnd,
+                WM_GETTEXT,
+                buf.len(),
+                buf.as_mut_ptr() as isize,
+                SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                15,
+                &mut copied,
+            )
+        };
+        if ok != 0 && copied > 0 {
+            let n = copied.min(buf.len() - 1);
+            String::from_utf16_lossy(&buf[..n])
         } else {
             String::new()
         }
@@ -1210,6 +1264,28 @@ mod win32_impl {
                             w_vk: 0,
                             w_scan: unit,
                             dw_flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
+                    },
+                });
+            }
+        }
+        // Re-press whichever physical Shift key was temporarily released around Backspaces
+        // inside the SAME atomic `SendInput` batch so holding Shift for ALL-CAPS (`VIEETJ`)
+        // or `CapsLock + Shift + dd` never drops Shift state on subsequent keys.
+        for (held, vk) in [
+            (lshift_held, VK_LSHIFT as u16),
+            (rshift_held, VK_RSHIFT as u16),
+        ] {
+            if held {
+                push_in(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: vk,
+                            w_scan: 0,
+                            dw_flags: 0,
                             time: 0,
                             dw_extra_info: tag,
                         },
@@ -1761,6 +1837,18 @@ mod win32_impl {
                     _ => {}
                 }
                 0
+            }
+            WM_POWERBROADCAST => {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                            st.pending_ctrl_shift = false;
+                            st.key_down_streak = 0;
+                        }
+                    }
+                });
+                1
             }
             WM_QUERYENDSESSION => 1,
             WM_ENDSESSION => {

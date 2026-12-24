@@ -4,9 +4,14 @@ set -euo pipefail
 REPO="npst6/VnKey"
 DMG_NAME="VnKey-macos-arm64.dmg"
 echo "==> Detected macOS $(uname -m) (Universal VnKey.app binary supports both Apple Silicon & Intel)"
+LOCK_DIR="/tmp/vnkey-update.lock"
+if ! mkdir "$LOCK_DIR" 2>/dev/null; then
+    echo "VnKey installer is already running — skipping duplicate invocation." >&2
+    exit 0
+fi
 TMP_DIR="$(mktemp -d)"
 MOUNT_POINT="$TMP_DIR/mnt"
-trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
+trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR" "$LOCK_DIR"' EXIT
 
 echo "==> Downloading $DMG_NAME & SHA256SUMS.txt from GitHub Releases ($REPO)..."
 curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/${DMG_NAME}" -o "$TMP_DIR/$DMG_NAME"
@@ -76,7 +81,7 @@ launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "
 
 echo "==> Launching VnKey.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
 sleep 0.5
-pgrep -x EV >/dev/null 2>&1 || open -g "/Applications/VnKey.app"
+pgrep -x VnKey >/dev/null 2>&1 || open -g "/Applications/VnKey.app"
 
 echo ""
 echo "Installed & launched /Applications/VnKey.app (auto-start after reboot enabled)."

@@ -18,28 +18,8 @@ use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
     XKB_KEY_BACKSPACE, XKB_KEY_SPACE,
 };
-use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig, RemoteCommitPolicy, TonePlacement};
-
-fn parse_json_int(src: &str, key: &str) -> Option<u8> {
-    let needle = format!("\"{key}\"");
-    let after = src.split_once(&needle)?.1;
-    let colon = after.split_once(':')?.1.trim_start();
-    let digits: String = colon.chars().take_while(char::is_ascii_digit).collect();
-    digits.parse::<u8>().ok()
-}
-
-fn parse_json_bool(src: &str, key: &str) -> Option<bool> {
-    let needle = format!("\"{key}\"");
-    let after = src.split_once(&needle)?.1;
-    let val = after.split_once(':')?.1.trim_start();
-    if val.starts_with("true") {
-        Some(true)
-    } else if val.starts_with("false") {
-        Some(false)
-    } else {
-        None
-    }
-}
+use ev_runtime::load_config_with_backup;
+use ime_protocol::{KeyModifiers, LayoutConfig};
 
 struct LoadedLinuxConfig {
     cfg: LayoutConfig,
@@ -48,171 +28,36 @@ struct LoadedLinuxConfig {
     bypass_apps: Vec<String>,
 }
 
-fn parse_json_quoted_string(chars: &[char], mut idx: usize) -> Option<(String, usize)> {
-    while idx < chars.len() && chars[idx].is_whitespace() {
-        idx += 1;
-    }
-    if idx >= chars.len() || chars[idx] != '"' {
-        return None;
-    }
-    idx += 1;
-    let mut out = String::new();
-    while idx < chars.len() {
-        let ch = chars[idx];
-        idx += 1;
-        if ch == '"' {
-            return Some((out, idx));
-        }
-        if ch == '\\' && idx < chars.len() {
-            let esc = chars[idx];
-            idx += 1;
-            match esc {
-                '"' => out.push('"'),
-                '\\' => out.push('\\'),
-                '/' => out.push('/'),
-                'n' => out.push('\n'),
-                'r' => out.push('\r'),
-                't' => out.push('\t'),
-                other => out.push(other),
-            }
-        } else {
-            out.push(ch);
-        }
-    }
-    None
-}
-
-fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
-    let needle = format!("\"{key}\"");
-    let Some((_, after)) = src.split_once(&needle) else {
-        return Vec::new();
-    };
-    let Some((_, rest)) = after.split_once('[') else {
-        return Vec::new();
-    };
-    let chars: Vec<char> = rest.chars().collect();
-    let mut idx = 0;
-    let mut out = Vec::new();
-    while idx < chars.len() {
-        while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
-            idx += 1;
-        }
-        if idx >= chars.len() || chars[idx] == ']' {
-            break;
-        }
-        if let Some((s, next_idx)) = parse_json_quoted_string(&chars, idx) {
-            if !s.is_empty() {
-                out.push(s);
-            }
-            idx = next_idx;
-        } else {
-            break;
-        }
-    }
-    out
-}
-
-fn parse_json_string_map(src: &str, key: &str) -> BTreeMap<String, String> {
-    let needle = format!("\"{key}\"");
-    let Some((_, after)) = src.split_once(&needle) else {
-        return BTreeMap::new();
-    };
-    let Some((_, rest)) = after.split_once('{') else {
-        return BTreeMap::new();
-    };
-    let chars: Vec<char> = rest.chars().collect();
-    let mut idx = 0;
-    let mut map = BTreeMap::new();
-    while idx < chars.len() {
-        while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
-            idx += 1;
-        }
-        if idx >= chars.len() || chars[idx] == '}' {
-            break;
-        }
-        let Some((k, next_idx)) = parse_json_quoted_string(&chars, idx) else {
-            break;
-        };
-        idx = next_idx;
-        while idx < chars.len() && chars[idx].is_whitespace() {
-            idx += 1;
-        }
-        if idx >= chars.len() || chars[idx] != ':' {
-            break;
-        }
-        idx += 1;
-        let Some((v, next_idx)) = parse_json_quoted_string(&chars, idx) else {
-            break;
-        };
-        idx = next_idx;
-        if !k.is_empty() && !v.is_empty() {
-            map.insert(k, v);
-        }
-    }
-    map
-}
-
-fn read_non_empty_linux_config(dir: &std::path::Path) -> Option<String> {
-    for name in ["config.json", "config.json.bak"] {
-        if let Ok(raw) = std::fs::read_to_string(dir.join(name)) {
-            if !raw.trim().is_empty() {
-                return Some(raw);
-            }
-        }
-    }
-    None
-}
-
-/// Zero-dependency loader for `~/.config/ev/config.json` (with 0-byte `config.json.bak` recovery).
+/// Zero-dependency loader backed by shared `ev_runtime` for `~/.config/ev/config.json`
+/// (with `.json.bak` recovery and full RFC-8259 `\uXXXX` Unicode escape support).
 fn load_linux_config() -> LoadedLinuxConfig {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
-    let mut enabled = true;
-    let mut macros = BTreeMap::new();
-    let mut bypass_apps = Vec::new();
-    if let Ok(home) = std::env::var("HOME") {
-        let dir = std::path::PathBuf::from(home).join(".config").join("ev");
-        if let Some(raw) = read_non_empty_linux_config(&dir) {
-            if let Some(m) = parse_json_int(&raw, "method") {
-                cfg.method = match m {
-                    1 => InputMethod::Vni,
-                    2 => InputMethod::Viqr,
-                    _ => InputMethod::Telex,
-                };
-            }
-            if let Some(t) = parse_json_int(&raw, "modernTone") {
-                cfg.tone_placement = if t == 0 {
-                    TonePlacement::Classic
-                } else {
-                    TonePlacement::Modern
-                };
-            }
-            if let Some(en) = parse_json_bool(&raw, "vietnameseEnabled") {
-                enabled = en;
-            }
-            if let Some(sr) = parse_json_bool(&raw, "smartRestore") {
-                cfg.smart_restore = sr;
-            }
-            if let Some(ac) = parse_json_bool(&raw, "autoCorrect") {
-                cfg.auto_correct = ac;
-            }
-            if let Some(rm) = parse_json_int(&raw, "remoteMode") {
-                cfg.remote_policy = if rm == 1 {
-                    RemoteCommitPolicy::LocalSafeCommit
-                } else {
-                    RemoteCommitPolicy::PassThroughToRemote
-                };
-            }
-            if parse_json_bool(&raw, "macroEnabled").unwrap_or(true) {
-                macros = parse_json_string_map(&raw, "macros");
-            }
-            bypass_apps = parse_json_string_array(&raw, "bypassApps");
-        }
-    }
+    let rt = std::env::var("HOME")
+        .ok()
+        .map(|h| {
+            load_config_with_backup(
+                &std::path::PathBuf::from(h)
+                    .join(".config")
+                    .join("ev")
+                    .join("config.json"),
+            )
+        })
+        .unwrap_or_default();
+    cfg.method = rt.engine.method;
+    cfg.tone_placement = rt.engine.tone_placement;
+    cfg.smart_restore = rt.engine.smart_restore;
+    cfg.auto_correct = rt.engine.auto_correct;
+    cfg.remote_policy = rt.engine.remote_policy;
+    cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
     LoadedLinuxConfig {
         cfg,
-        enabled,
-        macros,
-        bypass_apps,
+        enabled: rt.vietnamese_enabled,
+        macros: if rt.macro_enabled {
+            rt.macros
+        } else {
+            BTreeMap::new()
+        },
+        bypass_apps: rt.bypass_apps,
     }
 }
 

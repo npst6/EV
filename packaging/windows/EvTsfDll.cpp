@@ -11,9 +11,13 @@
 
 class CEvTextService final : public ITfTextInputProcessorEx, public ITfKeyEventSink {
 public:
-    CEvTextService() : ref_count_(1), client_id_(TF_CLIENTID_NULL), handle_(vietime_win_new(0, 1)) {}
+    CEvTextService() : ref_count_(1), client_id_(TF_CLIENTID_NULL), thread_mgr_(nullptr), handle_(vietime_win_new(0, 1)) {}
 
     ~CEvTextService() {
+        if (thread_mgr_ != nullptr) {
+            thread_mgr_->Release();
+            thread_mgr_ = nullptr;
+        }
         if (handle_ != nullptr) {
             vietime_win_free(handle_);
             handle_ = nullptr;
@@ -50,7 +54,13 @@ public:
 
     STDMETHODIMP ActivateEx(ITfThreadMgr* mgr, TfClientId tid, DWORD) override {
         client_id_ = tid;
+        if (thread_mgr_ != nullptr) {
+            thread_mgr_->Release();
+            thread_mgr_ = nullptr;
+        }
         if (mgr) {
+            thread_mgr_ = mgr;
+            thread_mgr_->AddRef();
             ITfKeystrokeMgr* ks = nullptr;
             if (SUCCEEDED(mgr->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&ks))) && ks) {
                 ks->AdviseKeyEventSink(client_id_, this, TRUE);
@@ -61,6 +71,15 @@ public:
     }
 
     STDMETHODIMP Deactivate() override {
+        if (thread_mgr_ != nullptr && client_id_ != TF_CLIENTID_NULL) {
+            ITfKeystrokeMgr* ks = nullptr;
+            if (SUCCEEDED(thread_mgr_->QueryInterface(IID_ITfKeystrokeMgr, reinterpret_cast<void**>(&ks))) && ks) {
+                ks->UnadviseKeyEventSink(client_id_);
+                ks->Release();
+            }
+            thread_mgr_->Release();
+            thread_mgr_ = nullptr;
+        }
         client_id_ = TF_CLIENTID_NULL;
         return S_OK;
     }
@@ -114,5 +133,6 @@ public:
 private:
     std::atomic<ULONG> ref_count_;
     TfClientId client_id_;
+    ITfThreadMgr* thread_mgr_;
     VietImeWinHandle* handle_;
 };

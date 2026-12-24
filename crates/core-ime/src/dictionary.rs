@@ -37,17 +37,25 @@ impl BoundedDictionary {
 
     /// Approximate heap footprint per entry (key + value + BTree node overhead).
     const ENTRY_OVERHEAD: usize = 64;
+    /// Hard per-entry caps preventing `SendInput` / `CGEventTap` input-queue DoS from giant macros.
+    pub const MAX_KEY_CHARS: usize = 32;
+    pub const MAX_VALUE_CHARS: usize = 2048;
 
     /// Insert or replace a macro entry (sanitizes control bytes and normalizes lookup key).
     /// Fails cleanly if it would breach `max_bytes`.
     pub fn insert(&mut self, key: String, value: String) -> Result<(), DictError> {
-        let clean_key: String = key.chars().filter(|c| !c.is_control()).collect();
+        let clean_key: String = key
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(Self::MAX_KEY_CHARS)
+            .collect();
         if clean_key.is_empty() {
             return Err(DictError::EmptyKey);
         }
         let clean_val: String = value
             .chars()
             .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+            .take(Self::MAX_VALUE_CHARS)
             .collect();
         let new_cost = clean_key
             .len()

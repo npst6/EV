@@ -48,7 +48,9 @@ thread_local! {
 #[no_mangle]
 pub extern "C" fn ev_wasm_reset(method: u8, modern_tone: u8) {
     STATE.with(|cell| {
-        let mut st = cell.borrow_mut();
+        let Ok(mut st) = cell.try_borrow_mut() else {
+            return;
+        };
         st.engine.set_config(LayoutConfig {
             method: match method {
                 1 => InputMethod::Vni,
@@ -72,7 +74,9 @@ pub extern "C" fn ev_wasm_reset(method: u8, modern_tone: u8) {
 #[no_mangle]
 pub extern "C" fn ev_wasm_push_char(scalar: u32) -> usize {
     STATE.with(|cell| {
-        let mut st = cell.borrow_mut();
+        let Ok(mut st) = cell.try_borrow_mut() else {
+            return 0;
+        };
         let Some(ch) = char::from_u32(scalar) else {
             return 0;
         };
@@ -108,7 +112,9 @@ pub extern "C" fn ev_wasm_push_char(scalar: u32) -> usize {
 #[no_mangle]
 pub extern "C" fn ev_wasm_finalize_word() -> usize {
     STATE.with(|cell| {
-        let mut st = cell.borrow_mut();
+        let Ok(mut st) = cell.try_borrow_mut() else {
+            return 0;
+        };
         let seq = st.seq;
         st.seq = st.seq.saturating_add(1);
         let ev = InputEvent {
@@ -138,5 +144,8 @@ pub extern "C" fn ev_wasm_finalize_word() -> usize {
 
 #[no_mangle]
 pub extern "C" fn ev_wasm_out_ptr() -> *const u8 {
-    STATE.with(|cell| cell.borrow().out_buf.as_ptr())
+    STATE.with(|cell| {
+        cell.try_borrow()
+            .map_or(std::ptr::null(), |s| s.out_buf.as_ptr())
+    })
 }

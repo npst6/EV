@@ -148,7 +148,7 @@ def adversarial_shield_audit() -> tuple[list[tuple[str, bool, str]], list[str]]:
     check_contains("macOS Clipboard Privacy Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.TransientType", "Đánh dấu TransientType khi ghi Clipboard.")
     check_absent("Chromium ConcealedType Anti-Regression", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.ConcealedType", "Xóa ConcealedType để tránh Chromium chặn đọc clipboard.")
     check_contains("macOS Quiet Menu-Bar Startup", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "applicationShouldHandleReopen", "Giữ EV chạy gọn trên menu bar khi khởi động.")
-    check_contains("Windows Browser Remote Title Shield", "crates/adapter-win/src/win32_tray.rs", "GetWindowTextW", "Thêm lại GetWindowTextW để chặn đá nhau Chrome Remote trên Windows.")
+    check_contains("Windows Browser Remote Title Shield", "crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Thêm lại SendMessageTimeoutW (15ms SMTO_ABORTIFHUNG) để chặn đá nhau Chrome Remote trên Windows mà không treo hook.")
     check_contains("Windows Password Window Class Shield", "crates/adapter-win/src/win32_tray.rs", "GetClassNameW", "Thêm lại GetClassNameW để phát hiện ô mật khẩu trên Windows.")
     check_absent("Windows Installer Zero Unverified Fallback", "scripts/install-windows.ps1", "raw.githubusercontent.com", "Xóa nhánh tải không kiểm tra SHA-256 trong install-windows.ps1.")
     check_contains("Linux Remote Desktop Probe Shield", "packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Khôi phục detect_linux_remote_session trên Linux IBus.")

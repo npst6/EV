@@ -16,7 +16,7 @@ private struct EVMenuConfig: Codable {
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
     var wStandaloneUHorn: Bool = true
-    var fixAutocomplete: Bool = true
+    var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -45,7 +45,7 @@ private struct EVMenuConfig: Codable {
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
-        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? true
+        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -118,7 +118,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         var isNativeRemote: Bool = false
         var isLowPower: Bool = false
         var isMacBuiltinVnActive: Bool = false
-        var fixAutocomplete: Bool = true
+        var fixAutocomplete: Bool = false
+        var ctrlShiftResetGen: UInt64 = 0
     }
 
     private var statusItem: NSStatusItem?
@@ -154,7 +155,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var axObservedWindow: AXUIElement?
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
+    private var lastCtrlShiftResetGen: UInt64 = 0
+    private var ctrlShiftResetGen: UInt64 = 0
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
+    private var isCheckingUpdates: Bool = false
     private var isUpdating: Bool = false
     private var pendingUpdateTag: String = ""
     private static let macDmgName = "VnKey-macos-arm64.dmg"
@@ -532,7 +536,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             guard let self = self else { return }
-            self.pendingCtrlShiftToggle = false
+            self.ctrlShiftResetGen &+= 1
             self.syncFocus(bundleId: self.activeBundleId)
         }
         NotificationCenter.default.addObserver(
@@ -587,7 +591,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         isBrowserCached = isBrowserBundle(bundleId)
         isNativeRemoteCached = isNativeRemoteBundle(bundleId)
         isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
-        pendingCtrlShiftToggle = false
+        ctrlShiftResetGen &+= 1
         if switchedApp, !bundleId.isEmpty, let remembered = config.appInputStates[bundleId] {
             if config.vietnameseEnabled != remembered {
                 config.vietnameseEnabled = remembered
@@ -631,7 +635,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isNativeRemote: isNativeRemoteCached,
             isLowPower: isLowPowerCached,
             isMacBuiltinVnActive: isMacBuiltinVnCached,
-            fixAutocomplete: config.fixAutocomplete
+            fixAutocomplete: config.fixAutocomplete,
+            ctrlShiftResetGen: ctrlShiftResetGen
         )
         tapStateLock.lock()
         tapState = snap
@@ -900,6 +905,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleCGEventInner(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
         let snap = readTapState()
+        if snap.ctrlShiftResetGen != lastCtrlShiftResetGen {
+            lastCtrlShiftResetGen = snap.ctrlShiftResetGen
+            pendingCtrlShiftToggle = false
+        }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -1235,9 +1244,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
             // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar & AXWebArea AXURL
             var queue: [AXUIElement] = [winElem]
+            var head = 0
             var visited = 0
-            while !queue.isEmpty && visited < 160 {
-                let cur = queue.removeFirst()
+            while head < queue.count && visited < 160 {
+                let cur = queue[head]
+                head += 1
                 visited += 1
                 let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
                 if role == "AXWebArea" {
@@ -1414,6 +1425,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func checkForUpdates(silent: Bool) {
+        guard !isCheckingUpdates && !isUpdating else { return }
+        isCheckingUpdates = true
         let lang = config.uiLanguage
         if !silent {
             prefsWindow?.setUpdateStatus(
@@ -1442,8 +1455,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tagName = json["tag_name"] as? String else {
-                if !silent {
-                    DispatchQueue.main.async {
+                DispatchQueue.main.async {
+                    self.isCheckingUpdates = false
+                    if !silent {
                         self.prefsWindow?.setUpdateStatus(
                             EVL10n.t(curLang, vi: "Không kết nối được GitHub Releases", en: "Could not reach GitHub Releases"),
                             isBusy: false,
@@ -1460,6 +1474,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let hasDmg = assets.contains { ($0["name"] as? String) == Self.macDmgName }
 
             DispatchQueue.main.async {
+                self.isCheckingUpdates = false
                 if hasDmg && self.isNewerVersion(tagName, than: currentVer) {
                     self.pendingUpdateTag = tagName
                     self.rebuildMenu()
@@ -1486,7 +1501,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func panicResetAll() {
-        pendingCtrlShiftToggle = false
+        ctrlShiftResetGen &+= 1
+        publishTapState()
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
     }
 
@@ -1530,10 +1546,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             )
             return
         }
-        // Strict semver tag validation (`vX.Y.Z`) prevents URL/shell injection and pins the installer
-        // to the exact released tag instead of mutable `main`.
-        let validTag = tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
-        let ref = validTag ? tagName : "main"
+        // Strict semver tag validation (`vX.Y.Z`) prevents URL/shell injection and REFUSES
+        // falling back to mutable `main`.
+        guard tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else {
+            return
+        }
+        let ref = tagName
         isUpdating = true
         rebuildMenu()
         let lang = config.uiLanguage
@@ -1542,7 +1560,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isBusy: true,
             color: .systemBlue
         )
-        // Detach installer via `nohup` into its own session so `pkill EV` inside `install-macos.sh`
+        // Detach installer via `nohup` into its own session so `pkill VnKey` inside `install-macos.sh`
         // cannot terminate the updater mid-copy.
         let script = """
         TMP="$(mktemp /tmp/ev-update.XXXXXX.sh)" && \
@@ -1555,17 +1573,22 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         proc.terminationHandler = { [weak self] p in
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                self.isUpdating = false
                 let curLang = self.config.uiLanguage
                 if p.terminationStatus == 0 {
                     self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "✓ Đã cập nhật EV thành công", en: "✓ EV updated successfully"),
-                        isBusy: false,
-                        color: .systemGreen
+                        EVL10n.t(curLang, vi: "Đang cài đặt bản mới, VnKey sẽ tự khởi động lại…", en: "Installing update, VnKey will relaunch…"),
+                        isBusy: true,
+                        color: .systemBlue
                     )
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
+                        self?.isUpdating = false
+                        self?.rebuildMenu()
+                    }
                 } else {
+                    self.isUpdating = false
+                    self.rebuildMenu()
                     self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "⚠ Lỗi tải hoặc sai SHA-256 (bản cũ vẫn an toàn)", en: "⚠ Download or SHA-256 error (current version safe)"),
+                        EVL10n.t(curLang, vi: "⚠ Lỗi tải trình cập nhật (bản cũ vẫn an toàn)", en: "⚠ Failed to download updater (current version safe)"),
                         isBusy: false,
                         color: .systemOrange
                     )

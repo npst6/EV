@@ -48,7 +48,7 @@ impl Default for EvRuntimeConfig {
             vietnamese_enabled: true,
             macro_enabled: true,
             auto_update: true,
-            fix_autocomplete: true,
+            fix_autocomplete: false,
             toggle_hotkey: ToggleHotkey::AltZ,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
@@ -537,31 +537,64 @@ pub fn serialize_config(cfg: &EvRuntimeConfig, existing_raw: Option<&str>) -> St
     format!("{{\n{}\n}}\n", body.join(",\n"))
 }
 
-/// Atomically save `cfg` to `path`: keep a `.bak` of the previous file, write `.tmp`, flush to disk,
-/// then rename over the original (a crash mid-write can never leave a truncated `config.json`).
+/// Atomically save `cfg` to `path`: keep an atomic `.bak` of the previous file, write to a
+/// unique per-PID/sequence `.tmp` file (prevents cross-thread/cross-process `.tmp` collisions),
+/// flush to disk, and rename with transient-lock retry for Windows antivirus/concurrent reads.
 pub fn save_config_atomic(path: &Path, cfg: &EvRuntimeConfig) -> std::io::Result<()> {
     use std::io::Write;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let existing = std::fs::read_to_string(path).ok();
     let json = serialize_config(cfg, existing.as_deref());
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+
     if let Some(prev) = existing.as_deref() {
         if prev.trim_start_matches('\u{feff}').trim().starts_with('{') {
             let mut bak = path.as_os_str().to_os_string();
             bak.push(".bak");
-            let _ = std::fs::write(std::path::PathBuf::from(bak), prev.as_bytes());
+            let bak = std::path::PathBuf::from(bak);
+            let mut bak_tmp = path.as_os_str().to_os_string();
+            bak_tmp.push(format!(".{pid}.{seq}.bak.tmp"));
+            let bak_tmp = std::path::PathBuf::from(bak_tmp);
+            if let Ok(mut bf) = std::fs::File::create(&bak_tmp) {
+                if bf.write_all(prev.as_bytes()).is_ok() && bf.sync_all().is_ok() {
+                    drop(bf);
+                    let _ = std::fs::rename(&bak_tmp, &bak);
+                } else {
+                    drop(bf);
+                    let _ = std::fs::remove_file(&bak_tmp);
+                }
+            }
         }
     }
+
     let mut tmp = path.as_os_str().to_os_string();
-    tmp.push(".tmp");
+    tmp.push(format!(".{pid}.{seq}.tmp"));
     let tmp = std::path::PathBuf::from(tmp);
     {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(json.as_bytes())?;
         f.sync_all()?;
     }
-    std::fs::rename(&tmp, path)
+    let mut last_err = None;
+    for attempt in 0..4 {
+        match std::fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_millis(12));
+                }
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&tmp);
+    Err(last_err.unwrap_or_else(|| std::io::Error::other("rename failed")))
 }
 
 /// Parse a strict `vX.Y.Z` / `X.Y.Z` release tag (rejects anything else, so tags are safe to embed

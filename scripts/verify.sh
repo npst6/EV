@@ -112,7 +112,7 @@ checks = [
     ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
     ("packaging/android/EVInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
     ("packaging/android/EVInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
-    ("crates/adapter-win/src/win32_tray.rs", "GetWindowTextW", "Windows browser Remote Desktop title guard"),
+    ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
     ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),

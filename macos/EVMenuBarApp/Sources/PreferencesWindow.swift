@@ -520,7 +520,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         detail.addSubview(header)
 
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.8"
-        let footerLbl = NSTextField(labelWithString: "VnKey v\(ver) · 100% Offline · 197.394 từ")
+        let footerLbl = NSTextField(labelWithString: "VnKey v\(ver) · Gõ phím 100% Offline · 197.394 từ")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.alignment = .center

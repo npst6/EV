@@ -1146,11 +1146,12 @@ mod win32_ui {
 
     unsafe fn toggle_row(parent: *mut c_void, y: i32, h: i32, id: usize) {
         let font = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
+        let label = toggle_meta(id).map_or("", |(_, title, _, _)| title);
         let _ = add(
             parent,
             &Ctl {
                 cls: "BUTTON",
-                text: "",
+                text: label,
                 style: BS_OWNERDRAW | WS_TABSTOP,
                 rect: (26, y, 576, h),
                 id,
@@ -1386,17 +1387,17 @@ mod win32_ui {
         );
 
         // Top-right Floating Capsule Tab Bar (4 synchronized tabs inside x=272..608, y=14..48)
-        for (id, x, w) in [
-            (IDC_TAB_BASIC, 275, 78),
-            (IDC_TAB_MACRO, 355, 76),
-            (IDC_TAB_APPS, 433, 86),
-            (IDC_TAB_SYS, 521, 84),
+        for (id, label, x, w) in [
+            (IDC_TAB_BASIC, "Cơ bản", 275, 78),
+            (IDC_TAB_MACRO, "Gõ tắt", 355, 76),
+            (IDC_TAB_APPS, "Ứng dụng", 433, 86),
+            (IDC_TAB_SYS, "Hệ thống", 521, 84),
         ] {
             let _ = add(
                 hwnd,
                 &Ctl {
                     cls: "BUTTON",
-                    text: "",
+                    text: label,
                     style: BS_OWNERDRAW | WS_TABSTOP,
                     rect: (x, 17, w, 28),
                     id,
@@ -1601,7 +1602,7 @@ mod win32_ui {
 
         // --- Delicate centered macOS-style footer ---
         let ver_text = format!(
-            "VnKey v{} · 100% Offline · 197.394 từ",
+            "VnKey v{} · Gõ phím 100% Offline · 197.394 từ",
             env!("CARGO_PKG_VERSION")
         );
         let _ = add(
@@ -2416,6 +2417,7 @@ mod win32_ui {
                 0
             }
             WM_DESTROY => {
+                HOVER_ID.store(0, Ordering::Relaxed);
                 SETTINGS_HWND.store(0, Ordering::Relaxed);
                 0
             }

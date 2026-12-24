@@ -51,13 +51,17 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     }
 
     // 2. camelCase or unconsumed digits mixed into identifier (e.g., `useState`, `v2test`, `http2`).
-    // Check `rendered` for digits so valid VNI tone/diacritic digits (`vie6t5` -> `việt`) are not false-restored.
-    let mut saw_lower = false;
-    for ch in raw_ascii.chars() {
-        if ch.is_ascii_lowercase() {
-            saw_lower = true;
-        } else if ch.is_ascii_uppercase() && saw_lower {
-            return true;
+    // Never false-trigger camelCase on valid Vietnamese syllables or 2-letter diacritics (`dD`->`đ`, `dDi`->`đi`, `aA`->`â`).
+    if (raw_ascii.len() >= 3 || rendered.chars().count() >= 2)
+        && !is_valid_vietnamese_syllable(rendered)
+    {
+        let mut saw_lower = false;
+        for ch in raw_ascii.chars() {
+            if ch.is_ascii_lowercase() {
+                saw_lower = true;
+            } else if ch.is_ascii_uppercase() && saw_lower {
+                return true;
+            }
         }
     }
     if rendered.chars().any(|c| c.is_ascii_digit()) && rendered.chars().any(is_vn_alpha) {
