@@ -729,7 +729,7 @@ mod win32_impl {
                                                 unsafe {
                                                     let _ = PostMessageW(
                                                         hwnd_raw as *mut c_void,
-                                                        WM_COMMAND as u32,
+                                                        WM_COMMAND,
                                                         IDM_RELOAD,
                                                         0,
                                                     );
