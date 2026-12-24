@@ -64,3 +64,17 @@ Chỉ học ý tưởng, không chép mã (khác giấy phép). Mỗi mục ch�
 | Ký số, công chứng bản cài | Chưa làm | Cần tài khoản nhà phát triển trả phí của chủ dự án |
 | Tự cập nhật: hỏi trước khi cài, kiểm chữ ký | Chờ chủ dự án quyết | Đổi hành vi mặc định (đang cập nhật im lặng) |
 | Bản điện thoại | Chưa kiểm chứng | Ưu tiên sau khi máy tính ổn định |
+
+## Còn tồn sau lượt đối chiếu tiêu chuẩn (25/12/2026)
+
+Lượt này không phủ mọi mục; mục X (Linux, di động) và ma trận ứng dụng A01-A14 chưa soi.
+
+| Mức | Việc | Vì sao chưa làm |
+|---|---|---|
+| P0 | Ô mật khẩu trong trình duyệt, WPF, UWP không được nhận ra (Windows); ô mật khẩu tự vẽ (Mac) | Cần UIA/AX chạy ngoài hook và máy thật |
+| P0 | Bản cập nhật chỉ so SHA-256 lấy cùng nơi với bộ cài; Mac tự cài im lặng | Cần khóa ký riêng và chủ dự án quyết đổi hành vi |
+| P1 | SafeCommit mất phần đang gõ khi click hoặc đổi cửa sổ (chế độ tùy chọn) | Cần thiết kế lại thời điểm gửi |
+| P1 | Hook chung luồng với cửa sổ cài đặt, ghi tệp, chuyển mã | Đổi kiến trúc luồng |
+| P1 | Không nhận ra cửa sổ quyền cao (UIPI) | Cần máy Windows |
+| P2 | DLL cạnh tệp chạy ở bản zip; cầu chì chống lặp crash; khóa phiên bản khi build phát hành; xóa trắng bản tạm trong RAM; khóa cho danh sách tiêu đề remote (Mac) | Chưa làm |
+| P2 | tineegs; từ Anh trùng âm Việt (war, of, if, reset) | Nhập nhằng, đổi là phá người gõ tiếng Việt |

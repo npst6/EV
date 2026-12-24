@@ -51,6 +51,10 @@ mod win32_impl {
     const WH_KEYBOARD_LL: i32 = 13;
     const VK_LWIN: i32 = 0x5B;
     const VK_RWIN: i32 = 0x5C;
+    const WM_GETTEXT: u32 = 0x000D;
+    const SMTO_BLOCK: u32 = 0x0001;
+    const SMTO_ABORTIFHUNG: u32 = 0x0002;
+    const VK_RMENU: i32 = 0xA5;
     const WH_MOUSE_LL: i32 = 14;
     const WM_KEYDOWN: usize = 0x0100;
     const WM_KEYUP: usize = 0x0101;
@@ -66,9 +70,6 @@ mod win32_impl {
     const WM_QUERYENDSESSION: u32 = 0x0011;
     const WM_ENDSESSION: u32 = 0x0016;
     const WM_POWERBROADCAST: u32 = 0x0218;
-    const WM_GETTEXT: u32 = 0x000D;
-    const SMTO_BLOCK: u32 = 0x0001;
-    const SMTO_ABORTIFHUNG: u32 = 0x0002;
     const WM_RBUTTONUP: usize = 0x0205;
     const WM_LBUTTONUP: usize = 0x0202;
 
@@ -377,6 +378,12 @@ mod win32_impl {
             lpdw_result: *mut usize,
         ) -> isize;
         fn GetForegroundWindow() -> *mut c_void;
+        fn ChangeWindowMessageFilterEx(
+            h_wnd: *mut c_void,
+            message: u32,
+            action: u32,
+            p_change: *mut c_void,
+        ) -> i32;
         fn GetLastInputInfo(plii: *mut LASTINPUTINFO) -> i32;
         fn SetTimer(
             h_wnd: *mut c_void,
@@ -475,7 +482,6 @@ mod win32_impl {
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
         last_fg_hwnd: u64,
-        last_fg_hkl: *mut c_void,
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
@@ -1064,8 +1070,10 @@ mod win32_impl {
                     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
                     $b='https://github.com/npst6/VnKey/releases/download/{tag}';\
                     $g=[guid]::NewGuid().ToString('N');\
+                    $d=Join-Path $env:ProgramFiles \"EnVi\\updates\\$g\";\
+                    try {{ New-Item -ItemType Directory -Force -Path $d | Out-Null }} catch {{\
                     $d=Join-Path $env:LOCALAPPDATA \"EnVi\\updates\\$g\";\
-                    New-Item -ItemType Directory -Force -Path $d | Out-Null;\
+                    New-Item -ItemType Directory -Force -Path $d | Out-Null }};\
                     $exe=Join-Path $d 'EnVi-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/EnVi-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 20;\
@@ -1789,13 +1797,6 @@ mod win32_impl {
                 let hwnd_changed = fg_id != st.last_fg_hwnd;
                 if hwnd_changed {
                     st.last_fg_hwnd = fg_id;
-                    let mut fg_pid: u32 = 0;
-                    let fg_tid = if fg.is_null() {
-                        0
-                    } else {
-                        unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
-                    };
-                    st.last_fg_hkl = unsafe { GetKeyboardLayout(fg_tid) };
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
                         let enabled = ev_runtime::vietnamese_for_app(
@@ -1891,7 +1892,8 @@ mod win32_impl {
                             uni_buf.as_mut_ptr(),
                             4,
                             0x0000_0004,
-                            st.last_fg_hkl,
+                            // Win+Space đổi layout mà không đổi cửa sổ: phải hỏi lại mỗi phím.
+                            GetKeyboardLayout(GetWindowThreadProcessId(fg, ptr::null_mut())),
                         );
                         if n == 1 {
                             char::from_u32(u32::from(uni_buf[0]))
@@ -1926,6 +1928,13 @@ mod win32_impl {
                     st.session.reset_word();
                     return false;
                 }
+
+                // AltGr = Ctrl + Alt phải: nếu ra chữ ngoài ASCII thì đang gõ chữ, không phải phím tắt.
+                let altgr_text = ctrl
+                    && alt
+                    && unsafe { GetAsyncKeyState(VK_RMENU) } < 0
+                    && uni_char.is_some_and(|c| !c.is_ascii() && !c.is_control());
+                let (ctrl, alt) = (ctrl && !altgr_text, alt && !altgr_text);
 
                 let ev = WinKeyEvent {
                     scan_code: kb.scan_code as u16,
@@ -2090,6 +2099,8 @@ mod win32_impl {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
                         let before = st.vietnamese_enabled;
+                        // Win+L, UAC: KEYUP rơi vào màn hình bảo mật, không để phím bị coi là đang giữ.
+                        st.key_is_down = [false; 256];
                         adopt_foreground_app(st);
                         if st.vietnamese_enabled != before {
                             update_tray_tip(st);
@@ -2441,6 +2452,10 @@ mod win32_impl {
             enable_dpi_awareness();
             let mutex_name = to_wide_null("Local\\VnKey_IME_SINGLE_INSTANCE");
             let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
+            // NULL = bản quyền cao đang giữ mutex (bị từ chối truy cập): không cài thêm bộ hook.
+            if mutex.is_null() {
+                return;
+            }
             if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
                 let class_name = to_wide_null("EVTrayWindowClass");
                 let existing = FindWindowW(class_name.as_ptr(), ptr::null());
@@ -2486,6 +2501,13 @@ mod win32_impl {
             if hwnd.is_null() {
                 return;
             }
+            // Chạy quyền cao thì UIPI chặn TaskbarCreated của Explorer; 1 = MSGFLT_ALLOW.
+            ChangeWindowMessageFilterEx(
+                hwnd,
+                TASKBAR_CREATED_MSG.load(Ordering::Relaxed),
+                1,
+                ptr::null_mut(),
+            );
 
             let mut fallback_icon: *mut c_void = ptr::null_mut();
             let sm_cx = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
@@ -2552,7 +2574,6 @@ mod win32_impl {
                     hicon_v,
                     hicon_e,
                     last_fg_hwnd: 0,
-                    last_fg_hkl: ptr::null_mut(),
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),

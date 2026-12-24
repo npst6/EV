@@ -298,6 +298,10 @@ pub fn load_config_with_backup(config_path: &Path) -> EvRuntimeConfig {
     candidates.push(std::path::PathBuf::from(bak));
 
     for path in candidates {
+        // Cấu hình thật chỉ vài KB: tệp quá 1 MB là hỏng hoặc bị phá, không đọc vào bộ nhớ.
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_048_576) {
+            continue;
+        }
         if let Ok(raw) = std::fs::read_to_string(&path) {
             let trimmed = raw.trim_start_matches('\u{feff}').trim();
             if trimmed.starts_with('{') && trimmed.ends_with('}') {
@@ -1074,6 +1078,21 @@ mod tests {
         // Bộ đếm tick quay vòng sau 49 ngày.
         assert!(hook_looks_dead(5_000, u32::MAX - 100));
         assert!(!hook_looks_dead(100, u32::MAX - 100));
+    }
+
+    #[test]
+    fn oversized_config_is_ignored() {
+        // Tệp cấu hình phình bất thường không được đọc trọn vào bộ nhớ.
+        let dir = std::env::temp_dir().join(format!("ev-big-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).ok();
+        let path = dir.join("config.json");
+        let big = format!(
+            "{{\"vietnameseEnabled\":false,\"pad\":\"{}\"}}",
+            "x".repeat(2_000_000)
+        );
+        assert!(std::fs::write(&path, big).is_ok());
+        assert!(load_config_with_backup(&path).vietnamese_enabled);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

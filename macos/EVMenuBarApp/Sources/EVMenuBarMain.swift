@@ -835,6 +835,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startEventTap(promptIfUntrusted: Bool) {
+        // Áp thời hạn AX cho mọi phần tử: trình duyệt đơ không được treo menu khi đọc tiêu đề.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.05)
         if promptIfUntrusted {
             if !AXIsProcessTrusted() {
                 let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -897,7 +899,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         watchdogTimer?.invalidate()
         let wd = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
-            if !CGEvent.tapIsEnabled(tap: tap) {
+            if !CGEvent.tapIsEnabled(tap: tap), AXIsProcessTrusted() {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
@@ -920,9 +922,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             pendingCtrlShiftToggle = false
         }
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-            if let tap = eventTap {
+            // Quyền Trợ năng bị thu hồi mà vẫn bật lại tap thì bàn phím có thể kẹt.
+            if let tap = eventTap, AXIsProcessTrusted() {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
+            // Ctrl+Shift dở dang lúc tap bị tắt không được lật chế độ về sau.
+            pendingCtrlShiftToggle = false
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }

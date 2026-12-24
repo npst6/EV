@@ -170,6 +170,8 @@ pub struct WinSession<P: WinOsProbe = WinHostStubProbe> {
     active_hwnd: u64,
     tsf_available: bool,
     next_seq: u64,
+    /// Focus có thể vừa sang ô khác (Tab, Enter, Esc, click): kiểm ô mật khẩu ở phím kế tiếp.
+    recheck_secure: bool,
 }
 
 impl WinSession<WinHostStubProbe> {
@@ -189,6 +191,7 @@ impl<P: WinOsProbe> WinSession<P> {
             active_hwnd: 0,
             tsf_available: true,
             next_seq: 1,
+            recheck_secure: false,
         }
     }
 
@@ -204,6 +207,7 @@ impl<P: WinOsProbe> WinSession<P> {
 
     /// Reset the active composing word buffer (e.g. on mouse click or navigation keys).
     pub fn reset_word(&mut self) {
+        self.recheck_secure = true;
         self.engine.reset_word();
     }
 
@@ -263,7 +267,9 @@ impl<P: WinOsProbe> WinSession<P> {
         // Re-check password control only when focus could have moved (Tab / Enter / Escape),
         // avoiding 4 Win32 syscalls (`GetGUIThreadInfo`, `GetClassNameW`, `GetWindowLongW`) on
         // every regular letter keystroke.
-        if matches!(ev.virtual_key, VK_TAB | VK_RETURN | VK_ESCAPE) {
+        // Lúc chính phím Tab / Enter / Esc tới, focus còn ở ô cũ nên phải kiểm thêm ở phím sau.
+        let moves_focus = matches!(ev.virtual_key, VK_TAB | VK_RETURN | VK_ESCAPE);
+        if std::mem::replace(&mut self.recheck_secure, moves_focus) || moves_focus {
             self.focus.is_secure_input = self
                 .probe
                 .is_password_control(self.active_hwnd, &self.focus.class_name);

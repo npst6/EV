@@ -7,9 +7,10 @@ set -euo pipefail
 echo "==> Stopping EnVi..."
 pkill -x EnVi 2>/dev/null || true
 pkill -x EV 2>/dev/null || true
+pkill -x VnKey 2>/dev/null || true
 
 echo "==> Removing LaunchAgents..."
-for lbl in "io.github.npst6.EnVi.plist" "io.github.npst6.EV.plist" "io.github.npst6.ev.plist"; do
+for lbl in "io.github.npst6.VnKey.plist" "io.github.npst6.vnkey.plist" "io.github.npst6.EnVi.plist" "io.github.npst6.EV.plist" "io.github.npst6.ev.plist"; do
     PLIST="$HOME/Library/LaunchAgents/$lbl"
     if [ -f "$PLIST" ]; then
         launchctl bootout "gui/$(id -u)" "$PLIST" 2>/dev/null || true
@@ -18,7 +19,11 @@ for lbl in "io.github.npst6.EnVi.plist" "io.github.npst6.EV.plist" "io.github.np
 done
 
 echo "==> Removing /Applications/EnVi.app..."
-rm -rf "/Applications/EnVi.app" "/Applications/EnVi.app.prev" "/Applications/EV.app"
+rm -rf "/Applications/EnVi.app" "/Applications/EnVi.app.prev" "/Applications/EV.app" "/Applications/VnKey.app"
+
+# Gỡ luôn quyền đã cấp, không để mục "ma" trong Cài đặt hệ thống.
+tccutil reset Accessibility io.github.npst6.EV >/dev/null 2>&1 || true
+tccutil reset ListenEvent io.github.npst6.EV >/dev/null 2>&1 || true
 
 if [ "${1:-}" = "--purge-config" ]; then
     echo "==> Purging user configuration..."
