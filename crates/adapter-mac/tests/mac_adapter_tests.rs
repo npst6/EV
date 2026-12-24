@@ -110,7 +110,10 @@ fn imk_session_respects_secure_event_input_and_focus_epoch_reset() {
 #[test]
 fn imk_session_auto_switches_remote_desktop_to_safe_commit_and_handles_hotkeys() {
     assert!(is_remote_desktop_bundle("com.microsoft.rdc.macos"));
+    assert!(is_remote_desktop_bundle("com.carriez.rustdesk"));
     assert!(is_remote_desktop_bundle("com.carriez.flutter_hbb"));
+    assert!(is_remote_desktop_bundle("com.philandro.anydesk"));
+    assert!(is_remote_desktop_bundle("com.custom.RemoteDesktopClient"));
     assert!(!is_remote_desktop_bundle("com.apple.TextEdit"));
 
     let secure = Arc::new(AtomicBool::new(false));

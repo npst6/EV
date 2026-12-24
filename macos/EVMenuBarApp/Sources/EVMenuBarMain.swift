@@ -94,8 +94,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isRemoteBrowserCached: Bool = false
     private var axObserver: AXObserver?
     private var axObservedPid: pid_t = 0
+    private var axObservedWindow: AXUIElement?
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
+    private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Single-instance guard: never allow two CGEventTap hooks to run simultaneously.
@@ -302,11 +304,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self, let h = self.handle else { return }
             // Fast path (<1us): only reset composing word in Rust engine on mouse click;
-            // NEVER run synchronous Accessibility IPC (AXUIElement) on every click!
+            // NEVER run synchronous Accessibility IPC on main thread!
             self.activeBundleId.withCString { bPtr in
                 "MouseClick".withCString { cPtr in
                     _ = vietime_mac_focus_changed(h, bPtr, cPtr)
                 }
+            }
+            // If frontmost app is a browser (e.g. clicking a Chrome Remote Desktop tab), refresh cache off-main-thread
+            if self.isBrowserBundle(self.activeBundleId) {
+                self.refreshRemoteBrowserAsync()
             }
         }
     }
@@ -332,39 +338,92 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func isBrowserBundle(_ bundleId: String) -> Bool {
+        let lower = bundleId.lowercased()
+        let exact = [
+            "com.google.chrome",
+            "com.google.chrome.canary",
+            "com.apple.safari",
+            "company.thebrowser.browser",
+            "com.brave.browser",
+            "com.microsoft.edgemac",
+            "org.mozilla.firefox",
+            "com.operasoftware.opera",
+            "com.vivaldi.vivaldi",
+        ]
+        if exact.contains(lower) {
+            return true
+        }
+        // Catch Chrome/Brave/Edge installed Web Apps / PWAs (e.g. Chrome Remote Desktop PWA: com.google.Chrome.app.*)
+        return lower.hasPrefix("com.google.chrome.app.")
+            || lower.hasPrefix("com.brave.browser.app.")
+            || lower.hasPrefix("com.microsoft.edgemac.app.")
+    }
+
+    private func refreshRemoteBrowserAsync() {
+        let bundle = activeBundleId
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        guard pid > 0, isBrowserBundle(bundle) else {
+            isRemoteBrowserCached = false
+            return
+        }
+        remoteCheckQueue.async { [weak self] in
+            guard let self = self else { return }
+            let isRemote = self.queryBrowserRemoteTab(pid: pid)
+            DispatchQueue.main.async {
+                if self.activeBundleId == bundle {
+                    self.isRemoteBrowserCached = isRemote
+                }
+            }
+        }
+    }
+
     private func detachBrowserTitleObserver() {
         if let obs = axObserver {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
             axObserver = nil
             axObservedPid = 0
+            axObservedWindow = nil
         }
     }
 
+    private func attachWindowTitleNotification(obs: AXObserver, pid: pid_t) {
+        let appElem = AXUIElementCreateApplication(pid)
+        var winObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+              let winElem = winObj else {
+            return
+        }
+        let axWin = winElem as! AXUIElement
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        if let prevWin = axObservedWindow {
+            AXObserverRemoveNotification(obs, prevWin, kAXTitleChangedNotification as CFString)
+        }
+        AXObserverAddNotification(obs, axWin, kAXTitleChangedNotification as CFString, refcon)
+        axObservedWindow = axWin
+    }
+
     private func attachBrowserTitleObserverIfNeeded(bundleId: String) {
-        let browsers = [
-            "com.google.Chrome",
-            "com.apple.Safari",
-            "company.thebrowser.Browser",
-            "com.brave.Browser",
-            "com.microsoft.edgemac",
-            "org.mozilla.firefox",
-        ]
         guard AXIsProcessTrusted(),
-              browsers.contains(where: { $0.caseInsensitiveCompare(bundleId) == .orderedSame }),
+              isBrowserBundle(bundleId),
               let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
             detachBrowserTitleObserver()
             return
         }
-        if axObservedPid == pid && axObserver != nil {
+        if axObservedPid == pid, let obs = axObserver {
+            attachWindowTitleNotification(obs: obs, pid: pid)
             return
         }
         detachBrowserTitleObserver()
 
         var observer: AXObserver?
-        let cb: AXObserverCallback = { _, _, _, refcon in
+        let cb: AXObserverCallback = { obs, _, notification, refcon in
             guard let refcon = refcon else { return }
             let delegate = Unmanaged<EVMenuBarAppDelegate>.fromOpaque(refcon).takeUnretainedValue()
-            delegate.isRemoteBrowserCached = delegate.isBrowserRemoteTabActive()
+            if (notification as String) == (kAXFocusedWindowChangedNotification as String) {
+                delegate.attachWindowTitleNotification(obs: obs, pid: delegate.axObservedPid)
+            }
+            delegate.refreshRemoteBrowserAsync()
         }
         guard AXObserverCreate(pid, cb, &observer) == .success, let obs = observer else {
             return
@@ -373,6 +432,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         AXObserverAddNotification(obs, appElem, kAXTitleChangedNotification as CFString, refcon)
         AXObserverAddNotification(obs, appElem, kAXFocusedWindowChangedNotification as CFString, refcon)
+        attachWindowTitleNotification(obs: obs, pid: pid)
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
         self.axObserver = obs
         self.axObservedPid = pid
@@ -495,7 +555,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if config.bypassApps.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }) {
             return Unmanaged.passUnretained(event)
         }
-        // Auto-detect browser-based Remote Desktop tabs (cached on focus change — zero IPC in CGEventTap!)
+        // Refresh cached remote-tab state when user switches browser tabs via keyboard (Cmd+1..9, Ctrl+Tab, Cmd+Option+Arrows)
+        if isBrowserBundle(activeBundleId) && (isCmd || isCtrl) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+                self?.refreshRemoteBrowserAsync()
+            }
+        }
+        // Auto-detect browser-based Remote Desktop tabs (cached — zero IPC in CGEventTap!)
         if config.remoteMode == 0 && isRemoteBrowserCached {
             return Unmanaged.passUnretained(event)
         }
@@ -542,18 +608,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func isBrowserRemoteTabActive() -> Bool {
-        let browsers = [
-            "com.google.Chrome",
-            "com.apple.Safari",
-            "company.thebrowser.Browser",
-            "com.brave.Browser",
-            "com.microsoft.edgemac",
-            "org.mozilla.firefox",
-        ]
-        guard browsers.contains(where: { $0.caseInsensitiveCompare(activeBundleId) == .orderedSame }),
+        guard isBrowserBundle(activeBundleId),
               let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
             return false
         }
+        return queryBrowserRemoteTab(pid: pid)
+    }
+
+    private func queryBrowserRemoteTab(pid: pid_t) -> Bool {
         let appElem = AXUIElementCreateApplication(pid)
         var winObj: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
@@ -566,16 +628,29 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return false
         }
         let lower = title.lowercased()
-        return lower.contains("chrome remote desktop")
-            || lower.contains("remotedesktop.google")
-            || lower.contains("novnc")
-            || lower.contains("guacamole")
-            || lower.contains("parsec")
-            || lower.contains("rustdesk")
-            || lower.contains("citrix")
-            || lower.contains("splashtop")
-            || lower.contains("zoho assist")
-            || lower.contains("workspaces")
+        let remoteMarkers = [
+            "chrome remote desktop",
+            "máy tính từ xa của chrome",
+            "máy tính từ xa",
+            "remote desktop",
+            "remotedesktop.google",
+            "remotedesktop",
+            "novnc",
+            "guacamole",
+            "parsec",
+            "rustdesk",
+            "anydesk",
+            "teamviewer",
+            "citrix",
+            "splashtop",
+            "zoho assist",
+            "workspaces",
+            "meshcentral",
+            "pikvm",
+            "tinypilot",
+            "kasm",
+        ]
+        return remoteMarkers.contains { lower.contains($0) }
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {

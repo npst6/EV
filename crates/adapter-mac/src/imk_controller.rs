@@ -42,10 +42,12 @@ pub const NS_MOD_OPTION: u64 = 1 << 19;
 pub const NS_MOD_COMMAND: u64 = 1 << 20;
 
 /// Known macOS remote-desktop / VM / screen-share client bundle IDs.
-const REMOTE_DESKTOP_BUNDLES: [&str; 22] = [
+const REMOTE_DESKTOP_BUNDLES: [&str; 24] = [
     "com.microsoft.rdc.macos",
     "com.microsoft.rdc.osx",
     "com.microsoft.rdc.mac",
+    "com.microsoft.rdc.macos.beta",
+    "com.carriez.rustdesk",
     "com.carriez.flutter_hbb",
     "com.rustdesk.RustDesk",
     "com.philandro.anydesk",
@@ -67,12 +69,38 @@ const REMOTE_DESKTOP_BUNDLES: [&str; 22] = [
     "com.oray.sunlogin.macclient",
 ];
 
+/// Substring keywords catching renamed/regional/PWA remote-desktop bundle IDs (e.g. `com.carriez.rustdesk`).
+const REMOTE_DESKTOP_BUNDLE_KEYWORDS: [&str; 15] = [
+    "rustdesk",
+    "anydesk",
+    "teamviewer",
+    "remotedesktop",
+    "screensharing",
+    "vncviewer",
+    "tigervnc",
+    "realvnc",
+    "parsec",
+    "splashtop",
+    "nomachine",
+    "moonlight",
+    "ultraviewer",
+    "todesk",
+    "sunlogin",
+];
+
 /// Returns `true` if `bundle_id` belongs to a known remote desktop / VM / screen-share client.
 #[must_use]
 pub fn is_remote_desktop_bundle(bundle_id: &str) -> bool {
-    REMOTE_DESKTOP_BUNDLES
+    if REMOTE_DESKTOP_BUNDLES
         .iter()
         .any(|known| bundle_id.eq_ignore_ascii_case(known))
+    {
+        return true;
+    }
+    let lower = bundle_id.to_ascii_lowercase();
+    REMOTE_DESKTOP_BUNDLE_KEYWORDS
+        .iter()
+        .any(|kw| lower.contains(kw))
 }
 
 /// Normalized macOS keystroke passed from `IMKInputController::handleEvent(_:client:)`.
