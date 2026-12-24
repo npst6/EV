@@ -55,7 +55,7 @@ final class EVOnboardingViewController: UIViewController {
     }
 
     @objc private func checkUpdates() {
-        guard let url = URL(string: "https://api.github.com/repos/npst6/EV/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/npst6/VnKey/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.setValue("EV-iOS-Updater", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in

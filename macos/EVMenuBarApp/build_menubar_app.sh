@@ -3,7 +3,7 @@ set -euo pipefail
 
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
-APP_DIR="$ROOT_DIR/dist/EV.app"
+APP_DIR="$ROOT_DIR/dist/VnKey.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 
@@ -26,7 +26,7 @@ swift "$ROOT_DIR/macos/EVMenuBarApp/generate_icons.swift" "$ICONSET_TMP"
 iconutil -c icns "$ICONSET_TMP" -o "$CONTENTS_DIR/Resources/AppIcon.icns"
 rm -rf "$(dirname "$ICONSET_TMP")"
 
-echo "==> [3/4] Compiling Swift Menu-Bar EV.app & linking libadapter_mac.a..."
+echo "==> [3/4] Compiling Swift Menu-Bar VnKey.app & linking libadapter_mac.a..."
 SDK_PATH="$(xcrun --show-sdk-path)"
 if [ "${UNIVERSAL:-0}" = "1" ]; then
     swiftc \
@@ -38,7 +38,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_ARM64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
-        -o "$MACOS_DIR/EV-arm64"
+        -o "$MACOS_DIR/VnKey-arm64"
     swiftc \
         -target x86_64-apple-macos13.0 \
         -Osize -whole-module-optimization -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
@@ -48,9 +48,9 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_X64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
-        -o "$MACOS_DIR/EV-x86_64"
-    lipo -create "$MACOS_DIR/EV-arm64" "$MACOS_DIR/EV-x86_64" -output "$MACOS_DIR/EV"
-    rm -f "$MACOS_DIR/EV-arm64" "$MACOS_DIR/EV-x86_64"
+        -o "$MACOS_DIR/VnKey-x86_64"
+    lipo -create "$MACOS_DIR/VnKey-arm64" "$MACOS_DIR/VnKey-x86_64" -output "$MACOS_DIR/VnKey"
+    rm -f "$MACOS_DIR/VnKey-arm64" "$MACOS_DIR/VnKey-x86_64"
 else
     swiftc \
         -Osize \
@@ -65,9 +65,9 @@ else
         -framework Cocoa \
         -framework Carbon \
         -framework ApplicationServices \
-        -o "$MACOS_DIR/EV"
+        -o "$MACOS_DIR/VnKey"
 fi
-strip "$MACOS_DIR/EV"
+strip "$MACOS_DIR/VnKey"
 
 echo "==> [4/4] Code signing & validating plist..."
 plutil -lint "$CONTENTS_DIR/Info.plist"

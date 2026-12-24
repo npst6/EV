@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="npst6/EV"
-ARCHIVE="EV-linux-x86_64.tar.gz"
+REPO="npst6/VnKey"
+ARCHIVE="VnKey-linux-x86_64.tar.gz"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
@@ -24,27 +24,27 @@ mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/metainfo" \
          "$HOME/.local/share/applications" "$HOME/.config/autostart" \
          "$HOME/.local/share/icons/hicolor/256x256/apps"
 
-install -m 755 "$TMP_DIR/EV-linux/ev-ime-daemon" "$HOME/.local/bin/ev-ime-daemon"
-if [ -f "$TMP_DIR/EV-linux/ibus-engine-ev" ]; then
-    install -m 755 "$TMP_DIR/EV-linux/ibus-engine-ev" "$HOME/.local/bin/ibus-engine-ev"
+install -m 755 "$TMP_DIR/VnKey-linux/ev-ime-daemon" "$HOME/.local/bin/ev-ime-daemon"
+if [ -f "$TMP_DIR/VnKey-linux/ibus-engine-ev" ]; then
+    install -m 755 "$TMP_DIR/VnKey-linux/ibus-engine-ev" "$HOME/.local/bin/ibus-engine-ev"
 fi
-if [ -f "$TMP_DIR/EV-linux/ev-settings" ]; then
-    install -m 755 "$TMP_DIR/EV-linux/ev-settings" "$HOME/.local/bin/ev-settings"
+if [ -f "$TMP_DIR/VnKey-linux/ev-settings" ]; then
+    install -m 755 "$TMP_DIR/VnKey-linux/ev-settings" "$HOME/.local/bin/ev-settings"
 fi
-if [ -f "$TMP_DIR/EV-linux/ev.png" ]; then
-    install -m 644 "$TMP_DIR/EV-linux/ev.png" "$HOME/.local/share/icons/hicolor/256x256/apps/ev.png"
+if [ -f "$TMP_DIR/VnKey-linux/ev.png" ]; then
+    install -m 644 "$TMP_DIR/VnKey-linux/ev.png" "$HOME/.local/share/icons/hicolor/256x256/apps/ev.png"
 fi
-install -m 644 "$TMP_DIR/EV-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
-install -m 644 "$TMP_DIR/EV-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
-if [ -f "$TMP_DIR/EV-linux/ev.desktop" ]; then
-    install -m 644 "$TMP_DIR/EV-linux/ev.desktop" "$HOME/.local/share/applications/ev.desktop"
-    install -m 644 "$TMP_DIR/EV-linux/ev.desktop" "$HOME/.config/autostart/ev.desktop"
+install -m 644 "$TMP_DIR/VnKey-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
+install -m 644 "$TMP_DIR/VnKey-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
+if [ -f "$TMP_DIR/VnKey-linux/ev.desktop" ]; then
+    install -m 644 "$TMP_DIR/VnKey-linux/ev.desktop" "$HOME/.local/share/applications/ev.desktop"
+    install -m 644 "$TMP_DIR/VnKey-linux/ev.desktop" "$HOME/.config/autostart/ev.desktop"
 fi
 
-if [ -f "$TMP_DIR/EV-linux/ev.xml" ]; then
+if [ -f "$TMP_DIR/VnKey-linux/ev.xml" ]; then
     mkdir -p "$HOME/.local/share/ibus/component"
     sed "s|/usr/libexec/ibus-engine-ev|$HOME/.local/bin/ibus-engine-ev|g; s|/usr/share/icons/hicolor/256x256/apps/ev.png|$HOME/.local/share/icons/hicolor/256x256/apps/ev.png|g" \
-        "$TMP_DIR/EV-linux/ev.xml" > "$HOME/.local/share/ibus/component/ev.xml"
+        "$TMP_DIR/VnKey-linux/ev.xml" > "$HOME/.local/share/ibus/component/ev.xml"
 fi
 
 # Clean up any legacy stdin-EOF systemd service (ev-ime-daemon is spawned on demand by ibus-engine-ev)

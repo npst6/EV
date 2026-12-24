@@ -1,11 +1,11 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.24`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.0`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v0.9.24` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.0` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `37` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `38` tệp | 0 `unwrap`/`panic` |

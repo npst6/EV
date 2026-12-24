@@ -5,15 +5,15 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>vi</string>
     <key>CFBundleExecutable</key>
-    <string>EV</string>
+    <string>VnKey</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.npst6.EV</string>
+    <string>io.github.npst6.VnKey</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>EV</string>
+    <string>VnKey</string>
     <key>CFBundleDisplayName</key>
-    <string>EV</string>
+    <string>VnKey</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>NSHumanReadableCopyright</key>
@@ -21,9 +21,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.9.24</string>
+    <string>1.0.0</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSUIElement</key>
     <true/>
 </dict>

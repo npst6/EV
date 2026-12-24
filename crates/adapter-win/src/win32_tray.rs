@@ -461,10 +461,10 @@ mod win32_impl {
                 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
                 let ps_cmd = format!(
                     "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-                    $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/EV/releases/latest' -Headers @{{'User-Agent'='EV-AutoUpdater'}} -TimeoutSec 10;\
+                    $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' -Headers @{{'User-Agent'='EV-AutoUpdater'}} -TimeoutSec 10;\
                     $t=[string]$r.tag_name;\
                     if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
-                    irm \"https://raw.githubusercontent.com/npst6/EV/$t/scripts/install-windows.ps1\" | iex }}"
+                    irm \"https://raw.githubusercontent.com/npst6/VnKey/$t/scripts/install-windows.ps1\" | iex }}"
                 );
                 let _ = std::process::Command::new("powershell.exe")
                     .args([
@@ -604,9 +604,9 @@ mod win32_impl {
             sz_tip: [0; 128],
         };
         let label = if state.vietnamese_enabled {
-            "EV: Tiếng Việt [V] (Alt+Z đổi)"
+            "VnKey: Tiếng Việt [V] (Alt+Z đổi)"
         } else {
-            "EV: Tiếng Anh [E] (Alt+Z đổi)"
+            "VnKey: Tiếng Anh [E] (Alt+Z đổi)"
         };
         fill_tip(&mut nid.sz_tip, label);
         // SAFETY: `nid` is a valid initialized `NOTIFYICONDATAW` for `state.hwnd`.
@@ -1310,7 +1310,7 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_VNI, lbl_c3.as_ptr());
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_cfg = to_wide_null("Cài đặt EV…");
+        let lbl_cfg = to_wide_null("Cài đặt VnKey…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_reload = to_wide_null("Tải lại cấu hình");
         let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, lbl_reload.as_ptr());
@@ -1318,7 +1318,7 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_STRING, IDM_DIAG, lbl_diag.as_ptr());
         let lbl_admin = to_wide_null("Chạy quyền Admin (vượt UIPI)");
         let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
-        let lbl_exit = to_wide_null("Thoát EV");
+        let lbl_exit = to_wide_null("Thoát VnKey");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
         let mut pt = POINT { x: 0, y: 0 };
@@ -1426,9 +1426,9 @@ mod win32_impl {
             fill_tip(
                 &mut nid.sz_tip,
                 if loaded.enabled {
-                    "EV: Tiếng Việt [V] (Alt+Z đổi)"
+                    "VnKey: Tiếng Việt [V] (Alt+Z đổi)"
                 } else {
-                    "EV: Tiếng Anh [E] (Alt+Z đổi)"
+                    "VnKey: Tiếng Anh [E] (Alt+Z đổi)"
                 },
             );
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);

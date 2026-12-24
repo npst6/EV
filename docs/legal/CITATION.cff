@@ -2,13 +2,13 @@ cff-version: 1.2.0
 message: "If you use EV in your work or research, please cite it as below."
 title: "EV: Cross-Platform Vietnamese Input Method Engine in Rust"
 type: software
-version: "0.9.24"
+version: "1.0.0"
 date-released: "2026-12-24"
 license:
   - MIT
   - Apache-2.0
-repository-code: "https://github.com/npst6/EV"
-url: "https://npst6.github.io/EV/"
+repository-code: "https://github.com/npst6/VnKey"
+url: "https://npst6.github.io/VnKey/"
 authors:
   - family-names: "Nguyen"
     given-names: "Phuc Son Tung"

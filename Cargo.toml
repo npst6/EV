@@ -13,12 +13,12 @@ members = [
 ]
 
 [workspace.package]
-version = "0.9.24"
+version = "1.0.0"
 edition = "2021"
 authors = ["Nguyen Phuc Son Tung <npst66@gmail.com>"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/npst6/EV"
-homepage = "https://npst6.github.io/EV/"
+repository = "https://github.com/npst6/VnKey"
+homepage = "https://npst6.github.io/VnKey/"
 rust-version = "1.75"
 
 [workspace.lints.rust]

@@ -139,27 +139,27 @@ def generate_readme() -> str:
     )
     release_rows = (
         "\n".join(
-            f"- [`{tag}`](https://github.com/npst6/EV/releases/tag/{tag}) ({date})"
+            f"- [`{tag}`](https://github.com/npst6/VnKey/releases/tag/{tag}) ({date})"
             for tag, date in tags
         )
         if tags
-        else f"- [`v{ver}`](https://github.com/npst6/EV/releases/latest)"
+        else f"- [`v{ver}`](https://github.com/npst6/VnKey/releases/latest)"
     )
 
     return f"""<div align="center">
 
-<img src="docs/favicon.png" alt="EV Logo" width="84" height="84" />
+<img src="docs/favicon.png" alt="VnKey Logo" width="84" height="84" />
 
-# EV
+# VnKey
 
 **Bộ gõ Tiếng Việt đa nền tảng viết bằng Rust — Siêu nhẹ, siêu nhanh, 100% Offline.**
 
-[![CI](https://github.com/npst6/EV/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/EV/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/npst6/EV?display_name=tag&color=007AFF)](https://github.com/npst6/EV/releases/latest)
+[![CI](https://github.com/npst6/VnKey/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/VnKey/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/npst6/VnKey?display_name=tag&color=007AFF)](https://github.com/npst6/VnKey/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
-[![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EV/)
+[![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/VnKey/)
 
-[Tải bản mới nhất `v{ver}`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v{ver}`](https://github.com/npst6/VnKey/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/VnKey/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -169,12 +169,12 @@ def generate_readme() -> str:
 
 | Nền tảng | Lệnh cài đặt tự động | Tải trực tiếp |
 |---|---|---|
-| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh \| bash` | [EV-macos-arm64.dmg](https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg) |
-| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 \| iex` | [EV-Setup.exe](https://github.com/npst6/EV/releases/latest/download/EV-Setup.exe) |
-| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh \| bash` | [EV-linux-x86_64.deb](https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.deb) |
+| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-macos.sh \| bash` | [VnKey-macos-arm64.dmg](https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg) |
+| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1 \| iex` | [VnKey-Setup.exe](https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe) |
+| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-linux.sh \| bash` | [VnKey-linux-x86_64.deb](https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb) |
 
-> **macOS:** Tự cài vào `/Applications/EV.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
-> **Windows:** Tự tạo lối tắt Start Menu/Desktop có icon EV, chạy gọn dưới System Tray.
+> **macOS:** Tự cài vào `/Applications/VnKey.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
+> **Windows:** Cài đặt 1 chạm (0 nút Next), tự tạo lối tắt Start Menu/Desktop, tự chạy quyền Admin & khởi động cùng Windows dưới System Tray.
 
 ---
 
@@ -215,7 +215,7 @@ def generate_readme() -> str:
 python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn + 10 cổng verify
 ./scripts/verify.sh                         # Kiểm tra 10 cổng CI cục bộ
 ./scripts/mutate-core.sh                    # Kiểm thử đột biến lõi IME
-./macos/EVMenuBarApp/build_menubar_app.sh   # Build EV.app trên macOS
+./macos/EVMenuBarApp/build_menubar_app.sh   # Build VnKey.app trên macOS
 ```
 
 </details>

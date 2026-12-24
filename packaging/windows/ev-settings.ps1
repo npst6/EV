@@ -92,7 +92,7 @@ $subColor  = if ($isDark) { [System.Drawing.Color]::FromArgb(161, 161, 170) } el
 $accentCol = [System.Drawing.Color]::FromArgb(0, 113, 227)
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = T "Cài đặt EV" "EV Settings"
+$form.Text = T "Cài đặt VnKey" "VnKey Settings"
 $form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 $form.Size = New-Object System.Drawing.Size(520, 470)
 $form.FormBorderStyle = "FixedDialog"
@@ -370,9 +370,9 @@ $btnAdmin.Size = New-Object System.Drawing.Size(427, 34)
 $btnAdmin.BackColor = $cardColor
 $btnAdmin.ForeColor = $fgColor
 $btnAdmin.Add_Click({
-    $exe = Join-Path $PSScriptRoot "EV.exe"
-    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:ProgramFiles "EV") "EV.exe" }
-    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.exe" }
+    $exe = Join-Path $PSScriptRoot "VnKey.exe"
+    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:ProgramFiles "EV") "VnKey.exe" }
+    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "VnKey.exe" }
     $dir = Split-Path $exe
     if (Test-Path $exe) {
         $safeExe = $exe -replace "'", "''"
@@ -393,11 +393,11 @@ $btnUpdate.ForeColor = $fgColor
 $btnUpdate.Add_Click({
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/npst6/EV/releases/latest" -Headers @{ "User-Agent" = "EV-AutoUpdater" } -TimeoutSec 8
+        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/npst6/VnKey/releases/latest" -Headers @{ "User-Agent" = "EV-AutoUpdater" } -TimeoutSec 8
         $tag = [string]$rel.tag_name
         $ref = if ($tag -match '^v[0-9]+\.[0-9]+\.[0-9]+$') { $tag } else { "main" }
         $lblStatus.Text = T "Đang tải & cập nhật $tag (SHA-256)…" "Downloading & updating to $tag (SHA-256)…"
-        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/EV/$ref/scripts/install-windows.ps1 | iex`""
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/VnKey/$ref/scripts/install-windows.ps1 | iex`""
     } catch {
         $lblStatus.Text = T "⚠ Không kết nối được GitHub Releases." "⚠ Could not reach GitHub Releases."
     }
@@ -477,7 +477,7 @@ $btnSave.Add_Click({
 })
 
 $lblFoot = New-Object System.Windows.Forms.Label
-$lblFoot.Text = "EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung"
+$lblFoot.Text = "VnKey · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung"
 $lblFoot.ForeColor = $subColor
 $lblFoot.Location = New-Object System.Drawing.Point(16, 404)
 $lblFoot.AutoSize = $true

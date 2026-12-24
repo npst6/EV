@@ -337,7 +337,7 @@ private final class EVSettingsWindow: NSWindow {
     }
 }
 
-/// EV Settings window (Bilingual VI/EN + Light/Dark/System).
+/// VnKey Settings window (Bilingual VI/EN + Light/Dark/System).
 final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
@@ -408,7 +408,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             backing: .buffered,
             defer: false
         )
-        win.title = EVL10n.t(state.uiLanguage, vi: "Cài đặt EV", en: "EV Settings")
+        win.title = EVL10n.t(state.uiLanguage, vi: "Cài đặt VnKey", en: "VnKey Settings")
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
@@ -491,7 +491,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         content.subviews.forEach { $0.removeFromSuperview() }
         sidebarRows.removeAll()
         tabViews.removeAll()
-        window?.title = L("Cài đặt EV", "EV Settings")
+        window?.title = L("Cài đặt VnKey", "VnKey Settings")
         buildWindow()
     }
 
@@ -515,8 +515,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         header.translatesAutoresizingMaskIntoConstraints = false
         detail.addSubview(header)
 
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.24"
-        let footerLbl = NSTextField(labelWithString: "EV v\(ver) · 100% Offline · 197.394 từ")
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
+        let footerLbl = NSTextField(labelWithString: "VnKey v\(ver) · 100% Offline · 197.394 từ")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         footerLbl.textColor = .tertiaryLabelColor
         footerLbl.alignment = .center
@@ -579,7 +579,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         brandText.alignment = .leading
         brandText.spacing = 1
 
-        let nameLbl = NSTextField(labelWithString: "EV")
+        let nameLbl = NSTextField(labelWithString: "VnKey")
         nameLbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
 
         let statusRow = NSStackView()

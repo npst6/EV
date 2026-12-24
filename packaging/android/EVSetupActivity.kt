@@ -74,7 +74,7 @@ class EVSetupActivity : Activity() {
     private fun checkForUpdates(silent: Boolean) {
         thread {
             try {
-                val conn = URL("https://api.github.com/repos/npst6/EV/releases/latest")
+                val conn = URL("https://api.github.com/repos/npst6/VnKey/releases/latest")
                     .openConnection() as HttpURLConnection
                 conn.connectTimeout = 6000
                 conn.readTimeout = 6000
@@ -91,7 +91,7 @@ class EVSetupActivity : Activity() {
                                 startActivity(
                                     Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://github.com/npst6/EV/releases/latest")
+                                        Uri.parse("https://github.com/npst6/VnKey/releases/latest")
                                     )
                                 )
                             }

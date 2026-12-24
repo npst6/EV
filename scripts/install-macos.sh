@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="npst6/EV"
-DMG_NAME="EV-macos-arm64.dmg"
-echo "==> Detected macOS $(uname -m) (Universal EV.app binary supports both Apple Silicon & Intel)"
+REPO="npst6/VnKey"
+DMG_NAME="VnKey-macos-arm64.dmg"
+echo "==> Detected macOS $(uname -m) (Universal VnKey.app binary supports both Apple Silicon & Intel)"
 TMP_DIR="$(mktemp -d)"
 MOUNT_POINT="$TMP_DIR/mnt"
 trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
@@ -25,16 +25,16 @@ echo "==> Mounting $DMG_NAME..."
 mkdir -p "$MOUNT_POINT"
 hdiutil attach "$TMP_DIR/$DMG_NAME" -mountpoint "$MOUNT_POINT" -nobrowse -quiet
 
-echo "==> Installing EV.app to /Applications/EV.app..."
-pkill -f "EV.app/Contents/MacOS/EV" 2>/dev/null || true
-rm -rf "/Applications/EV.app"
-cp -R "$MOUNT_POINT/EV.app" "/Applications/EV.app"
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/EV.app" 2>/dev/null || true
-mdimport "/Applications/EV.app" 2>/dev/null || true
+echo "==> Installing VnKey.app to /Applications/VnKey.app..."
+pkill -f "VnKey.app/Contents/MacOS/EV" 2>/dev/null || true
+rm -rf "/Applications/VnKey.app"
+cp -R "$MOUNT_POINT/VnKey.app" "/Applications/VnKey.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/VnKey.app" 2>/dev/null || true
+mdimport "/Applications/VnKey.app" 2>/dev/null || true
 
 echo "==> Registering LaunchAgent for automatic startup after reboot..."
 PLIST_DIR="$HOME/Library/LaunchAgents"
-PLIST_PATH="$PLIST_DIR/io.github.npst6.EV.plist"
+PLIST_PATH="$PLIST_DIR/io.github.npst6.VnKey.plist"
 mkdir -p "$PLIST_DIR"
 rm -f "$PLIST_DIR/io.github.npst6.ev.plist" 2>/dev/null || true
 cat > "$PLIST_PATH" <<'EOF'
@@ -43,10 +43,10 @@ cat > "$PLIST_PATH" <<'EOF'
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>io.github.npst6.EV</string>
+    <string>io.github.npst6.VnKey</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/Applications/EV.app/Contents/MacOS/EV</string>
+        <string>/Applications/VnKey.app/Contents/MacOS/VnKey</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
@@ -58,10 +58,10 @@ EOF
 launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
 
-echo "==> Launching EV.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
+echo "==> Launching VnKey.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
 sleep 0.5
-pgrep -x EV >/dev/null 2>&1 || open -g "/Applications/EV.app"
+pgrep -x EV >/dev/null 2>&1 || open -g "/Applications/VnKey.app"
 
 echo ""
-echo "Installed & launched /Applications/EV.app (auto-start after reboot enabled)."
+echo "Installed & launched /Applications/VnKey.app (auto-start after reboot enabled)."
 echo "Toggle Vietnamese/English: Option+Z (keep Apple keyboard on ABC)."

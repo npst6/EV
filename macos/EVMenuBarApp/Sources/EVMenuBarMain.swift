@@ -316,8 +316,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         let lang = config.uiLanguage
         btn.toolTip = config.vietnameseEnabled
-            ? EVL10n.t(lang, vi: "EV: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
-            : EVL10n.t(lang, vi: "EV: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
+            ? EVL10n.t(lang, vi: "VnKey: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
+            : EVL10n.t(lang, vi: "VnKey: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
     }
 
     private func rebuildMenu() {
@@ -374,13 +374,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
-        let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt EV…", en: "EV Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
+        let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt VnKey…", en: "VnKey Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
 
         menu.addItem(NSMenuItem.separator())
 
-        let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát EV", en: "Quit EV"), action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát VnKey", en: "Quit VnKey"), action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 
@@ -1171,7 +1171,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 color: .secondaryLabelColor
             )
         }
-        guard let url = URL(string: "https://api.github.com/repos/npst6/EV/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/npst6/VnKey/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         req.setValue("EV-AutoUpdater", forHTTPHeaderField: "User-Agent")
@@ -1185,7 +1185,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.24"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.0"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
@@ -1246,7 +1246,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // cannot terminate the updater mid-copy.
         let script = """
         TMP="$(mktemp /tmp/ev-update.XXXXXX.sh)" && \
-        curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/npst6/EV/\(ref)/scripts/install-macos.sh" -o "$TMP" && \
+        curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/npst6/VnKey/\(ref)/scripts/install-macos.sh" -o "$TMP" && \
         nohup /bin/bash -c '/bin/bash "$1"; rm -f "$1"' _ "$TMP" >/dev/null 2>&1 &
         """
         let proc = Process()
@@ -1410,7 +1410,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private var launchAgentURL: URL {
         URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.EV.plist")
+            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.VnKey.plist")
     }
 
     private func isLaunchAtLoginEnabled() -> Bool {
@@ -1428,7 +1428,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
                 let plist: [String: Any] = [
                     "Label": "io.github.npst6.EV",
-                    "ProgramArguments": ["/Applications/EV.app/Contents/MacOS/EV"],
+                    "ProgramArguments": ["/Applications/VnKey.app/Contents/MacOS/VnKey"],
                     "RunAtLoad": true,
                     "KeepAlive": false,
                 ]

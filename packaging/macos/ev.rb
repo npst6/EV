@@ -2,16 +2,16 @@ cask "ev" do
   version "0.9.20"
   sha256 :no_check
 
-  url "https://github.com/npst6/EV/releases/download/v#{version}/EV-macos-arm64.dmg"
+  url "https://github.com/npst6/VnKey/releases/download/v#{version}/VnKey-macos-arm64.dmg"
   name "EV"
   desc "100% offline Vietnamese Input Method Engine written in Rust (198,261 words)"
-  homepage "https://npst6.github.io/EV/"
+  homepage "https://npst6.github.io/VnKey/"
 
-  app "EV.app"
+  app "VnKey.app"
 
   zap trash: [
     "~/Library/Application Support/EV",
-    "~/Library/LaunchAgents/io.github.npst6.EV.plist",
+    "~/Library/LaunchAgents/io.github.npst6.VnKey.plist",
   ]
 
   caveats <<~EOS
