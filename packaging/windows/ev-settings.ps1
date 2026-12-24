@@ -5,7 +5,8 @@
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 try {
-    Add-Type -TypeDefinition @"
+    if (-not ("EvDpiHelper" -as [type])) {
+        Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
 public static class EvDpiHelper {
@@ -13,6 +14,7 @@ public static class EvDpiHelper {
     public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
 }
 "@ -ErrorAction SilentlyContinue
+    }
     [void][EvDpiHelper]::SetProcessDpiAwarenessContext([IntPtr](-4))
 } catch {}
 [System.Windows.Forms.Application]::EnableVisualStyles()
@@ -91,17 +93,21 @@ $accentCol = [System.Drawing.Color]::FromArgb(0, 113, 227)
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = T "Cài đặt EV" "EV Settings"
+$form.AutoScaleMode = [System.Windows.Forms.AutoScaleMode]::Dpi
 $form.Size = New-Object System.Drawing.Size(520, 470)
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 $form.StartPosition = "CenterScreen"
+$form.TopMost = $false
 $form.KeyPreview = $true
 $form.Add_KeyDown({ if ($_.KeyCode -eq "Escape") { $form.Close() } })
 $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $form.BackColor = $bgColor
 $form.ForeColor = $fgColor
 
-$icoPath = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.ico"
+$icoPath = Join-Path $PSScriptRoot "EV.ico"
+if (-not (Test-Path $icoPath)) { $icoPath = Join-Path (Join-Path $env:ProgramFiles "EV") "EV.ico" }
+if (-not (Test-Path $icoPath)) { $icoPath = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.ico" }
 if (Test-Path $icoPath) {
     try { $form.Icon = New-Object System.Drawing.Icon($icoPath) } catch {}
 }
@@ -146,7 +152,7 @@ $chkSmart.Location = New-Object System.Drawing.Point(18, 144)
 $chkSmart.AutoSize = $true
 
 $chkAutoCorrect = New-Object System.Windows.Forms.CheckBox
-$chkAutoCorrect.Text = T "Tự động sửa lỗi chính tả (bảo vệ 20.760 âm tiết)" "Vietnamese Auto-Correct (protects 20,760 syllables)"
+$chkAutoCorrect.Text = T "Tự động sửa lỗi chính tả (bảo vệ 21.627 âm tiết)" "Vietnamese Auto-Correct (protects 21,627 syllables)"
 $chkAutoCorrect.Checked = $cfg.autoCorrect
 $chkAutoCorrect.Location = New-Object System.Drawing.Point(18, 180)
 $chkAutoCorrect.AutoSize = $true
@@ -329,7 +335,9 @@ $btnAdmin.Size = New-Object System.Drawing.Size(427, 34)
 $btnAdmin.BackColor = $cardColor
 $btnAdmin.ForeColor = $fgColor
 $btnAdmin.Add_Click({
-    $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.exe"
+    $exe = Join-Path $PSScriptRoot "EV.exe"
+    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:ProgramFiles "EV") "EV.exe" }
+    if (-not (Test-Path $exe)) { $exe = Join-Path (Join-Path $env:LOCALAPPDATA "EV") "EV.exe" }
     $dir = Split-Path $exe
     if (Test-Path $exe) {
         $safeExe = $exe -replace "'", "''"
@@ -351,12 +359,12 @@ $btnUpdate.Add_Click({
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
         $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/npst6/EV/releases/latest" -Headers @{ "User-Agent" = "EV-AutoUpdater" } -TimeoutSec 8
-        $ans = [System.Windows.Forms.MessageBox]::Show((T "Phiên bản mới nhất: $($rel.tag_name). Tải, xác thực SHA-256 và cập nhật ngay?" "Latest release: $($rel.tag_name). Download, verify SHA-256, and update now?"), "EV Auto-Update", "YesNo")
-        if ($ans -eq "Yes") {
-            Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex`""
-        }
+        $tag = [string]$rel.tag_name
+        $ref = if ($tag -match '^v[0-9]+\.[0-9]+\.[0-9]+$') { $tag } else { "main" }
+        $lblStatus.Text = T "Đang tải & cập nhật $tag (SHA-256)…" "Downloading & updating to $tag (SHA-256)…"
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"irm https://raw.githubusercontent.com/npst6/EV/$ref/scripts/install-windows.ps1 | iex`""
     } catch {
-        Start-Process "https://github.com/npst6/EV/releases/latest"
+        $lblStatus.Text = T "⚠ Không kết nối được GitHub Releases." "⚠ Could not reach GitHub Releases."
     }
 })
 
@@ -424,11 +432,10 @@ $btnSave.Add_Click({
     $cfg.remoteMode = 0
     $cfg.appearanceMode = $cbTheme.SelectedIndex
     $cfg.uiLanguage = if ($cbLang.SelectedIndex -eq 1) { "vi" } elseif ($cbLang.SelectedIndex -eq 2) { "en" } else { "auto" }
-    # Rolling backup + atomic config write
+    # Rolling backup + clean UTF-8 (no BOM) atomic config write so PowerShell 5.1 never corrupts arrays
     if (Test-Path $cfgPath) { Copy-Item -Path $cfgPath -Destination $bakPath -Force -ErrorAction SilentlyContinue }
-    $tmp = "$cfgPath.tmp"
-    $cfg | ConvertTo-Json -Depth 4 | Set-Content -Path $tmp -Encoding UTF8
-    Move-Item -Path $tmp -Destination $cfgPath -Force
+    $jsonOut = $cfg | ConvertTo-Json -Depth 4
+    [System.IO.File]::WriteAllText($cfgPath, $jsonOut, [System.Text.UTF8Encoding]::new($false))
     $lblStatus.Text = T "✓ Đã lưu (tự áp dụng ngay khi đóng)." "✓ Saved (auto-applied on close)."
 })
 

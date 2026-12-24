@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EV/)
 
-[Tải bản mới nhất `v0.9.18`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v0.9.19`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -81,11 +81,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`v0.9.18`](https://github.com/npst6/EV/releases/tag/v0.9.18) (2026-12-24)
 - [`v0.9.17`](https://github.com/npst6/EV/releases/tag/v0.9.17) (2026-12-24)
 - [`v0.9.16`](https://github.com/npst6/EV/releases/tag/v0.9.16) (2026-12-24)
 - [`v0.9.15`](https://github.com/npst6/EV/releases/tag/v0.9.15) (2026-12-24)
 - [`v0.9.14`](https://github.com/npst6/EV/releases/tag/v0.9.14) (2026-12-24)
-- [`v0.9.13`](https://github.com/npst6/EV/releases/tag/v0.9.13) (2026-12-24)
 
 ---
 

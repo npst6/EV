@@ -25,6 +25,7 @@ mod win32_impl {
     use std::collections::{BTreeMap, BTreeSet};
     use std::ffi::c_void;
     use std::mem::size_of;
+    use std::os::windows::process::CommandExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
 
@@ -231,6 +232,7 @@ mod win32_impl {
         fn DispatchMessageW(lp_msg: *const MSG) -> isize;
         fn PostQuitMessage(n_exit_code: i32);
         fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
+        fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
             id_hook: i32,
@@ -1147,32 +1149,104 @@ mod win32_impl {
                         }
                     }),
                     IDM_SETTINGS => {
+                        let mut candidates = Vec::new();
                         if let Ok(exe) = std::env::current_exe() {
                             if let Some(dir) = exe.parent() {
-                                let gui = dir.join("ev-settings.ps1");
-                                if gui.exists() {
-                                    if let Ok(mut child) = std::process::Command::new("powershell")
-                                        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-                                        .arg(gui)
-                                        .spawn()
-                                    {
-                                        let hwnd_raw = hwnd as usize;
-                                        let _ = std::thread::Builder::new()
-                                            .name("ev-settings-wait".to_owned())
-                                            .spawn(move || {
-                                                let _ = child.wait();
-                                                // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
-                                                unsafe {
-                                                    let _ = PostMessageW(
-                                                        hwnd_raw as *mut c_void,
-                                                        WM_COMMAND,
-                                                        IDM_RELOAD,
-                                                        0,
-                                                    );
-                                                }
-                                            });
-                                    }
-                                }
+                                candidates.push(dir.join("ev-settings.ps1"));
+                            }
+                        }
+                        if let Ok(pf) = std::env::var("ProgramFiles") {
+                            candidates.push(
+                                std::path::PathBuf::from(pf)
+                                    .join("EV")
+                                    .join("ev-settings.ps1"),
+                            );
+                        }
+                        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+                            candidates.push(
+                                std::path::PathBuf::from(la)
+                                    .join("EV")
+                                    .join("ev-settings.ps1"),
+                            );
+                        }
+                        if let Some(gui) = candidates.into_iter().find(|p| p.exists()) {
+                            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                            if let Ok(mut child) = std::process::Command::new("powershell.exe")
+                                .args([
+                                    "-STA",
+                                    "-NoProfile",
+                                    "-WindowStyle",
+                                    "Hidden",
+                                    "-ExecutionPolicy",
+                                    "Bypass",
+                                    "-File",
+                                ])
+                                .arg(gui)
+                                .creation_flags(CREATE_NO_WINDOW)
+                                .spawn()
+                            {
+                                let hwnd_raw = hwnd as usize;
+                                let _ = std::thread::Builder::new()
+                                    .name("ev-settings-wait".to_owned())
+                                    .spawn(move || {
+                                        let _ = child.wait();
+                                        // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
+                                        unsafe {
+                                            let _ = PostMessageW(
+                                                hwnd_raw as *mut c_void,
+                                                WM_COMMAND,
+                                                IDM_RELOAD,
+                                                0,
+                                            );
+                                        }
+                                    });
+                            }
+                        }
+                        if let Ok(pf) = std::env::var("ProgramFiles") {
+                            candidates.push(
+                                std::path::PathBuf::from(pf)
+                                    .join("EV")
+                                    .join("ev-settings.ps1"),
+                            );
+                        }
+                        if let Ok(la) = std::env::var("LOCALAPPDATA") {
+                            candidates.push(
+                                std::path::PathBuf::from(la)
+                                    .join("EV")
+                                    .join("ev-settings.ps1"),
+                            );
+                        }
+                        if let Some(gui) = candidates.into_iter().find(|p| p.exists()) {
+                            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                            if let Ok(mut child) = std::process::Command::new("powershell.exe")
+                                .args([
+                                    "-STA",
+                                    "-NoProfile",
+                                    "-WindowStyle",
+                                    "Hidden",
+                                    "-ExecutionPolicy",
+                                    "Bypass",
+                                    "-File",
+                                ])
+                                .arg(gui)
+                                .creation_flags(CREATE_NO_WINDOW)
+                                .spawn()
+                            {
+                                let hwnd_raw = hwnd as usize;
+                                let _ = std::thread::Builder::new()
+                                    .name("ev-settings-wait".to_owned())
+                                    .spawn(move || {
+                                        let _ = child.wait();
+                                        // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
+                                        unsafe {
+                                            let _ = PostMessageW(
+                                                hwnd_raw as *mut c_void,
+                                                WM_COMMAND,
+                                                IDM_RELOAD,
+                                                0,
+                                            );
+                                        }
+                                    });
                             }
                         }
                     }
@@ -1311,6 +1385,11 @@ mod win32_impl {
             let mutex_name = to_wide_null("Global\\EV_IME_SINGLE_INSTANCE");
             let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
             if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+                let class_name = to_wide_null("EVTrayWindowClass");
+                let existing = FindWindowW(class_name.as_ptr(), ptr::null());
+                if !existing.is_null() {
+                    let _ = PostMessageW(existing, WM_COMMAND, IDM_SETTINGS, 0);
+                }
                 let _ = CloseHandle(mutex);
                 return;
             }
