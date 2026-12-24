@@ -216,6 +216,7 @@ mod win32_impl {
         fn TranslateMessage(lp_msg: *const MSG) -> i32;
         fn DispatchMessageW(lp_msg: *const MSG) -> isize;
         fn PostQuitMessage(n_exit_code: i32);
+        fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
             id_hook: i32,
@@ -284,6 +285,7 @@ mod win32_impl {
 
     struct HostState {
         session: WinSession,
+        current_cfg: LayoutConfig,
         vietnamese_enabled: bool,
         method: InputMethod,
         hwnd: *mut c_void,
@@ -703,10 +705,8 @@ mod win32_impl {
                                     IDM_VIQR => InputMethod::Viqr,
                                     _ => InputMethod::Telex,
                                 };
-                                st.session.set_config(LayoutConfig {
-                                    method: st.method,
-                                    ..LayoutConfig::default()
-                                });
+                                st.current_cfg.method = st.method;
+                                st.session.set_config(st.current_cfg.clone());
                             }
                         }
                     }),
@@ -715,32 +715,27 @@ mod win32_impl {
                             if let Some(dir) = exe.parent() {
                                 let gui = dir.join("ev-settings.ps1");
                                 if gui.exists() {
-                                    let _ = std::process::Command::new("powershell")
+                                    if let Ok(mut child) = std::process::Command::new("powershell")
                                         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
                                         .arg(gui)
-                                        .spawn();
-                                }
-                            }
-                        }
-                    }
-                    IDM_ELEVATE => {
-                        if let Ok(exe) = std::env::current_exe() {
-                            if let Some(exe_str) = exe.to_str() {
-                                let verb = to_wide_null("runas");
-                                let file = to_wide_null(exe_str);
-                                let dir_w = exe.parent().and_then(|p| p.to_str()).map(to_wide_null);
-                                let dir_ptr = dir_w.as_ref().map_or(ptr::null(), |v| v.as_ptr());
-                                // SAFETY: All wide strings are NUL-terminated and live across `ShellExecuteW`.
-                                let rc = ShellExecuteW(
-                                    hwnd,
-                                    verb.as_ptr(),
-                                    file.as_ptr(),
-                                    ptr::null(),
-                                    dir_ptr,
-                                    SW_SHOWNORMAL,
-                                );
-                                if rc > 32 {
-                                    let _ = DestroyWindow(hwnd);
+                                        .spawn()
+                                    {
+                                        let hwnd_raw = hwnd as usize;
+                                        let _ = std::thread::Builder::new()
+                                            .name("ev-settings-wait".to_owned())
+                                            .spawn(move || {
+                                                let _ = child.wait();
+                                                // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
+                                                unsafe {
+                                                    let _ = PostMessageW(
+                                                        hwnd_raw as *mut c_void,
+                                                        WM_COMMAND as u32,
+                                                        IDM_RELOAD,
+                                                        0,
+                                                    );
+                                                }
+                                            });
+                                    }
                                 }
                             }
                         }
@@ -773,6 +768,7 @@ mod win32_impl {
                                 let (cfg, enabled) = load_windows_config();
                                 st.method = cfg.method;
                                 st.vietnamese_enabled = enabled;
+                                st.current_cfg = cfg.clone();
                                 st.session.set_config(cfg);
                                 update_tray_tip(st);
                             }
@@ -931,7 +927,8 @@ mod win32_impl {
             let init_method = hw_cfg.method;
             HOST.with(|cell| {
                 *cell.borrow_mut() = Some(HostState {
-                    session: WinSession::new(hw_cfg),
+                    session: WinSession::new(hw_cfg.clone()),
+                    current_cfg: hw_cfg,
                     vietnamese_enabled: init_enabled,
                     method: init_method,
                     hwnd,

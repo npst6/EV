@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""IBus engine bridge forwarding keystrokes to offline `ev-ime-daemon`."""
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+"""Full IBus engine bridge forwarding keystrokes to offline `ev-ime-daemon`."""
+
+from __future__ import annotations
+
+import os
+import signal
 import subprocess
 import sys
 
 
-def spawn_daemon():
+def spawn_daemon() -> subprocess.Popen[str]:
     return subprocess.Popen(
         ["ev-ime-daemon"],
         stdin=subprocess.PIPE,
@@ -14,17 +21,187 @@ def spawn_daemon():
     )
 
 
-def main():
+def run_self_test() -> None:
+    proc = spawn_daemon()
+    assert proc.stdin and proc.stdout
+    for cmd in [
+        "FOCUS test 0 0",
+        "CHAR v",
+        "CHAR i",
+        "CHAR e",
+        "CHAR e",
+        "CHAR t",
+        "CHAR j",
+        "SPACE",
+        "QUIT",
+    ]:
+        proc.stdin.write(cmd + "\n")
+    proc.stdin.flush()
+    out = proc.stdout.read()
+    proc.wait()
+    assert "COMMIT|việt " in out, f"Unexpected daemon output: {out}"
+    print("ibus-engine-ev self-test: PASS")
+
+
+def run_ibus_engine() -> None:
+    try:
+        import gi
+
+        gi.require_version("IBus", "1.0")
+        from gi.repository import GLib, GObject, IBus
+    except Exception as exc:
+        sys.stderr.write(f"EV IBus bridge requires python3-gi and gir1.2-ibus-1.0: {exc}\n")
+        sys.exit(1)
+
+    active_engines: list["EVIBusEngine"] = []
+
+    class EVIBusEngine(IBus.Engine):
+        __gtype_name__ = "EVIBusEngine"
+
+        def __init__(self) -> None:
+            super().__init__()
+            self._proc: subprocess.Popen[str] | None = None
+            self._preedit = ""
+            self._ensure_daemon()
+            active_engines.append(self)
+
+        def _ensure_daemon(self) -> None:
+            if self._proc is None or self._proc.poll() is not None:
+                self._proc = spawn_daemon()
+
+        def _send(self, line: str) -> str:
+            self._ensure_daemon()
+            if not self._proc or not self._proc.stdin or not self._proc.stdout:
+                return "PASS"
+            try:
+                self._proc.stdin.write(line + "\n")
+                self._proc.stdin.flush()
+                return self._proc.stdout.readline().rstrip("\r\n")
+            except Exception:
+                self._proc = None
+                return "PASS"
+
+        def reload_config(self) -> None:
+            self._send("RELOAD")
+
+        def _clear_preedit(self) -> None:
+            if self._preedit:
+                self._preedit = ""
+                self.hide_preedit_text()
+
+        def do_focus_in(self) -> None:
+            self._clear_preedit()
+            self._send("FOCUS ibus 0 0")
+
+        def do_focus_out(self) -> None:
+            self._clear_preedit()
+            self._send("RESET")
+
+        def do_reset(self) -> None:
+            self._clear_preedit()
+            self._send("RESET")
+
+        def do_disable(self) -> None:
+            self._clear_preedit()
+            self._send("RESET")
+
+        def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
+            # Ignore key release and Ctrl/Alt/Super shortcuts
+            if state & IBus.ModifierType.RELEASE_MASK:
+                return False
+            if state & (
+                IBus.ModifierType.CONTROL_MASK
+                | IBus.ModifierType.MOD1_MASK
+                | IBus.ModifierType.SUPER_MASK
+            ):
+                if self._preedit:
+                    self.commit_text(IBus.Text.new_from_string(self._preedit))
+                    self._clear_preedit()
+                self._send("RESET")
+                return False
+
+            if keyval == IBus.KEY_BackSpace:
+                resp = self._send("BACKSPACE")
+            elif keyval == IBus.KEY_space:
+                resp = self._send("SPACE")
+            elif keyval in (IBus.KEY_Return, IBus.KEY_KP_Enter):
+                if self._preedit:
+                    self.commit_text(IBus.Text.new_from_string(self._preedit))
+                    self._clear_preedit()
+                self._send("RESET")
+                return False
+            else:
+                uni = IBus.keyval_to_unicode(keyval)
+                if not uni or ord(uni) < 0x20:
+                    return False
+                resp = self._send(f"CHAR {uni}")
+
+            if resp.startswith("PREEDIT|"):
+                text = resp.split("|", 1)[1]
+                self._preedit = text
+                if text:
+                    ibus_txt = IBus.Text.new_from_string(text)
+                    self.update_preedit_text(ibus_txt, len(text), True)
+                else:
+                    self.hide_preedit_text()
+                return True
+            if resp.startswith("COMMIT|"):
+                text = resp.split("|", 1)[1]
+                self._clear_preedit()
+                if text:
+                    self.commit_text(IBus.Text.new_from_string(text))
+                return True
+            if resp == "CLEAR":
+                self._clear_preedit()
+                return True
+            return False
+
+    def _on_sigusr1(_signum: int, _frame: object) -> None:
+        for eng in list(active_engines):
+            eng.reload_config()
+
+    signal.signal(signal.SIGUSR1, _on_sigusr1)
+
+    IBus.init()
+    bus = IBus.Bus()
+    loop = GLib.MainLoop()
+    bus.connect("disconnected", lambda *_args: loop.quit())
+    factory = IBus.Factory.new(bus.get_connection())
+    factory.add_engine("ev-telex", GObject.type_from_name("EVIBusEngine"))
+    if "--ibus" in sys.argv:
+        bus.request_name("io.github.npst6.EV", 0)
+    else:
+        comp = IBus.Component.new(
+            "io.github.npst6.EV",
+            "EV Vietnamese Input Method (Rust)",
+            "0.9.10",
+            "MIT OR Apache-2.0",
+            "Nguyen Phuc Son Tung",
+            "https://npst6.github.io/EV/",
+            "",
+            "ev-ime",
+        )
+        comp.add_engine(
+            IBus.EngineDesc.new(
+                "ev-telex",
+                "EV (Vietnamese Rust IME)",
+                "100% offline Vietnamese Input Method Engine written in Rust",
+                "vi",
+                "MIT OR Apache-2.0",
+                "Nguyen Phuc Son Tung",
+                os.path.expanduser("~/.local/share/icons/hicolor/256x256/apps/ev.png"),
+                "us",
+            )
+        )
+        bus.register_component(comp)
+    loop.run()
+
+
+def main() -> None:
     if "--self-test" in sys.argv:
-        proc = spawn_daemon()
-        assert proc.stdin and proc.stdout
-        for cmd in ["FOCUS test 0 0", "CHAR v", "CHAR i", "CHAR e", "CHAR e", "CHAR t", "CHAR j", "SPACE", "QUIT"]:
-            proc.stdin.write(cmd + "\n")
-        proc.stdin.flush()
-        out = proc.stdout.read()
-        proc.wait()
-        assert "COMMIT|việt " in out, f"Unexpected daemon output: {out}"
-        print("ibus-engine-ev self-test: PASS")
+        run_self_test()
+    else:
+        run_ibus_engine()
 
 
 if __name__ == "__main__":

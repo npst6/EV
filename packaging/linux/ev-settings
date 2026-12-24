@@ -129,7 +129,8 @@ def main() -> None:
         tmp = CFG_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
         os.replace(tmp, CFG_PATH)
-        status_var.set(t("✓ Đã lưu cấu hình EV.", "✓ EV settings saved."))
+        subprocess.run(["pkill", "-USR1", "-f", "ibus-engine-ev"], check=False)
+        status_var.set(t("✓ Đã lưu & áp dụng cấu hình EV.", "✓ EV settings saved & applied."))
 
     def check_update() -> None:
         status_var.set(t("Đang kiểm tra cập nhật…", "Checking for updates…"))

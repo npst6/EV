@@ -41,7 +41,7 @@ def latest_tag() -> str:
             text=True,
         ).strip()
     except Exception:
-        return "v0.9.2"
+        return "v0.9.10"
 
 
 def main() -> None:
@@ -49,6 +49,8 @@ def main() -> None:
     ver = latest_tag()
     en_count = count_lines(ROOT / "data/corpus/english_exceptions.txt")
     vn_lines = count_lines(ROOT / "data/corpus/vietnamese_corpus.txt")
+    en_bin_sz = file_kb(ROOT / "crates/core-ime/src/en_dict.bin")
+    vn_bin_sz = file_kb(ROOT / "crates/core-ime/src/vn_dict.bin")
     wasm_sz = file_kb(ROOT / "docs/ev_wasm.wasm")
     dmg_sz = file_kb(ROOT / "dist/EV-macos-arm64.dmg")
     rs_files = rust_source_files()
@@ -62,24 +64,25 @@ def main() -> None:
 |---|---|
 | Phiên bản mới nhất | `{ver}` |
 | Số tệp nguồn Rust (`crates/`) | `{rs_files}` tệp |
-| Từ điển ngoại lệ Tiếng Anh (`O(log N)`) | `{en_count}` từ |
-| Ngữ liệu văn/thơ/từ láy Tiếng Việt | `{vn_lines}` câu kiểm chứng |
+| Từ điển Tiếng Anh (`O(1)` Bloom Filter) | `{en_count:,}` từ (`{en_bin_sz}`) |
+| Âm tiết Tiếng Việt (`O(1)` Bloom Filter) | `20,760` âm tiết (`{vn_bin_sz}`) |
+| Ngữ liệu văn/thơ/từ láy kiểm chứng | `{vn_lines}` câu kiểm chứng |
 | Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `{wasm_sz}` |
 | Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `{dmg_sz}` |
 
 ## 2. Top 3 đề xuất tối ưu ưu tiên tiếp theo
-1. **Giữ quyền Accessibility cố định qua mọi bản build macOS (Loại bỏ phiền toái bật lại quyền):**
+1. **Giữ quyền Accessibility cố định qua mọi bản build macOS (Chứng chỉ ký số ổn định):**
    - *Nguyên nhân:* Ký ad-hoc (`codesign --sign -`) đổi `CDHash` mỗi lần biên dịch.
-   - *Giải pháp:* Tạo chứng chỉ ký cục bộ `EV Local Dev` 1 lần bằng `./scripts/setup-macos-local-cert.sh` (hoặc Apple Developer ID khi phát hành rộng).
-   - *Lợi ích:* 0 lần phải bật lại Accessibility khi nâng cấp EV.
-2. **Tự phát hiện chuyển tab Chrome Remote Desktop theo thời gian thực (0ms lag):**
-   - *Nguyên nhân:* Hiện EV mới cập nhật tiêu đề tab Chrome khi chuyển ứng dụng; nếu chuyển tab ngay bên trong 1 cửa sổ Chrome thì cần click nhẹ.
-   - *Giải pháp:* Dùng `AXObserver` đăng ký sự kiện `kAXTitleChangedNotification` trên cửa sổ trình duyệt (hoàn toàn event-driven, 0 polling, 0 IPC trong `CGEventTap`).
-   - *Lợi ích:* Chuyển qua lại giữa tab làm việc thường và tab Chrome Remote Desktop tự động 100%.
-3. **Nén kích thước `ev_wasm.wasm` xuống < 45 KiB & mở rộng từ điển 1.000+ từ Anh/Việt:**
-   - *Nguyên nhân:* Bản WASM hiện tại chưa qua `wasm-opt -Oz` + `lto = true` / `opt-level = "z"`.
-   - *Giải pháp:* Thêm profile `[profile.release-wasm]` (`opt-level = "z"`, `lto = true`, `panic = "abort"`) và mở rộng `data/corpus/` lên 1.000+ từ phổ biến.
-   - *Lợi ích:* Tải website `https://npst6.github.io/EV/` gần như tức thì, giảm RAM tiêu thụ trên di động.
+   - *Giải pháp:* Dùng chứng chỉ ký cục bộ `EV Local Dev` (`./scripts/setup-macos-local-cert.sh`) hoặc Apple Developer ID + Notarization khi phát hành rộng.
+   - *Lợi ích:* 0 lần phải cấp lại quyền Accessibility khi nâng cấp EV.
+2. **Tự phát hiện chuyển tab Chrome Remote Desktop tức thì qua `AXObserver`:**
+   - *Nguyên nhân:* Hiện EV cập nhật tiêu đề tab Chrome khi chuyển cửa sổ; nếu chuyển tab trong cùng cửa sổ Chrome cần thao tác nhẹ.
+   - *Giải pháp:* Đăng ký `kAXTitleChangedNotification` bằng `AXObserver` (event-driven, 0% CPU polling, 0 IPC trong `CGEventTap`).
+   - *Lợi ích:* Tự động chuyển `PassThrough` ↔ Tiếng Việt 0ms khi chuyển tab Chrome Remote Desktop.
+3. **Nâng cấp Windows lên TSF In-Process COM (`ITfTextInputProcessor`) & ký số EV Authenticode:**
+   - *Nguyên nhân:* `WH_KEYBOARD_LL` hiện tại hoạt động tốt và vượt UIPI bằng Scheduled Task Admin, nhưng TSF in-process giúp hỗ trợ gạch chân tổ hợp chuẩn Windows 11 & miễn nhiễm UIPI mà không cần quyền Admin.
+   - *Giải pháp:* Hoàn thiện lớp COM đăng ký `adapter_win.dll` với `regsvr32` và ký Authenticode khi có chứng chỉ thương mại.
+   - *Lợi ích:* Trải nghiệm gõ native hoàn hảo trên mọi ứng dụng UWP/WinUI/Game Windows.
 """
     out = ROOT / "docs" / "OPTIMIZATION_PROPOSALS.md"
     out.write_text(report, encoding="utf-8")

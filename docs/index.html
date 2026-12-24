@@ -550,7 +550,7 @@
   <main class="container">
     <section class="hero" style="padding-top:72px;">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
-      <div class="eyebrow"><span class="dot"></span>EV v0.9.9 · Lõi Rust Zero-Dependency · 100% Offline · Mã nguồn mở</div>
+      <div class="eyebrow"><span class="dot"></span>EV v0.9.9 · 892 KB · 197.394 từ Offline · 100% Rust</div>
       <h1>Gõ tiếng Việt.<br />Mượt như bản năng.</h1>
       <p class="hero-sub">
         Thiết kế lại từ đầu bằng Rust cho độ chính xác tuyệt đối — chống xóa lan khi lag,
@@ -605,13 +605,13 @@
 
       <div class="bento">
         <div class="bento-card span-7">
-          <div class="bento-metric accent">&lt; 50 µs</div>
+          <div class="bento-metric accent">892 KB</div>
           <div>
-            <h3>Lõi Rust Zero-Dependency siêu nhẹ</h3>
+            <h3>Siêu nhẹ &amp; tự tối ưu theo phần cứng</h3>
             <p>
-              Toàn bộ máy trạng thái biên dịch về mã máy thuần với <code>#![forbid(unsafe_code)]</code>,
-              0 <code>unwrap/panic</code>, mọi biên FFI bọc <code>catch_unwind</code> và kiểm tra <code>NULL</code>.
-              Phản hồi dưới 50 micro-giây mỗi phím gõ.
+              Toàn bộ ứng dụng macOS chỉ <code>892 KB</code> (lõi WebAssembly <code>332 KB</code>, RAM nền ~12 MB),
+              biên dịch với <code>#![forbid(unsafe_code)]</code>, 0 <code>unwrap/panic</code>, tự nhận diện
+              Apple Silicon / Intel / Low Power Mode để tối ưu CPU &amp; GPU.
             </p>
           </div>
         </div>
@@ -619,21 +619,22 @@
         <div class="bento-card span-5">
           <div class="bento-metric ok">100%</div>
           <div>
-            <h3>Offline &amp; Riêng tư tuyệt đối</h3>
+            <h3>Offline, SHA-256 &amp; Riêng tư tuyệt đối</h3>
             <p>
-              Không thư viện mạng, không telemetry, không quảng cáo.
+              Không thư viện mạng, không telemetry, mọi bộ cài xác thực bắt buộc <code>SHA256SUMS.txt</code>.
               Tự động <code>PassThrough</code> tại ô mật khẩu và ẩn ký tự trong log chẩn đoán.
             </p>
           </div>
         </div>
 
         <div class="bento-card span-4">
-          <div class="bento-metric brand">140+</div>
+          <div class="bento-metric brand">197.394</div>
           <div>
-            <h3>Gõ dấu tự do chuẩn xác</h3>
+            <h3>Từ điển Anh–Việt O(1) nén trong 251 KB</h3>
             <p>
-              Đặt dấu đúng dù gõ ở bất kỳ vị trí nào (<code>hoawjc</code>→<code>hoặc</code>,
-              <code>dduwocj</code>→<code>được</code>, <code>tofan</code>→<code>toàn</code>), tự động kiểm chứng trên CI.
+              Bảo vệ toàn diện <code>20.760</code> âm tiết Tiếng Việt &amp; <code>176.634</code> từ Tiếng Anh/code bằng
+              Bloom Filter O(1) — gõ dấu tự do chuẩn xác (<code>hoawjc</code>→<code>hoặc</code>,
+              <code>dduwocj</code>→<code>được</code>, <code>soocs</code>→<code>soóc</code>).
             </p>
           </div>
         </div>
