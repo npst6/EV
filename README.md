@@ -22,7 +22,7 @@
 | Nền tảng | Lệnh cài đặt tự động | Tải trực tiếp |
 |---|---|---|
 | **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh \| bash` | [EV-macos-arm64.dmg](https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg) |
-| **Windows** *(x64 · Cài 1 chạm)* | `irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 \| iex` | [EV-Setup-x64.exe](https://github.com/npst6/EV/releases/latest/download/EV-Setup-x64.exe) |
+| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 \| iex` | [EV-Setup.exe](https://github.com/npst6/EV/releases/latest/download/EV-Setup.exe) |
 | **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh \| bash` | [EV-linux-x86_64.deb](https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.deb) |
 
 > **macOS:** Tự cài vào `/Applications/EV.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
