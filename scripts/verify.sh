@@ -67,7 +67,7 @@ if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wa
 fi
 echo "CLEAN_OK"
 
-echo "==> [9/9] Resource Size Budget Gate (dicts <= 300 KB, WASM <= 450 KB)"
+echo "==> [9/10] Resource Size Budget Gate (dicts <= 300 KB, WASM <= 450 KB)"
 python3 - <<'PY'
 import pathlib, sys
 en_sz = pathlib.Path("crates/core-ime/src/en_dict.bin").stat().st_size
@@ -81,4 +81,34 @@ if wasm_sz > 450 * 1024:
 print(f"BUDGET_OK (dicts={dict_total // 1024} KB, wasm={wasm_sz // 1024} KB)")
 PY
 
-echo "PASS: All 9 EV verification gates green."
+echo "==> [10/10] Anti-Regression & Lessons Learned Guard (Rule #12)"
+python3 - <<'PY'
+import pathlib, sys
+
+lessons = pathlib.Path("docs/LESSONS.md")
+if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines()) < 15:
+    sys.exit("FAIL: docs/LESSONS.md missing or truncated")
+
+checks = [
+    ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
+    ("packaging/android/EVInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
+    (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
+]
+for rel, needle, label in checks:
+    txt = pathlib.Path(rel).read_text(encoding="utf-8")
+    if needle not in txt:
+        sys.exit(f"FAIL: Anti-regression guard missing '{needle}' ({label}) in {rel}")
+
+for ps1 in ("packaging/windows/ev-settings.ps1", "scripts/install-windows.ps1"):
+    raw = pathlib.Path(ps1).read_bytes()
+    if not raw.startswith(b"\xef\xbb\xbf"):
+        sys.exit(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)")
+
+print("LESSONS_GUARD_OK (all critical past-bug invariants verified)")
+PY
+
+echo "PASS: All 10 EV verification gates green."

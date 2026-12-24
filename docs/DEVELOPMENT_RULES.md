@@ -53,3 +53,8 @@ Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu
 - **RAM:** Giải phóng toàn bộ cửa sổ Cài đặt (`prefsWindow = nil`) khi đóng; dùng `URLSessionConfiguration.ephemeral` (0 cache SQLite); giữ `phys_footprint` macOS chạy nền `≤ 15 MB` và lõi mobile `≤ 256 KiB`.
 - **CPU:** Cấm tuyệt đối IPC/đọc-ghi đĩa đồng bộ trên main thread hoặc trong hook phím; chỉ vẽ lại đúng thành phần thay đổi; độ trễ xử lý phím lõi Rust **P99 < 50 µs** (`O(1)` tra từ điển).
 - **GPU / VGA:** Không lồng nhiều lớp `NSVisualEffectView` / `CAGradientLayer` / `shadow` thừa; cache trạng thái để không vẽ lại icon định kỳ; hủy mọi timer khi đóng cửa sổ để **0% tải GPU khi chạy nền**.
+
+### 12. Nhật ký lỗi bất biến & Cổng chống tái phạm (Zero-Repeat Bug Registry)
+- **MỌI lỗi đã từng xảy ra và được sửa** PHẢI được ghi ngay 1 dòng vào `docs/LESSONS.md` (Ngày · Triệu chứng · Nguyên nhân gốc · Cách sửa & Cổng chặn).
+- **Không được chỉ sửa bằng miệng:** Mỗi lỗi nghiêm trọng phải có ít nhất 1 test hồi quy (unit/integration/exhaust) hoặc 1 kiểm tra tự động trong **Gate 10 (`scripts/verify.sh`)** để đảm bảo không bao giờ tái phạm.
+- **Mọi AI trước khi sửa code** BẮT BUỘC đọc `docs/LESSONS.md` để không lặp lại bất kỳ sai lầm cũ nào.
