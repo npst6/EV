@@ -32,7 +32,7 @@ python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.git
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"
 for req in \
     macos/EVMenuBarApp/Assets/AppIcon-1024.png \
-    macos/VietImeApp/Sources/PreferencesWindow.swift \
+    macos/EVMenuBarApp/Sources/PreferencesWindow.swift \
     packaging/windows/EV.ico \
     packaging/windows/ev-settings.ps1 \
     crates/adapter-win/src/win32_tray.rs \

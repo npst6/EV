@@ -93,7 +93,7 @@ def sync_citation_version(ver: str) -> None:
         )
         if updated != ctext:
             cargo.write_text(updated, encoding="utf-8")
-    for rel in ("macos/EVMenuBarApp/Info.plist", "macos/VietImeApp/Info.plist"):
+    for rel in ("macos/EVMenuBarApp/Info.plist",):
         plist = ROOT / rel
         if plist.exists():
             ptext = plist.read_text(encoding="utf-8")

@@ -34,7 +34,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -Osize -whole-module-optimization -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
-        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_ARM64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -44,7 +44,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -Osize -whole-module-optimization -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
-        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_X64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -59,7 +59,7 @@ else
         -Xlinker -dead_strip_dylibs \
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
-        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$ROOT_DIR/target/release/libadapter_mac.a" \
         -framework Cocoa \
@@ -79,9 +79,9 @@ else
     SIGN_ID="-"
 fi
 if [ "$SIGN_ID" = "-" ]; then
-    codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/VietImeApp/EV.entitlements" "$APP_DIR"
+    codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
 else
-    codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/VietImeApp/EV.entitlements" "$APP_DIR"
+    codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
 fi
 codesign --verify --deep --strict "$APP_DIR"
 

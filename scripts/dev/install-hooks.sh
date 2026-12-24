@@ -19,7 +19,7 @@ fi
 
 if command -v python3 >/dev/null 2>&1 && [ -f scripts/update-readme.py ]; then
   python3 scripts/update-readme.py >/dev/null
-  git add README.md CITATION.cff Cargo.toml docs/index.html macos/EVMenuBarApp/Info.plist macos/VietImeApp/Info.plist 2>/dev/null || true
+  git add README.md CITATION.cff Cargo.toml docs/index.html macos/EVMenuBarApp/Info.plist 2>/dev/null || true
 fi
 EOF
 
