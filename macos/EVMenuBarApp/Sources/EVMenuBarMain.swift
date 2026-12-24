@@ -594,6 +594,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let enabled = config.appInputStates[bundleId] ?? true
             if config.vietnameseEnabled != enabled {
                 config.vietnameseEnabled = enabled
+                prefsWindow?.syncLiveState(enabled: enabled, method: config.method)
                 updateStatusIcon()
                 rebuildMenu()
             }
@@ -662,6 +663,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isMacBuiltinVnCached != builtinVn {
             isMacBuiltinVnCached = builtinVn
             publishTapState()
+            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
         }
     }
 
@@ -1079,6 +1081,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
             let cancelAc = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser && res.backspaces > 0
             injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, cancelAutocomplete: cancelAc)
+            // Enter / Tab không nằm trong chữ chèn lại: nuốt đi thì tin nhắn không gửi (24/12).
+            // Chữ đã vào hàng bằng tapPostEvent nên phím thật đến sau, đúng thứ tự.
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == 36 || code == 48 || code == 76 {
+                return Unmanaged.passUnretained(event)
+            }
             return nil
         default:
             return Unmanaged.passUnretained(event)
@@ -1416,6 +1424,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             config.appInputStates[activeBundleId] = config.vietnameseEnabled
         }
         publishTapState()
+        // Bỏ từ đang gõ dở: nếu giữ, lần bật lại sẽ xóa lấn vào chữ gõ trong lúc tắt (24/12).
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        prefsWindow?.syncLiveState(enabled: config.vietnameseEnabled, method: config.method)
         config.save()
         updateStatusIcon()
         rebuildMenu()

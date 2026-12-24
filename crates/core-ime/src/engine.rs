@@ -448,6 +448,9 @@ impl VietImeEngine {
 
     fn handle_boundary(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         if self.rendered.is_empty() {
+            // Thêm một dấu cách / dấu câu sau từ đã chốt (24/12): con trỏ không còn sát từ đó,
+            // nhớ lại sẽ làm phím sau xóa lấn vào dấu cách của người dùng.
+            self.last_committed = None;
             return ImeAction::PassThrough;
         }
 

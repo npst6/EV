@@ -118,6 +118,7 @@ mod win32_impl {
     const KEYEVENTF_UNICODE: u32 = 0x0004;
 
     const VK_BACK: u16 = 0x08;
+    const VK_TAB: u16 = 0x09;
     const VK_RETURN: u16 = 0x0D;
     const VK_SHIFT: i32 = 0x10;
     const VK_CONTROL: i32 = 0x11;
@@ -1319,6 +1320,27 @@ mod win32_impl {
         String::new()
     }
 
+    /// Gửi một lần nhấn phím thật (gắn thẻ tổng hợp để hook bỏ qua).
+    fn send_key_tap(vk: u16) {
+        let tag = synthetic_tag();
+        let inputs = [0, KEYEVENTF_KEYUP].map(|flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            u: INPUT_UNION {
+                ki: KEYBDINPUT {
+                    w_vk: vk,
+                    w_scan: 0,
+                    dw_flags: flags,
+                    time: 0,
+                    dw_extra_info: tag,
+                },
+            },
+        });
+        // SAFETY: inputs là mảng 2 phần tử sống suốt lời gọi, kích thước phần tử đúng INPUT.
+        unsafe {
+            SendInput(2, inputs.as_ptr(), std::mem::size_of::<INPUT>() as i32);
+        }
+    }
+
     fn send_backspaces_and_unicode(
         expected_fg: *mut c_void,
         backspaces: usize,
@@ -1550,7 +1572,9 @@ mod win32_impl {
                                     && st.toggle_hotkey == ToggleHotkey::CtrlShift
                                 {
                                     st.pending_ctrl_shift = false;
+                                    adopt_foreground_app(st);
                                     st.vietnamese_enabled = !st.vietnamese_enabled;
+                                    st.session.reset_word();
                                     if !st.last_proc_name.is_empty() {
                                         st.per_app_enabled.insert(
                                             st.last_proc_name.clone(),
@@ -1655,7 +1679,9 @@ mod win32_impl {
                         if let Some(st) = guard.as_mut() {
                             if st.toggle_hotkey.matches_key(ctrl, alt, shift, vk_ascii) {
                                 toggle_hit = true;
+                                adopt_foreground_app(st);
                                 st.vietnamese_enabled = !st.vietnamese_enabled;
+                                st.session.reset_word();
                                 if !st.last_proc_name.is_empty() {
                                     st.per_app_enabled
                                         .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
@@ -1778,7 +1804,7 @@ mod win32_impl {
                     } else {
                         String::new()
                     };
-                    if hwnd_changed || cur_title != st.last_fg_title {
+                    if hwnd_changed || (!cur_title.is_empty() && cur_title != st.last_fg_title) {
                         let trimmed_title = cur_title.trim();
                         let direct_remote = st.last_fg_is_browser
                             && ev_runtime::title_is_remote_session(trimmed_title);
@@ -1917,6 +1943,10 @@ mod win32_impl {
                             // buffer cleanly so subsequent keystrokes never emit destructive backspaces.
                             st.session.reset_word();
                         }
+                        // Enter / Tab không nằm trong chữ chèn lại: gửi lại sau chữ, nếu không sẽ mất phím.
+                        if kb.vk_code == u32::from(VK_RETURN) || kb.vk_code == u32::from(VK_TAB) {
+                            send_key_tap(kb.vk_code as u16);
+                        }
                         true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
@@ -1937,12 +1967,25 @@ mod win32_impl {
         }
     }
 
+    /// Bấm phím tắt ngay sau khi đổi app (chưa gõ chữ nào): lấy trạng thái của app đang đứng trước
+    /// rồi mới đảo, nếu không sẽ ghi nhầm sang app cũ.
+    fn adopt_foreground_app(st: &mut HostState) {
+        // SAFETY: GetForegroundWindow không nhận con trỏ; HWND rỗng được xử lý ở hàm đọc tên.
+        let proc_name = foreground_process_name(unsafe { GetForegroundWindow() });
+        if !proc_name.is_empty() && proc_name != st.last_proc_name {
+            st.vietnamese_enabled =
+                ev_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
+            st.last_proc_name = proc_name;
+        }
+    }
+
     unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
         if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
+                            st.pending_ctrl_shift = false;
                             st.session.reset_word();
                             st.last_title_check_ms = 0;
                         }
@@ -1974,6 +2017,7 @@ mod win32_impl {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 st.vietnamese_enabled = !st.vietnamese_enabled;
+                                st.session.reset_word();
                                 if !st.last_proc_name.is_empty() {
                                     st.per_app_enabled
                                         .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
@@ -1994,6 +2038,7 @@ mod win32_impl {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 st.vietnamese_enabled = !st.vietnamese_enabled;
+                                st.session.reset_word();
                                 if !st.last_proc_name.is_empty() {
                                     st.per_app_enabled
                                         .insert(st.last_proc_name.clone(), st.vietnamese_enabled);

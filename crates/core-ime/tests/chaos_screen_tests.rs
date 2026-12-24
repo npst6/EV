@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+//! Tình huống xấu: gõ loạn, xóa lùi, click đổi ô giữa từ. Bộ gõ không được xóa lấn sang chữ có sẵn.
+
+#![forbid(unsafe_code)]
+
+use core_ime::VietImeEngine;
+use ime_protocol::*;
+
+const KEYS: &[u8] = b"aaaeeooouuiiydddwwssffrrxxjjzcghmnptqkbvl1234567890[]./-_ABDEOW";
+const OLD_TEXT: &str = "chu co san ";
+
+fn next(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+fn run(method: InputMethod, mode: CommitMode, seed: u64) -> Result<(), String> {
+    let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut eng = VietImeEngine::new(LayoutConfig {
+        method,
+        ..LayoutConfig::default()
+    });
+    let mut focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: mode,
+        ..FocusContext::default()
+    };
+    let mut screen = String::from(OLD_TEXT);
+    // Số ký tự do phiên gõ hiện tại đưa lên màn hình: trần được phép xóa.
+    let mut own = 0usize;
+    let mut log = String::new();
+    for seq in 1..400u64 {
+        let roll = next(&mut rng) % 100;
+        if roll < 3 {
+            focus.focus_epoch += 1;
+            screen = String::from(OLD_TEXT);
+            own = 0;
+            log.push_str("<click>");
+            continue;
+        }
+        let (key, ch) = match roll {
+            3..=14 => (KeyCode::Space, Some(' ')),
+            15..=24 => (KeyCode::Backspace, None),
+            _ => {
+                let c = KEYS[(next(&mut rng) as usize) % KEYS.len()] as char;
+                (KeyCode::Char(c), Some(c))
+            }
+        };
+        match ch {
+            Some(c) => log.push(c),
+            None => log.push_str("<bs>"),
+        }
+        let ev = InputEvent {
+            epoch: EpochToken::new(focus.focus_epoch, seq),
+            timestamp_ms: seq * 40,
+            rtt_ms: 2,
+            scan_code: 0,
+            virtual_key: 0,
+            key,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        };
+        match eng.process_event(&focus, &ev) {
+            ImeAction::PassThrough => match ch {
+                Some(c) => {
+                    screen.push(c);
+                    own += 1;
+                }
+                None => {
+                    screen.pop();
+                    own = own.saturating_sub(1);
+                }
+            },
+            ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                if backspaces > own {
+                    return Err(format!("xoa lan {backspaces} > {own}: seed {seed} {log}"));
+                }
+                for _ in 0..backspaces {
+                    screen.pop();
+                }
+                own = own - backspaces + text.chars().count();
+                screen.push_str(&text);
+            }
+            ImeAction::SafeCommitText { text, .. } => {
+                own += text.chars().count();
+                screen.push_str(&text);
+            }
+            _ => {}
+        }
+        if mode == CommitMode::LegacyInject && !screen.ends_with(eng.current_rendered()) {
+            return Err(format!(
+                "man hinh lech bo dem '{}' vs '{screen}': seed {seed} {log}",
+                eng.current_rendered()
+            ));
+        }
+        // Xóa lùi ăn vào chữ cũ là thao tác của người dùng, không phải của bộ gõ.
+        if screen.chars().count() < OLD_TEXT.len() {
+            screen = String::from(OLD_TEXT);
+            own = 0;
+            focus.focus_epoch += 1;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn random_typing_never_deletes_foreign_text_or_desyncs() {
+    let mut failures = Vec::new();
+    for seed in 1..4000u64 {
+        for method in [InputMethod::Telex, InputMethod::Vni] {
+            for mode in [CommitMode::LegacyInject, CommitMode::SafeCommit] {
+                if let Err(e) = run(method, mode, seed) {
+                    if failures.len() < 8 {
+                        failures.push(format!("{method:?}/{mode:?} {e}"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// Gõ "as", hai dấu cách, xóa một, gõ "f": con trỏ còn cách từ cũ một dấu cách nên không được sửa dấu từ đó.
+#[test]
+fn backspace_after_double_space_does_not_recall_previous_word() {
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut screen = String::new();
+    let keys = [Some('a'), Some('s'), Some(' '), Some(' '), None, Some('f')];
+    for (seq, ch) in (1u64..).zip(keys) {
+        let key = match ch {
+            Some(' ') => KeyCode::Space,
+            Some(c) => KeyCode::Char(c),
+            None => KeyCode::Backspace,
+        };
+        let ev = InputEvent {
+            epoch: EpochToken::new(1, seq),
+            timestamp_ms: seq * 150,
+            rtt_ms: 2,
+            scan_code: 0,
+            virtual_key: 0,
+            key,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        };
+        match (eng.process_event(&focus, &ev), ch) {
+            (ImeAction::PassThrough, Some(c)) => screen.push(c),
+            (ImeAction::PassThrough, None) => {
+                screen.pop();
+            }
+            (
+                ImeAction::LegacyReplace {
+                    backspaces, text, ..
+                },
+                _,
+            ) => {
+                for _ in 0..backspaces {
+                    screen.pop();
+                }
+                screen.push_str(&text);
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(screen, "á f");
+}
