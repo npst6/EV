@@ -73,7 +73,7 @@ def main() -> None:
 ## 2. Top 3 đề xuất tối ưu ưu tiên tiếp theo
 1. **Giữ quyền Accessibility cố định qua mọi bản build macOS (Chứng chỉ ký số ổn định):**
    - *Nguyên nhân:* Ký ad-hoc (`codesign --sign -`) đổi `CDHash` mỗi lần biên dịch.
-   - *Giải pháp:* Dùng chứng chỉ ký cục bộ `EV Local Dev` (`./scripts/setup-macos-local-cert.sh`) hoặc Apple Developer ID + Notarization khi phát hành rộng.
+   - *Giải pháp:* Dùng chứng chỉ ký cục bộ `EV Local Dev` (`./scripts/dev/setup-macos-local-cert.sh`) hoặc Apple Developer ID + Notarization khi phát hành rộng.
    - *Lợi ích:* 0 lần phải cấp lại quyền Accessibility khi nâng cấp EV.
 2. **Tự phát hiện chuyển tab Chrome Remote Desktop tức thì qua `AXObserver`:**
    - *Nguyên nhân:* Hiện EV cập nhật tiêu đề tab Chrome khi chuyển cửa sổ; nếu chuyển tab trong cùng cửa sổ Chrome cần thao tác nhẹ.

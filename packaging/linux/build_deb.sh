@@ -50,7 +50,6 @@ install -m 755 "$ROOT_DIR/packaging/linux/ibus-engine-ev" "$PKG_DIR/usr/libexec/
 install -m 644 "$ROOT_DIR/packaging/linux/ev.xml" "$PKG_DIR/usr/share/ibus/component/ev.xml"
 install -m 644 "$ROOT_DIR/packaging/linux/ev.desktop" "$PKG_DIR/usr/share/applications/ev.desktop"
 install -m 644 "$ROOT_DIR/packaging/linux/ev.png" "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/ev.png"
-install -m 644 "$ROOT_DIR/packaging/linux/ev-ime.service" "$PKG_DIR/usr/lib/systemd/user/ev-ime.service"
 install -m 644 "$ROOT_DIR/packaging/linux/io.github.npst6.EV.metainfo.xml" "$PKG_DIR/usr/share/metainfo/io.github.npst6.EV.metainfo.xml"
 
 dpkg-deb --build --root-owner-group "$PKG_DIR" "$DEB_OUT"
