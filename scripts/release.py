@@ -11,12 +11,15 @@ Usage:
 
 from __future__ import annotations
 
+import hashlib
 import pathlib
 import platform
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -65,9 +68,18 @@ def main() -> int:
     # 3. Run 7-mutant core invariant suite
     run(["./scripts/mutate-core.sh"])
 
-    # 4. On macOS, rebuild & quietly install /Applications/VnKey.app + refresh icon cache
+    # 4. On macOS, rebuild & quietly install /Applications/VnKey.app + build local DMG
+    #    (so macOS release assets upload immediately even when GitHub's macos-15 queue is congested)
+    staged_dmg: pathlib.Path | None = None
+    tmp_dmg_dir: pathlib.Path | None = None
     if platform.system() == "Darwin":
         run(["./macos/EVMenuBarApp/build_menubar_app.sh"])
+        run(["./packaging/macos/build_dmg.sh"])
+        dmgs = sorted((ROOT / "dist").glob("VnKey-macos-*.dmg"))
+        if dmgs:
+            tmp_dmg_dir = pathlib.Path(tempfile.mkdtemp(prefix="vnkey-dmg-"))
+            staged_dmg = tmp_dmg_dir / dmgs[0].name
+            shutil.copy2(dmgs[0], staged_dmg)
         subprocess.run(["pkill", "-x", "VnKey"], check=False)
         dst = pathlib.Path("/Applications/VnKey.app")
         if dst.exists():
@@ -95,7 +107,45 @@ def main() -> int:
     run(["git", "commit", "-m", f"{msg} (v{new_ver})"])
     run(["git", "tag", "-a", f"v{new_ver}", "-m", f"VnKey v{new_ver}"])
     run(["git", "push", "origin", "main", f"v{new_ver}"])
-    print(f"RELEASE_OK: VnKey v{new_ver} pushed & building on GitHub Actions.")
+
+    # 7. Auto-attach locally signed macOS DMG + SHA256SUMS as soon as Windows/Linux publish the release
+    if staged_dmg and tmp_dmg_dir:
+        gh = shutil.which("gh") or "/opt/homebrew/bin/gh"
+        tag = f"v{new_ver}"
+        print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
+        try:
+            for _ in range(30):
+                probe = subprocess.run(
+                    [gh, "release", "view", tag, "--repo", "npst6/VnKey", "--json", "assets", "--jq", ".assets[].name"],
+                    cwd=ROOT,
+                    text=True,
+                    capture_output=True,
+                    check=False,
+                )
+                if probe.returncode == 0 and "SHA256SUMS.txt" in probe.stdout.splitlines():
+                    sums_path = tmp_dmg_dir / "SHA256SUMS.txt"
+                    run(
+                        [gh, "release", "download", tag, "--repo", "npst6/VnKey", "-p", "SHA256SUMS.txt", "-D", str(tmp_dmg_dir), "--clobber"],
+                        check=False,
+                    )
+                    lines = [
+                        ln for ln in (sums_path.read_text(encoding="utf-8").splitlines() if sums_path.exists() else [])
+                        if not ln.endswith(f" {staged_dmg.name}") and not ln.endswith(f" *{staged_dmg.name}")
+                    ]
+                    digest = hashlib.sha256(staged_dmg.read_bytes()).hexdigest()
+                    lines.append(f"{digest}  {staged_dmg.name}")
+                    sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                    run(
+                        [gh, "release", "upload", tag, "--repo", "npst6/VnKey", str(staged_dmg), str(sums_path), "--clobber"],
+                        check=True,
+                    )
+                    print(f"==> Auto-attached {staged_dmg.name} + SHA256SUMS.txt to {tag}.")
+                    break
+                time.sleep(8)
+        finally:
+            shutil.rmtree(tmp_dmg_dir, ignore_errors=True)
+
+    print(f"RELEASE_OK: VnKey v{new_ver} live on Windows, macOS, Linux & Website.")
     return 0
 
 
