@@ -243,13 +243,15 @@
       letter-spacing: -0.036em;
       line-height: 1.08;
       margin-bottom: 16px;
+      text-wrap: balance;
     }
     .hero-sub {
-      max-width: 580px;
+      max-width: 760px;
       margin: 0 auto 28px;
-      font-size: 18px;
+      font-size: 17px;
       color: var(--text-3);
-      line-height: 1.5;
+      line-height: 1.55;
+      text-wrap: balance;
     }
     .cta-row {
       display: flex;
@@ -445,7 +447,7 @@
       line-height: 1.15;
       margin-bottom: 10px;
     }
-    .sec-sub { font-size: 16px; color: var(--text-3); }
+    .sec-sub { font-size: 16px; color: var(--text-3); text-wrap: balance; }
 
     /* Download 3-OS Cards */
     .dl-grid {
@@ -689,7 +691,7 @@
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
-        Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh &amp; code, hoàn toàn không gửi dữ liệu ra ngoài.
+        Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows &amp; Linux — chống đá nhau, giữ nguyên tiếng Anh &amp; code, 100% ngoại tuyến.
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" id="hero-dl-btn" href="https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg" rel="noopener noreferrer">Tải EV cho macOS</a>
@@ -723,13 +725,13 @@
             </div>
           </div>
           <textarea id="demo-input" class="demo-input" autocomplete="off" autocapitalize="off" spellcheck="false"
-            placeholder="Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState..."></textarea>
+            placeholder="Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uuw, useState..."></textarea>
           <div class="chips">
             <span data-i18n="try_hint">Bấm thử:</span>
             <button class="chip-btn" type="button" data-sample="hoawjc ">hoawjc → hoặc</button>
             <button class="chip-btn" type="button" data-sample="dduwocj ">dduwocj → được</button>
             <button class="chip-btn" type="button" data-sample="nguyeenx ">nguyeenx → nguyễn</button>
-            <button class="chip-btn" type="button" data-sample="uwu ">uwu → ưu</button>
+            <button class="chip-btn" type="button" data-sample="uuw ">uuw → ưu</button>
             <button class="chip-btn" type="button" data-sample="useState ">useState</button>
           </div>
         </div>
@@ -907,9 +909,9 @@
         doc_title: "EV — Bộ gõ Tiếng Việt viết bằng Rust cho macOS, Windows, Linux",
         nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_donate: "Ủng hộ", nav_cta: "Tải miễn phí",
         h1_a: "Gõ tiếng Việt.", h1_b: "Nhanh, chuẩn, siêu nhẹ.",
-        hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh & code, hoàn toàn không gửi dữ liệu ra ngoài.",
+        hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows & Linux — chống đá nhau, giữ nguyên tiếng Anh & code, 100% ngoại tuyến.",
         cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
-        demo_ph: "Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState…",
+        demo_ph: "Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uuw, useState…",
         t_new: "Dấu mới", t_old: "Dấu cũ", btn_clear: "Xóa", try_hint: "Thử nhanh:",
         dl_eye: "Tải 1 chạm · Đủ 3 hệ điều hành", dl_h2: "Bấm đúp là cài xong.",
         dl_sub: "Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.",
@@ -923,8 +925,8 @@
         c1_p: "Viết 100% bằng Rust an toàn bộ nhớ, tự thích ứng Apple Silicon / Intel / Low Power Mode, chống giật phím giữ trong game (WASD) và trần 50ms chống treo.",
         c2_h: "Riêng tư tuyệt đối, 0 Telemetry",
         c2_p: "Không thư viện mạng, tự động PassThrough tại ô mật khẩu trên cả macOS, Windows, Linux & di động, sao lưu nguyên tử config.json.bak quyền 0600.",
-        c3_h: "Từ điển Anh–Việt O(1) chỉ 251 KB",
-        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
+        c3_h: "Từ điển Anh–Việt O(1) chỉ 253 KB",
+        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 21.627 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
         c4_h: "Tự động chống đá nhau Remote Desktop",
         c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
         dn_eye: "Ủng hộ dự án mã nguồn mở", dn_h2: "Đồng hành cùng EV.",
@@ -937,9 +939,9 @@
         doc_title: "EV — Cross-Platform Vietnamese Input Method Written in Rust",
         nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_donate: "Donate", nav_cta: "Free Download",
         h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
-        hero_sub: "Open-source Vietnamese IME in Rust for macOS, Windows, and Linux — automatic 2-IME anti-conflict, Smart Restore for English & code, and 100% offline privacy.",
+        hero_sub: "Open-source Vietnamese IME for macOS, Windows & Linux — zero 2-IME conflicts, English/code Smart Restore, 100% offline.",
         cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
-        demo_ph: "Type to test: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState…",
+        demo_ph: "Type to test: xin chaof, hoawjc, dduwocj, nguyeenx, uuw, useState…",
         t_new: "Modern Tone", t_old: "Classic Tone", btn_clear: "Clear", try_hint: "Quick try:",
         dl_eye: "1-Click Installers · All 3 Platforms", dl_h2: "Double-click and start typing.",
         dl_sub: "100% feature parity across macOS, Windows, and Linux — zero setup friction.",
@@ -953,8 +955,8 @@
         c1_p: "100% memory-safe Rust core tuned for Apple Silicon, Intel, and Low Power Mode — with game WASD auto-repeat bypass and a 50ms AX anti-freeze timeout.",
         c2_h: "100% Offline, Zero Telemetry",
         c2_p: "Zero network crates, mandatory PassThrough on password fields across all platforms, and atomic 0600 config.json.bak recovery.",
-        c3_h: "197,394-Word O(1) Dictionary in 251 KB",
-        c3_p: "Smart Restore preserves English, URLs, and code while protecting 20,760 Vietnamese syllables plus synced Macros across all 3 OSes.",
+        c3_h: "198,261-Word O(1) Dictionary in 253 KB",
+        c3_p: "Smart Restore preserves English, URLs, and code while protecting 21,627 Vietnamese syllables plus synced Macros across all 3 OSes.",
         c4_h: "Automatic 4-OS Remote Desktop Shield",
         c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
         dn_eye: "Support Open Source", dn_h2: "Back EV Development.",
