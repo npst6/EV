@@ -1,5 +1,5 @@
 cask "ev" do
-  version "1.0.32"
+  version "1.0.33"
   sha256 :no_check
 
   url "https://github.com/npst6/VnKey/releases/download/v#{version}/EnVi-macos-arm64.dmg"

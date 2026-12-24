@@ -1,6 +1,10 @@
-# Lịch sử phiên bản VnKey (Changelog)
+# Lịch sử phiên bản EnVi (Changelog)
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
+
+## [v1.0.32](https://github.com/npst6/VnKey/releases/tag/v1.0.32) — 2026-12-24
+
+- v1.0.32: cross-window focus-epoch & HWND guards, Shift re-press safety, and remote URL probe pre-filter (v1.0.32) (`72b474c`)
 
 ## [v1.0.31](https://github.com/npst6/VnKey/releases/tag/v1.0.31) — 2026-12-24
 
@@ -80,9 +84,6 @@
 ## [v1.0.13](https://github.com/npst6/VnKey/releases/tag/v1.0.13) — 2026-12-24
 
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
-
-## [v1.0.12](https://github.com/npst6/VnKey/releases/tag/v1.0.12) — 2026-12-24
-
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
@@ -94,4 +95,3 @@
 - Hiển thị rõ số phiên bản (v1.0.9) trực tiếp trên các nút tải của website và tự động đồng bộ qua autopilot (`e327555`)
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`1907011`)
 - Bảo vệ đường dẫn PSScriptRoot khi chạy kiểm thử WPF live trên CI Windows (`3ca2f8c`)
-- Sửa lỗi cửa sổ WPF không mở được qua Remote Desktop (bỏ AllowsTransparency, thêm DWM Dark Titlebar & test WPF live trên CI Windows) v1.0.9 (`aaa670b`)
