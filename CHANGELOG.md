@@ -2,6 +2,13 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.33](https://github.com/npst6/VnKey/releases/tag/v1.0.33) — 2026-12-24
+
+- v1.0.33: đổi tên thành EnVi, sửa gõ chập chờn và xóa nhầm chữ (v1.0.33) (`9c73b10`)
+- feat: đổi tên bộ gõ VnKey thành EnVi (trùng tên bộ gõ khác) (`2b094f6`)
+- fix: hết xóa nhầm chữ sau hai dấu cách, mất Enter/Tab và giữ bộ đệm cũ khi đổi Việt/Anh (`d309198`)
+- fix: gõ tiếng Việt không còn tự nhảy sang tiếng Anh khi đổi app (Mac + Windows) (`a4abee6`)
+
 ## [v1.0.32](https://github.com/npst6/VnKey/releases/tag/v1.0.32) — 2026-12-24
 
 - v1.0.32: cross-window focus-epoch & HWND guards, Shift re-press safety, and remote URL probe pre-filter (v1.0.32) (`72b474c`)
@@ -80,9 +87,6 @@
 ## [v1.0.14](https://github.com/npst6/VnKey/releases/tag/v1.0.14) — 2026-12-24
 
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
-
-## [v1.0.13](https://github.com/npst6/VnKey/releases/tag/v1.0.13) — 2026-12-24
-
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
@@ -94,4 +98,3 @@
 - Bổ sung tự động hóa phát hành 1 lệnh (release.py), giám sát link tải hàng tuần (health-watch.yml) và pre-commit hook (`446d581`)
 - Hiển thị rõ số phiên bản (v1.0.9) trực tiếp trên các nút tải của website và tự động đồng bộ qua autopilot (`e327555`)
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`1907011`)
-- Bảo vệ đường dẫn PSScriptRoot khi chạy kiểm thử WPF live trên CI Windows (`3ca2f8c`)
