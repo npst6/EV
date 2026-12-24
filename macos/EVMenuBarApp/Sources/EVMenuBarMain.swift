@@ -389,14 +389,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.syncFocus(bundleId: self.activeBundleId)
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self, let h = self.handle else { return }
-            // Fast path (<1us): only reset composing word in Rust engine on mouse click;
-            // NEVER run synchronous Accessibility IPC on main thread!
-            self.activeBundleId.withCString { bPtr in
-                "MouseClick".withCString { cPtr in
-                    _ = vietime_mac_focus_changed(h, bPtr, cPtr)
-                }
-            }
+            guard let self = self else { return }
+            // Fast path (<1us): reset composing word while PRESERVING remote-browser SafeCommit mode!
+            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
             // If frontmost app is a browser (e.g. clicking a Chrome Remote Desktop tab), refresh cache off-main-thread
             if self.isBrowserBundle(self.activeBundleId) {
                 self.refreshRemoteBrowserAsync()
@@ -709,13 +704,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isCmd { nsMods |= (1 << 20) }
 
         // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
-        // resets the composing word cleanly and passes straight through without mutating held keys.
+        // resets the composing word cleanly (preserving remote-browser SafeCommit mode) and passes straight through.
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-            activeBundleId.withCString { bPtr in
-                "AutoRepeatKey".withCString { cPtr in
-                    _ = vietime_mac_focus_changed(h, bPtr, cPtr)
-                }
-            }
+            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
             return Unmanaged.passUnretained(event)
         }
 
