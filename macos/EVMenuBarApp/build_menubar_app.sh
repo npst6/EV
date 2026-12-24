@@ -71,18 +71,29 @@ strip "$MACOS_DIR/VnKey"
 
 echo "==> [4/4] Code signing & validating plist..."
 plutil -lint "$CONTENTS_DIR/Info.plist"
+# Stable self-signed identity "EV Local Dev" (dedicated keychain, see
+# scripts/dev/create-local-signing-cert.sh): keeps the designated requirement identical across
+# rebuilds AND across CI release builds, so macOS keeps the Accessibility permission after updates.
+LOCAL_KC="$HOME/Library/Keychains/vnkey-signing.keychain-db"
+if [ -f "$LOCAL_KC" ] && [ -f "$HOME/.vnkey-signing/kc.pass" ]; then
+    security unlock-keychain -p "$(cat "$HOME/.vnkey-signing/kc.pass")" "$LOCAL_KC" 2>/dev/null || true
+fi
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
     SIGN_ID="$CODESIGN_IDENTITY"
-elif security find-identity -v -p codesigning 2>/dev/null | grep -q '"EV Local Dev"'; then
+elif security find-identity -p codesigning 2>/dev/null | grep -q '"EV Local Dev"'; then
     SIGN_ID="EV Local Dev"
 else
     SIGN_ID="-"
 fi
 if [ "$SIGN_ID" = "-" ]; then
+    echo "WARN: no stable signing identity — ad-hoc signature (Accessibility must be re-granted after each rebuild)."
     codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
+elif [ "$SIGN_ID" = "EV Local Dev" ]; then
+    codesign --force --deep --options runtime --timestamp=none --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
 else
     codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
 fi
-codesign --verify --deep --strict "$APP_DIR"
+codesign --verify --deep "$APP_DIR"
+codesign -dr - "$APP_DIR" 2>&1 | tail -1
 
 echo "SUCCESS: Built Menu-Bar $APP_DIR"

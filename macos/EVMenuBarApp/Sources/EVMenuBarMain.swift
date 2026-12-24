@@ -5,6 +5,7 @@ import ApplicationServices
 import Carbon
 import Cocoa
 import Darwin
+import UserNotifications
 
 // Per-process random synthetic event nonce (prevents static tag spoofing across processes).
 private let EV_SYNTHETIC_TAG: Int64 = Int64(((UInt32(bitPattern: getpid()) &* 2_654_435_761) ^ arc4random()) | 1)
@@ -102,7 +103,7 @@ private struct EVMenuConfig: Codable {
     }
 }
 
-final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
+final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     private struct TapStateSnapshot {
         var vietnameseEnabled: Bool = true
         var toggleHotkey: String = "opt+z"
@@ -151,6 +152,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var pendingCtrlShiftToggle = false
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
     private var isUpdating: Bool = false
+    private var pendingUpdateTag: String = ""
+    private var notifiedUpdateTag: String = ""
+    private static let updateNotificationId = "io.github.npst6.vnkey.update"
+    private static let macDmgName = "VnKey-macos-arm64.dmg"
 
     private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
 
@@ -209,15 +214,18 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             config.save()
         }
         observeAppFocus()
+        UNUserNotificationCenter.current().delegate = self
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
         // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2 + SHA-256 verified, zero popup).
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-            self?.checkForUpdates(silent: true)
+            guard let self = self, self.config.autoUpdate else { return }
+            self.checkForUpdates(silent: true)
         }
         autoUpdateTimer?.invalidate()
         let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
-            self?.checkForUpdates(silent: true)
+            guard let self = self, self.config.autoUpdate else { return }
+            self.checkForUpdates(silent: true)
         }
         updTimer.tolerance = 300
         autoUpdateTimer = updTimer
@@ -331,6 +339,19 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu(title: "EV")
         let lang = config.uiLanguage
 
+        if !pendingUpdateTag.isEmpty {
+            let updItem = NSMenuItem(
+                title: isUpdating
+                    ? EVL10n.t(lang, vi: "Đang cập nhật lên \(pendingUpdateTag)…", en: "Updating to \(pendingUpdateTag)…")
+                    : EVL10n.t(lang, vi: "⬆ Cập nhật lên \(pendingUpdateTag) (bấm để cài ngay)", en: "⬆ Update to \(pendingUpdateTag) (click to install)"),
+                action: #selector(installPendingUpdate),
+                keyEquivalent: ""
+            )
+            updItem.target = self
+            updItem.isEnabled = !isUpdating
+            menu.addItem(updItem)
+            menu.addItem(NSMenuItem.separator())
+        }
         let toggleItem = NSMenuItem(
             title: config.vietnameseEnabled
                 ? EVL10n.t(lang, vi: "Tiếng Việt [V]", en: "Vietnamese [V]")
@@ -384,6 +405,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt VnKey…", en: "VnKey Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
+
+        let curVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+        let chkItem = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Kiểm tra cập nhật (đang dùng v\(curVer))", en: "Check for Updates (v\(curVer))"),
+            action: #selector(checkForUpdatesManually),
+            keyEquivalent: ""
+        )
+        chkItem.target = self
+        menu.addItem(chkItem)
 
         menu.addItem(NSMenuItem.separator())
 
@@ -1223,16 +1253,27 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 return
             }
 
+            // Only offer releases that actually ship the macOS DMG (a congested macOS CI runner can
+            // publish Windows/Linux first) so clicking "Update" never hits a 404.
+            let assets = (json["assets"] as? [[String: Any]]) ?? []
+            let hasDmg = assets.contains { ($0["name"] as? String) == Self.macDmgName }
+
             DispatchQueue.main.async {
-                if self.isNewerVersion(tagName, than: currentVer) {
-                    // Silent zero-prompt auto-update: never steal focus or show blocking alerts;
-                    // immediately download, verify SHA-256, and update quietly in the background.
-                    self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "Đang tự động cập nhật \(tagName)…", en: "Auto-updating to \(tagName)…"),
-                        isBusy: true,
-                        color: .systemBlue
-                    )
-                    self.runAutoUpdateInstaller(tagName: tagName)
+                if hasDmg && self.isNewerVersion(tagName, than: currentVer) {
+                    self.pendingUpdateTag = tagName
+                    self.rebuildMenu()
+                    if silent {
+                        // Visible, non-blocking: menu item + one system notification per version.
+                        self.prefsWindow?.setUpdateStatus(
+                            EVL10n.t(curLang, vi: "Có bản mới \(tagName) — bấm Cập nhật trong menu", en: "\(tagName) available — click Update in the menu"),
+                            isBusy: false,
+                            color: .systemBlue
+                        )
+                        self.postUpdateNotification(tagName: tagName)
+                    } else {
+                        // User explicitly asked: install immediately (one click).
+                        self.runAutoUpdateInstaller(tagName: tagName)
+                    }
                 } else if !silent {
                     self.prefsWindow?.setUpdateStatus(
                         EVL10n.t(curLang, vi: "✓ Đang ở bản mới nhất (v\(currentVer))", en: "✓ Up to date (v\(currentVer))"),
@@ -1249,13 +1290,92 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
     }
 
+    @objc private func checkForUpdatesManually() {
+        checkForUpdates(silent: false)
+    }
+
+    @objc private func installPendingUpdate() {
+        guard !pendingUpdateTag.isEmpty else {
+            checkForUpdates(silent: false)
+            return
+        }
+        runAutoUpdateInstaller(tagName: pendingUpdateTag)
+    }
+
+    private func postUpdateNotification(tagName: String) {
+        guard notifiedUpdateTag != tagName else { return }
+        notifiedUpdateTag = tagName
+        let center = UNUserNotificationCenter.current()
+        let lang = config.uiLanguage
+        center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = EVL10n.t(lang, vi: "VnKey \(tagName) đã sẵn sàng", en: "VnKey \(tagName) is available")
+            content.body = EVL10n.t(lang, vi: "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).", en: "Click to update now (download, verify, install automatically).")
+            content.userInfo = ["tag": tagName]
+            let req = UNNotificationRequest(identifier: Self.updateNotificationId, content: content, trigger: nil)
+            center.add(req, withCompletionHandler: nil)
+        }
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        if response.notification.request.identifier == Self.updateNotificationId {
+            let tag = (response.notification.request.content.userInfo["tag"] as? String) ?? ""
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                if !tag.isEmpty { self.pendingUpdateTag = tag }
+                self.installPendingUpdate()
+            }
+        }
+        completionHandler()
+    }
+
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .sound])
+    }
+
+    /// If `/Applications/VnKey.app` (or `/Applications`) is not writable by this user (e.g. it was
+    /// installed by root), take ownership once via the standard macOS admin password dialog so this
+    /// and all future one-click updates can replace the app without further prompts.
+    private func ensureAppIsUpdatable() -> Bool {
+        let fm = FileManager.default
+        let appPath = "/Applications/VnKey.app"
+        let appOk = !fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath)
+        if fm.isWritableFile(atPath: "/Applications") && appOk {
+            return true
+        }
+        let user = NSUserName()
+        guard user.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return false }
+        let src = "do shell script \"chown -R \(user) \(appPath) 2>/dev/null; chmod u+w /Applications \(appPath) 2>/dev/null; true\" with administrator privileges"
+        var errInfo: NSDictionary?
+        _ = NSAppleScript(source: src)?.executeAndReturnError(&errInfo)
+        return errInfo == nil && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
+    }
+
     private func runAutoUpdateInstaller(tagName: String) {
         guard !isUpdating else { return }
+        guard ensureAppIsUpdatable() else {
+            prefsWindow?.setUpdateStatus(
+                EVL10n.t(config.uiLanguage, vi: "⚠ Cần quyền quản trị để cập nhật /Applications/VnKey.app", en: "⚠ Admin rights needed to update /Applications/VnKey.app"),
+                isBusy: false,
+                color: .systemOrange
+            )
+            return
+        }
         // Strict semver tag validation (`vX.Y.Z`) prevents URL/shell injection and pins the installer
         // to the exact released tag instead of mutable `main`.
         let validTag = tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
         let ref = validTag ? tagName : "main"
         isUpdating = true
+        rebuildMenu()
         let lang = config.uiLanguage
         prefsWindow?.setUpdateStatus(
             EVL10n.t(lang, vi: "Đang tải & xác thực SHA-256…", en: "Downloading & verifying SHA-256…"),

@@ -38,6 +38,7 @@ if ! cp -R "$MOUNT_POINT/VnKey.app" "/Applications/VnKey.app" || ! codesign --ve
     if [ -d "/Applications/VnKey.app.prev" ]; then
         mv "/Applications/VnKey.app.prev" "/Applications/VnKey.app"
     fi
+    open -g "/Applications/VnKey.app" 2>/dev/null || true
     exit 1
 fi
 rm -rf "/Applications/VnKey.app.prev"

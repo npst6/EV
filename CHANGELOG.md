@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.11](https://github.com/npst6/VnKey/releases/tag/v1.0.11) — 2026-12-24
+
+- fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
+
 ## [v1.0.10](https://github.com/npst6/VnKey/releases/tag/v1.0.10) — 2026-12-24
 
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
@@ -103,18 +107,4 @@
 - Tối ưu tốc độ test local (verify.sh --fast + 5 lá chắn mới) & bật rust-cache cho Release CI (`47de9b7`)
 - Sửa toàn bộ lỗi nhỏ nhất (Ctrl+Opt+Z/B macOS, Gế->Ghế + luật c/k, TIS detector, IBus 50ms select, Win High-DPI, iOS 123/V-E, WASM cache-bust) (`d1f95c2`)
 - Chia nhỏ CI thành 6 job chạy song song + bật Swatinem/rust-cache giúp tăng tốc 3x-5x (`71eac41`)
-
-## [v0.9.16](https://github.com/npst6/VnKey/releases/tag/v0.9.16) — 2026-12-24
-
 - Phát hành EV v0.9.16 (ưu tự do, 21.627 âm tiết, 1 MB, update ngầm 0 popup, vá CWE-426) (`11e48d2`)
-- Vá lỗ hổng CWE-426/TOCTOU Windows, nâng cấp charset NFD/HOA/VNI, JSON parser chuẩn, cache Secure Input 0 IPC, Bloom 0.31% FPR & bàn phím 123 Android (`f92f186`)
-- Đồng bộ văn phong tự nhiên cho cửa sổ Cài đặt trên Windows và Linux (`26b9cad`)
-- Ẩn thanh trượt ngang thô ở khối lệnh cài CLI trên website (`950c96f`)
-- Tối ưu diện tích hiển thị & nối hiệu ứng scroll-reveal cho toàn bộ thẻ trên website (`376e9df`)
-- Tối ưu mật độ & diện tích hiển thị trên cả website và app macOS (`5a24267`)
-- Đổi câu phụ Hero trên website cho gọn, mượt và tự nhiên hơn (`1e91b7e`)
-- Tinh chỉnh nốt câu chữ tiếng Việt & tiếng Anh trên website cho tự nhiên tuyệt đối (`daef383`)
-- Chau chuốt câu chữ giới thiệu trên website & README cho tự nhiên, tinh tế hơn (`8bb8e2d`)
-- Bỏ chữ EV dư cạnh biểu tượng trên thanh menu website (`d99af63`)
-- Thêm hiệu ứng chuyển động mượt (GPU-only, tôn trọng prefers-reduced-motion) trên website EV (`ee24cc6`)
-- Tối ưu bố cục chữ & căn dòng cân đối trên website EV (text-wrap: balance, đồng bộ 21.627 âm tiết) (`c7b00c7`)

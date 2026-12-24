@@ -503,6 +503,34 @@ pub fn save_config_atomic(path: &Path, cfg: &EvRuntimeConfig) -> std::io::Result
     std::fs::rename(&tmp, path)
 }
 
+/// Parse a strict `vX.Y.Z` / `X.Y.Z` release tag (rejects anything else, so tags are safe to embed
+/// in download URLs / scripts).
+pub fn parse_semver_tag(tag: &str) -> Option<(u32, u32, u32)> {
+    let t = tag.trim();
+    let t = t.strip_prefix('v').unwrap_or(t);
+    let mut it = t.split('.');
+    let mut next = || -> Option<u32> {
+        let p = it.next()?;
+        if p.is_empty() || p.len() > 6 || !p.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        p.parse().ok()
+    };
+    let v = (next()?, next()?, next()?);
+    if it.next().is_some() {
+        return None;
+    }
+    Some(v)
+}
+
+/// `true` if release `remote` (e.g. `v1.0.12`) is strictly newer than `local` (e.g. `1.0.11`).
+pub fn is_newer_version(remote: &str, local: &str) -> bool {
+    match (parse_semver_tag(remote), parse_semver_tag(local)) {
+        (Some(r), Some(l)) => r > l,
+        _ => false,
+    }
+}
+
 /// Parse a multi-line `abbreviation = replacement` text box into a macro map.
 pub fn parse_macro_lines(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
@@ -955,6 +983,29 @@ mod tests {
         assert!(!title_matches_remote_host("", &["".to_owned()]));
         assert_eq!(host_from_browser_title("A - B - Microsoft Edge"), "A - B");
         assert_eq!(ToggleHotkey::CtrlShift.label(), "Ctrl+Shift");
+    }
+
+    #[test]
+    fn semver_tags_are_strict_and_compare_numerically() {
+        assert_eq!(parse_semver_tag("v1.0.12"), Some((1, 0, 12)));
+        assert_eq!(parse_semver_tag("2.3.4"), Some((2, 3, 4)));
+        for bad in [
+            "",
+            "v1.0",
+            "v1.0.0.1",
+            "v1.0.x",
+            "v1..2",
+            "v1.0.1;rm",
+            "v-1.0.0",
+            "v1.0.1234567",
+        ] {
+            assert_eq!(parse_semver_tag(bad), None, "{bad}");
+        }
+        assert!(is_newer_version("v1.0.12", "1.0.11"));
+        assert!(is_newer_version("v1.1.0", "1.0.99"));
+        assert!(!is_newer_version("v1.0.11", "1.0.11"));
+        assert!(!is_newer_version("v1.0.9", "1.0.10"));
+        assert!(!is_newer_version("garbage", "1.0.0"));
     }
 
     #[test]

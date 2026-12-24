@@ -97,6 +97,8 @@ mod win32_impl {
     const IDM_CLIP_VNI: usize = 1012;
     const IDM_MARK_REMOTE: usize = 1013;
     const IDM_KEYLOG: usize = 1014;
+    const IDM_UPDATE_NOW: usize = 1015;
+    const IDM_CHECK_UPDATE: usize = 1016;
     const WM_TIMER: u32 = 0x0113;
     const KEYLOG_TIMER_ID: usize = 77;
     const KEYLOG_DURATION_MS: u32 = 120_000;
@@ -514,69 +516,295 @@ mod win32_impl {
         }
     }
 
-    fn spawn_silent_auto_update() {
-        let cur_ver = env!("CARGO_PKG_VERSION").to_owned();
+    // ---------------------------------------------------------------------------------------
+    // Visible one-click updater: background check -> tray balloon + menu item -> one click
+    // downloads `VnKey-Setup.exe`, verifies SHA-256 against `SHA256SUMS.txt`, then runs the
+    // installer silently with admin rights (no prompt when VnKey already runs elevated via the
+    // `VnKey-AutoStart` highest-privilege task; one UAC "Yes" otherwise).
+    // ---------------------------------------------------------------------------------------
+
+    const WM_UPDATE_EVENT: u32 = WM_USER + 20;
+    const NIN_BALLOONUSERCLICK: usize = 0x0405;
+    const NIF_INFO: u32 = 0x0000_0010;
+    const NIIF_INFO: u32 = 0x0000_0001;
+    const UPD_AVAILABLE: usize = 1;
+    const UPD_UP_TO_DATE: usize = 2;
+    const UPD_FAILED: usize = 3;
+    const UPD_INSTALLING: usize = 4;
+
+    static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
+    static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
+    static UPDATE_MSG: Mutex<String> = Mutex::new(String::new());
+    static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
+
+    #[repr(C)]
+    struct NOTIFYICONDATAW_INFO {
+        cb_size: u32,
+        h_wnd: *mut c_void,
+        u_id: u32,
+        u_flags: u32,
+        u_callback_message: u32,
+        h_icon: *mut c_void,
+        sz_tip: [u16; 128],
+        dw_state: u32,
+        dw_state_mask: u32,
+        sz_info: [u16; 256],
+        u_version: u32,
+        sz_info_title: [u16; 64],
+        dw_info_flags: u32,
+    }
+
+    fn show_balloon(hwnd: *mut c_void, title: &str, text: &str) {
+        let mut nid = NOTIFYICONDATAW_INFO {
+            cb_size: size_of::<NOTIFYICONDATAW_INFO>() as u32,
+            h_wnd: hwnd,
+            u_id: 1,
+            u_flags: NIF_INFO,
+            u_callback_message: WM_TRAYICON,
+            h_icon: ptr::null_mut(),
+            sz_tip: [0; 128],
+            dw_state: 0,
+            dw_state_mask: 0,
+            sz_info: [0; 256],
+            u_version: 10_000,
+            sz_info_title: [0; 64],
+            dw_info_flags: NIIF_INFO,
+        };
+        for (dst, src) in nid.sz_info.iter_mut().take(255).zip(text.encode_utf16()) {
+            *dst = src;
+        }
+        for (dst, src) in nid
+            .sz_info_title
+            .iter_mut()
+            .take(63)
+            .zip(title.encode_utf16())
+        {
+            *dst = src;
+        }
+        // SAFETY: `nid` is a fully initialized NOTIFYICONDATAW (V2 layout) for our tray icon.
+        unsafe {
+            let _ = Shell_NotifyIconW(NIM_MODIFY, (&nid as *const NOTIFYICONDATAW_INFO).cast());
+        }
+    }
+
+    fn post_update_event(kind: usize, msg: &str) {
+        if let Ok(mut m) = UPDATE_MSG.lock() {
+            *m = msg.to_owned();
+        }
+        let hwnd = TRAY_HWND_G.load(Ordering::Relaxed) as *mut c_void;
+        if !hwnd.is_null() {
+            // SAFETY: Posting to our own live tray window from a worker thread is thread-safe.
+            unsafe {
+                let _ = PostMessageW(hwnd, WM_UPDATE_EVENT, kind, 0);
+            }
+        }
+    }
+
+    fn pending_update_tag() -> String {
+        UPDATE_TAG.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    fn run_powershell(script: &str) -> Result<String, String> {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let out = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-Command",
+                script,
+            ])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .map_err(|e| format!("không chạy được powershell.exe: {e}"))?;
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        if out.status.success() {
+            Ok(stdout)
+        } else {
+            let err: String = String::from_utf8_lossy(&out.stderr)
+                .chars()
+                .take(300)
+                .collect();
+            Err(err.replace(['\r', '\n'], " ").trim().to_owned())
+        }
+    }
+
+    fn write_update_log(line: &str) {
+        if let Some(dir) = win_config_path().as_ref().and_then(|p| p.parent()) {
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            let _ = std::fs::write(
+                dir.join("update.log"),
+                format!("unix={secs} VnKey v{} {line}\n", env!("CARGO_PKG_VERSION")),
+            );
+        }
+    }
+
+    /// Query GitHub for the latest release; only reports tags that actually ship `VnKey-Setup.exe`.
+    fn check_for_update(manual: bool) {
+        let script = "$ProgressPreference='SilentlyContinue';\
+            [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
+            $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' \
+            -Headers @{'User-Agent'='VnKey-Updater'} -TimeoutSec 20;\
+            $has=@($r.assets | Where-Object { $_.name -eq 'VnKey-Setup.exe' }).Count -gt 0;\
+            Write-Output ('TAG=' + $r.tag_name + ';SETUP=' + $has)";
+        match run_powershell(script) {
+            Ok(out) => {
+                let line = out.lines().find(|l| l.starts_with("TAG=")).unwrap_or("");
+                let tag = line
+                    .trim_start_matches("TAG=")
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim()
+                    .to_owned();
+                let has_setup = line.contains("SETUP=True");
+                if has_setup
+                    && ev_runtime::parse_semver_tag(&tag).is_some()
+                    && ev_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
+                {
+                    if let Ok(mut t) = UPDATE_TAG.lock() {
+                        *t = tag.clone();
+                    }
+                    write_update_log(&format!("có bản mới {tag}"));
+                    post_update_event(UPD_AVAILABLE, &tag);
+                } else {
+                    write_update_log("đang ở bản mới nhất");
+                    if manual {
+                        post_update_event(UPD_UP_TO_DATE, "");
+                    }
+                }
+            }
+            Err(e) => {
+                write_update_log(&format!("LỖI kiểm tra: {e}"));
+                if manual {
+                    post_update_event(UPD_FAILED, &format!("Không kiểm tra được cập nhật: {e}"));
+                }
+            }
+        }
+    }
+
+    fn spawn_update_checker() {
         let _ = std::thread::Builder::new()
-            .name("ev-win-autoupdate".to_owned())
-            .spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(15));
-                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            .name("vnkey-update-check".to_owned())
+            .spawn(|| {
+                std::thread::sleep(std::time::Duration::from_secs(20));
                 loop {
-                    // Honor the user's "Tự động cập nhật" setting (re-read every cycle).
-                    let cfg_path = win_config_path();
-                    let enabled = cfg_path
-                        .as_ref()
-                        .map_or(true, |p| load_config_with_backup(p).auto_update);
-                    if !enabled {
-                        std::thread::sleep(std::time::Duration::from_secs(21_600));
-                        continue;
+                    let enabled =
+                        win_config_path().map_or(true, |p| load_config_with_backup(&p).auto_update);
+                    if enabled && pending_update_tag().is_empty() {
+                        check_for_update(false);
                     }
-                    let ps_cmd = format!(
-                        "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-                        $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' -Headers @{{'User-Agent'='VnKey-AutoUpdater'}} -TimeoutSec 10;\
-                        $t=[string]$r.tag_name;\
-                        if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
-                        irm \"https://raw.githubusercontent.com/npst6/VnKey/$t/scripts/install-windows.ps1\" | iex }}"
-                    );
-                    let result = std::process::Command::new("powershell.exe")
-                        .args([
-                            "-NoProfile",
-                            "-WindowStyle",
-                            "Hidden",
-                            "-ExecutionPolicy",
-                            "Bypass",
-                            "-Command",
-                            &ps_cmd,
-                        ])
-                        .creation_flags(CREATE_NO_WINDOW)
-                        .output();
-                    // Record the outcome so a blocked PowerShell / network never fails silently.
-                    if let Some(dir) = cfg_path.as_ref().and_then(|p| p.parent()) {
-                        let secs = std::time::SystemTime::now()
-                            .duration_since(std::time::UNIX_EPOCH)
-                            .map_or(0, |d| d.as_secs());
-                        let status = match &result {
-                            Ok(o) if o.status.success() => "OK (đã kiểm tra, không lỗi)".to_owned(),
-                            Ok(o) => format!(
-                                "LỖI exit={:?}: {}",
-                                o.status.code(),
-                                String::from_utf8_lossy(&o.stderr)
-                                    .chars()
-                                    .take(800)
-                                    .collect::<String>()
-                                    .replace(['\r', '\n'], " ")
-                            ),
-                            Err(e) => format!("LỖI không chạy được powershell.exe: {e}"),
-                        };
-                        let _ = std::fs::write(
-                            dir.join("update.log"),
-                            format!("unix={secs} VnKey v{cur_ver} {status}\n"),
-                        );
-                    }
-                    // Re-check every 6 hours silently (0% CPU while sleeping)
                     std::thread::sleep(std::time::Duration::from_secs(21_600));
                 }
             });
+    }
+
+    fn spawn_manual_check() {
+        let _ = std::thread::Builder::new()
+            .name("vnkey-update-check-now".to_owned())
+            .spawn(|| check_for_update(true));
+    }
+
+    /// One click: download + verify SHA-256 + launch the installer silently with admin rights.
+    fn start_update_install() {
+        let tag = pending_update_tag();
+        if ev_runtime::parse_semver_tag(&tag).is_none() {
+            spawn_manual_check();
+            return;
+        }
+        if UPDATE_BUSY.swap(1, Ordering::Relaxed) != 0 {
+            return;
+        }
+        post_update_event(UPD_INSTALLING, &tag);
+        let _ = std::thread::Builder::new()
+            .name("vnkey-update-install".to_owned())
+            .spawn(move || {
+                // `tag` is validated by `parse_semver_tag` (digits + dots only) before embedding.
+                let script = format!(
+                    "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
+                    [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
+                    $b='https://github.com/npst6/VnKey/releases/download/{tag}';\
+                    $d=Join-Path $env:TEMP 'VnKey-Update-{tag}';\
+                    New-Item -ItemType Directory -Force -Path $d | Out-Null;\
+                    $exe=Join-Path $d 'VnKey-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/VnKey-Setup.exe\" -OutFile $exe -TimeoutSec 600;\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 60;\
+                    $line=Get-Content $sums | Where-Object {{ $_ -match '\\s\\*?VnKey-Setup\\.exe$' }} | Select-Object -First 1;\
+                    $exp=($line -split '\\s+')[0];$act=(Get-FileHash -Algorithm SHA256 $exe).Hash;\
+                    if(-not $exp -or $exp.ToLower() -ne $act.ToLower()){{ throw 'SHA-256 không khớp' }};\
+                    Write-Output ('OK=' + $exe)"
+                );
+                let result = run_powershell(&script).and_then(|out| {
+                    out.lines()
+                        .find_map(|l| l.strip_prefix("OK="))
+                        .map(|p| p.trim().to_owned())
+                        .ok_or_else(|| "không tải được bộ cài".to_owned())
+                });
+                match result {
+                    Ok(exe) => {
+                        write_update_log(&format!("đã tải & xác thực {tag}, chạy bộ cài"));
+                        let verb = to_wide_null("runas");
+                        let file = to_wide_null(&exe);
+                        let params = to_wide_null("/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-");
+                        // SAFETY: NUL-terminated wide strings live across `ShellExecuteW`.
+                        // `runas` shows no prompt when VnKey already runs elevated.
+                        let rc = unsafe {
+                            ShellExecuteW(
+                                ptr::null_mut(),
+                                verb.as_ptr(),
+                                file.as_ptr(),
+                                params.as_ptr(),
+                                ptr::null(),
+                                0,
+                            )
+                        };
+                        if rc <= 32 {
+                            UPDATE_BUSY.store(0, Ordering::Relaxed);
+                            write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
+                            post_update_event(
+                                UPD_FAILED,
+                                "Chưa cập nhật: bộ cài cần quyền quản trị (bấm Yes khi Windows hỏi).",
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        UPDATE_BUSY.store(0, Ordering::Relaxed);
+                        write_update_log(&format!("LỖI cập nhật {tag}: {e}"));
+                        post_update_event(
+                            UPD_FAILED,
+                            &format!("Cập nhật thất bại (bản hiện tại vẫn an toàn): {e}"),
+                        );
+                    }
+                }
+            });
+    }
+
+    fn handle_update_event(hwnd: *mut c_void, kind: usize) {
+        let msg = UPDATE_MSG.lock().map(|m| m.clone()).unwrap_or_default();
+        match kind {
+            UPD_AVAILABLE => show_balloon(
+                hwnd,
+                &format!("VnKey {msg} đã sẵn sàng"),
+                "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).",
+            ),
+            UPD_UP_TO_DATE => show_balloon(
+                hwnd,
+                "VnKey",
+                &format!(
+                    "Bạn đang dùng bản mới nhất (v{}).",
+                    env!("CARGO_PKG_VERSION")
+                ),
+            ),
+            UPD_INSTALLING => show_balloon(
+                hwnd,
+                &format!("Đang cập nhật VnKey {msg}…"),
+                "Đang tải và xác thực SHA-256. VnKey sẽ tự khởi động lại sau khi cài xong.",
+            ),
+            _ => show_balloon(hwnd, "VnKey", &msg),
+        }
     }
 
     fn apply_macros(session: &mut WinSession, macros: &BTreeMap<String, String>) {
@@ -1479,7 +1707,13 @@ mod win32_impl {
                     });
                 } else if ev == WM_RBUTTONUP {
                     show_context_menu(hwnd);
+                } else if ev == NIN_BALLOONUSERCLICK && !pending_update_tag().is_empty() {
+                    start_update_install();
                 }
+                0
+            }
+            WM_UPDATE_EVENT => {
+                handle_update_event(hwnd, w_param);
                 0
             }
             WM_COMMAND => {
@@ -1560,6 +1794,8 @@ mod win32_impl {
                     IDM_CLIP_TO_UNI => convert_clipboard_charset(hwnd, 1),
                     IDM_CLIP_VNI => convert_clipboard_charset(hwnd, 2),
                     IDM_MARK_REMOTE => toggle_mark_remote(hwnd),
+                    IDM_UPDATE_NOW => start_update_install(),
+                    IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_KEYLOG => {
                         if DIAG_UNTIL.load(Ordering::Relaxed) == 0 {
                             start_keylog(hwnd);
@@ -1671,6 +1907,17 @@ mod win32_impl {
         } else {
             format!("Tiếng Anh [E]  ({})", hk.label())
         });
+        let upd_tag = pending_update_tag();
+        if !upd_tag.is_empty() {
+            let busy = UPDATE_BUSY.load(Ordering::Relaxed) != 0;
+            let lbl_upd = to_wide_null(&if busy {
+                format!("Đang cập nhật lên {upd_tag}…")
+            } else {
+                format!("⬆ Cập nhật lên {upd_tag} (bấm để cài ngay)")
+            });
+            let _ = AppendMenuW(menu, MF_STRING, IDM_UPDATE_NOW, lbl_upd.as_ptr());
+            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        }
         let _ = AppendMenuW(
             menu,
             MF_STRING | if enabled { MF_CHECKED } else { 0 },
@@ -1744,6 +1991,11 @@ mod win32_impl {
             lbl_kl.as_ptr(),
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let lbl_chk = to_wide_null(&format!(
+            "Kiểm tra cập nhật (đang dùng v{})",
+            env!("CARGO_PKG_VERSION")
+        ));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
         let lbl_cfg = to_wide_null("Cài đặt VnKey…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_exit = to_wide_null("Thoát VnKey");
@@ -1889,8 +2141,9 @@ mod win32_impl {
                     per_app_enabled: BTreeMap::new(),
                 });
             });
-            // Always-on silent background auto-update (15s after launch, then every 6h)
-            spawn_silent_auto_update();
+            // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
+            TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
+            spawn_update_checker();
 
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
             let mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, ll_mouse_proc, ptr::null_mut(), 0);
