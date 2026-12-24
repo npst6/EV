@@ -121,6 +121,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var tapState = TapStateSnapshot()
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
+    private var latencyActivity: NSObjectProtocol?
     private var config: EVMenuConfig = EVMenuConfig.load()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -167,6 +168,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self, Date().timeIntervalSince(self.launchTime) > 3.0 else { return }
             self.openPreferences()
         }
+        self.latencyActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            reason: "Real-time Vietnamese IME keystroke processing"
+        )
         self.eventSource = CGEventSource(stateID: .privateState)
         let h = vietime_mac_new(config.method, config.modernTone)
         if let h = h {
@@ -216,6 +221,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let act = latencyActivity {
+            ProcessInfo.processInfo.endActivity(act)
+            latencyActivity = nil
+        }
         watchdogTimer?.invalidate()
         watchdogTimer = nil
         if let monitor = mouseMonitor {

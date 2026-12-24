@@ -4,10 +4,15 @@ cask "ev" do
 
   url "https://github.com/npst6/EV/releases/download/v#{version}/EV-macos-arm64.dmg"
   name "EV"
-  desc "100% offline Vietnamese Input Method Engine written in Rust (892 KB, 197,394 words)"
+  desc "100% offline Vietnamese Input Method Engine written in Rust (198,261 words)"
   homepage "https://npst6.github.io/EV/"
 
   app "EV.app"
+
+  zap trash: [
+    "~/Library/Application Support/EV",
+    "~/Library/LaunchAgents/io.github.npst6.EV.plist",
+  ]
 
   caveats <<~EOS
     Open EV from Applications (or Spotlight). Grant Accessibility permission when prompted.

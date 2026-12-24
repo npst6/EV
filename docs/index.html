@@ -1177,11 +1177,11 @@
 
     demoInput.addEventListener("keydown", (e) => {
       if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey) return;
-      // Only intercept desktop end-of-text typing; mid-text edits or mobile virtual keyboards
-      // (`e.key === "Unidentified"`) fall through cleanly to the `input` handler below.
+      // Only intercept desktop end-of-text typing on reasonably sized text (<=2048 chars);
+      // long pasted documents, mid-text edits, or mobile keyboards use O(1) active-word transform.
       const atEnd = demoInput.selectionStart === demoInput.value.length
         && demoInput.selectionEnd === demoInput.value.length;
-      if (!atEnd || e.key === "Unidentified" || e.key === "Process") return;
+      if (!atEnd || rawBuffer.length > 2048 || e.key === "Unidentified" || e.key === "Process") return;
       if (e.key === "Backspace") {
         e.preventDefault();
         rawBuffer = rawBuffer.slice(0, -1);

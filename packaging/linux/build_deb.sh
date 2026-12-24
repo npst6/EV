@@ -13,7 +13,6 @@ mkdir -p "$PKG_DIR/DEBIAN" \
          "$PKG_DIR/usr/bin" \
          "$PKG_DIR/usr/lib" \
          "$PKG_DIR/usr/libexec" \
-         "$PKG_DIR/usr/lib/systemd/user" \
          "$PKG_DIR/usr/share/ibus/component" \
          "$PKG_DIR/usr/share/applications" \
          "$PKG_DIR/usr/share/icons/hicolor/256x256/apps" \
@@ -29,7 +28,7 @@ Depends: ibus, python3, python3-gi, gir1.2-ibus-1.0, python3-tk
 Maintainer: Nguyen Phuc Son Tung <npst66@gmail.com>
 Homepage: https://npst6.github.io/EV/
 Description: EV — 100% offline Vietnamese Input Method Engine written in Rust
- Zero-dependency core, 197,394-word O(1) dictionary, Snapshot Undo,
+ Zero-dependency core, 198,261-word O(1) dictionary, Snapshot Undo,
  Smart Restore, focus_epoch backspace guard, and bilingual Settings GUI.
 EOF
 
@@ -42,6 +41,16 @@ fi
 exit 0
 EOF
 chmod 755 "$PKG_DIR/DEBIAN/postinst"
+
+cat > "$PKG_DIR/DEBIAN/postrm" <<'EOF'
+#!/bin/sh
+set -e
+if command -v ibus >/dev/null 2>&1; then
+    ibus write-cache >/dev/null 2>&1 || true
+fi
+exit 0
+EOF
+chmod 755 "$PKG_DIR/DEBIAN/postrm"
 
 install -m 755 "$ROOT_DIR/target/release/ev-ime-daemon" "$PKG_DIR/usr/bin/ev-ime-daemon"
 install -m 755 "$ROOT_DIR/packaging/linux/ev-settings" "$PKG_DIR/usr/bin/ev-settings"

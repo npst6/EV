@@ -488,7 +488,9 @@ impl VietImeEngine {
         }
 
         if self.raw_ascii.chars().count() >= MAX_WORD_CHARS {
-            self.reset_word();
+            // Stay in `reverted_raw` PassThrough until a real word boundary (Space/Enter/Tab)
+            // so char 65+ of a long URL/code token NEVER starts a new Vietnamese word mid-token.
+            self.reverted_raw = true;
             return ImeAction::PassThrough;
         }
 
