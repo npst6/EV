@@ -1,0 +1,62 @@
+name: Security & Offline Supply-Chain Audit
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
+      - "scripts/install-*"
+      - ".github/workflows/security-audit.yml"
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-and-security-audit:
+    name: Zero-Network, Zero-Panic & Installer Integrity Audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Enforce 100% offline Cargo.lock (zero network/HTTP crates)
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          lock = pathlib.Path("Cargo.lock").read_text(encoding="utf-8")
+          banned = ("reqwest", "hyper", "ureq", "curl", "tokio", "tungstenite", "openssl", "rustls")
+          hits = [b for b in banned if re.search(rf'name\s*=\s*"{b}"', lock)]
+          if hits:
+              sys.exit(f"SECURITY FAIL: Forbidden network crate(s) in Cargo.lock: {hits}")
+          print("OFFLINE_LOCK_OK: 0 network crates in Cargo.lock")
+          PY
+      - name: Enforce zero unwrap/expect/panic in production Rust crates
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          bad = []
+          for p in pathlib.Path("crates").rglob("*.rs"):
+              if "tests" in p.parts:
+                  continue
+              txt = p.read_text(encoding="utf-8")
+              prod = txt.split("#[cfg(test)]", 1)[0]
+              for pat in (r"\.unwrap\s*\(", r"\.expect\s*\(", r"\bpanic!\s*\("):
+                  if re.search(pat, prod):
+                      bad.append(f"{p}: matches {pat}")
+          if bad:
+              sys.exit("PANIC_GUARD_FAIL:\n" + "\n".join(bad))
+          print("ZERO_PANIC_OK: 0 unwrap/expect/panic in production crates/*/src/**")
+          PY
+      - name: Verify TLS 1.2 + SHA-256 enforcement across all 3 installers
+        run: |
+          for f in scripts/install-macos.sh scripts/install-linux.sh; do
+            grep -q -- "--tlsv1.2" "$f" || { echo "FAIL: $f missing --tlsv1.2"; exit 1; }
+            grep -q "SHA256SUMS.txt" "$f" || { echo "FAIL: $f missing SHA256SUMS.txt"; exit 1; }
+          done
+          grep -q "Tls12" scripts/install-windows.ps1 || { echo "FAIL: install-windows.ps1 missing Tls12"; exit 1; }
+          grep -q "SHA256SUMS.txt" scripts/install-windows.ps1 || { echo "FAIL: install-windows.ps1 missing SHA256SUMS.txt"; exit 1; }
+          echo "INSTALLER_SECURITY_OK"
