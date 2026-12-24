@@ -1,5 +1,5 @@
 cask "ev" do
-  version "0.9.12"
+  version "0.9.13"
   sha256 :no_check
 
   url "https://github.com/npst6/EV/releases/download/v#{version}/EV-macos-arm64.dmg"
