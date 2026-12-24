@@ -195,9 +195,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         btn.attributedTitle = NSAttributedString(string: "")
         btn.image = makeStatusBarBadge(vietnamese: config.vietnameseEnabled)
         btn.imagePosition = .imageOnly
+        let hk: String
+        switch config.toggleHotkey {
+        case "ctrl+shift": hk = "Ctrl+Shift"
+        case "ctrl+opt+e": hk = "Ctrl+Option+E"
+        default: hk = "Option+Z"
+        }
+        let lang = config.uiLanguage
         btn.toolTip = config.vietnameseEnabled
-            ? "EV: Tiếng Việt (Ctrl+Option+E để đổi)"
-            : "EV: Tiếng Anh (Ctrl+Option+E để đổi)"
+            ? EVL10n.t(lang, vi: "EV: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
+            : EVL10n.t(lang, vi: "EV: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
     }
 
     private func rebuildMenu() {

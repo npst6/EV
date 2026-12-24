@@ -3,7 +3,12 @@ set -euo pipefail
 
 REPO="npst6/EV"
 ARCH="$(uname -m)"
-DMG_NAME="EV-macos-${ARCH}.dmg"
+if [ "$ARCH" != "arm64" ]; then
+    echo "NOTE: Prebuilt DMG targets Apple Silicon (arm64); detected $ARCH." >&2
+    echo "Please build natively in 15s: git clone https://github.com/${REPO}.git && cd EV && ./macos/EVMenuBarApp/build_menubar_app.sh && cp -R dist/EV.app /Applications/" >&2
+    exit 1
+fi
+DMG_NAME="EV-macos-arm64.dmg"
 TMP_DIR="$(mktemp -d)"
 MOUNT_POINT="$TMP_DIR/mnt"
 trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
