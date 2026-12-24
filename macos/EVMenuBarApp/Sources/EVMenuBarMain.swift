@@ -16,6 +16,8 @@ private struct EVMenuConfig: Codable {
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
+    var remotePasteStyle: UInt8 = 0 // 0=Ctrl+V (Windows), 1=Ctrl+Shift+V (Linux/Terminal), 2=Cmd+V (macOS)
+    var remoteModeByHost: [String: UInt8] = [:]
     var autoUpdate: Bool = true
     var toggleHotkey: String = "opt+z"
     var uiLanguage: String = "auto" // "auto" | "vi" | "en"
@@ -26,7 +28,7 @@ private struct EVMenuConfig: Codable {
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
-        case badgeStyle, remoteMode, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
+        case badgeStyle, remoteMode, remotePasteStyle, remoteModeByHost, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
 
@@ -42,6 +44,8 @@ private struct EVMenuConfig: Codable {
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
+        remotePasteStyle = try c.decodeIfPresent(UInt8.self, forKey: .remotePasteStyle) ?? 0
+        remoteModeByHost = try c.decodeIfPresent([String: UInt8].self, forKey: .remoteModeByHost) ?? [:]
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
         uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
@@ -92,12 +96,20 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private var isRemoteBrowserCached: Bool = false
+    private var activeRemoteHostTitle: String = ""
+    private var knownRemoteTitles: Set<String> = []
     private var axObserver: AXObserver?
     private var axObservedPid: pid_t = 0
     private var axObservedWindow: AXUIElement?
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
+    // Serial Remote Paste Queue state (zero race conditions + full multi-type clipboard preservation)
+    private var remotePasteQueue: [String] = []
+    private var remoteTrailingKeys: [UInt16] = []
+    private var isDrainingRemotePaste: Bool = false
+    private var savedClipboardSnapshot: [[NSPasteboard.PasteboardType: Data]]?
+    private var remotePasteExpectedChangeCount: Int = -1
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Single-instance guard: never allow two CGEventTap hooks to run simultaneously.
@@ -267,10 +279,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
+        let curRemoteMode = effectiveRemoteMode()
+        let hostSuffix = currentRemoteHostKey().map { " [\($0)]" } ?? ""
         let remoteParent = NSMenuItem(
-            title: config.remoteMode == 0
+            title: (curRemoteMode == 0
                 ? EVL10n.t(lang, vi: "Điều khiển từ xa: Nhường máy kia", en: "Remote: Yield to Host")
-                : EVL10n.t(lang, vi: "Điều khiển từ xa: Gõ từ máy này", en: "Remote: Type Locally"),
+                : EVL10n.t(lang, vi: "Điều khiển từ xa: Gõ từ máy này", en: "Remote: Type Locally")) + hostSuffix,
             action: nil,
             keyEquivalent: ""
         )
@@ -281,7 +295,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         rmPass.target = self
-        rmPass.state = config.remoteMode == 0 ? .on : .off
+        rmPass.state = curRemoteMode == 0 ? .on : .off
         remoteSub.addItem(rmPass)
 
         let rmLocal = NSMenuItem(
@@ -290,8 +304,20 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         rmLocal.target = self
-        rmLocal.state = config.remoteMode == 1 ? .on : .off
+        rmLocal.state = curRemoteMode == 1 ? .on : .off
         remoteSub.addItem(rmLocal)
+
+        remoteSub.addItem(NSMenuItem.separator())
+        for (idx, lblVi, lblEn, sel) in [
+            (UInt8(0), "Phím dán đích: Ctrl+V (Windows)", "Target Paste: Ctrl+V (Windows)", #selector(selectRemotePasteCtrlV)),
+            (UInt8(1), "Phím dán đích: Ctrl+Shift+V (Linux / Terminal)", "Target Paste: Ctrl+Shift+V (Linux / Terminal)", #selector(selectRemotePasteCtrlShiftV)),
+            (UInt8(2), "Phím dán đích: Cmd+V (macOS)", "Target Paste: Cmd+V (macOS)", #selector(selectRemotePasteCmdV)),
+        ] {
+            let item = NSMenuItem(title: EVL10n.t(lang, vi: lblVi, en: lblEn), action: sel, keyEquivalent: "")
+            item.target = self
+            item.state = config.remotePasteStyle == idx ? .on : .off
+            remoteSub.addItem(item)
+        }
         remoteParent.submenu = remoteSub
         menu.addItem(remoteParent)
 
@@ -356,13 +382,37 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 rebuildMenu()
             }
         }
-        isRemoteBrowserCached = isBrowserRemoteTabActive()
+        let (isRemote, hostTitle) = detectBrowserRemoteTab()
+        isRemoteBrowserCached = isRemote
+        activeRemoteHostTitle = isRemote ? hostTitle : ""
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
+        if isRemote || isNativeRemoteBundle(bundleId) {
+            rebuildMenu()
+        }
+    }
+
+    private func currentRemoteHostKey() -> String? {
+        if isRemoteBrowserCached {
+            let trimmed = activeRemoteHostTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? "ChromeRemote" : trimmed
+        }
+        if isNativeRemoteBundle(activeBundleId) {
+            return activeBundleId
+        }
+        return nil
+    }
+
+    private func effectiveRemoteMode() -> UInt8 {
+        if let key = currentRemoteHostKey(), let remembered = config.remoteModeByHost[key] {
+            return remembered
+        }
+        return config.remoteMode
     }
 
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
         guard let h = handle else { return }
+        vietime_mac_set_remote_policy(h, effectiveRemoteMode())
         let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
         effectiveBundle.withCString { bPtr in
             "CGEventTap".withCString { cPtr in
@@ -402,13 +452,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         remoteCheckQueue.async { [weak self] in
             guard let self = self else { return }
-            let isRemote = self.queryBrowserRemoteTab(pid: pid)
+            let (isRemote, hostTitle) = self.queryBrowserRemoteTab(pid: pid)
             DispatchQueue.main.async {
                 if self.activeBundleId == bundle {
-                    let changed = (self.isRemoteBrowserCached != isRemote)
+                    let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != hostTitle)
                     self.isRemoteBrowserCached = isRemote
+                    self.activeRemoteHostTitle = isRemote ? hostTitle : ""
                     if changed {
                         self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
+                        self.rebuildMenu()
                     }
                 }
             }
@@ -599,7 +651,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         // Auto-detect browser-based Remote Desktop tabs (cached — zero IPC in CGEventTap!)
-        if config.remoteMode == 0 && isRemoteBrowserCached {
+        let curRemoteMode = effectiveRemoteMode()
+        if curRemoteMode == 0 && isRemoteBrowserCached {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -637,7 +690,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         case VIETIME_MAC_INSERT_TEXT:
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            if config.remoteMode == 1 && (isRemoteBrowserCached || isNativeRemoteBundle(activeBundleId)) {
+            if curRemoteMode == 1 && (isRemoteBrowserCached || isNativeRemoteBundle(activeBundleId)) {
                 injectRemoteSafeCommit(proxy: proxy, text: text)
             } else {
                 injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
@@ -648,10 +701,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func isBrowserRemoteTabActive() -> Bool {
+    private func detectBrowserRemoteTab() -> (Bool, String) {
         guard isBrowserBundle(activeBundleId),
               let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-            return false
+            return (false, "")
         }
         return queryBrowserRemoteTab(pid: pid)
     }
@@ -698,21 +751,43 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
-    private func queryBrowserRemoteTab(pid: pid_t) -> Bool {
+    private func rememberRemoteTitle(_ title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 80 else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if self.knownRemoteTitles.count >= 64 {
+                self.knownRemoteTitles.removeAll()
+            }
+            self.knownRemoteTitles.insert(trimmed)
+        }
+    }
+
+    private func queryBrowserRemoteTab(pid: pid_t) -> (Bool, String) {
         let appElem = AXUIElementCreateApplication(pid)
 
-        // 1. Check focused window title & AXDocument
+        // 1. Check focused window title, Fullscreen session title memory, & AXDocument
         var winObj: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
            let winRef = winObj {
             let winElem = winRef as! AXUIElement
-            if let title = extractAXString(winElem, attr: kAXTitleAttribute as String),
-               matchesRemoteMarker(title) {
-                return true
+            let winTitle = extractAXString(winElem, attr: kAXTitleAttribute as String) ?? ""
+            let trimmedTitle = winTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedTitle.isEmpty {
+                // Fullscreen Session Title Memory: if we previously saw this exact title with remotedesktop.google.com,
+                // keep recognizing it even when macOS Fullscreen hides Chrome's address bar!
+                if knownRemoteTitles.contains(trimmedTitle) {
+                    return (true, trimmedTitle)
+                }
+                if matchesRemoteMarker(trimmedTitle) {
+                    rememberRemoteTitle(trimmedTitle)
+                    return (true, trimmedTitle)
+                }
             }
             if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
                matchesRemoteMarker(doc) {
-                return true
+                rememberRemoteTitle(trimmedTitle)
+                return (true, trimmedTitle)
             }
 
             // 2. Fast ancestor walk from AXFocusedUIElement (catches AXWebArea AXURL in ~0.3ms)
@@ -722,7 +797,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 var cur: AXUIElement = fRef as! AXUIElement
                 for _ in 0..<12 {
                     if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
-                        return true
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
                     }
                     var parentObj: CFTypeRef?
                     guard AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parentObj) == .success,
@@ -742,12 +818,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
                 if role == "AXWebArea" {
                     if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
-                        return true
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
                     }
                 } else if role == "AXTextField" || role == "AXComboBox" {
                     if let val = extractAXString(cur, attr: kAXValueAttribute as String),
                        matchesRemoteMarker(val) {
-                        return true
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
                     }
                 }
                 var childrenObj: CFTypeRef?
@@ -757,7 +835,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        return false
+        return (false, "")
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
@@ -833,16 +911,64 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
+    /// Snapshot all NSPasteboard items (images, files, RTF, plain text) up to 10 MB total.
+    private func snapshotPasteboard(_ pb: NSPasteboard) -> [[NSPasteboard.PasteboardType: Data]] {
+        var result: [[NSPasteboard.PasteboardType: Data]] = []
+        var totalBytes = 0
+        let maxBytes = 10 * 1024 * 1024
+        for item in pb.pasteboardItems ?? [] {
+            var map: [NSPasteboard.PasteboardType: Data] = [:]
+            for t in item.types {
+                if let d = item.data(forType: t), totalBytes + d.count <= maxBytes {
+                    map[t] = d
+                    totalBytes += d.count
+                }
+            }
+            if !map.isEmpty {
+                result.append(map)
+            }
+        }
+        return result
+    }
+
+    private func restorePasteboard(_ pb: NSPasteboard, snapshot: [[NSPasteboard.PasteboardType: Data]]) {
+        pb.clearContents()
+        guard !snapshot.isEmpty else { return }
+        var items: [NSPasteboardItem] = []
+        for map in snapshot {
+            let item = NSPasteboardItem()
+            for (t, d) in map {
+                item.setData(d, forType: t)
+            }
+            items.append(item)
+        }
+        pb.writeObjects(items)
+    }
+
+    private func postSyntheticKey(vk: UInt16, flags: CGEventFlags) {
+        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
+        if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
+           let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
+            down.flags = flags
+            up.flags = flags
+            down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+            up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+            down.post(tap: .cghidEventTap)
+            up.post(tap: .cghidEventTap)
+        }
+    }
+
     /// Sends completed Vietnamese words into Chrome Remote Desktop / VNC / RustDesk when the remote host
     /// has NO Vietnamese IME (remoteMode == 1):
-    /// - Pure ASCII words use true ANSI virtual keycodes (never 0x2A `\`).
-    /// - Words containing Vietnamese Unicode diacritics commit atomically via Clipboard Sync + Ctrl+V
-    ///   and restore the user's previous clipboard after 180ms if untouched.
+    /// - Pure ASCII words (when paste queue is idle) use true ANSI virtual keycodes (never 0x2A `\`).
+    /// - Words containing Vietnamese Unicode diacritics (or arriving while queue is draining) enter a
+    ///   strict Serial FIFO Paste Queue with coalescing, full multi-type clipboard preservation,
+    ///   Transient/Concealed privacy markers, and causal Enter/Tab ordering.
     private func injectRemoteSafeCommit(proxy: CGEventTapProxy, text: String) {
         guard !text.isEmpty else { return }
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
         let isPureAscii = text.unicodeScalars.allSatisfy { $0.value < 128 }
-        if isPureAscii {
+        if isPureAscii && !isDrainingRemotePaste && remotePasteQueue.isEmpty {
             var allMapped = true
             for ch in text {
                 guard let (vk, needShift) = ansiKeyCodeForAscii(ch) else {
@@ -863,41 +989,99 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             if allMapped { return }
         }
 
-        // Non-ASCII Vietnamese word: atomic clipboard paste (Ctrl+V for Windows/Linux remote targets)
-        let pb = NSPasteboard.general
-        let savedText = pb.string(forType: .string)
-        pb.clearContents()
-        pb.setString(text, forType: .string)
-        let expectedChangeCount = pb.changeCount
+        // Preserve causal ordering when a word ends with Enter (\n) or Tab (\t)
+        var body = text
+        var trailingKey: UInt16? = nil
+        if body.hasSuffix("\n") {
+            body.removeLast()
+            trailingKey = 0x24 // kVK_Return
+        } else if body.hasSuffix("\t") {
+            body.removeLast()
+            trailingKey = 0x30 // kVK_Tab
+        }
 
-        // Give Chrome Remote Desktop clipboard sync ~15ms, then send Ctrl+V (0x09 = kVK_ANSI_V)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
-            let pasteSrc = self?.eventSource ?? CGEventSource(stateID: .privateState)
-            if let down = CGEvent(keyboardEventSource: pasteSrc, virtualKey: 0x09, keyDown: true),
-               let up = CGEvent(keyboardEventSource: pasteSrc, virtualKey: 0x09, keyDown: false) {
-                down.flags = .maskControl
-                up.flags = .maskControl
-                down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                down.post(tap: .cghidEventTap)
-                up.post(tap: .cghidEventTap)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if !body.isEmpty {
+                self.remotePasteQueue.append(body)
             }
-            // Restore previous clipboard only if user didn't copy anything else in the meantime
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                if pb.changeCount == expectedChangeCount {
-                    pb.clearContents()
-                    if let prev = savedText {
-                        pb.setString(prev, forType: .string)
-                    }
+            if let tk = trailingKey {
+                self.remoteTrailingKeys.append(tk)
+            }
+            if !self.isDrainingRemotePaste {
+                self.isDrainingRemotePaste = true
+                self.savedClipboardSnapshot = self.snapshotPasteboard(NSPasteboard.general)
+                self.drainRemotePasteQueue()
+            }
+        }
+    }
+
+    private func drainRemotePasteQueue() {
+        let pb = NSPasteboard.general
+        if !remotePasteQueue.isEmpty {
+            // Coalesce all pending chunks into one atomic paste (eliminates fast-typing race conditions)
+            let batch = remotePasteQueue.joined()
+            remotePasteQueue.removeAll()
+
+            let item = NSPasteboardItem()
+            item.setString(batch, forType: .string)
+            // Standard privacy markers so Raycast, Maccy, Alfred, Paste skip transient IME pastes
+            let emptyData = Data()
+            item.setData(emptyData, forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+            item.setData(emptyData, forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
+            item.setData(emptyData, forType: NSPasteboard.PasteboardType("org.nspasteboard.AutoGeneratedType"))
+            pb.clearContents()
+            pb.writeObjects([item])
+            remotePasteExpectedChangeCount = pb.changeCount
+
+            let pasteFlags: CGEventFlags
+            switch config.remotePasteStyle {
+            case 1: pasteFlags = [.maskControl, .maskShift] // Linux / Terminal Ctrl+Shift+V
+            case 2: pasteFlags = .maskCommand               // macOS Cmd+V
+            default: pasteFlags = .maskControl              // Windows Ctrl+V
+            }
+
+            // Allow ~18ms for Chrome Remote Desktop clipboard sync, then paste
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.018) { [weak self] in
+                guard let self = self else { return }
+                self.postSyntheticKey(vk: 0x09, flags: pasteFlags) // kVK_ANSI_V
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.065) { [weak self] in
+                    self?.drainRemotePasteQueue()
                 }
             }
+            return
+        }
+
+        // Flush any trailing Enter/Tab strictly AFTER all text chunks finished pasting
+        if !remoteTrailingKeys.isEmpty {
+            let keys = remoteTrailingKeys
+            remoteTrailingKeys.removeAll()
+            for vk in keys {
+                postSyntheticKey(vk: vk, flags: [])
+            }
+        }
+
+        // Restore original multi-type clipboard once queue is completely idle
+        let expectedCount = remotePasteExpectedChangeCount
+        let snapshot = savedClipboardSnapshot
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) { [weak self] in
+            guard let self = self else { return }
+            if !self.remotePasteQueue.isEmpty || !self.remoteTrailingKeys.isEmpty {
+                self.drainRemotePasteQueue()
+                return
+            }
+            if let snap = snapshot, pb.changeCount == expectedCount {
+                self.restorePasteboard(pb, snapshot: snap)
+            }
+            self.savedClipboardSnapshot = nil
+            self.isDrainingRemotePaste = false
         }
     }
 
     @objc private func selectRemotePassThrough() {
         config.remoteMode = 0
-        if let h = handle {
-            vietime_mac_set_remote_policy(h, 0)
+        if let key = currentRemoteHostKey() {
+            config.remoteModeByHost[key] = 0
         }
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
         config.save()
@@ -906,13 +1090,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectRemoteSafeCommit() {
         config.remoteMode = 1
-        if let h = handle {
-            vietime_mac_set_remote_policy(h, 1)
+        if let key = currentRemoteHostKey() {
+            config.remoteModeByHost[key] = 1
         }
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
         config.save()
         rebuildMenu()
     }
+
+    @objc private func selectRemotePasteCtrlV() { config.remotePasteStyle = 0; config.save(); rebuildMenu() }
+    @objc private func selectRemotePasteCtrlShiftV() { config.remotePasteStyle = 1; config.save(); rebuildMenu() }
+    @objc private func selectRemotePasteCmdV() { config.remotePasteStyle = 2; config.save(); rebuildMenu() }
 
     @objc private func toggleVietnamese() {
         config.vietnameseEnabled.toggle()
