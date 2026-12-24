@@ -7,7 +7,7 @@
 
 Bộ gõ tiếng Việt đa nền tảng viết bằng **Rust** (`zero-dependency` core, **100% offline**, không telemetry, không quảng cáo).
 
-- **Phiên bản mới nhất:** `v0.9.9` · [Tải bản phát hành](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WebAssembly)](https://npst6.github.io/EV/)
+- **Phiên bản mới nhất:** `v0.9.10` · [Tải bản phát hành](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WebAssembly)](https://npst6.github.io/EV/)
 - **Tác giả duy nhất:** [Nguyen Phuc Son Tung](AUTHORS.md) (`npst66@gmail.com`)
 - **Bản quyền:** Copyright © 2026 Nguyen Phuc Son Tung — Dual-licensed under [MIT](LICENSE-MIT) OR [Apache-2.0](LICENSE-APACHE) ([COPYRIGHT](COPYRIGHT) · [NOTICE](NOTICE) · [CITATION.cff](CITATION.cff)).
 
@@ -62,11 +62,11 @@ Hoặc tải trực tiếp `EV-linux-x86_64.tar.gz` từ [Releases](https://gith
 
 ## Bản phát hành gần đây
 
+- [`v0.9.10`](https://github.com/npst6/EV/releases/tag/v0.9.10) (2026-12-24)
 - [`v0.9.9`](https://github.com/npst6/EV/releases/tag/v0.9.9) (2026-12-24)
 - [`v0.9.8`](https://github.com/npst6/EV/releases/tag/v0.9.8) (2026-12-24)
 - [`v0.9.7`](https://github.com/npst6/EV/releases/tag/v0.9.7) (2026-12-24)
 - [`v0.9.6`](https://github.com/npst6/EV/releases/tag/v0.9.6) (2026-12-24)
-- [`v0.9.5`](https://github.com/npst6/EV/releases/tag/v0.9.5) (2026-12-24)
 
 ## Ủng hộ tác giả (Donate)
 
