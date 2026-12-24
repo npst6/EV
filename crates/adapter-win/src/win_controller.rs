@@ -52,7 +52,7 @@ const REMOTE_WIN_PROCESSES: [&str; 17] = [
 ];
 
 /// Substring keywords catching portable/versioned remote-desktop executables (e.g. `rustdesk-1.3.exe`).
-const REMOTE_WIN_KEYWORDS: [&str; 12] = [
+const REMOTE_WIN_KEYWORDS: [&str; 16] = [
     "rustdesk",
     "anydesk",
     "teamviewer",
@@ -65,6 +65,10 @@ const REMOTE_WIN_KEYWORDS: [&str; 12] = [
     "todesk",
     "sunlogin",
     "remotedesktop",
+    "deskin",
+    "nomachine",
+    "moonlight",
+    "citrix",
 ];
 
 #[must_use]

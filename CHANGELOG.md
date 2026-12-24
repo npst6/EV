@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.23](https://github.com/npst6/VnKey/releases/tag/v1.0.23) — 2026-12-24
+
+- fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
+
 ## [v1.0.22](https://github.com/npst6/VnKey/releases/tag/v1.0.22) — 2026-12-24
 
 - fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
@@ -91,9 +95,6 @@
 ## [v1.0.4](https://github.com/npst6/VnKey/releases/tag/v1.0.4) — 2026-12-24
 
 - Luôn bật tự động cập nhật ngầm định kỳ mỗi 6 giờ trên macOS & Windows (v1.0.4) (`ee69322`)
-
-## [v1.0.3](https://github.com/npst6/VnKey/releases/tag/v1.0.3) — 2026-12-24
-
 - Tinh gọn menu chuột phải Windows (5 mục có submenu) và nâng cấp cửa sổ WPF bo góc không viền (v1.0.3) (`8243683`)
 - Bỏ thuật ngữ UIPI trên giao diện Windows, giữ nút bật tự khởi động quyền Admin gọn dễ hiểu (`e11a2d4`)
 - Thiết kế lại toàn bộ UI Cài đặt Windows bằng WPF đồng bộ 1:1 với macOS (v1.0.2) (`871c668`)
@@ -105,4 +106,3 @@
 - Bộ cài Windows 1 chạm (0 nút Next, tự chạy quyền Admin & khởi động cùng hệ thống) v0.9.24 (`5977cb2`)
 - Gom lõi đa nền tảng ev-runtime và xử lý toàn bộ nhược điểm v0.9.23 (`85d0689`)
 - Thêm tùy chọn gõ trực tiếp vào máy từ xa (macOS, Windows, Linux) ở v0.9.22 (`6f15210`)
-- Sửa lỗi biên dịch Windows v0.9.21 và tối ưu gõ tiếng Việt qua điều khiển từ xa đa nền tảng (`e793f69`)

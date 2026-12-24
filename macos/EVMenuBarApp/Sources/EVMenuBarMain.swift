@@ -1308,11 +1308,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                 }
                 continue
             }
-            let u = Array(scalar.utf16)
-            if chunk.count + u.count > 16 {
+            let uCount = scalar.utf16.count
+            if chunk.count + uCount > 16 {
                 flushChunk()
             }
-            chunk.append(contentsOf: u)
+            for unit in scalar.utf16 {
+                chunk.append(unit)
+            }
         }
         flushChunk()
     }
@@ -1320,7 +1322,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
     private static let nativeRemoteKeywords: [String] = [
         "rustdesk", "anydesk", "teamviewer", "rdc", "vnc", "parsec", "splashtop",
         "nomachine", "moonlight", "screensharing", "todesk", "sunlogin", "utm",
-        "vmware", "parallels", "virtualbox",
+        "vmware", "parallels", "virtualbox", "ultraviewer", "deskin", "citrix",
+        "jumpdesktop", "royaltsx",
     ]
 
     private func isNativeRemoteBundle(_ bundleId: String) -> Bool {

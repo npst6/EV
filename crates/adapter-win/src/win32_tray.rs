@@ -414,6 +414,7 @@ mod win32_impl {
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
         last_fg_hwnd: u64,
+        last_fg_hkl: *mut c_void,
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
@@ -623,7 +624,7 @@ mod win32_impl {
                         $p=$null;\
                         if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
                           $u=[string]$p.Current.Value;\
-                          if($u -match 'remotedesktop\\.google|novnc|guacamole|parsec|kasm|meshcentral'){{ Write-Output 'REMOTE_URL_HIT'; break }}\
+                          if($u -match 'remotedesktop\\.google|novnc|guacamole|parsec|kasm|meshcentral|windows365\\.microsoft|client\\.wvd\\.microsoft|rdweb|citrix|workspaces|pikvm|tinypilot|anydesk|teamviewer|rustdesk'){{ Write-Output 'REMOTE_URL_HIT'; break }}\
                         }}\
                       }}\
                     }}"
@@ -1333,14 +1334,42 @@ mod win32_impl {
         let lshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_LSHIFT as i32) } < 0;
         let rshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_RSHIFT as i32) } < 0;
         let cancel_ac = fix_browser_autocomplete && backspaces > 0;
-        let mut inputs: Vec<INPUT> =
-            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 10);
+        // Stack-allocated fast path for normal words (<= 64 INPUT events, 0 heap allocation!),
+        // falling back to Vec only for long multi-line macros.
+        let need = (backspaces + text.encode_utf16().count()) * 2 + 10;
+        let mut stack_buf = [INPUT {
+            r#type: INPUT_KEYBOARD,
+            u: INPUT_UNION {
+                ki: KEYBDINPUT {
+                    w_vk: 0,
+                    w_scan: 0,
+                    dw_flags: 0,
+                    time: 0,
+                    dw_extra_info: 0,
+                },
+            },
+        }; 64];
+        let mut stack_len = 0usize;
+        let mut heap_buf: Vec<INPUT> = if need > 64 {
+            Vec::with_capacity(need)
+        } else {
+            Vec::new()
+        };
+        let use_stack = need <= 64;
+        let mut push_in = |inp: INPUT| {
+            if use_stack && stack_len < 64 {
+                stack_buf[stack_len] = inp;
+                stack_len += 1;
+            } else {
+                heap_buf.push(inp);
+            }
+        };
         for (held, vk) in [
             (lshift_held, VK_LSHIFT as u16),
             (rshift_held, VK_RSHIFT as u16),
         ] {
             if held {
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1354,9 +1383,6 @@ mod win32_impl {
                 });
             }
         }
-        // Browser address-bar autocomplete fix (Chrome/Edge/Brave/Cốc Cốc):
-        // Sending a lossless `Space` + `Backspace` cancels any highlighted autocomplete tail
-        // before the real backspaces run, without touching text in normal inputs.
         if cancel_ac {
             const VK_SPACE: u16 = 0x20;
             for (vk, flags) in [
@@ -1365,7 +1391,7 @@ mod win32_impl {
                 (VK_BACK, 0),
                 (VK_BACK, KEYEVENTF_KEYUP),
             ] {
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1380,7 +1406,7 @@ mod win32_impl {
             }
         }
         for _ in 0..backspaces {
-            inputs.push(INPUT {
+            push_in(INPUT {
                 r#type: INPUT_KEYBOARD,
                 u: INPUT_UNION {
                     ki: KEYBDINPUT {
@@ -1392,7 +1418,7 @@ mod win32_impl {
                     },
                 },
             });
-            inputs.push(INPUT {
+            push_in(INPUT {
                 r#type: INPUT_KEYBOARD,
                 u: INPUT_UNION {
                     ki: KEYBDINPUT {
@@ -1409,7 +1435,7 @@ mod win32_impl {
         // intentionally do NOT re-press Shift synthetically (prevents stuck Shift if released).
         for ch in text.chars() {
             if ch == '\n' {
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1421,7 +1447,7 @@ mod win32_impl {
                         },
                     },
                 });
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1437,7 +1463,7 @@ mod win32_impl {
             }
             let mut buf = [0u16; 2];
             for unit in ch.encode_utf16(&mut buf).iter().copied() {
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1449,7 +1475,7 @@ mod win32_impl {
                         },
                     },
                 });
-                inputs.push(INPUT {
+                push_in(INPUT {
                     r#type: INPUT_KEYBOARD,
                     u: INPUT_UNION {
                         ki: KEYBDINPUT {
@@ -1463,12 +1489,17 @@ mod win32_impl {
                 });
             }
         }
-        if !inputs.is_empty() {
-            // SAFETY: `inputs` is a valid contiguous slice of `INPUT` structs.
+        let slice: &[INPUT] = if use_stack {
+            &stack_buf[..stack_len]
+        } else {
+            &heap_buf
+        };
+        if !slice.is_empty() {
+            // SAFETY: `slice` is a valid contiguous slice of `INPUT` structs.
             unsafe {
                 let _ = SendInput(
-                    inputs.len() as u32,
-                    inputs.as_ptr(),
+                    slice.len() as u32,
+                    slice.as_ptr(),
                     size_of::<INPUT>() as i32,
                 );
             }
@@ -1689,66 +1720,6 @@ mod win32_impl {
 
             let fg = unsafe { GetForegroundWindow() };
             let fg_id = fg as usize as u64;
-            let mut fg_pid: u32 = 0;
-            let fg_tid = if fg.is_null() {
-                0
-            } else {
-                unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
-            };
-
-            let mut key_state = [0u8; 256];
-            let mut uni_buf = [0u16; 4];
-            let caps_on = (unsafe { GetKeyState(VK_CAPITAL) } & 1) != 0;
-            let uni_char = if kb.vk_code == VK_PACKET {
-                // Remote Desktop / Chrome Remote Desktop / RustDesk / AnyDesk often inject keys
-                // via `SendInput(KEYEVENTF_UNICODE)` (`VK_PACKET = 0xE7`), where `scan_code` IS
-                // the UTF-16 scalar and `ToUnicodeEx(VK_PACKET)` always returns 0!
-                char::from_u32(kb.scan_code)
-            } else {
-                let from_to_uni = unsafe {
-                    // Use a clean zeroed keyboard-state buffer with ONLY current Shift + CapsLock
-                    // (never `GetKeyboardState`, which returns this hidden tray thread's stale state
-                    // and can poison `ToUnicodeEx` when remote desktop injects keys).
-                    if shift {
-                        key_state[VK_SHIFT as usize] |= 0x80;
-                    }
-                    if caps_on {
-                        key_state[VK_CAPITAL as usize] |= 0x01;
-                    }
-                    // Use the foreground window's active keyboard layout (`GetKeyboardLayout(fg_tid)`)
-                    // + flag `0x04` (Win10 1607+: preserve kernel dead-key state).
-                    let hkl = GetKeyboardLayout(fg_tid);
-                    let n = ToUnicodeEx(
-                        kb.vk_code,
-                        kb.scan_code,
-                        key_state.as_ptr(),
-                        uni_buf.as_mut_ptr(),
-                        4,
-                        0x0000_0004,
-                        hkl,
-                    );
-                    if n == 1 {
-                        char::from_u32(u32::from(uni_buf[0]))
-                    } else {
-                        None
-                    }
-                };
-                // Fallback for remote-injected ANSI keys with `scan_code == 0` where `ToUnicodeEx` returns 0
-                from_to_uni.or_else(|| {
-                    if (0x41..=0x5A).contains(&kb.vk_code) {
-                        let base = (kb.vk_code as u8) as char;
-                        Some(if shift ^ caps_on {
-                            base
-                        } else {
-                            base.to_ascii_lowercase()
-                        })
-                    } else if (0x30..=0x39).contains(&kb.vk_code) && !shift {
-                        Some((kb.vk_code as u8) as char)
-                    } else {
-                        None
-                    }
-                })
-            };
 
             HOST.with(|cell| {
                 let Ok(mut guard) = cell.try_borrow_mut() else {
@@ -1760,6 +1731,13 @@ mod win32_impl {
                 let hwnd_changed = fg_id != st.last_fg_hwnd;
                 if hwnd_changed {
                     st.last_fg_hwnd = fg_id;
+                    let mut fg_pid: u32 = 0;
+                    let fg_tid = if fg.is_null() {
+                        0
+                    } else {
+                        unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
+                    };
+                    st.last_fg_hkl = unsafe { GetKeyboardLayout(fg_tid) };
                     st.key_is_down = [false; 256];
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
@@ -1843,6 +1821,61 @@ mod win32_impl {
                         });
                     }
                 }
+                // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
+                // Vietnamese is OFF, app is bypassed, or we are yielding to a remote desktop tab!
+                if !st.vietnamese_enabled || st.last_fg_bypassed {
+                    return false;
+                }
+                if st.last_fg_remote
+                    && st.current_cfg.remote_policy
+                        == ime_protocol::RemoteCommitPolicy::PassThroughToRemote
+                {
+                    return false;
+                }
+
+                let mut key_state = [0u8; 256];
+                let mut uni_buf = [0u16; 4];
+                let caps_on = (unsafe { GetKeyState(VK_CAPITAL) } & 1) != 0;
+                let uni_char = if kb.vk_code == VK_PACKET {
+                    char::from_u32(kb.scan_code)
+                } else {
+                    let from_to_uni = unsafe {
+                        if shift {
+                            key_state[VK_SHIFT as usize] |= 0x80;
+                        }
+                        if caps_on {
+                            key_state[VK_CAPITAL as usize] |= 0x01;
+                        }
+                        let n = ToUnicodeEx(
+                            kb.vk_code,
+                            kb.scan_code,
+                            key_state.as_ptr(),
+                            uni_buf.as_mut_ptr(),
+                            4,
+                            0x0000_0004,
+                            st.last_fg_hkl,
+                        );
+                        if n == 1 {
+                            char::from_u32(u32::from(uni_buf[0]))
+                        } else {
+                            None
+                        }
+                    };
+                    from_to_uni.or_else(|| {
+                        if (0x41..=0x5A).contains(&kb.vk_code) {
+                            let base = (kb.vk_code as u8) as char;
+                            Some(if shift ^ caps_on {
+                                base
+                            } else {
+                                base.to_ascii_lowercase()
+                            })
+                        } else if (0x30..=0x39).contains(&kb.vk_code) && !shift {
+                            Some((kb.vk_code as u8) as char)
+                        } else {
+                            None
+                        }
+                    })
+                };
                 diag_push(kb.time, || {
                     format!(
                         "    app={} browser={} remote_tab={} title={:?} enabled={} bypass={} char={:?}",
@@ -1855,15 +1888,6 @@ mod win32_impl {
                         uni_char
                     )
                 });
-                if !st.vietnamese_enabled || st.last_fg_bypassed {
-                    return false;
-                }
-                if st.last_fg_remote
-                    && st.current_cfg.remote_policy
-                        == ime_protocol::RemoteCommitPolicy::PassThroughToRemote
-                {
-                    return false;
-                }
 
                 // True held-key auto-repeat guard (games WASD / held Backspace):
                 // Require BOTH `key_is_down[vk]` AND short repeat interval (`<= 120ms`) so a
@@ -2419,6 +2443,7 @@ mod win32_impl {
                     hicon_v,
                     hicon_e,
                     last_fg_hwnd: 0,
+                    last_fg_hkl: ptr::null_mut(),
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
