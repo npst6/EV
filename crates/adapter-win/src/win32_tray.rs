@@ -99,6 +99,7 @@ mod win32_impl {
     const VK_DELETE: u16 = 0x2E;
     const VK_ESCAPE: u16 = 0x1B;
     const VK_Z: u16 = 0x5A;
+    const VK_PACKET: u32 = 0xE7;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
     #[repr(C)]
@@ -911,28 +912,51 @@ mod win32_impl {
 
             let mut key_state = [0u8; 256];
             let mut uni_buf = [0u16; 4];
-            let uni_char = unsafe {
-                let _ = GetKeyboardState(key_state.as_mut_ptr());
-                if shift {
-                    key_state[VK_SHIFT as usize] |= 0x80;
-                }
-                if (GetKeyState(VK_CAPITAL) & 1) != 0 {
-                    key_state[VK_CAPITAL as usize] |= 0x01;
-                }
-                // Flag `0x04` (Win10 1607+): do not modify kernel keyboard/dead-key state!
-                let n = ToUnicode(
-                    kb.vk_code,
-                    kb.scan_code,
-                    key_state.as_ptr(),
-                    uni_buf.as_mut_ptr(),
-                    4,
-                    0x0000_0004,
-                );
-                if n == 1 {
-                    char::from_u32(u32::from(uni_buf[0]))
-                } else {
-                    None
-                }
+            let caps_on = (unsafe { GetKeyState(VK_CAPITAL) } & 1) != 0;
+            let uni_char = if kb.vk_code == VK_PACKET {
+                // Remote Desktop / Chrome Remote Desktop / RustDesk / AnyDesk often inject keys
+                // via `SendInput(KEYEVENTF_UNICODE)` (`VK_PACKET = 0xE7`), where `scan_code` IS
+                // the UTF-16 scalar and `ToUnicode(VK_PACKET)` always returns 0!
+                char::from_u32(kb.scan_code)
+            } else {
+                let from_to_uni = unsafe {
+                    let _ = GetKeyboardState(key_state.as_mut_ptr());
+                    if shift {
+                        key_state[VK_SHIFT as usize] |= 0x80;
+                    }
+                    if caps_on {
+                        key_state[VK_CAPITAL as usize] |= 0x01;
+                    }
+                    // Flag `0x04` (Win10 1607+): do not modify kernel keyboard/dead-key state!
+                    let n = ToUnicode(
+                        kb.vk_code,
+                        kb.scan_code,
+                        key_state.as_ptr(),
+                        uni_buf.as_mut_ptr(),
+                        4,
+                        0x0000_0004,
+                    );
+                    if n == 1 {
+                        char::from_u32(u32::from(uni_buf[0]))
+                    } else {
+                        None
+                    }
+                };
+                // Fallback for remote-injected ANSI keys with `scan_code == 0` where `ToUnicode` returns 0
+                from_to_uni.or_else(|| {
+                    if (0x41..=0x5A).contains(&kb.vk_code) {
+                        let base = (kb.vk_code as u8) as char;
+                        Some(if shift ^ caps_on {
+                            base
+                        } else {
+                            base.to_ascii_lowercase()
+                        })
+                    } else if (0x30..=0x39).contains(&kb.vk_code) && !shift {
+                        Some((kb.vk_code as u8) as char)
+                    } else {
+                        None
+                    }
+                })
             };
 
             let fg = unsafe { GetForegroundWindow() };
@@ -1031,9 +1055,12 @@ mod win32_impl {
                 // True held-key auto-repeat guard (games WASD / held Backspace):
                 // ONLY fires when the physical key was NEVER released (`WM_KEYUP`), so fast
                 // double-taps (`ee`, `dd`, `aa`, `oo`, `uu`) at 10–45ms ALWAYS transform cleanly!
+                // Never treat `VK_PACKET` (`0xE7`) remote Unicode injections as held repeats.
                 let vk_idx = (kb.vk_code as usize).min(255);
-                let is_held_repeat = st.key_is_down[vk_idx];
-                st.key_is_down[vk_idx] = true;
+                let is_held_repeat = kb.vk_code != VK_PACKET && st.key_is_down[vk_idx];
+                if kb.vk_code != VK_PACKET {
+                    st.key_is_down[vk_idx] = true;
+                }
                 st.last_vk = kb.vk_code;
                 st.last_key_time = kb.time;
                 if is_held_repeat {
