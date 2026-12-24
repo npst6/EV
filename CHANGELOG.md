@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.19](https://github.com/npst6/VnKey/releases/tag/v1.0.19) — 2026-12-24
+
+- style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
+
 ## [v1.0.18](https://github.com/npst6/VnKey/releases/tag/v1.0.18) — 2026-12-24
 
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
@@ -96,9 +100,6 @@
 ## [v1.0.0](https://github.com/npst6/VnKey/releases/tag/v1.0.0) — 2026-12-24
 
 - Đổi tên thương hiệu sang VnKey v1.0.0, đồng bộ đa nền tảng và tối ưu SEO Google (`360fdf1`)
-
-## [v0.9.24](https://github.com/npst6/VnKey/releases/tag/v0.9.24) — 2026-12-24
-
 - Bộ cài Windows 1 chạm (0 nút Next, tự chạy quyền Admin & khởi động cùng hệ thống) v0.9.24 (`5977cb2`)
 - Gom lõi đa nền tảng ev-runtime và xử lý toàn bộ nhược điểm v0.9.23 (`85d0689`)
 - Thêm tùy chọn gõ trực tiếp vào máy từ xa (macOS, Windows, Linux) ở v0.9.22 (`6f15210`)
@@ -110,4 +111,3 @@
 - Loại bỏ hoàn toàn bảng Unicode 16.0 của Rust std bằng bộ xử lý tiếng Việt 0-table, giảm mạnh dung lượng binary & WASM (`e15f0d6`)
 - Cắt giảm 94% en_dict.bin (240->15 KB, độ chính xác gấp 4x), giảm ~35% dung lượng EV.app & 61% WASM (`3d88f81`)
 - Tối ưu độ nặng & tài nguyên EV (E-core không ép P-core, cache icon menu bar, trả trang RAM khởi động, gọn từ điển/WASM) (`485470b`)
-- Sửa lỗi tràn 64 ký tự giữa URL dài, chống App Nap macOS, thêm postrm .deb, zap Homebrew & tối ưu WASM O(1) (`9697b68`)

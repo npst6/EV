@@ -256,10 +256,14 @@ impl<P: WinOsProbe> WinSession<P> {
             };
         }
 
-        // Re-check password control dynamically.
-        self.focus.is_secure_input = self
-            .probe
-            .is_password_control(self.active_hwnd, &self.focus.class_name);
+        // Re-check password control only when focus could have moved (Tab / Enter / Escape),
+        // avoiding 4 Win32 syscalls (`GetGUIThreadInfo`, `GetClassNameW`, `GetWindowLongW`) on
+        // every regular letter keystroke.
+        if matches!(ev.virtual_key, VK_TAB | VK_RETURN | VK_ESCAPE) {
+            self.focus.is_secure_input = self
+                .probe
+                .is_password_control(self.active_hwnd, &self.focus.class_name);
+        }
 
         let seq = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);

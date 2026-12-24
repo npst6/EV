@@ -417,6 +417,9 @@ mod win32_impl {
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
+        last_title_check_ms: u32,
+        last_remote_seen_ms: u32,
+        auto_remote_hosts: Vec<String>,
         last_fg_remote: bool,
         last_browser_title: String,
         remote_hosts: Vec<String>,
@@ -1668,9 +1671,16 @@ mod win32_impl {
                     st.last_fg_title.clear();
                 }
 
-                // Re-check browser window title (~2us) so Chrome Remote Desktop / noVNC tabs yield
-                // cleanly to the remote IME without ever poisoning normal Chrome tabs on tab switch.
-                if hwnd_changed || st.last_fg_is_browser {
+                // Re-check browser window title (throttled to 200ms during continuous typing so we
+                // never stall fast keystrokes with per-key cross-process `WM_GETTEXT` IPC).
+                // Auto-learns a remote host tab title ONLY when transitioning from a direct
+                // "Chrome Remote Desktop" tab on the same browser HWND within 6 seconds, so BOTH
+                // Windows (V) and macOS (V) can stay on Vietnamese simultaneously with 0 conflict.
+                let title_due = hwnd_changed
+                    || (st.last_fg_is_browser
+                        && kb.time.wrapping_sub(st.last_title_check_ms) >= 200);
+                if title_due {
+                    st.last_title_check_ms = kb.time;
                     let cur_title = if st.last_fg_is_browser {
                         foreground_window_title(fg)
                     } else {
@@ -1678,9 +1688,31 @@ mod win32_impl {
                     };
                     if hwnd_changed || cur_title != st.last_fg_title {
                         let trimmed_title = cur_title.trim();
+                        let direct_remote =
+                            st.last_fg_is_browser && title_is_remote_session(trimmed_title);
+                        if direct_remote {
+                            st.last_remote_seen_ms = kb.time;
+                        } else if !hwnd_changed
+                            && st.last_fg_is_browser
+                            && st.last_remote_seen_ms != 0
+                            && kb.time.wrapping_sub(st.last_remote_seen_ms) <= 6_000
+                        {
+                            let candidate = host_from_browser_title(trimmed_title);
+                            if candidate.chars().count() >= 2
+                                && !ev_runtime::is_generic_browser_title(&candidate)
+                                && !st.auto_remote_hosts.iter().any(|h| same_host(h, &candidate))
+                            {
+                                if st.auto_remote_hosts.len() >= 16 {
+                                    st.auto_remote_hosts.clear();
+                                }
+                                st.auto_remote_hosts.push(candidate);
+                            }
+                            st.last_remote_seen_ms = 0;
+                        }
                         let is_remote_tab = st.last_fg_is_browser
-                            && (title_is_remote_session(trimmed_title)
-                                || title_matches_remote_host(trimmed_title, &st.remote_hosts));
+                            && (direct_remote
+                                || title_matches_remote_host(trimmed_title, &st.remote_hosts)
+                                || title_matches_remote_host(trimmed_title, &st.auto_remote_hosts));
                         if st.last_fg_is_browser && !trimmed_title.is_empty() {
                             st.last_browser_title = trimmed_title.to_owned();
                         }
@@ -2266,6 +2298,9 @@ mod win32_impl {
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
+                    last_title_check_ms: 0,
+                    last_remote_seen_ms: 0,
+                    auto_remote_hosts: Vec::new(),
                     last_fg_remote: false,
                     last_browser_title: String::new(),
                     remote_hosts: loaded.remote_hosts,

@@ -679,7 +679,8 @@ mod win32_ui {
     }
 
     unsafe fn make_font(px: i32, weight: i32) -> *mut c_void {
-        let face = to_wide("Segoe UI");
+        // Windows 11 native `Segoe UI Variable Text` (auto-falls back to `Segoe UI` on Win10).
+        let face = to_wide("Segoe UI Variable Text");
         CreateFontW(
             -sc(px),
             0,
@@ -1523,6 +1524,20 @@ mod win32_ui {
         let _ = SelectObject(dis.hdc, old_f);
     }
 
+    fn toggle_badge(id: usize) -> (&'static str, u32) {
+        match id {
+            IDC_ENABLED => ("V", rgb(0xE5, 0x39, 0x35)),
+            IDC_MODERN => ("ă", rgb(0x0D, 0x94, 0x88)),
+            IDC_SMART => ("A", rgb(0xEA, 0x58, 0x0C)),
+            IDC_AUTOCORR => ("✓", rgb(0x25, 0x63, 0xEB)),
+            IDC_W_UHORN => ("ư", rgb(0x08, 0x91, 0xB2)),
+            IDC_FIX_AUTO => ("G", rgb(0x16, 0xA3, 0x4A)),
+            IDC_MACRO_EN => ("⚡", rgb(0x7C, 0x3A, 0xED)),
+            IDC_AUTOUPD => ("↑", rgb(0x4F, 0x46, 0xE5)),
+            _ => ("•", rgb(0x6B, 0x72, 0x80)),
+        }
+    }
+
     unsafe fn draw_toggle_row(
         dis: &DRAWITEMSTRUCT,
         title: &str,
@@ -1537,16 +1552,42 @@ mod win32_ui {
 
         let body_f = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
         let sub_f = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
-        // Delicate macOS-like 34x18 toggle switch
+        let semi_f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+
+        // Crisp 22x22 anti-aliased colored icon badge on the left (matching macOS PreferencesWindow)
+        let (glyph, tint) = toggle_badge(dis.ctl_id as usize);
+        let ico_s = sc(22);
+        let ico_x = dis.rc_item.left;
+        let ico_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - ico_s) / 2;
+        aa_round_rect(dis.hdc, (ico_x, ico_y, ico_s, ico_s), scf(6.0), tint, None);
+        let old_f = SelectObject(dis.hdc, semi_f);
+        let _ = SetTextColor(dis.hdc, rgb(0xFF, 0xFF, 0xFF));
+        let mut ico_rc = RECT {
+            left: ico_x,
+            top: ico_y,
+            right: ico_x + ico_s,
+            bottom: ico_y + ico_s,
+        };
+        let gw = to_wide(glyph);
+        let _ = DrawTextW(
+            dis.hdc,
+            gw.as_ptr(),
+            -1,
+            &mut ico_rc,
+            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+        );
+
+        // Delicate macOS-like 34x18 toggle switch on the right
         let sw_w = sc(34);
         let sw_h = sc(18);
         let sw_x = dis.rc_item.right - sw_w - sc(1);
         let sw_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - sw_h) / 2;
+        let text_x = ico_x + ico_s + sc(10);
 
-        let old_f = SelectObject(dis.hdc, body_f);
+        let _ = SelectObject(dis.hdc, body_f);
         let _ = SetTextColor(dis.hdc, t.text);
         let mut tr = RECT {
-            left: dis.rc_item.left,
+            left: text_x,
             top: dis.rc_item.top + sc(1),
             right: sw_x - sc(10),
             bottom: dis.rc_item.top + sc(17),
@@ -1557,8 +1598,8 @@ mod win32_ui {
         let _ = SelectObject(dis.hdc, sub_f);
         let _ = SetTextColor(dis.hdc, t.muted);
         let mut sr = RECT {
-            left: dis.rc_item.left,
-            top: dis.rc_item.top + sc(17),
+            left: text_x,
+            top: dis.rc_item.top + sc(16),
             right: sw_x - sc(10),
             bottom: dis.rc_item.bottom,
         };
