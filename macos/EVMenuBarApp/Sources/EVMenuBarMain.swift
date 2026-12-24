@@ -129,16 +129,26 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var remotePasteExpectedChangeCount: Int = -1
     private var isUpdating: Bool = false
 
+    private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Single-instance guard: never allow two CGEventTap hooks to run simultaneously.
+        // Single-instance guard: if EV is already running, tell it to open Settings immediately (<15ms) and exit.
         if let myBundle = Bundle.main.bundleIdentifier {
             let myPid = ProcessInfo.processInfo.processIdentifier
             let others = NSRunningApplication.runningApplications(withBundleIdentifier: myBundle)
                 .filter { $0.processIdentifier != myPid }
             if !others.isEmpty {
+                DistributedNotificationCenter.default().post(name: Self.reopenNotification, object: nil)
                 NSApp.terminate(nil)
                 return
             }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Self.reopenNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.openPreferences()
         }
         self.eventSource = CGEventSource(stateID: .privateState)
         let h = vietime_mac_new(config.method, config.modernTone)
@@ -166,6 +176,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self?.checkForUpdates(silent: true)
             }
         }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openPreferences()
+        return true
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -400,12 +415,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 rebuildMenu()
             }
         }
-        let (isRemote, hostTitle) = detectBrowserRemoteTab()
-        isRemoteBrowserCached = isRemote
-        activeRemoteHostTitle = isRemote ? hostTitle : ""
+        // Non-blocking main thread: keep known remote title fast-path, run AXUIElement BFS off-main-thread
+        if !isBrowserBundle(bundleId) {
+            isRemoteBrowserCached = false
+            activeRemoteHostTitle = ""
+        } else {
+            refreshRemoteBrowserAsync()
+        }
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
-        if isRemote || isNativeRemoteBundle(bundleId) {
+        if isRemoteBrowserCached || isNativeRemoteBundle(bundleId) {
             rebuildMenu()
         }
     }

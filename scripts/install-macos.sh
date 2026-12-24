@@ -34,6 +34,8 @@ echo "==> Installing EV.app to /Applications/EV.app..."
 pkill -f "EV.app/Contents/MacOS/EV" 2>/dev/null || true
 rm -rf "/Applications/EV.app"
 cp -R "$MOUNT_POINT/EV.app" "/Applications/EV.app"
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/EV.app" 2>/dev/null || true
+mdimport "/Applications/EV.app" 2>/dev/null || true
 
 echo "==> Registering LaunchAgent for automatic startup after reboot..."
 PLIST_DIR="$HOME/Library/LaunchAgents"
