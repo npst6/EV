@@ -349,7 +349,45 @@ $btnUpdate.Add_Click({
     }
 })
 
-$tabSys.Controls.AddRange(@($lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate))
+$btnExport = New-Object System.Windows.Forms.Button
+$btnExport.Text = T "Xuất cấu hình (.json)…" "Export Config (.json)…"
+$btnExport.Location = New-Object System.Drawing.Point(18, 206)
+$btnExport.Size = New-Object System.Drawing.Size(208, 32)
+$btnExport.BackColor = $cardColor
+$btnExport.ForeColor = $fgColor
+$btnExport.Add_Click({
+    $dlg = New-Object System.Windows.Forms.SaveFileDialog
+    $dlg.Filter = "JSON (*.json)|*.json"
+    $dlg.FileName = "ev-config.json"
+    if ($dlg.ShowDialog() -eq "OK") {
+        $cfg | ConvertTo-Json -Depth 4 | Set-Content -Path $dlg.FileName -Encoding UTF8
+        $lblStatus.Text = T "✓ Đã xuất file cấu hình." "✓ Config exported."
+    }
+})
+
+$btnImport = New-Object System.Windows.Forms.Button
+$btnImport.Text = T "Nhập cấu hình (.json)…" "Import Config (.json)…"
+$btnImport.Location = New-Object System.Drawing.Point(237, 206)
+$btnImport.Size = New-Object System.Drawing.Size(208, 32)
+$btnImport.BackColor = $cardColor
+$btnImport.ForeColor = $fgColor
+$btnImport.Add_Click({
+    $dlg = New-Object System.Windows.Forms.OpenFileDialog
+    $dlg.Filter = "JSON (*.json)|*.json"
+    if ($dlg.ShowDialog() -eq "OK") {
+        try {
+            $raw = Get-Content $dlg.FileName -Raw -Encoding UTF8
+            $null = $raw | ConvertFrom-Json
+            if (Test-Path $cfgPath) { Copy-Item -Path $cfgPath -Destination $bakPath -Force -ErrorAction SilentlyContinue }
+            Set-Content -Path $cfgPath -Value $raw -Encoding UTF8
+            $lblStatus.Text = T "✓ Đã nhập cấu hình (mở lại để xem)." "✓ Config imported (reopen to view)."
+        } catch {
+            $lblStatus.Text = T "⚠ File JSON không hợp lệ." "⚠ Invalid JSON file."
+        }
+    }
+})
+
+$tabSys.Controls.AddRange(@($lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate, $btnExport, $btnImport))
 $tabs.TabPages.AddRange(@($tabGen, $tabMac, $tabApp, $tabSys))
 
 $lblStatus = New-Object System.Windows.Forms.Label

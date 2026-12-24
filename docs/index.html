@@ -1030,11 +1030,16 @@
 
     function runRustEngine(rawText) {
       if (!wasmExports) return rawText;
-      return rawText.split(/(\s+)/).map((tok) => {
+      const parts = rawText.split(/(\s+)/);
+      return parts.map((tok, idx) => {
         if (!tok || /^\s+$/.test(tok)) return tok;
         wasmExports.ev_wasm_reset(currentMethod, currentTone);
         let len = 0;
         for (const ch of tok) len = wasmExports.ev_wasm_push_char(ch.codePointAt(0));
+        // If followed by whitespace, finalize word to run full Smart Restore (176k EN) & Auto-Correct
+        if (idx + 1 < parts.length && /^\s+$/.test(parts[idx + 1]) && typeof wasmExports.ev_wasm_finalize_word === "function") {
+          len = wasmExports.ev_wasm_finalize_word();
+        }
         const ptr = wasmExports.ev_wasm_out_ptr();
         return decoder.decode(new Uint8Array(wasmExports.memory.buffer, ptr, len));
       }).join("");

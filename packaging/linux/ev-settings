@@ -15,7 +15,7 @@ import subprocess
 import urllib.request
 import webbrowser
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 CFG_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json"
 BAK_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json.bak"
@@ -236,6 +236,37 @@ def main() -> None:
     ttk.Button(tab_sys, text=t("Kiểm tra cập nhật (TLS 1.2 + SHA-256)…", "Check for Updates (TLS 1.2 + SHA-256)…"), command=check_update).grid(
         row=1, column=0, columnspan=2, sticky="ew", pady=(14, 6)
     )
+
+    def export_cfg() -> None:
+        dst = filedialog.asksaveasfilename(defaultextension=".json", initialfile="ev-config.json", filetypes=[("JSON", "*.json")])
+        if dst:
+            pathlib.Path(dst).write_text(json.dumps(load_cfg(), indent=2, ensure_ascii=False), encoding="utf-8")
+            status_var.set(t("✓ Đã xuất file cấu hình.", "✓ Config exported."))
+
+    def import_cfg() -> None:
+        src = filedialog.askopenfilename(filetypes=[("JSON", "*.json")])
+        if src:
+            try:
+                data = json.loads(pathlib.Path(src).read_text(encoding="utf-8"))
+                if not isinstance(data, dict):
+                    raise ValueError("invalid")
+                CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
+                if CFG_PATH.exists():
+                    shutil.copy2(CFG_PATH, BAK_PATH)
+                    os.chmod(BAK_PATH, 0o600)
+                tmp = CFG_PATH.with_suffix(".json.tmp")
+                tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+                os.chmod(tmp, 0o600)
+                os.replace(tmp, CFG_PATH)
+                subprocess.run(["pkill", "-USR1", "-f", "ibus-engine-ev"], check=False)
+                status_var.set(t("✓ Đã nhập & áp dụng cấu hình.", "✓ Config imported & applied."))
+            except Exception:
+                status_var.set(t("⚠ File JSON không hợp lệ.", "⚠ Invalid JSON file."))
+
+    io_row = ttk.Frame(tab_sys)
+    io_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 4))
+    ttk.Button(io_row, text=t("Xuất cấu hình (.json)…", "Export Config…"), command=export_cfg).pack(side="left", expand=True, fill="x", padx=(0, 4))
+    ttk.Button(io_row, text=t("Nhập cấu hình (.json)…", "Import Config…"), command=import_cfg).pack(side="left", expand=True, fill="x", padx=(4, 0))
 
     def save() -> None:
         CFG_PATH.parent.mkdir(parents=True, exist_ok=True)

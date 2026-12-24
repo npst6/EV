@@ -10,8 +10,8 @@ use std::cell::RefCell;
 
 use core_ime::VietImeEngine;
 use ime_protocol::{
-    CommitMode, EpochToken, FocusContext, InputEvent, InputMethod, KeyCode, KeyModifiers,
-    LayoutConfig, TonePlacement,
+    CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, InputMethod, KeyCode,
+    KeyModifiers, LayoutConfig, TonePlacement,
 };
 
 struct WasmState {
@@ -99,6 +99,39 @@ pub extern "C" fn ev_wasm_push_char(scalar: u32) -> usize {
         let _ = st.engine.process_event(&focus, &ev);
         let rendered = st.engine.current_rendered().to_owned();
         st.set_output(&rendered);
+        st.out_buf.len()
+    })
+}
+
+/// Finalize the current word at a word boundary (Space), triggering full Smart Restore
+/// (176,634 English/code exceptions) and Vietnamese Auto-Correct, returning UTF-8 byte length.
+#[no_mangle]
+pub extern "C" fn ev_wasm_finalize_word() -> usize {
+    STATE.with(|cell| {
+        let mut st = cell.borrow_mut();
+        let seq = st.seq;
+        st.seq = st.seq.saturating_add(1);
+        let ev = InputEvent {
+            epoch: EpochToken::new(st.focus.focus_epoch, seq),
+            timestamp_ms: seq * 10,
+            rtt_ms: 1,
+            scan_code: 0,
+            virtual_key: 0,
+            key: KeyCode::Space,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        };
+        let focus = st.focus.clone();
+        let fallback = st.engine.current_rendered().to_owned();
+        let finalized = match st.engine.process_event(&focus, &ev) {
+            ImeAction::CommitComposition { text, .. }
+            | ImeAction::SafeCommitText { text, .. }
+            | ImeAction::LegacyReplace { text, .. } => {
+                text.strip_suffix(' ').unwrap_or(&text).to_owned()
+            }
+            _ => fallback,
+        };
+        st.set_output(&finalized);
         st.out_buf.len()
     })
 }

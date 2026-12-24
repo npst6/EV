@@ -151,7 +151,9 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     }
 
     let corrected: String = chars.into_iter().collect();
-    if corrected != word {
+    // Post-check: only apply auto-correction if the resulting syllable is a verified Vietnamese word
+    // so proper nouns, ethnic names, or loanwords are never mangled into invalid strings.
+    if corrected != word && is_valid_vietnamese_syllable(&corrected) {
         Some(corrected)
     } else {
         None
