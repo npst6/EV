@@ -1,11 +1,11 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.13`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.14`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v0.9.13` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v0.9.14` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `30` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
@@ -13,7 +13,8 @@
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `332.9 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Chạy ở chế độ chỉ kiểm toán (`--audit-only`).
+- Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
+- Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
 - **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH.

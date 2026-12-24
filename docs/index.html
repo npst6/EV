@@ -835,56 +835,61 @@
     // Full VI / EN I18N (Zero innerHTML)
     const I18N = {
       vi: {
+        doc_title: "EV — Bộ gõ Tiếng Việt viết bằng Rust cho macOS, Windows, Linux",
         nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_cta: "Tải miễn phí",
         h1_a: "Gõ tiếng Việt.", h1_b: "Nhanh, chuẩn, siêu nhẹ.",
         hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh & code, hoàn toàn không gửi dữ liệu ra ngoài.",
         cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
-        t_new: "Dấu mới", t_old: "Dấu cũ", btn_clear: "Xóa", try_hint: "Bấm thử:",
+        demo_ph: "Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState…",
+        t_new: "Dấu mới", t_old: "Dấu cũ", btn_clear: "Xóa", try_hint: "Thử nhanh:",
         dl_eye: "Tải 1 chạm · Đủ 3 hệ điều hành", dl_h2: "Bấm đúp là cài xong.",
         dl_sub: "Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.",
         d_mac: "Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.",
-        d_win: "1 file duy nhất cho cả Windows 64-bit & 32-bit (Win 10/11). Tự cài, tự tạo icon và khởi động cùng máy.",
+        d_win: "1 tệp duy nhất cho cả Windows 64-bit & 32-bit (Win 10/11). Tự cài, tạo biểu tượng và khởi động cùng máy.",
         d_lin: "Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 & Wayland), hỗ trợ đầy đủ 4 tab cài đặt.",
         b_mac: "Tải EV-macos.dmg", b_win: "Tải EV-Setup.exe", b_lin: "Tải EV-linux.deb",
         cli_sum: "Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾",
         f_eye: "Tính năng & Bảo mật", f_h2: "Thiết kế để không còn lỗi vặt.",
         c1_h: "Siêu nhẹ, siêu mượt trên mọi cấu hình",
-        c1_p: "Viết 100% bằng Rust không unsafe ở lõi, tự thích ứng Apple Silicon / Intel / Low Power Mode, chống giật phím giữ trong game (WASD) và trần 50ms chống treo.",
+        c1_p: "Viết 100% bằng Rust an toàn bộ nhớ, tự thích ứng Apple Silicon / Intel / Low Power Mode, chống giật phím giữ trong game (WASD) và trần 50ms chống treo.",
         c2_h: "Riêng tư tuyệt đối, 0 Telemetry",
-        c2_p: "Không thư viện mạng, tự động PassThrough tại ô mật khẩu trên cả macOS, Windows, Linux & Mobile, sao lưu nguyên tử config.json.bak quyền 0600.",
+        c2_p: "Không thư viện mạng, tự động PassThrough tại ô mật khẩu trên cả macOS, Windows, Linux & di động, sao lưu nguyên tử config.json.bak quyền 0600.",
         c3_h: "Từ điển Anh–Việt O(1) chỉ 251 KB",
-        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết Tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
+        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
         c4_h: "Tự động chống đá nhau Remote Desktop",
         c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
-        wasm_ok: "WASM sẵn sàng · 0ms", wasm_off: "Ngoại tuyến"
+        wasm_loading: "Đang nạp…", wasm_ok: "WASM sẵn sàng · 0ms", wasm_off: "Ngoại tuyến"
       },
       en: {
-        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_cta: "Download",
+        doc_title: "EV — Cross-Platform Vietnamese Input Method Written in Rust",
+        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_cta: "Free Download",
         h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
         hero_sub: "Open-source Vietnamese IME in Rust for macOS, Windows, and Linux — automatic 2-IME anti-conflict, Smart Restore for English & code, and 100% offline privacy.",
         cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
-        t_new: "Modern Tone", t_old: "Classic Tone", btn_clear: "Clear", try_hint: "Try:",
+        demo_ph: "Type to test: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState…",
+        t_new: "Modern Tone", t_old: "Classic Tone", btn_clear: "Clear", try_hint: "Quick try:",
         dl_eye: "1-Click Installers · All 3 Platforms", dl_h2: "Double-click and start typing.",
         dl_sub: "100% feature parity across macOS, Windows, and Linux — zero setup friction.",
-        d_mac: "Universal Binary for Apple Silicon (M1–M4) & Intel Macs. Drag to Applications and go.",
-        d_win: "Single Universal installer for 64-bit & 32-bit Windows 10/11. Auto-starts and runs cleanly in Tray.",
+        d_mac: "Universal binary for Apple Silicon (M1–M4) & Intel Macs. Drag to Applications and start typing.",
+        d_win: "Single Universal installer for 64-bit & 32-bit Windows 10/11. Auto-starts and runs quietly in the system tray.",
         d_lin: "Native .deb package for Ubuntu / Debian / Mint (IBus X11 & Wayland) with full 4-tab Settings.",
         b_mac: "Download EV-macos.dmg", b_win: "Download EV-Setup.exe", b_lin: "Download EV-linux.deb",
         cli_sum: "Install via Terminal / PowerShell (SHA-256 verified) ▾",
         f_eye: "Features & Security", f_h2: "Engineered for zero glitches.",
         c1_h: "Ultra-light, hardware-adaptive speed",
-        c1_p: "Zero-unsafe Rust core tuned for Apple Silicon, Intel, and Low Power Mode — with game WASD auto-repeat bypass and 50ms AX anti-freeze timeout.",
+        c1_p: "100% memory-safe Rust core tuned for Apple Silicon, Intel, and Low Power Mode — with game WASD auto-repeat bypass and a 50ms AX anti-freeze timeout.",
         c2_h: "100% Offline, Zero Telemetry",
-        c2_p: "Zero network crates, mandatory PassThrough on password fields across all OSes, and atomic 0600 config.json.bak recovery.",
+        c2_p: "Zero network crates, mandatory PassThrough on password fields across all platforms, and atomic 0600 config.json.bak recovery.",
         c3_h: "197,394-Word O(1) Dictionary in 251 KB",
-        c3_p: "Smart Restore keeps English, URLs, and code intact while protecting 20,760 Vietnamese syllables plus synced Macros across all 3 OSes.",
+        c3_p: "Smart Restore preserves English, URLs, and code while protecting 20,760 Vietnamese syllables plus synced Macros across all 3 OSes.",
         c4_h: "Automatic 4-OS Remote Desktop Shield",
         c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
-        wasm_ok: "WASM Ready · 0ms", wasm_off: "Offline"
+        wasm_loading: "Loading…", wasm_ok: "WASM Ready · 0ms", wasm_off: "Offline"
       }
     };
 
-    let lang = (navigator.language || "vi").toLowerCase().startsWith("vi") ? "vi" : "en";
+    // Always default to Vietnamese on load, with 1-click English toggle
+    let lang = "vi";
     let wasmReady = false;
     const langBtn = document.getElementById("lang-toggle");
     const heroTitle = document.getElementById("hero-title");
@@ -892,10 +897,12 @@
     const navDlBtn = document.getElementById("nav-dl-btn");
     const heroMeta = document.getElementById("hero-meta");
     const wasmStatus = document.getElementById("wasm-status");
+    const demoInputEl = document.getElementById("demo-input");
 
     function applyLang(l) {
       lang = l;
       rootEl.lang = l;
+      document.title = I18N[l].doc_title;
       langBtn.textContent = l === "vi" ? "EN" : "VI";
       heroTitle.textContent = "";
       heroTitle.appendChild(document.createTextNode(I18N[l].h1_a));
@@ -905,11 +912,12 @@
       heroDlBtn.textContent = OS_INFO[userOs][l + "_btn"];
       navDlBtn.href = OS_INFO[userOs].url;
       heroMeta.textContent = OS_INFO[userOs][l + "_meta"];
+      demoInputEl.placeholder = I18N[l].demo_ph;
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const k = el.getAttribute("data-i18n");
         if (I18N[l][k]) el.textContent = I18N[l][k];
       });
-      if (wasmReady) wasmStatus.textContent = I18N[l].wasm_ok;
+      wasmStatus.textContent = wasmReady ? I18N[l].wasm_ok : I18N[l].wasm_loading;
     }
     langBtn.addEventListener("click", () => applyLang(lang === "vi" ? "en" : "vi"));
     applyLang(lang);
