@@ -61,6 +61,11 @@ jobs:
             gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx SHA256SUMS.txt && break
             sleep 20
           done
+          # Avoid racing/clobbering SHA256SUMS if the locally signed macOS DMG was already attached.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'VnKey-macos-arm64.dmg'; then
+            echo "VnKey-macos-arm64.dmg already attached to $TAG — skipping duplicate upload."
+            exit 0
+          fi
           cd dist
           gh release download "$TAG" -p SHA256SUMS.txt -D . --clobber || touch SHA256SUMS.txt
           for f in VnKey-macos-*.dmg; do

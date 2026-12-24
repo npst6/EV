@@ -17,7 +17,7 @@ private struct EVMenuConfig: Codable {
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
     var wStandaloneUHorn: Bool = true
-    var fixAutocomplete: Bool = true
+    var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -46,7 +46,7 @@ private struct EVMenuConfig: Codable {
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
-        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? true
+        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -322,10 +322,44 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         return img
     }
 
+    private func makeWarningStatusBadge() -> NSImage {
+        if let cached = cachedBadgeImages["WARN"] {
+            return cached
+        }
+        let size = NSSize(width: 20, height: 22)
+        let img = NSImage(size: size, flipped: false) { rect in
+            let attrStr = NSAttributedString(string: "⚠", attributes: [
+                .font: NSFont.systemFont(ofSize: 17.0, weight: .bold),
+                .foregroundColor: NSColor.systemOrange,
+            ])
+            let textSize = attrStr.size()
+            let origin = NSPoint(
+                x: (rect.width - textSize.width) / 2.0,
+                y: (rect.height - textSize.height) / 2.0 - 0.5
+            )
+            attrStr.draw(at: origin)
+            return true
+        }
+        img.isTemplate = false
+        cachedBadgeImages["WARN"] = img
+        return img
+    }
+
     private func updateStatusIcon() {
         guard let btn = statusItem?.button else { return }
         btn.title = ""
         btn.attributedTitle = NSAttributedString(string: "")
+        let lang = config.uiLanguage
+        if eventTap == nil {
+            btn.image = makeWarningStatusBadge()
+            btn.imagePosition = .imageOnly
+            btn.toolTip = EVL10n.t(
+                lang,
+                vi: "VnKey: Thiếu quyền Trợ năng (bấm để cấp quyền)",
+                en: "VnKey: Missing Accessibility Permission (click to grant)"
+            )
+            return
+        }
         btn.image = makeStatusBarBadge(vietnamese: config.vietnameseEnabled)
         btn.imagePosition = .imageOnly
         let hk: String
@@ -336,7 +370,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         case "ctrl+opt+e": hk = "Ctrl+Option+E"
         default: hk = "Option+Z"
         }
-        let lang = config.uiLanguage
         btn.toolTip = config.vietnameseEnabled
             ? EVL10n.t(lang, vi: "VnKey: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
             : EVL10n.t(lang, vi: "VnKey: Tiếng Anh (\(hk) để đổi)", en: "EV: English (\(hk) to toggle)")
@@ -444,6 +477,20 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         }
         clipParent.submenu = clipSub
         menu.addItem(clipParent)
+
+        if !knownRemoteTitles.isEmpty {
+            let clrItem = NSMenuItem(
+                title: EVL10n.t(
+                    lang,
+                    vi: "Xóa máy từ xa đã nhớ (\(knownRemoteTitles.count))",
+                    en: "Clear Remembered Remote Hosts (\(knownRemoteTitles.count))"
+                ),
+                action: #selector(clearKnownRemoteHosts),
+                keyEquivalent: ""
+            )
+            clrItem.target = self
+            menu.addItem(clrItem)
+        }
 
         let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt VnKey…", en: "VnKey Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
@@ -791,6 +838,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             userInfo: refcon
         ) else {
             // Retry silently every 2s until user grants Accessibility permission
+            self.updateStatusIcon()
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 guard let self = self, self.eventTap == nil else { return }
                 self.rebuildMenu()
@@ -829,6 +877,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         }
         wd.tolerance = 0.5
         watchdogTimer = wd
+        updateStatusIcon()
         rebuildMenu()
     }
 
@@ -1270,6 +1319,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
+    }
+
+    @objc private func clearKnownRemoteHosts() {
+        knownRemoteTitles.removeAll()
+        config.knownRemoteHosts = []
+        isRemoteBrowserCached = false
+        activeRemoteHostTitle = ""
+        publishTapState()
+        config.save()
+        rebuildMenu()
     }
 
     private func isNewerVersion(_ remote: String, than local: String) -> Bool {

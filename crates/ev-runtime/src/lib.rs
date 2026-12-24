@@ -48,7 +48,7 @@ impl Default for EvRuntimeConfig {
             vietnamese_enabled: true,
             macro_enabled: true,
             auto_update: true,
-            fix_autocomplete: true,
+            fix_autocomplete: false,
             toggle_hotkey: ToggleHotkey::AltZ,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),

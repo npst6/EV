@@ -116,7 +116,7 @@ mod win32_impl {
 
     fn diag_push(now: u32, line: impl FnOnce() -> String) {
         let until = DIAG_UNTIL.load(Ordering::Relaxed);
-        if until == 0 || now > until {
+        if until == 0 || (until.wrapping_sub(now) as i32) <= 0 {
             return;
         }
         if let Ok(mut v) = DIAG_LINES.try_lock() {
@@ -492,17 +492,32 @@ mod win32_impl {
             }
             let h_data = GetClipboardData(CF_UNICODETEXT);
             let mut input_text = String::new();
+            let mut too_large = false;
+            const MAX_CLIP_U16: usize = 2_000_000;
             if !h_data.is_null() {
                 let ptr_u16 = GlobalLock(h_data).cast::<u16>();
                 if !ptr_u16.is_null() {
                     let mut len = 0usize;
-                    while len < 65_536 && *ptr_u16.add(len) != 0 {
+                    while len < MAX_CLIP_U16 && *ptr_u16.add(len) != 0 {
                         len += 1;
                     }
-                    let slice = std::slice::from_raw_parts(ptr_u16, len);
-                    input_text = String::from_utf16_lossy(slice);
+                    if len == MAX_CLIP_U16 && *ptr_u16.add(len) != 0 {
+                        too_large = true;
+                    } else {
+                        let slice = std::slice::from_raw_parts(ptr_u16, len);
+                        input_text = String::from_utf16_lossy(slice);
+                    }
                     let _ = GlobalUnlock(h_data);
                 }
+            }
+            if too_large {
+                let _ = CloseClipboard();
+                show_balloon(
+                    hwnd,
+                    "VnKey",
+                    "Văn bản trong Clipboard vượt quá 2 triệu ký tự — đã giữ nguyên để tránh cắt cụt.",
+                );
+                return;
             }
             let mut converted_ok = false;
             if !input_text.is_empty() {
@@ -709,6 +724,13 @@ mod win32_impl {
     }
 
     fn spawn_update_checker() {
+        // Clean up any leftover installer folders from previous updates on startup.
+        if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            let upd_root = std::path::PathBuf::from(local_app)
+                .join("VnKey")
+                .join("updates");
+            let _ = std::fs::remove_dir_all(upd_root);
+        }
         let _ = std::thread::Builder::new()
             .name("vnkey-update-check".to_owned())
             .spawn(|| {
@@ -749,7 +771,8 @@ mod win32_impl {
                     "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
                     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
                     $b='https://github.com/npst6/VnKey/releases/download/{tag}';\
-                    $d=Join-Path $env:TEMP 'VnKey-Update-{tag}';\
+                    $g=[guid]::NewGuid().ToString('N');\
+                    $d=Join-Path $env:LOCALAPPDATA \"VnKey\\updates\\$g\";\
                     New-Item -ItemType Directory -Force -Path $d | Out-Null;\
                     $exe=Join-Path $d 'VnKey-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/VnKey-Setup.exe\" -OutFile $exe -TimeoutSec 600;\
@@ -1221,25 +1244,32 @@ mod win32_impl {
 
     fn send_backspaces_and_unicode(backspaces: usize, text: &str, fix_browser_autocomplete: bool) {
         let tag = synthetic_tag();
-        // Release held Shift briefly around synthetic Backspaces so uppercase typing (`Tiếng`,
-        // `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` to apps/terminals/Remote Desktop.
-        let shift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
+        // Release whichever physical Shift key (Left/Right) is held around synthetic Backspaces
+        // so uppercase typing (`Tiếng`, `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` AND never
+        // leaves Shift stuck down if the user releases Shift mid-injection.
+        let lshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_LSHIFT as i32) } < 0;
+        let rshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_RSHIFT as i32) } < 0;
         let cancel_ac = fix_browser_autocomplete && backspaces > 0;
         let mut inputs: Vec<INPUT> =
-            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 8);
-        if shift_held {
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                u: INPUT_UNION {
-                    ki: KEYBDINPUT {
-                        w_vk: VK_SHIFT as u16,
-                        w_scan: 0,
-                        dw_flags: KEYEVENTF_KEYUP,
-                        time: 0,
-                        dw_extra_info: tag,
+            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 10);
+        for (held, vk) in [
+            (lshift_held, VK_LSHIFT as u16),
+            (rshift_held, VK_RSHIFT as u16),
+        ] {
+            if held {
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: vk,
+                            w_scan: 0,
+                            dw_flags: KEYEVENTF_KEYUP,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
                     },
-                },
-            });
+                });
+            }
         }
         // Browser address-bar autocomplete fix (Chrome/Edge/Brave/Cốc Cốc):
         // Sending a lossless `Space` + `Backspace` cancels any highlighted autocomplete tail
@@ -1292,20 +1322,8 @@ mod win32_impl {
                 },
             });
         }
-        if shift_held {
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                u: INPUT_UNION {
-                    ki: KEYBDINPUT {
-                        w_vk: VK_SHIFT as u16,
-                        w_scan: 0,
-                        dw_flags: 0,
-                        time: 0,
-                        dw_extra_info: tag,
-                    },
-                },
-            });
-        }
+        // Note: `KEYEVENTF_UNICODE` already carries exact uppercase UTF-16 codepoints, so we
+        // intentionally do NOT re-press Shift synthetically (prevents stuck Shift if released).
         for ch in text.chars() {
             if ch == '\n' {
                 inputs.push(INPUT {
@@ -1703,7 +1721,7 @@ mod win32_impl {
                 // dropped `WM_KEYUP` packet over Remote Desktop NEVER sticks a letter in repeat mode!
                 // Never treat `VK_PACKET` (`0xE7`) remote Unicode injections as held repeats.
                 let vk_idx = (kb.vk_code as usize).min(255);
-                let dt_ms = kb.time.saturating_sub(st.last_key_time);
+                let dt_ms = kb.time.wrapping_sub(st.last_key_time);
                 let is_held_repeat = kb.vk_code != VK_PACKET
                     && st.key_is_down[vk_idx]
                     && kb.vk_code == st.last_vk
@@ -1831,6 +1849,11 @@ mod win32_impl {
                                 };
                                 st.current_cfg.method = st.method;
                                 st.session.set_config(st.current_cfg.clone());
+                                if let Some(path) = win_config_path() {
+                                    let mut rt = load_config_with_backup(&path);
+                                    rt.engine.method = st.method;
+                                    let _ = save_config_atomic(&path, &rt);
+                                }
                             }
                         }
                     }),

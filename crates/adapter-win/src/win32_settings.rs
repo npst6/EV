@@ -311,6 +311,7 @@ mod win32_ui {
     extern "system" {
         fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
         fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+        fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
     }
 
@@ -453,17 +454,17 @@ mod win32_ui {
             return;
         }
         let p = GetProcAddress(h, b"DwmSetWindowAttribute\0".as_ptr());
-        if p.is_null() {
-            return;
+        if !p.is_null() {
+            let f = std::mem::transmute::<
+                *const c_void,
+                unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32,
+            >(p);
+            let dark_val: i32 = i32::from(dark);
+            let _ = f(hwnd, 20, (&dark_val as *const i32).cast::<c_void>(), 4);
+            let corner_round: u32 = 2; // DWMWCP_ROUND
+            let _ = f(hwnd, 33, (&corner_round as *const u32).cast::<c_void>(), 4);
         }
-        let f = std::mem::transmute::<
-            *const c_void,
-            unsafe extern "system" fn(*mut c_void, u32, *const c_void, u32) -> i32,
-        >(p);
-        let dark_val: i32 = i32::from(dark);
-        let _ = f(hwnd, 20, (&dark_val as *const i32).cast::<c_void>(), 4);
-        let corner_round: u32 = 2; // DWMWCP_ROUND
-        let _ = f(hwnd, 33, (&corner_round as *const u32).cast::<c_void>(), 4);
+        let _ = FreeLibrary(h);
     }
 
     /// Apply Windows 11 `DarkMode_Explorer` / `Explorer` theme to native ComboBox & Edit controls.
@@ -477,19 +478,19 @@ mod win32_ui {
             return;
         }
         let p = GetProcAddress(h, b"SetWindowTheme\0".as_ptr());
-        if p.is_null() {
-            return;
+        if !p.is_null() {
+            let f = std::mem::transmute::<
+                *const c_void,
+                unsafe extern "system" fn(*mut c_void, *const u16, *const u16) -> i32,
+            >(p);
+            let name = to_wide(if dark {
+                "DarkMode_Explorer"
+            } else {
+                "Explorer"
+            });
+            let _ = f(ctrl, name.as_ptr(), ptr::null());
         }
-        let f = std::mem::transmute::<
-            *const c_void,
-            unsafe extern "system" fn(*mut c_void, *const u16, *const u16) -> i32,
-        >(p);
-        let name = to_wide(if dark {
-            "DarkMode_Explorer"
-        } else {
-            "Explorer"
-        });
-        let _ = f(ctrl, name.as_ptr(), ptr::null());
+        let _ = FreeLibrary(h);
     }
 
     fn system_dpi() -> i32 {
@@ -1164,12 +1165,18 @@ mod win32_ui {
         let _ = FillRect(dis.hdc, &dis.rc_item, bg_outside);
         let w = dis.rc_item.right - dis.rc_item.left;
         let h = dis.rc_item.bottom - dis.rc_item.top;
+        let focused = (dis.item_state & 0x0010) != 0; // ODS_FOCUS
+        let effective_border = if focused {
+            current_theme().accent
+        } else {
+            border
+        };
         fill_round_rect(
             dis.hdc,
             (dis.rc_item.left, dis.rc_item.top, w, h),
             sc(8),
             fill,
-            border,
+            effective_border,
         );
         let _ = SetBkMode(dis.hdc, TRANSPARENT);
         let _ = SetTextColor(dis.hdc, fg);

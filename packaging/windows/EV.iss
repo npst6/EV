@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for VnKey
 
 #ifndef EV_VERSION
-  #define EV_VERSION "1.0.16"
+  #define EV_VERSION "1.0.17"
 #endif
 
 [Setup]
@@ -66,3 +66,16 @@ Filename: "{app}\VnKey.exe"; Flags: nowait
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/IM VnKey.exe /F"; Flags: runhidden; RunOnceId: "KillVnKey"
 Filename: "schtasks.exe"; Parameters: "/delete /tn ""VnKey-AutoStart"" /f"; Flags: runhidden; RunOnceId: "DelVnKeyTask"
+
+[Code]
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  // Stop any running hidden tray instance BEFORE [Files] overwrites VnKey.exe so silent
+  // auto-updates never fail with a locked binary or prompt for a Windows reboot.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM VnKey.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM EV.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(200);
+  Result := '';
+end;
