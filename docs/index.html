@@ -583,6 +583,53 @@
       line-height: 1.58;
     }
 
+    /* Donate Card */
+    .donate-card {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      flex-wrap: wrap;
+    }
+    .donate-qr {
+      width: 176px;
+      height: auto;
+      border-radius: 14px;
+      background: #ffffff;
+      padding: 8px;
+      border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .donate-info { flex: 1; min-width: 240px; }
+    .donate-info h3 {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+    }
+    .donate-info p {
+      font-size: 14.5px;
+      color: var(--text-2);
+      line-height: 1.56;
+      margin-bottom: 14px;
+    }
+    .bank-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: var(--text-2);
+    }
+    .bank-row strong { color: var(--text); white-space: nowrap; }
+
     /* Footer */
     footer {
       margin-top: 84px;
@@ -622,6 +669,7 @@
         <a href="#try" data-i18n="nav_try">Gõ thử</a>
         <a href="#download" data-i18n="nav_dl_nav">Tải về</a>
         <a href="#features" data-i18n="nav_feat">Tính năng</a>
+        <a href="#donate" data-i18n="nav_donate">Ủng hộ</a>
         <a href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
       <div class="nav-actions">
@@ -775,6 +823,26 @@
         </div>
       </div>
     </section>
+
+    <section id="donate">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="dn_eye">Ủng hộ dự án mã nguồn mở</div>
+        <h2 data-i18n="dn_h2">Đồng hành cùng EV.</h2>
+      </div>
+      <div class="donate-card">
+        <img class="donate-qr" src="vietqr.png" alt="VietQR Cake Bank 0964401998" />
+        <div class="donate-info">
+          <h3 data-i18n="dn_h3">Mời tác giả một ly cà phê ☕</h3>
+          <p data-i18n="dn_p">EV hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.</p>
+          <div class="bank-row"><strong data-i18n="dn_bank">Ngân hàng:</strong> <span>Cake by VPBank (Cake Bank)</span></div>
+          <div class="bank-row">
+            <strong data-i18n="dn_acc">Số tài khoản:</strong> <code>0964401998</code>
+            <button class="copy-mini" id="copy-acc-btn" type="button" data-i18n="dn_copy">Sao chép STK</button>
+          </div>
+          <div class="bank-row"><strong data-i18n="dn_owner">Chủ tài khoản:</strong> <span>NGUYEN PHUC SON TUNG</span></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>
@@ -836,7 +904,7 @@
     const I18N = {
       vi: {
         doc_title: "EV — Bộ gõ Tiếng Việt viết bằng Rust cho macOS, Windows, Linux",
-        nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_cta: "Tải miễn phí",
+        nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_donate: "Ủng hộ", nav_cta: "Tải miễn phí",
         h1_a: "Gõ tiếng Việt.", h1_b: "Nhanh, chuẩn, siêu nhẹ.",
         hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh & code, hoàn toàn không gửi dữ liệu ra ngoài.",
         cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
@@ -858,11 +926,15 @@
         c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
         c4_h: "Tự động chống đá nhau Remote Desktop",
         c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
+        dn_eye: "Ủng hộ dự án mã nguồn mở", dn_h2: "Đồng hành cùng EV.",
+        dn_h3: "Mời tác giả một ly cà phê ☕",
+        dn_p: "EV hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.",
+        dn_bank: "Ngân hàng:", dn_acc: "Số tài khoản:", dn_owner: "Chủ tài khoản:", dn_copy: "Sao chép STK", dn_copied: "Đã sao chép ✓",
         wasm_loading: "Đang nạp…", wasm_ok: "WASM sẵn sàng · 0ms", wasm_off: "Ngoại tuyến"
       },
       en: {
         doc_title: "EV — Cross-Platform Vietnamese Input Method Written in Rust",
-        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_cta: "Free Download",
+        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_donate: "Donate", nav_cta: "Free Download",
         h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
         hero_sub: "Open-source Vietnamese IME in Rust for macOS, Windows, and Linux — automatic 2-IME anti-conflict, Smart Restore for English & code, and 100% offline privacy.",
         cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
@@ -884,6 +956,10 @@
         c3_p: "Smart Restore preserves English, URLs, and code while protecting 20,760 Vietnamese syllables plus synced Macros across all 3 OSes.",
         c4_h: "Automatic 4-OS Remote Desktop Shield",
         c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
+        dn_eye: "Support Open Source", dn_h2: "Back EV Development.",
+        dn_h3: "Buy the author a coffee ☕",
+        dn_p: "EV is 100% free, ad-free, and open-source under MIT / Apache-2.0. Your support helps fund cross-platform maintenance and official code-signing certificates.",
+        dn_bank: "Bank:", dn_acc: "Account:", dn_owner: "Account Holder:", dn_copy: "Copy Account", dn_copied: "Copied ✓",
         wasm_loading: "Loading…", wasm_ok: "WASM Ready · 0ms", wasm_off: "Offline"
       }
     };
@@ -932,6 +1008,17 @@
         } catch (_) {}
       });
     });
+
+    const copyAccBtn = document.getElementById("copy-acc-btn");
+    if (copyAccBtn) {
+      copyAccBtn.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText("0964401998");
+          copyAccBtn.textContent = I18N[lang].dn_copied;
+          setTimeout(() => { copyAccBtn.textContent = I18N[lang].dn_copy; }, 1600);
+        } catch (_) {}
+      });
+    }
 
     // Live Rust WebAssembly Playground
     let wasmExports = null;
