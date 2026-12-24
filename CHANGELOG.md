@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.27](https://github.com/npst6/VnKey/releases/tag/v1.0.27) — 2026-12-24
+
+- feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
+
 ## [v1.0.26](https://github.com/npst6/VnKey/releases/tag/v1.0.26) — 2026-12-24
 
 - ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
@@ -89,9 +93,6 @@
 ## [v1.0.8](https://github.com/npst6/VnKey/releases/tag/v1.0.8) — 2026-12-24
 
 - Sửa lỗi biên dịch E0308 trên Windows ở win32_tray.rs (v1.0.8) (`f6aa22d`)
-
-## [v1.0.7](https://github.com/npst6/VnKey/releases/tag/v1.0.7) — 2026-12-24
-
 - Sửa Numpad VNI, Local Mutex, Macro xuống dòng, KeepAlive macOS, giới hạn stdin Linux, fuzz test và biểu mẫu cộng đồng (v1.0.7) (`aac5dbf`)
 - Hỗ trợ phím tắt Ctrl+Shift & tự hồi icon TaskbarCreated trên Windows, sửa ev.desktop Linux, giảm chuyển động web và kiểm thử PowerShell CI (v1.0.6) (`1870802`)
 - Hoàn thiện Dark/Light ComboBox + áp dụng nóng WPF, dọn AppxManifest và LaunchAgent (v1.0.5) (`38fdf63`)
@@ -103,4 +104,3 @@
 - Thiết kế lại toàn bộ UI Cài đặt Windows bằng WPF đồng bộ 1:1 với macOS (v1.0.2) (`871c668`)
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`01b398a`)
 - Thêm thẻ xác minh Google Search Console cho VnKey (`844afbb`)
-- Tối ưu SEO Google (FAQPage JSON-LD, hreflang) và tự động gửi IndexNow khi deploy (`e4e8dcc`)

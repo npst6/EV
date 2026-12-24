@@ -231,7 +231,6 @@ mod win32_impl {
             lp_name: *const u16,
         ) -> *mut c_void;
         fn GetLastError() -> u32;
-        fn GetTickCount() -> u32;
         fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
         fn OpenProcess(
@@ -384,16 +383,13 @@ mod win32_impl {
         last_fg_is_browser: bool,
         last_fg_title: String,
         last_title_check_ms: u32,
-        last_remote_seen_ms: u32,
-        auto_remote_hosts: Vec<String>,
         last_fg_remote: bool,
-        last_browser_title: String,
         remote_hosts: Vec<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_vk: u32,
         last_key_time: u32,
-        key_is_down: [bool; 256],
+        key_down_streak: u8,
         pending_ctrl_shift: bool,
         per_app_enabled: BTreeMap<String, bool>,
     }
@@ -535,11 +531,21 @@ mod win32_impl {
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
     static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
+    /// Session-only RAM cache of verified remote-desktop browser tab host titles (NEVER written
+    /// to `config.json` so normal websites can never be permanently blacklisted).
+    static AUTO_REMOTE_HOSTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
-    /// Off-thread zero-false-positive Chrome/Edge Omnibox + Document URL probe via Windows
-    /// UIAutomation (`UIAutomationClient` + `UIAutomationTypes` — BOTH required on PS 5.1!).
-    /// Checks BOTH `ControlType.Edit` (address bar) AND `ControlType.Document` (works even in
-    /// Fullscreen and Chrome App/PWA mode where there is no address bar!).
+    fn is_auto_remote_title(title: &str) -> bool {
+        AUTO_REMOTE_HOSTS
+            .lock()
+            .map(|list| title_matches_remote_host(title, &list))
+            .unwrap_or(false)
+    }
+
+    /// Off-thread zero-false-positive Chrome/Edge URL probe via Windows UIAutomation.
+    /// Extracts ONLY actual URL strings and validates the hostname with
+    /// `ev_runtime::url_is_remote_desktop` (never matches search queries or page content,
+    /// never persists to `config.json`).
     fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
         let host = host_from_browser_title(&tab_title);
         if host.chars().count() < 2 || ev_runtime::is_generic_browser_title(&host) {
@@ -581,26 +587,23 @@ mod win32_impl {
                         $p=$null;\
                         if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
                           $u=[string]$p.Current.Value;\
-                          if($u -match 'remotedesktop\\.google|novnc|guacamole|parsec|kasm|meshcentral|windows365\\.microsoft|client\\.wvd\\.microsoft|rdweb|citrix|workspaces|pikvm|tinypilot|anydesk|teamviewer|rustdesk'){{ Write-Output 'REMOTE_URL_HIT'; break }}\
+                          if($u -match '^(https?://)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{{2,}}(/|$|\\?)'){{ Write-Output ('URL=' + $u) }}\
                         }}\
                       }}\
                     }}"
                 );
                 if let Ok(out) = run_powershell(&ps) {
-                    if out.contains("REMOTE_URL_HIT") {
-                        if let Some(path) = win_config_path() {
-                            let mut rt = load_config_with_backup(&path);
-                            if !rt.remote_hosts.iter().any(|h| same_host(h, &host)) {
-                                rt.remote_hosts.push(host);
-                                if save_config_atomic(&path, &rt).is_ok() {
-                                    let tray = TRAY_HWND_G.load(Ordering::Relaxed) as *mut c_void;
-                                    if !tray.is_null() {
-                                        // SAFETY: Posting `IDM_RELOAD` to our live tray window.
-                                        unsafe {
-                                            let _ = PostMessageW(tray, WM_COMMAND, IDM_RELOAD, 0);
-                                        }
-                                    }
+                    let hit = out
+                        .lines()
+                        .filter_map(|l| l.strip_prefix("URL="))
+                        .any(ev_runtime::url_is_remote_desktop);
+                    if hit {
+                        if let Ok(mut list) = AUTO_REMOTE_HOSTS.lock() {
+                            if !list.iter().any(|h| same_host(h, &host)) {
+                                if list.len() >= 16 {
+                                    list.clear();
                                 }
+                                list.push(host);
                             }
                         }
                     }
@@ -1024,32 +1027,6 @@ mod win32_impl {
         )
     }
 
-    fn title_is_remote_session(title: &str) -> bool {
-        if title.is_empty() {
-            return false;
-        }
-        let lower = title.to_lowercase();
-        [
-            "chrome remote desktop",
-            "máy tính từ xa",
-            "remote desktop",
-            "remotedesktop",
-            "novnc",
-            "guacamole",
-            "parsec",
-            "rustdesk",
-            "anydesk",
-            "teamviewer",
-            "citrix",
-            "splashtop",
-            "meshcentral",
-            "kasm",
-            "pikvm",
-        ]
-        .iter()
-        .any(|marker| lower.contains(marker))
-    }
-
     fn foreground_process_name(hwnd: *mut c_void) -> String {
         if hwnd.is_null() {
             return String::new();
@@ -1271,7 +1248,7 @@ mod win32_impl {
                     HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
-                                st.key_is_down[kb.vk_code as usize] = false;
+                                st.key_down_streak = 0;
                                 if is_cs_up
                                     && st.pending_ctrl_shift
                                     && st.toggle_hotkey == ToggleHotkey::CtrlShift
@@ -1339,13 +1316,7 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
-                            // Force immediate tab-title re-check on the very next keystroke after
-                            // any mouse click, and record remote-tab presence if clicking inside
-                            // a Chrome Remote Desktop window.
                             st.last_title_check_ms = 0;
-                            if st.last_fg_is_browser && st.last_fg_remote {
-                                st.last_remote_seen_ms = unsafe { GetTickCount() };
-                            }
                         }
                     }
                 });
@@ -1387,13 +1358,7 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
-                            // Force immediate tab-title re-check on the very next keystroke after
-                            // any mouse click, and record remote-tab presence if clicking inside
-                            // a Chrome Remote Desktop window.
                             st.last_title_check_ms = 0;
-                            if st.last_fg_is_browser && st.last_fg_remote {
-                                st.last_remote_seen_ms = unsafe { GetTickCount() };
-                            }
                         }
                     }
                 });
@@ -1407,13 +1372,7 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
-                            // Force immediate tab-title re-check on the very next keystroke after
-                            // any mouse click, and record remote-tab presence if clicking inside
-                            // a Chrome Remote Desktop window.
                             st.last_title_check_ms = 0;
-                            if st.last_fg_is_browser && st.last_fg_remote {
-                                st.last_remote_seen_ms = unsafe { GetTickCount() };
-                            }
                         }
                     }
                 });
@@ -1438,13 +1397,7 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
-                            // Force immediate tab-title re-check on the very next keystroke after
-                            // any mouse click, and record remote-tab presence if clicking inside
-                            // a Chrome Remote Desktop window.
                             st.last_title_check_ms = 0;
-                            if st.last_fg_is_browser && st.last_fg_remote {
-                                st.last_remote_seen_ms = unsafe { GetTickCount() };
-                            }
                         }
                     }
                 });
@@ -1471,7 +1424,7 @@ mod win32_impl {
                         unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
                     };
                     st.last_fg_hkl = unsafe { GetKeyboardLayout(fg_tid) };
-                    st.key_is_down = [false; 256];
+                    st.key_down_streak = 0;
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
                         if let Some(&remembered) = st.per_app_enabled.get(&proc_name) {
@@ -1490,11 +1443,10 @@ mod win32_impl {
                     st.last_fg_title.clear();
                 }
 
-                // Re-check browser window title (throttled to 200ms during continuous typing so we
-                // never stall fast keystrokes with per-key cross-process `WM_GETTEXT` IPC).
-                // Auto-learns a remote host tab title ONLY when transitioning from a direct
-                // "Chrome Remote Desktop" tab on the same browser HWND within 6 seconds, so BOTH
-                // Windows (V) and macOS (V) can stay on Vietnamese simultaneously with 0 conflict.
+                // Re-check browser window title (throttled to 200ms during continuous typing).
+                // IMPORTANT: On the same browser HWND, NEVER reset the composing word just because
+                // a dynamic web page changed its `<title>` (e.g. Messenger `(1)`, ChatGPT, Gmail).
+                // Only call `on_focus_changed` when `hwnd_changed` OR `is_remote_tab` actually flipped!
                 let title_due = hwnd_changed
                     || (st.last_fg_is_browser
                         && kb.time.wrapping_sub(st.last_title_check_ms) >= 200);
@@ -1507,54 +1459,32 @@ mod win32_impl {
                     };
                     if hwnd_changed || cur_title != st.last_fg_title {
                         let trimmed_title = cur_title.trim();
-                        let direct_remote =
-                            st.last_fg_is_browser && title_is_remote_session(trimmed_title);
-                        if direct_remote {
-                            st.last_remote_seen_ms = kb.time;
-                        } else if !hwnd_changed
-                            && st.last_fg_is_browser
-                            && st.last_remote_seen_ms != 0
-                            && kb.time.wrapping_sub(st.last_remote_seen_ms) <= 6_000
-                        {
-                            let candidate = host_from_browser_title(trimmed_title);
-                            if candidate.chars().count() >= 2
-                                && !ev_runtime::is_generic_browser_title(&candidate)
-                                && !st
-                                    .auto_remote_hosts
-                                    .iter()
-                                    .any(|h| same_host(h, &candidate))
-                            {
-                                if st.auto_remote_hosts.len() >= 16 {
-                                    st.auto_remote_hosts.clear();
-                                }
-                                st.auto_remote_hosts.push(candidate);
-                            }
-                            st.last_remote_seen_ms = 0;
-                        }
+                        let direct_remote = st.last_fg_is_browser
+                            && ev_runtime::title_is_remote_session(trimmed_title);
                         let is_remote_tab = st.last_fg_is_browser
                             && (direct_remote
                                 || title_matches_remote_host(trimmed_title, &st.remote_hosts)
-                                || title_matches_remote_host(trimmed_title, &st.auto_remote_hosts));
+                                || is_auto_remote_title(trimmed_title));
                         if st.last_fg_is_browser && !is_remote_tab && !trimmed_title.is_empty() {
                             probe_browser_url_async(fg as usize, trimmed_title.to_owned(), kb.time);
                         }
-                        if st.last_fg_is_browser && !trimmed_title.is_empty() {
-                            st.last_browser_title = trimmed_title.to_owned();
-                        }
+                        let remote_flipped = is_remote_tab != st.last_fg_remote;
                         st.last_fg_remote = is_remote_tab;
                         st.last_fg_title = cur_title;
-                        let effective_proc = if is_remote_tab {
-                            "chrome.remotedesktop.exe".to_owned()
-                        } else {
-                            st.last_proc_name.clone()
-                        };
-                        let class_name = foreground_class_name(fg);
-                        let _ = st.session.on_focus_changed(&WinFocusInfo {
-                            hwnd: fg_id,
-                            process_name: effective_proc,
-                            class_name,
-                            tsf_available: false,
-                        });
+                        if hwnd_changed || remote_flipped {
+                            let effective_proc = if is_remote_tab {
+                                "chrome.remotedesktop.exe".to_owned()
+                            } else {
+                                st.last_proc_name.clone()
+                            };
+                            let class_name = foreground_class_name(fg);
+                            let _ = st.session.on_focus_changed(&WinFocusInfo {
+                                hwnd: fg_id,
+                                process_name: effective_proc,
+                                class_name,
+                                tsf_available: false,
+                            });
+                        }
                     }
                 }
                 // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
@@ -1613,19 +1543,16 @@ mod win32_impl {
                     })
                 };
 
-                // True held-key auto-repeat guard (games WASD / held Backspace):
-                // Require BOTH `key_is_down[vk]` AND short repeat interval (`<= 120ms`) so a
-                // dropped `WM_KEYUP` packet over Remote Desktop NEVER sticks a letter in repeat mode!
-                // Never treat `VK_PACKET` (`0xE7`) remote Unicode injections as held repeats.
-                let vk_idx = (kb.vk_code as usize).min(255);
+                // Held-key auto-repeat guard (games WASD / held Backspace):
+                // Only triggers on 3+ consecutive `WM_KEYDOWN`s of the same key without a `WM_KEYUP`
+                // (`streak >= 3`), so fast human double-taps (`aa`, `ee`, `oo`, `dd`) NEVER drop!
                 let dt_ms = kb.time.wrapping_sub(st.last_key_time);
-                let is_held_repeat = kb.vk_code != VK_PACKET
-                    && st.key_is_down[vk_idx]
-                    && kb.vk_code == st.last_vk
-                    && dt_ms <= 120;
-                if kb.vk_code != VK_PACKET {
-                    st.key_is_down[vk_idx] = true;
+                if kb.vk_code != VK_PACKET && kb.vk_code == st.last_vk && dt_ms <= 90 {
+                    st.key_down_streak = st.key_down_streak.saturating_add(1);
+                } else if kb.vk_code != VK_PACKET {
+                    st.key_down_streak = 1;
                 }
+                let is_held_repeat = kb.vk_code != VK_PACKET && st.key_down_streak >= 3;
                 st.last_vk = kb.vk_code;
                 st.last_key_time = kb.time;
                 if is_held_repeat {
@@ -1660,8 +1587,10 @@ mod win32_impl {
                     WinDirective::LegacySendInput {
                         backspaces, text, ..
                     } => {
-                        let fix_ac =
-                            st.fix_autocomplete && st.last_fg_is_browser && !st.last_fg_remote;
+                        let fix_ac = st.fix_autocomplete
+                            && st.last_fg_is_browser
+                            && !st.last_fg_remote
+                            && backspaces > 0;
                         send_backspaces_and_unicode(backspaces, &text, fix_ac);
                         true
                     }
@@ -1688,13 +1617,7 @@ mod win32_impl {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
-                            // Force immediate tab-title re-check on the very next keystroke after
-                            // any mouse click, and record remote-tab presence if clicking inside
-                            // a Chrome Remote Desktop window.
                             st.last_title_check_ms = 0;
-                            if st.last_fg_is_browser && st.last_fg_remote {
-                                st.last_remote_seen_ms = unsafe { GetTickCount() };
-                            }
                         }
                     }
                 });
@@ -2113,16 +2036,13 @@ mod win32_impl {
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
                     last_title_check_ms: 0,
-                    last_remote_seen_ms: 0,
-                    auto_remote_hosts: Vec::new(),
                     last_fg_remote: false,
-                    last_browser_title: String::new(),
                     remote_hosts: loaded.remote_hosts,
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
                     last_key_time: 0,
-                    key_is_down: [false; 256],
+                    key_down_streak: 0,
                     pending_ctrl_shift: false,
                     per_app_enabled: BTreeMap::new(),
                 });

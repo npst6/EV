@@ -99,25 +99,27 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
         ("git ", "git "),
         ("ssh ", "ssh "),
         ("sql ", "sql "),
-        ("host ", "host "),
-        ("list ", "list "),
-        ("post ", "post "),
         ("--release ", "--release "),
         ("$HOME ", "$HOME "),
-        // Dual-mode Telex: end-of-word tone yields Vietnamese (`lát/rét/tét/bét/mót/sót`),
-        // while inline English spelling preserves English (`last/rest/test/best/most/sort`)
+        // Vietnamese-first free-order Telex (classic IME standard): valid Vietnamese syllables
+        // always take priority (`lát/rét/tét/bét/mót/sót/lít/hót`), and double-key undo (`lasst`)
+        // yields raw English (`last`).
         ("lats ", "lát "),
-        ("last ", "last "),
+        ("last ", "lát "),
+        ("lasst ", "last "),
         ("sots ", "sót "),
+        ("sost ", "sót "),
         ("sort ", "sort "),
         ("rets ", "rét "),
-        ("rest ", "rest "),
+        ("rest ", "rét "),
         ("tets ", "tét "),
-        ("test ", "test "),
+        ("test ", "tét "),
         ("bets ", "bét "),
-        ("best ", "best "),
+        ("best ", "bét "),
         ("mots ", "mót "),
-        ("most ", "most "),
+        ("most ", "mót "),
+        ("list ", "lít "),
+        ("host ", "hót "),
     ];
 
     // BoundedDictionary clear(), remove(), control-char sanitization & smart-case lookup

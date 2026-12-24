@@ -11,14 +11,12 @@ use crate::en_dict_generated::is_common_english_exception;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, is_vn_alpha, vn_to_lower, VowelBase};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
-/// Exact high-frequency English/tech words that take priority on word boundary when typed
-/// with inline `s`/`r` (`last`, `rest`, `test`, `best`, `most`, `host`, `list`).
-/// Vietnamese equivalents remain 100% reachable with standard end-of-word tone (`lats`->`lát`,
-/// `rets`->`rét`, `tets`->`tét`, `bets`->`bét`, `mots`->`mót`, `hots`->`hót`, `lits`->`lít`).
+/// Unambiguous English/tech words that NEVER collide with any real everyday Vietnamese syllable.
+/// Valid Vietnamese syllables (`lát`, `rét`, `sót`, `lít`, `hót`, `mót`, `cót`, `bét`, `tét`,
+/// `rút`, `trê`) ALWAYS take priority when typing Vietnamese (matching classic IME behavior).
 const EXACT_EN_PRIORITY: &[&str] = &[
-    "aws", "best", "core", "cost", "css", "for", "git", "host", "jsx", "jwt", "last", "list",
-    "more", "most", "port", "post", "raw", "rest", "rust", "soon", "sort", "sql", "ssh", "test",
-    "tree", "true", "tsx", "use", "user", "var",
+    "aws", "core", "css", "for", "git", "jsx", "jwt", "more", "port", "raw", "soon", "sort", "sql",
+    "ssh", "true", "tsx", "use", "user", "var",
 ];
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
@@ -233,5 +231,17 @@ mod tests {
         assert!(!is_english_exception_word("has", "há"));
         assert!(!is_english_exception_word("view", "việt"));
         assert!(is_english_exception_word("view", "viê"));
+        // Vietnamese-first: free-order Telex words must NEVER be hijacked to English
+        assert!(!is_english_exception_word("last", "lát"));
+        assert!(!is_english_exception_word("rest", "rét"));
+        assert!(!is_english_exception_word("sost", "sót"));
+        assert!(!is_english_exception_word("list", "lít"));
+        assert!(!is_english_exception_word("host", "hót"));
+        assert!(!is_english_exception_word("most", "mót"));
+        assert!(!is_english_exception_word("cost", "cót"));
+        assert!(!is_english_exception_word("best", "bét"));
+        assert!(!is_english_exception_word("test", "tét"));
+        assert!(is_english_exception_word("git", "git"));
+        assert!(is_english_exception_word("ssh", "ssh"));
     }
 }

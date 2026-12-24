@@ -16,7 +16,7 @@ private struct EVMenuConfig: Codable {
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
     var wStandaloneUHorn: Bool = true
-    var fixAutocomplete: Bool = false
+    var fixAutocomplete: Bool = true
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -45,7 +45,7 @@ private struct EVMenuConfig: Codable {
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
-        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
+        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? true
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -201,7 +201,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         EVL10n.applyAppearance(config.appearanceMode)
-        knownRemoteTitles = Set(config.knownRemoteHosts.map { Self.stripBrowserSuffix($0) })
+        // Session-only remote tab memory: clear any legacy persisted titles that could have
+        // poisoned normal websites (e.g. Google Workspace / Search / ChatGPT) in older builds.
+        knownRemoteTitles = []
+        if !config.knownRemoteHosts.isEmpty {
+            config.knownRemoteHosts = []
+            config.save()
+        }
         refreshMacInputSourceState()
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -1078,12 +1084,41 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static let remoteMarkers: [String] = [
-        "remotedesktop.google", "remotedesktop", "chrome remote desktop",
-        "máy tính từ xa của chrome", "máy tính từ xa", "remote desktop",
-        "novnc", "guacamole", "parsec", "rustdesk", "anydesk", "teamviewer",
-        "citrix", "splashtop", "zoho assist", "workspaces", "meshcentral",
-        "pikvm", "tinypilot", "kasm",
+        "chrome remote desktop", "remotedesktop.google.com", "máy tính từ xa của chrome",
     ]
+
+    private static let remoteWebExactHosts: Set<String> = [
+        "remotedesktop.google.com",
+        "windows365.microsoft.com",
+        "client.wvd.microsoft.com",
+        "rdweb.wvd.microsoft.com",
+        "web.rustdesk.com",
+        "my.anydesk.com",
+        "web.teamviewer.com",
+        "web.parsec.app",
+        "app.parsec.app",
+    ]
+
+    private static let remoteWebHostSuffixes: [String] = [
+        ".kasmweb.com", ".meshcentral.com", ".splashtop.com",
+    ]
+
+    /// Strict hostname-only check so normal websites (Google Workspace, Search, GitHub, ChatGPT)
+    /// can NEVER be misclassified as a remote desktop session.
+    private static func urlIsRemoteDesktop(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+            return false
+        }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: withScheme), let host = url.host?.lowercased(), host.contains(".") else {
+            return false
+        }
+        if remoteWebExactHosts.contains(host) {
+            return true
+        }
+        return remoteWebHostSuffixes.contains { host.hasSuffix($0) }
+    }
 
     private func matchesRemoteMarker(_ text: String) -> Bool {
         let lower = text.lowercased()
@@ -1139,8 +1174,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     self.knownRemoteTitles.removeAll()
                 }
                 self.knownRemoteTitles.insert(trimmed)
-                self.config.knownRemoteHosts = Array(self.knownRemoteTitles).sorted()
-                self.config.save()
             }
         }
     }
@@ -1176,7 +1209,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
-               matchesRemoteMarker(doc) {
+               Self.urlIsRemoteDesktop(doc) {
                 rememberRemoteTitle(trimmedTitle)
                 return (true, trimmedTitle)
             }
@@ -1187,7 +1220,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                let fRef = focusedObj {
                 var cur: AXUIElement = fRef as! AXUIElement
                 for _ in 0..<12 {
-                    if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
                         rememberRemoteTitle(trimmedTitle)
                         return (true, trimmedTitle)
                     }
@@ -1200,7 +1233,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
-            // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar (AXTextField AXValue) & AXWebArea AXURL
+            // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar & AXWebArea AXURL
             var queue: [AXUIElement] = [winElem]
             var visited = 0
             while !queue.isEmpty && visited < 160 {
@@ -1208,13 +1241,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 visited += 1
                 let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
                 if role == "AXWebArea" {
-                    if let urlStr = extractAXString(cur, attr: "AXURL"), matchesRemoteMarker(urlStr) {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
                         rememberRemoteTitle(trimmedTitle)
                         return (true, trimmedTitle)
                     }
                 } else if role == "AXTextField" || role == "AXComboBox" {
                     if let val = extractAXString(cur, attr: kAXValueAttribute as String),
-                       matchesRemoteMarker(val) {
+                       Self.urlIsRemoteDesktop(val) {
                         rememberRemoteTitle(trimmedTitle)
                         return (true, trimmedTitle)
                     }

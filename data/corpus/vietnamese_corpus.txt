@@ -38,7 +38,7 @@ las xanh boong trawngs laij chen nhij vangf|lá xanh bông trắng lại chen nh
 gaf cufng mootj mej chows hoaif ddas nhau|gà cùng một mẹ chớ hoài đá nhau
 
 # Câu văn đời thường & công nghệ
-booj gox tieengs vieetj vieets bawngf rust sieeu nhej vaf an toanf|bộ gõ tiếng việt viết bằng rust siêu nhẹ và an toàn
+booj gox tieengs vieetj vieets bawngf russt sieeu nhej vaf an toanf|bộ gõ tiếng việt viết bằng rust siêu nhẹ và an toàn
 hoawjc laf dungf cachs nayf hoawjc laf chuyeenr sang chees ddooj khacs|hoặc là dùng cách này hoặc là chuyển sang chế độ khác
 nguwoif dungf cos theer kieemr soats hoanf toanf duwx lieeuj ngay treen mays|người dùng có thể kiểm soát hoàn toàn dữ liệu ngay trên máy
 dduwowngf ddi khoong khos vif ngawn soong cachs nuis|đường đi không khó vì ngăn sông cách núi
@@ -148,7 +148,7 @@ baor maajt thoong tin cas nhaan laf nguyeen tawcs hangf ddaauf cuar EV|bảo m�
 quyeenf tacs giar vaf giaays pheps max nguoonf mowr dduwowcj coong boos minh bachj|quyền tác giả và giấy phép mã nguồn mở được công bố minh bạch
 chuyeenr ddooir soos doanh nghieejp giups tieets kieejm thowif gian vaf chi phis|chuyển đổi số doanh nghiệp giúp tiết kiệm thời gian và chi phí
 thieets kees giao dieejn toois gianr tinh tees vaf thaan thieejn vowis nguwoif dungf|thiết kế giao diện tối giản tinh tế và thân thiện với người dùng
-suwj keets howpj giuwax toocs ddooj cuar rust vaf trair nghieejm gox muwowtj maf|sự kết hợp giữa tốc độ của rust và trải nghiệm gõ mượt mà
+suwj keets howpj giuwax toocs ddooj cuar russt vaf trair nghieejm gox muwowtj maf|sự kết hợp giữa tốc độ của rust và trải nghiệm gõ mượt mà
 kieen trif luyeejn taapj mooxi ngayf sex taoj neen suwj khacs bieejt lowns|kiên trì luyện tập mỗi ngày sẽ tạo nên sự khác biệt lớn
 tinh thaafn tuwj hocj pharn bieejn vaf cair tieens lieen tucj khoong nguwngf|tinh thần tự học phản biện và cải tiến liên tục không ngừng
 khucs quanh ngoawnf ngoeof treen ddeof cao khieesn nguwoif ddi theem phaanf caarn trongj|khúc quanh ngoằn ngoèo trên đèo cao khiến người đi thêm phần cẩn trọng

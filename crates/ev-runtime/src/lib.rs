@@ -48,7 +48,7 @@ impl Default for EvRuntimeConfig {
             vietnamese_enabled: true,
             macro_enabled: true,
             auto_update: true,
-            fix_autocomplete: false,
+            fix_autocomplete: true,
             toggle_hotkey: ToggleHotkey::AltZ,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
@@ -147,31 +147,76 @@ pub fn generate_synthetic_nonce() -> u64 {
     }
 }
 
-/// Shared remote desktop window-title markers across macOS, Windows, and Linux.
+/// Unambiguous browser window-title markers for web remote-desktop apps only.
+/// Intentionally excludes generic words (`remote desktop`, `workspaces`, `anydesk`, etc.)
+/// that appear in Google Search, Google Workspace, Notion, Slack, or chat pages.
 pub const REMOTE_TITLE_MARKERS: &[&str] = &[
     "chrome remote desktop",
-    "remotedesktop.google",
-    "remotedesktop",
+    "remotedesktop.google.com",
     "máy tính từ xa của chrome",
-    "máy tính từ xa",
-    "remote desktop",
-    "novnc",
-    "guacamole",
-    "parsec",
-    "rustdesk",
-    "anydesk",
-    "teamviewer",
-    "splashtop",
-    "kasm",
-    "meshcentral",
-    "pikvm",
-    "tinypilot",
 ];
 
-/// Return `true` if a browser window title matches a known remote desktop session marker.
+/// Return `true` if a browser window title matches an unambiguous remote desktop web app title.
 pub fn title_is_remote_session(title: &str) -> bool {
     let lower = title.to_lowercase();
     REMOTE_TITLE_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+/// Exact remote-desktop web hostnames (hostname-only check, never matches search queries or paths).
+const REMOTE_WEB_EXACT_HOSTS: &[&str] = &[
+    "remotedesktop.google.com",
+    "windows365.microsoft.com",
+    "client.wvd.microsoft.com",
+    "rdweb.wvd.microsoft.com",
+    "web.rustdesk.com",
+    "my.anydesk.com",
+    "web.teamviewer.com",
+    "web.parsec.app",
+    "app.parsec.app",
+];
+
+/// Suffixes of dedicated web remote-desktop services (matched strictly on URL hostname).
+const REMOTE_WEB_HOST_SUFFIXES: &[&str] = &[".kasmweb.com", ".meshcentral.com", ".splashtop.com"];
+
+/// Return `true` ONLY when `raw_url` has a hostname belonging to a dedicated web remote-desktop
+/// service. Never false-positives on Google Search, Google Workspace, GitHub, or chat messages.
+pub fn url_is_remote_desktop(raw_url: &str) -> bool {
+    let trimmed = raw_url.trim();
+    if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
+        return false;
+    }
+    let after_scheme = if let Some(rest) = trimmed
+        .strip_prefix("https://")
+        .or_else(|| trimmed.strip_prefix("http://"))
+    {
+        rest
+    } else if trimmed.contains("://") {
+        return false;
+    } else {
+        trimmed
+    };
+    let authority = after_scheme
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    let host_only = authority
+        .rsplit('@')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if host_only.is_empty() || !host_only.contains('.') {
+        return false;
+    }
+    if REMOTE_WEB_EXACT_HOSTS.contains(&host_only.as_str()) {
+        return true;
+    }
+    REMOTE_WEB_HOST_SUFFIXES
+        .iter()
+        .any(|suf| host_only.ends_with(suf))
 }
 
 /// Return `true` if a browser window title is too generic to remember as a remote host title.
@@ -999,6 +1044,34 @@ mod tests {
         assert!(!title_matches_remote_host("", &["".to_owned()]));
         assert_eq!(host_from_browser_title("A - B - Microsoft Edge"), "A - B");
         assert_eq!(ToggleHotkey::CtrlShift.label(), "Ctrl+Shift");
+    }
+
+    #[test]
+    fn remote_url_and_title_never_false_positive_on_normal_websites() {
+        assert!(url_is_remote_desktop(
+            "https://remotedesktop.google.com/access/session/123"
+        ));
+        assert!(url_is_remote_desktop("remotedesktop.google.com/access"));
+        assert!(url_is_remote_desktop("https://web.parsec.app/"));
+        assert!(url_is_remote_desktop("https://my.anydesk.com/login"));
+        assert!(url_is_remote_desktop("https://box.meshcentral.com:443/"));
+        // Normal websites, Google Search, Google Workspace, Notion, ChatGPT MUST return false
+        assert!(!url_is_remote_desktop("https://workspace.google.com/"));
+        assert!(!url_is_remote_desktop(
+            "https://www.google.com/search?q=remotedesktop.google.com"
+        ));
+        assert!(!url_is_remote_desktop(
+            "https://www.google.com/search?q=anydesk+download"
+        ));
+        assert!(!url_is_remote_desktop("https://chatgpt.com/c/123"));
+        assert!(!url_is_remote_desktop("remote desktop tutorial"));
+        assert!(title_is_remote_session(
+            "Chrome Remote Desktop - Google Chrome"
+        ));
+        assert!(!title_is_remote_session(
+            "How to use remote desktop - Google Search - Google Chrome"
+        ));
+        assert!(!title_is_remote_session("Google Workspace - Google Chrome"));
     }
 
     #[test]

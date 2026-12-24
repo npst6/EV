@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for VnKey
 
 #ifndef EV_VERSION
-  #define EV_VERSION "1.0.27"
+  #define EV_VERSION "1.0.28"
 #endif
 
 [Setup]

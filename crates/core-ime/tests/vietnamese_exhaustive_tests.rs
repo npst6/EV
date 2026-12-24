@@ -292,10 +292,11 @@ fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
         );
     }
 
-    // High-frequency English/tech exceptions restore cleanly on Space (never hijacking Vietnamese prefixes like `treen` -> `trên`, `soong` -> `sông`)
+    // Non-Vietnamese English/tech words restore cleanly on Space while valid Vietnamese syllables
+    // (`lát/rét/tét/bét/mót/cót/hót/lít/rút`) always take Vietnamese priority.
     for en in [
-        "test", "host", "list", "post", "more", "core", "use", "user", "rust", "port", "sort",
-        "best", "rest", "last", "cost", "most", "true", "tree", "soon",
+        "more", "core", "use", "user", "port", "sort", "true", "soon", "git", "sql", "ssh", "aws",
+        "css",
     ] {
         let mut eng = VietImeEngine::new(LayoutConfig::default());
         let focus = FocusContext {
