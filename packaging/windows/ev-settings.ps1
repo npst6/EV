@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # VnKey Settings UI for Windows — Native WPF (DirectX hardware-accelerated, Per-Monitor DPI,
 # unified design language matching macOS VnKey: floating pill tab bar, rounded grouped cards,
@@ -561,7 +561,7 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.3 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.4 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
@@ -648,7 +648,8 @@ $swModern.IsChecked      = ($cfg.modernTone -ne 0)
 $swSmart.IsChecked       = [bool]$cfg.smartRestore
 $swAutoCorrect.IsChecked = [bool]$cfg.autoCorrect
 $swMacro.IsChecked       = [bool]$cfg.macroEnabled
-$swAutoUpdate.IsChecked  = [bool]$cfg.autoUpdate
+$swAutoUpdate.IsChecked  = $true
+$swAutoUpdate.IsEnabled  = $false
 
 $hkValues = @("alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
 @("Alt + Z", "Ctrl + Shift + Z", "Ctrl + Shift + E", "Ctrl + Alt + E") | ForEach-Object { [void]$cbHotkey.Items.Add($_) }
@@ -770,7 +771,7 @@ $btnSave.Add_Click({
     $cfg.macroEnabled      = [bool]$swMacro.IsChecked
     $cfg.toggleHotkey      = $hkValues[[Math]::Max(0, $cbHotkey.SelectedIndex)]
     $cfg.remoteMode        = [Math]::Max(0, $cbRemote.SelectedIndex)
-    $cfg.autoUpdate        = [bool]$swAutoUpdate.IsChecked
+    $cfg.autoUpdate        = $true
     $cfg.appearanceMode    = [Math]::Max(0, $cbTheme.SelectedIndex)
     $cfg.uiLanguage        = if ($cbLang.SelectedIndex -eq 1) { "vi" } elseif ($cbLang.SelectedIndex -eq 2) { "en" } else { "auto" }
     if (Test-Path $cfgPath) { Copy-Item -Path $cfgPath -Destination $bakPath -Force -ErrorAction SilentlyContinue }

@@ -130,6 +130,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var runLoopSource: CFRunLoopSource?
     private var eventSource: CGEventSource?
     private var watchdogTimer: Timer?
+    private var autoUpdateTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
     private let launchTime = Date()
@@ -209,11 +210,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
-        if config.autoUpdate && !ProcessInfo.processInfo.isLowPowerModeEnabled {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
-                self?.checkForUpdates(silent: true)
-            }
+        // Always-on silent background auto-update: check 5s after launch and every 6 hours
+        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2 + SHA-256 verified, zero popup).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            self?.checkForUpdates(silent: true)
         }
+        autoUpdateTimer?.invalidate()
+        let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
+            self?.checkForUpdates(silent: true)
+        }
+        updTimer.tolerance = 300
+        autoUpdateTimer = updTimer
         // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
             malloc_zone_pressure_relief(nil, 0)
@@ -1185,7 +1192,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.3"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.4"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,

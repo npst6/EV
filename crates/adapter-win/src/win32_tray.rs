@@ -373,7 +373,6 @@ mod win32_impl {
     struct LoadedWinConfig {
         cfg: LayoutConfig,
         enabled: bool,
-        auto_update: bool,
         toggle_hotkey: ToggleHotkey,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
@@ -398,7 +397,6 @@ mod win32_impl {
         LoadedWinConfig {
             cfg,
             enabled: rt.vietnamese_enabled,
-            auto_update: rt.auto_update,
             toggle_hotkey: rt.toggle_hotkey,
             macros: rt.macros,
             bypass_apps: rt.bypass_apps,
@@ -460,25 +458,29 @@ mod win32_impl {
             .spawn(move || {
                 std::thread::sleep(std::time::Duration::from_secs(15));
                 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                let ps_cmd = format!(
-                    "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-                    $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' -Headers @{{'User-Agent'='EV-AutoUpdater'}} -TimeoutSec 10;\
-                    $t=[string]$r.tag_name;\
-                    if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
-                    irm \"https://raw.githubusercontent.com/npst6/VnKey/$t/scripts/install-windows.ps1\" | iex }}"
-                );
-                let _ = std::process::Command::new("powershell.exe")
-                    .args([
-                        "-NoProfile",
-                        "-WindowStyle",
-                        "Hidden",
-                        "-ExecutionPolicy",
-                        "Bypass",
-                        "-Command",
-                        &ps_cmd,
-                    ])
-                    .creation_flags(CREATE_NO_WINDOW)
-                    .spawn();
+                loop {
+                    let ps_cmd = format!(
+                        "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
+                        $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' -Headers @{{'User-Agent'='VnKey-AutoUpdater'}} -TimeoutSec 10;\
+                        $t=[string]$r.tag_name;\
+                        if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
+                        irm \"https://raw.githubusercontent.com/npst6/VnKey/$t/scripts/install-windows.ps1\" | iex }}"
+                    );
+                    let _ = std::process::Command::new("powershell.exe")
+                        .args([
+                            "-NoProfile",
+                            "-WindowStyle",
+                            "Hidden",
+                            "-ExecutionPolicy",
+                            "Bypass",
+                            "-Command",
+                            &ps_cmd,
+                        ])
+                        .creation_flags(CREATE_NO_WINDOW)
+                        .spawn();
+                    // Re-check every 6 hours silently (0% CPU while sleeping)
+                    std::thread::sleep(std::time::Duration::from_secs(21_600));
+                }
             });
     }
 
@@ -1446,7 +1448,6 @@ mod win32_impl {
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
             let init_method = loaded.cfg.method;
-            let auto_update = loaded.auto_update;
             let mut init_session = WinSession::new(loaded.cfg.clone());
             apply_macros(&mut init_session, &loaded.macros);
             HOST.with(|cell| {
@@ -1473,9 +1474,8 @@ mod win32_impl {
                     per_app_enabled: BTreeMap::new(),
                 });
             });
-            if auto_update {
-                spawn_silent_auto_update();
-            }
+            // Always-on silent background auto-update (15s after launch, then every 6h)
+            spawn_silent_auto_update();
 
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
             let mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, ll_mouse_proc, ptr::null_mut(), 0);

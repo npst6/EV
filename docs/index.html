@@ -39,7 +39,7 @@
     "alternateName": ["VnKey", "VNKey", "VnKey IME", "Bộ gõ VnKey"],
     "url": "https://npst6.github.io/VnKey/",
     "downloadUrl": "https://github.com/npst6/VnKey/releases/latest",
-    "softwareVersion": "1.0.3",
+    "softwareVersion": "1.0.4",
     "operatingSystem": "macOS, Windows, Linux, Android, iOS",
     "applicationCategory": "UtilitiesApplication",
     "inLanguage": ["vi", "en"],
@@ -799,7 +799,7 @@
     <section class="hero">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div>
-        <span class="badge"><span class="dot"></span><span>EV v1.0.3 · Rust · 100% Offline</span></span>
+        <span class="badge"><span class="dot"></span><span>EV v1.0.4 · Rust · 100% Offline</span></span>
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
@@ -1202,7 +1202,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm?v=1.0.3")
+    fetch("ev_wasm.wasm?v=1.0.4")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {
