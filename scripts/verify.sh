@@ -42,7 +42,7 @@ for req in \
     scripts/install-macos.sh \
     scripts/install-windows.ps1 \
     scripts/install-linux.sh \
-    COPYRIGHT AUTHORS.md CITATION.cff; do
+    docs/legal/COPYRIGHT docs/legal/AUTHORS.md docs/legal/CITATION.cff; do
     if [ ! -f "$req" ]; then
         echo "FAIL: Missing required 3-OS release asset: $req"
         exit 1
