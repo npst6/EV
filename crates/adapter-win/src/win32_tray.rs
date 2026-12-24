@@ -28,7 +28,7 @@ mod win32_impl {
     use std::os::windows::process::CommandExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
     use ev_runtime::{
         generate_synthetic_nonce, load_config_with_backup, RemoteTabMemory, ToggleHotkey,
@@ -39,6 +39,8 @@ mod win32_impl {
 
     /// Per-process random synthetic event nonce (initialized on startup via `ev_runtime`).
     static SYNTHETIC_TAG: AtomicUsize = AtomicUsize::new(0x4556_5253);
+    /// Registered `TaskbarCreated` message ID so the V/E tray icon auto-recovers if Explorer restarts.
+    static TASKBAR_CREATED_MSG: AtomicU32 = AtomicU32::new(0);
 
     fn synthetic_tag() -> usize {
         SYNTHETIC_TAG.load(Ordering::Relaxed)
@@ -56,6 +58,8 @@ mod win32_impl {
     const WM_TRAYICON: u32 = WM_USER + 1;
     const WM_COMMAND: u32 = 0x0111;
     const WM_DESTROY: u32 = 0x0002;
+    const WM_QUERYENDSESSION: u32 = 0x0011;
+    const WM_ENDSESSION: u32 = 0x0016;
     const WM_RBUTTONUP: usize = 0x0205;
     const WM_LBUTTONUP: usize = 0x0202;
 
@@ -114,6 +118,10 @@ mod win32_impl {
     const VK_ESCAPE: u16 = 0x1B;
     const VK_E: u16 = 0x45;
     const VK_Z: u16 = 0x5A;
+    const VK_LSHIFT: u32 = 0xA0;
+    const VK_RSHIFT: u32 = 0xA1;
+    const VK_LCONTROL: u32 = 0xA2;
+    const VK_RCONTROL: u32 = 0xA3;
     const VK_PACKET: u32 = 0xE7;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
@@ -252,6 +260,7 @@ mod win32_impl {
         fn DispatchMessageW(lp_msg: *const MSG) -> isize;
         fn PostQuitMessage(n_exit_code: i32);
         fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
+        fn RegisterWindowMessageW(lp_string: *const u16) -> u32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -363,7 +372,15 @@ mod win32_impl {
         last_vk: u32,
         last_key_time: u32,
         key_is_down: [bool; 256],
+        pending_ctrl_shift: bool,
         per_app_enabled: BTreeMap<String, bool>,
+    }
+
+    fn is_ctrl_or_shift_vk(vk: u32) -> bool {
+        matches!(
+            vk,
+            VK_LSHIFT | VK_RSHIFT | VK_LCONTROL | VK_RCONTROL | 0x10 | 0x11
+        )
     }
 
     thread_local! {
@@ -778,10 +795,25 @@ mod win32_impl {
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
                 if kb.dw_extra_info != synthetic_tag() && (kb.vk_code as usize) < 256 {
+                    let is_cs_up = is_ctrl_or_shift_vk(kb.vk_code);
                     HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 st.key_is_down[kb.vk_code as usize] = false;
+                                if is_cs_up
+                                    && st.pending_ctrl_shift
+                                    && st.toggle_hotkey == ToggleHotkey::CtrlShift
+                                {
+                                    st.pending_ctrl_shift = false;
+                                    st.vietnamese_enabled = !st.vietnamese_enabled;
+                                    if !st.last_proc_name.is_empty() {
+                                        st.per_app_enabled.insert(
+                                            st.last_proc_name.clone(),
+                                            st.vietnamese_enabled,
+                                        );
+                                    }
+                                    update_tray_tip(st);
+                                }
                             }
                         }
                     });
@@ -801,6 +833,33 @@ mod win32_impl {
             let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
+
+            // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
+            if is_ctrl_or_shift_vk(kb.vk_code) {
+                let ctrl_eff = ctrl || matches!(kb.vk_code, VK_LCONTROL | VK_RCONTROL | 0x11);
+                let shift_eff = shift || matches!(kb.vk_code, VK_LSHIFT | VK_RSHIFT | 0x10);
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            if st.toggle_hotkey == ToggleHotkey::CtrlShift
+                                && ctrl_eff
+                                && shift_eff
+                                && !alt
+                            {
+                                st.pending_ctrl_shift = true;
+                            }
+                        }
+                    }
+                });
+                return false;
+            }
+            HOST.with(|cell| {
+                if let Ok(mut guard) = cell.try_borrow_mut() {
+                    if let Some(st) = guard.as_mut() {
+                        st.pending_ctrl_shift = false;
+                    }
+                }
+            });
 
             // Instant Panic Reset: Ctrl + Alt + Esc clears any stuck composing buffer
             if ctrl && alt && !shift && kb.vk_code as u16 == VK_ESCAPE {
@@ -1149,12 +1208,22 @@ mod win32_impl {
                         }
                         if let Ok(pf) = std::env::var("ProgramFiles") {
                             candidates.push(
+                                std::path::PathBuf::from(&pf)
+                                    .join("VnKey")
+                                    .join("ev-settings.ps1"),
+                            );
+                            candidates.push(
                                 std::path::PathBuf::from(pf)
                                     .join("EV")
                                     .join("ev-settings.ps1"),
                             );
                         }
                         if let Ok(la) = std::env::var("LOCALAPPDATA") {
+                            candidates.push(
+                                std::path::PathBuf::from(&la)
+                                    .join("VnKey")
+                                    .join("ev-settings.ps1"),
+                            );
                             candidates.push(
                                 std::path::PathBuf::from(la)
                                     .join("EV")
@@ -1261,11 +1330,52 @@ mod win32_impl {
                 }
                 0
             }
+            WM_QUERYENDSESSION => 1,
+            WM_ENDSESSION => {
+                if w_param != 0 {
+                    let _ = DestroyWindow(hwnd);
+                }
+                0
+            }
             WM_DESTROY => {
                 PostQuitMessage(0);
                 0
             }
-            _ => DefWindowProcW(hwnd, msg, w_param, l_param),
+            other => {
+                let tb_msg = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
+                if tb_msg != 0 && other == tb_msg {
+                    HOST.with(|cell| {
+                        if let Ok(guard) = cell.try_borrow() {
+                            if let Some(st) = guard.as_ref() {
+                                let mut nid = NOTIFYICONDATAW {
+                                    cb_size: size_of::<NOTIFYICONDATAW>() as u32,
+                                    h_wnd: st.hwnd,
+                                    u_id: 1,
+                                    u_flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
+                                    u_callback_message: WM_TRAYICON,
+                                    h_icon: if st.vietnamese_enabled {
+                                        st.hicon_v
+                                    } else {
+                                        st.hicon_e
+                                    },
+                                    sz_tip: [0; 128],
+                                };
+                                fill_tip(
+                                    &mut nid.sz_tip,
+                                    if st.vietnamese_enabled {
+                                        "VnKey: Tiếng Việt [V]"
+                                    } else {
+                                        "VnKey: Tiếng Anh [E]"
+                                    },
+                                );
+                                let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+                            }
+                        }
+                    });
+                    return 0;
+                }
+                DefWindowProcW(hwnd, msg, w_param, l_param)
+            }
         }
     }
 
@@ -1358,6 +1468,8 @@ mod win32_impl {
                 let _ = CloseHandle(mutex);
                 return;
             }
+            let tb_name = to_wide_null("TaskbarCreated");
+            TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(tb_name.as_ptr()), Ordering::Relaxed);
             let h_inst = GetModuleHandleW(ptr::null());
             let class_name = to_wide_null("EVTrayWindowClass");
             let wc = WNDCLASSW {
@@ -1471,6 +1583,7 @@ mod win32_impl {
                     last_vk: 0,
                     last_key_time: 0,
                     key_is_down: [false; 256],
+                    pending_ctrl_shift: false,
                     per_app_enabled: BTreeMap::new(),
                 });
             });

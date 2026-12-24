@@ -39,7 +39,7 @@
     "alternateName": ["VnKey", "VNKey", "VnKey IME", "Bộ gõ VnKey"],
     "url": "https://npst6.github.io/VnKey/",
     "downloadUrl": "https://github.com/npst6/VnKey/releases/latest",
-    "softwareVersion": "1.0.5",
+    "softwareVersion": "1.0.6",
     "operatingSystem": "macOS, Windows, Linux, Android, iOS",
     "applicationCategory": "UtilitiesApplication",
     "inLanguage": ["vi", "en"],
@@ -771,6 +771,14 @@
       .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
       .hero-icon, .btn, .dl-btn, .dl-card, .feat, .donate-box, .window { transition: none !important; }
     }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
   </style>
 </head>
 <body>
@@ -799,7 +807,7 @@
     <section class="hero">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div>
-        <span class="badge"><span class="dot"></span><span>EV v1.0.5 · Rust · 100% Offline</span></span>
+        <span class="badge"><span class="dot"></span><span>EV v1.0.6 · Rust · 100% Offline</span></span>
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
@@ -1202,7 +1210,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm?v=1.0.5")
+    fetch("ev_wasm.wasm?v=1.0.6")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {

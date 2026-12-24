@@ -8,7 +8,7 @@
   <Identity
     Name="npst6.VnKey"
     Publisher="CN=Nguyen Phuc Son Tung"
-    Version="1.0.5.0"
+    Version="1.0.6.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

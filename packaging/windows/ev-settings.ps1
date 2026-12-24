@@ -646,7 +646,7 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.5 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.6 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
@@ -736,8 +736,8 @@ $swMacro.IsChecked       = [bool]$cfg.macroEnabled
 $swAutoUpdate.IsChecked  = $true
 $swAutoUpdate.IsEnabled  = $false
 
-$hkValues = @("alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
-@("Alt + Z", "Ctrl + Shift + Z", "Ctrl + Shift + E", "Ctrl + Alt + E") | ForEach-Object { [void]$cbHotkey.Items.Add($_) }
+$hkValues = @("alt+z", "ctrl+shift", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
+@("Alt + Z", "Ctrl + Shift", "Ctrl + Shift + Z", "Ctrl + Shift + E", "Ctrl + Alt + E") | ForEach-Object { [void]$cbHotkey.Items.Add($_) }
 $hkIdx = [Array]::IndexOf($hkValues, ([string]$cfg.toggleHotkey).ToLowerInvariant())
 $cbHotkey.SelectedIndex = if ($hkIdx -ge 0) { $hkIdx } else { 0 }
 
@@ -848,6 +848,8 @@ $btnImport.Add_Click({
 })
 
 $btnSave.Add_Click({
+    $oldAppearance         = $cfg.appearanceMode
+    $oldLang               = $cfg.uiLanguage
     $cfg.vietnameseEnabled = [bool]$swEnabled.IsChecked
     $cfg.method            = if ($segVni.IsChecked) { 1 } elseif ($segViqr.IsChecked) { 2 } else { 0 }
     $cfg.modernTone        = if ($swModern.IsChecked) { 1 } else { 0 }
@@ -870,6 +872,10 @@ $btnSave.Add_Click({
         }
     } catch {}
     $lblStatus.Text = T "✓ Đã lưu & áp dụng tức thì." "✓ Saved & applied instantly."
+    if ($oldAppearance -ne $cfg.appearanceMode -or $oldLang -ne $cfg.uiLanguage) {
+        Start-Process powershell.exe -WindowStyle Hidden -ArgumentList @("-STA", "-NoProfile", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath)
+        $win.Close()
+    }
 })
 
 [void]$win.ShowDialog()

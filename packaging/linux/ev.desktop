@@ -1,10 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=EV
-GenericName=Vietnamese Input Method
-Comment=100% offline Vietnamese Input Method Engine written in Rust
-Exec=ev-ime-daemon
+Name=VnKey — Bộ gõ Tiếng Việt
+Comment=Cài đặt bộ gõ Tiếng Việt 100% offline viết bằng Rust
+Exec=ev-settings
+Icon=ev
 Terminal=false
-Categories=Utility;System;
-Keywords=vietnamese;ime;telex;vni;keyboard;
+Categories=Utility;Settings;
 StartupNotify=false

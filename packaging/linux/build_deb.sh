@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)"
-VERSION="${VERSION:-1.0.5}"
+VERSION="${VERSION:-1.0.6}"
 ARCH="amd64"
 PKG_DIR="$ROOT_DIR/dist/deb-staging"
 DEB_OUT="$ROOT_DIR/dist/ev-ime_${VERSION}_${ARCH}.deb"
@@ -27,7 +27,7 @@ Architecture: ${ARCH}
 Depends: ibus, python3, python3-gi, gir1.2-ibus-1.0, python3-tk
 Maintainer: Nguyen Phuc Son Tung <npst66@gmail.com>
 Homepage: https://npst6.github.io/VnKey/
-Description: EV — 100% offline Vietnamese Input Method Engine written in Rust
+Description: VnKey — 100% offline Vietnamese Input Method Engine written in Rust
  Zero-dependency core, 198,261-word O(1) dictionary, Snapshot Undo,
  Smart Restore, focus_epoch backspace guard, and bilingual Settings GUI.
 EOF
