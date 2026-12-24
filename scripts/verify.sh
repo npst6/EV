@@ -25,6 +25,10 @@ fi
 echo "==> [3/10] cargo clippy --workspace --all-targets -- -D warnings"
 if [ "$FAST_MODE" = "0" ]; then
     cargo clippy --workspace --all-targets --quiet -- -D warnings
+    if rustup target list --installed 2>/dev/null | grep -q "x86_64-pc-windows-gnu"; then
+        echo "==> [3b/10] Local cross-compile check for Windows (x86_64-pc-windows-gnu)"
+        cargo check --target x86_64-pc-windows-gnu -p adapter-win --bins --lib --quiet
+    fi
 fi
 
 echo "==> [4/8] Runtime invariant check (zero unwrap/expect/panic, zero network deps)"

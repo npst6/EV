@@ -25,10 +25,22 @@ echo "==> Mounting $DMG_NAME..."
 mkdir -p "$MOUNT_POINT"
 hdiutil attach "$TMP_DIR/$DMG_NAME" -mountpoint "$MOUNT_POINT" -nobrowse -quiet
 
-echo "==> Installing VnKey.app to /Applications/VnKey.app..."
-pkill -f "VnKey.app/Contents/MacOS/EV" 2>/dev/null || true
-rm -rf "/Applications/VnKey.app"
-cp -R "$MOUNT_POINT/VnKey.app" "/Applications/VnKey.app"
+echo "==> Installing VnKey.app to /Applications/VnKey.app (with automatic rollback guard)..."
+pkill -x EV 2>/dev/null || true
+pkill -x VnKey 2>/dev/null || true
+rm -rf "/Applications/EV.app" "/Applications/VnKey.app.prev"
+if [ -d "/Applications/VnKey.app" ]; then
+    mv "/Applications/VnKey.app" "/Applications/VnKey.app.prev"
+fi
+if ! cp -R "$MOUNT_POINT/VnKey.app" "/Applications/VnKey.app" || ! codesign --verify --deep --strict "/Applications/VnKey.app" 2>/dev/null; then
+    echo "WARN: New VnKey.app failed verification — rolling back to previous version..." >&2
+    rm -rf "/Applications/VnKey.app"
+    if [ -d "/Applications/VnKey.app.prev" ]; then
+        mv "/Applications/VnKey.app.prev" "/Applications/VnKey.app"
+    fi
+    exit 1
+fi
+rm -rf "/Applications/VnKey.app.prev"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/VnKey.app" 2>/dev/null || true
 mdimport "/Applications/VnKey.app" 2>/dev/null || true
 
