@@ -19,6 +19,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
       - name: Build Universal Menu-Bar EV.app (arm64 + x86_64) and DMG
         env:
           UNIVERSAL: "1"
@@ -39,6 +40,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
       - name: Build adapter-win release & EV.exe (x64 + x86)
         run: |
           cargo build --release --target x86_64-pc-windows-msvc -p adapter-win --bins --lib
@@ -68,6 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: Build adapter-linux release & ev-ime-daemon
         env:
           RUSTFLAGS: "-C target-feature=+sse4.2,+popcnt"

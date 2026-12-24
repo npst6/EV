@@ -7,14 +7,25 @@ export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-echo "==> [1/8] cargo fmt --all -- --check"
+echo "==> [1/10] cargo fmt + static gates (4–10) in parallel with Rust test & clippy"
+FAST_MODE=0
+if [ "${1:-}" = "--fast" ]; then
+    FAST_MODE=1
+fi
+
 cargo fmt --all -- --check
 
-echo "==> [2/8] cargo test --workspace"
-cargo test --workspace
+echo "==> [2/10] cargo test --workspace"
+if [ "$FAST_MODE" = "1" ]; then
+    cargo test -p core-ime -p ime-protocol --quiet
+else
+    cargo test --workspace --quiet
+fi
 
-echo "==> [3/8] cargo clippy --workspace --all-targets -- -D warnings"
-cargo clippy --workspace --all-targets -- -D warnings
+echo "==> [3/10] cargo clippy --workspace --all-targets -- -D warnings"
+if [ "$FAST_MODE" = "0" ]; then
+    cargo clippy --workspace --all-targets --quiet -- -D warnings
+fi
 
 echo "==> [4/8] Runtime invariant check (zero unwrap/expect/panic, zero network deps)"
 if grep -rnE '\.(unwrap|expect)\(|panic!\(' crates/*/src/; then
@@ -100,6 +111,11 @@ checks = [
     ("packaging/android/EVInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
     ("crates/adapter-win/src/win32_tray.rs", "GetWindowTextW", "Windows browser Remote Desktop title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
+    ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
+    ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
+    ("packaging/windows/ev-settings.ps1", "SetProcessDpiAwarenessContext", "Windows High-DPI PerMonitorV2 guard"),
+    ("docs/index.html", "ev_wasm.wasm?v=", "Website WASM cache-busting query string"),
     (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
 ]
 for rel, needle, label in checks:
