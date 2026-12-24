@@ -1,11 +1,11 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.8`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.9`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.8` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.9` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `37` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `38` tệp | 0 `unwrap`/`panic` |
@@ -13,7 +13,7 @@
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `124.7 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Tự đồng bộ phiên bản `v1.0.8` & URL trên 9 manifest đa nền tảng
+- Tự đồng bộ phiên bản `v1.0.9` & URL trên 12 manifest đa nền tảng
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 

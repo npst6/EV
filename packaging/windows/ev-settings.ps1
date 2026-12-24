@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # VnKey Settings UI for Windows — Native WPF (DirectX hardware-accelerated, Per-Monitor DPI,
 # unified design language matching macOS VnKey: floating pill tab bar, rounded grouped cards,
@@ -17,6 +17,7 @@ public static class VnKeyDpi {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string lpClassName, string lpWindowName);
     [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+    [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 }
 "@ -ErrorAction SilentlyContinue
     [void][VnKeyDpi]::SetProcessDpiAwarenessContext([IntPtr](-4))
@@ -168,12 +169,11 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="$tTitle"
-        Width="660" Height="592"
-        WindowStyle="None"
-        AllowsTransparency="True"
-        ResizeMode="NoResize"
+        Width="640" Height="568"
+        WindowStyle="SingleBorderWindow"
+        ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
-        Background="Transparent"
+        Background="$cBg"
         Foreground="$cText"
         FontFamily="Segoe UI Variable, Segoe UI, Arial"
         UseLayoutRounding="True"
@@ -187,11 +187,7 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Track" Width="42" Height="24" CornerRadius="12" Background="$cSwitchOff" Padding="2">
-                            <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="#FFFFFF" HorizontalAlignment="Left">
-                                <Ellipse.Effect>
-                                    <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.25" Color="#000000"/>
-                                </Ellipse.Effect>
-                            </Ellipse>
+                            <Ellipse x:Name="Thumb" Width="20" Height="20" Fill="#FFFFFF" HorizontalAlignment="Left"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsChecked" Value="True">
@@ -434,19 +430,15 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         </Style>
     </Window.Resources>
 
-    <Border Background="$cBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="16" Margin="14">
-        <Border.Effect>
-            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.28" Color="#000000"/>
-        </Border.Effect>
-        <Grid Margin="20,14,20,14">
+    <Grid Margin="20,14,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Unified Draggable Top Header (Brand + Live Status + Floating Capsule Tab Bar + Window Controls) -->
-        <Grid x:Name="HeaderDrag" Grid.Row="0" Background="Transparent" Margin="0,0,0,14">
+        <!-- Unified Top Header (Brand + Live Status + Floating Capsule Tab Bar) -->
+        <Grid Grid.Row="0" Background="Transparent" Margin="0,0,0,14">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                 <Border Width="36" Height="36" CornerRadius="10" Background="#EB3833" Margin="0,0,10,0">
                     <TextBlock Text="V" Foreground="#FFFFFF" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -460,18 +452,14 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
                 </StackPanel>
             </StackPanel>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Border Background="$cPillBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="15" Padding="3" Margin="0,0,10,0">
-                    <StackPanel Orientation="Horizontal">
-                        <RadioButton x:Name="NavGen" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabGen" IsChecked="True"/>
-                        <RadioButton x:Name="NavMac" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabMac"/>
-                        <RadioButton x:Name="NavApp" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabApp"/>
-                        <RadioButton x:Name="NavSys" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabSys"/>
-                    </StackPanel>
-                </Border>
-                <Button x:Name="BtnMin"   Style="{StaticResource WinCtrlBtn}" Content="—" Margin="0,0,2,0"/>
-                <Button x:Name="BtnClose" Style="{StaticResource WinCtrlBtn}" Content="✕"/>
-            </StackPanel>
+            <Border Background="$cPillBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="15" Padding="3" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="NavGen" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabGen" IsChecked="True"/>
+                    <RadioButton x:Name="NavMac" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabMac"/>
+                    <RadioButton x:Name="NavApp" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabApp"/>
+                    <RadioButton x:Name="NavSys" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabSys"/>
+                </StackPanel>
+            </Border>
         </Grid>
 
         <!-- Page Container -->
@@ -646,17 +634,27 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.8 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.9 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
     </Grid>
-    </Border>
 </Window>
 "@
 
 $reader = New-Object System.Xml.XmlNodeReader $xaml
 $win = [Windows.Markup.XamlReader]::Load($reader)
+
+# Apply native Windows 11/10 Dark Title Bar (`DWMWA_USE_IMMERSIVE_DARK_MODE = 20`) when in Dark Mode
+$win.Add_SourceInitialized({
+    if ($isDark) {
+        try {
+            $helper = New-Object System.Windows.Interop.WindowInteropHelper($win)
+            $darkVal = 1
+            [void][VnKeyDpi]::DwmSetWindowAttribute($helper.Handle, 20, [ref]$darkVal, 4)
+        } catch {}
+    }
+})
 
 # Set window icon if bundled EV.ico exists
 $icoPath = Join-Path $PSScriptRoot "EV.ico"
@@ -666,12 +664,6 @@ if (Test-Path $icoPath) {
 
 # Bind controls
 $navGen        = $win.FindName("NavGen")
-$headerDrag    = $win.FindName("HeaderDrag")
-$btnMin        = $win.FindName("BtnMin")
-$btnClose      = $win.FindName("BtnClose")
-$headerDrag.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
-$btnMin.Add_Click({ $win.WindowState = "Minimized" })
-$btnClose.Add_Click({ $win.Close() })
 $navMac        = $win.FindName("NavMac")
 $navApp        = $win.FindName("NavApp")
 $navSys        = $win.FindName("NavSys")

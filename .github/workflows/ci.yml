@@ -133,7 +133,11 @@ jobs:
           $m = [regex]::Match($psRaw, '\[xml\]\$xaml\s*=\s*@"\r?\n(.*?)\r?\n"@', [System.Text.RegularExpressions.RegexOptions]::Singleline)
           if (-not $m.Success) { Write-Error "WPF XAML block missing"; exit 1 }
           [void][xml]$m.Groups[1].Value
-          Write-Host "PowerShell + WPF XAML syntax: OK"
+          # Verify real WPF XamlReader instantiation in STA PowerShell 5.1 (catches runtime XAML errors!)
+          $testCode = '$ErrorActionPreference="Stop"; Add-Type -AssemblyName PresentationFramework; $t=Get-Content -Raw -Encoding UTF8 packaging\windows\ev-settings.ps1; $t=$t -replace "\[void\]\$win\.ShowDialog\(\)","Write-Host ''WPF_LOAD_OK''"; Invoke-Expression $t'
+          powershell.exe -STA -NoProfile -ExecutionPolicy Bypass -Command $testCode
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Write-Host "PowerShell + WPF XAML live load: OK"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
           if ($vcVars) {
