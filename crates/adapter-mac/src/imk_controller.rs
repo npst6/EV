@@ -20,6 +20,8 @@ use ime_protocol::{
 use crate::secure_input::{MacCarbonSecureInput, SecureInputDetector};
 
 /// Standard macOS virtual key codes (`HIToolbox/Events.h`).
+pub const KVK_ANSI_Z: u16 = 0x06;
+pub const KVK_ANSI_B: u16 = 0x0B;
 pub const KVK_RETURN: u16 = 0x24;
 pub const KVK_TAB: u16 = 0x30;
 pub const KVK_SPACE: u16 = 0x31;
@@ -166,12 +168,18 @@ pub fn translate_mac_key(
     unicode_char: Option<char>,
 ) -> KeyCode {
     // Instant hotkeys:
-    // - Ctrl+Option+Z -> RevertRaw
-    // - Ctrl+Option+B -> ToggleAppBypass
+    // - Ctrl+Option+Z -> RevertRaw (match both physical keycode `0x06` and `'z'` because macOS Option+Z yields `Ω`)
+    // - Ctrl+Option+B -> ToggleAppBypass (match both physical keycode `0x0B` and `'b'` because Option+B yields `∫`)
     // - Ctrl+Option+Esc -> PanicReset
     if modifiers.ctrl && modifiers.alt && !modifiers.meta {
         if key_code == KVK_ESCAPE {
             return KeyCode::HotkeyPanicReset;
+        }
+        if key_code == KVK_ANSI_Z {
+            return KeyCode::HotkeyRevertRaw;
+        }
+        if key_code == KVK_ANSI_B {
+            return KeyCode::HotkeyToggleAppBypass;
         }
         if let Some(ch) = unicode_char {
             match ch.to_ascii_lowercase() {

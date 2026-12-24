@@ -11,13 +11,21 @@ import UIKit
 final class EVKeyboardViewController: UIInputViewController {
     private var handle: OpaquePointer?
     private var shifted = false
+    private var symbolMode = false
+    private var vietnameseEnabled = true
     private var letterButtons: [UIButton] = []
     private let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-    private let rows = [
+    private let alphaRows = [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
         ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
         ["⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"],
-        ["🌐", "EV · Tiếng Việt", "⏎"],
+        ["123", "🌐", "V", "EV · Tiếng Việt", ".", "⏎"],
+    ]
+    private let symbolRows = [
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
+        ["-", "/", ":", ";", "(", ")", "@", "&", "\"", "?"],
+        ["ABC", ".", ",", "!", "'", "+", "=", "_", "⌫"],
+        ["ABC", "🌐", "V", "EV · Tiếng Việt", ".", "⏎"],
     ]
 
     override func viewDidLoad() {
@@ -44,6 +52,8 @@ final class EVKeyboardViewController: UIInputViewController {
     }
 
     private func buildQwertyLayout() {
+        view.subviews.forEach { $0.removeFromSuperview() }
+        letterButtons.removeAll()
         view.backgroundColor = .systemGroupedBackground
         let rootStack = UIStackView()
         rootStack.axis = .vertical
@@ -60,12 +70,14 @@ final class EVKeyboardViewController: UIInputViewController {
             rootStack.heightAnchor.constraint(equalToConstant: 216),
         ])
 
-        for row in rows {
+        let activeRows = symbolMode ? symbolRows : alphaRows
+        for row in activeRows {
             let rowStack = UIStackView()
             rowStack.axis = .horizontal
             rowStack.spacing = 5
             rowStack.distribution = .fillProportionally
-            for title in row {
+            for rawTitle in row {
+                let title = (rawTitle == "V") ? (vietnameseEnabled ? "V" : "E") : rawTitle
                 let btn = UIButton(type: .system)
                 btn.setTitle(title, for: .normal)
                 btn.titleLabel?.font = UIFont.systemFont(ofSize: 17, weight: .medium)
@@ -101,6 +113,18 @@ final class EVKeyboardViewController: UIInputViewController {
         case "⇧":
             shifted.toggle()
             syncLetterCaps()
+        case "123":
+            symbolMode = true
+            buildQwertyLayout()
+        case "ABC":
+            symbolMode = false
+            buildQwertyLayout()
+        case "V", "E":
+            vietnameseEnabled.toggle()
+            if let h = handle {
+                _ = vietime_mobile_field_changed(h, vietnameseEnabled ? 0 : 1)
+            }
+            buildQwertyLayout()
         case "⌫":
             handleKeyTap(keyKind: 1)
         case "🌐":

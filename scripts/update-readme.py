@@ -117,6 +117,7 @@ def sync_citation_version(ver: str) -> None:
         itext = idx.read_text(encoding="utf-8")
         updated = re.sub(r"EV v\d+\.\d+\.\d+", f"EV v{ver}", itext)
         updated = re.sub(r'"softwareVersion":\s*"[^"]+"', f'"softwareVersion": "{ver}"', updated)
+        updated = re.sub(r"ev_wasm\.wasm(\?v=[\d.]+)?", f"ev_wasm.wasm?v={ver}", updated)
         if updated != itext:
             idx.write_text(updated, encoding="utf-8")
     sm = ROOT / "docs/sitemap.xml"

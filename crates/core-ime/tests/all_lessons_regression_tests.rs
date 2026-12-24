@@ -162,6 +162,28 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
     let vni_toned = core_ime::unicode_to_vni_windows("Tiếng Việt Ưu Tú");
     assert!(!vni_toned.contains('ế') && !vni_toned.contains('ệ') && !vni_toned.contains('Ư'));
 
+    // Autocorrect regression: Title-case `Gế` -> `Ghế` (never `GHế`), `Ngĩ` -> `Nghĩ`, and `c/k` orthography
+    assert_eq!(
+        core_ime::autocorrect_vietnamese_word("Gế").as_deref(),
+        Some("Ghế")
+    );
+    assert_eq!(
+        core_ime::autocorrect_vietnamese_word("GẾ").as_deref(),
+        Some("GHẾ")
+    );
+    assert_eq!(
+        core_ime::autocorrect_vietnamese_word("Ngĩ").as_deref(),
+        Some("Nghĩ")
+    );
+    assert_eq!(
+        core_ime::autocorrect_vietnamese_word("cế").as_deref(),
+        Some("kế")
+    );
+    assert_eq!(
+        core_ime::autocorrect_vietnamese_word("kó").as_deref(),
+        Some("có")
+    );
+
     for (raw, expected) in telex_cases {
         telex.reset_word();
         let got = type_sequence(&mut telex, raw, CommitMode::Composition);

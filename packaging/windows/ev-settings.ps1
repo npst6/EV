@@ -4,6 +4,17 @@
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
+try {
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class EvDpiHelper {
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+}
+"@ -ErrorAction SilentlyContinue
+    [void][EvDpiHelper]::SetProcessDpiAwarenessContext([IntPtr](-4))
+} catch {}
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $cfgDir = Join-Path $env:APPDATA "EV"

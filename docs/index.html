@@ -1165,7 +1165,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm")
+    fetch("ev_wasm.wasm?v=0.9.16")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {

@@ -111,6 +111,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         var isRemoteBrowser: Bool = false
         var isNativeRemote: Bool = false
         var isLowPower: Bool = false
+        var isMacBuiltinVnActive: Bool = false
     }
 
     private var statusItem: NSStatusItem?
@@ -133,6 +134,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isBrowserCached: Bool = false
     private var isBypassAppCached: Bool = false
     private var isLowPowerCached: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private var isMacBuiltinVnCached: Bool = false
     private var activeRemoteHostTitle: String = ""
     private var knownRemoteTitles: Set<String> = []
     private var axObserver: AXObserver?
@@ -180,6 +182,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         EVL10n.applyAppearance(config.appearanceMode)
         knownRemoteTitles = Set(config.knownRemoteHosts)
+        refreshMacInputSourceState()
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshMacInputSourceState()
+        }
         publishTapState()
         setupStatusBar()
         if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
@@ -458,7 +468,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isBrowser: isBrowserCached,
             isRemoteBrowser: isRemoteBrowserCached,
             isNativeRemote: isNativeRemoteCached,
-            isLowPower: isLowPowerCached
+            isLowPower: isLowPowerCached,
+            isMacBuiltinVnActive: isMacBuiltinVnCached
         )
         tapStateLock.lock()
         tapState = snap
@@ -470,6 +481,21 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let snap = tapState
         tapStateLock.unlock()
         return snap
+    }
+
+    /// Detect if macOS built-in Vietnamese IME (`com.apple.inputmethod.VietnameseIM*`) is selected
+    /// so EV yields automatically (`PassThrough` 0us) instead of colliding locally.
+    private func refreshMacInputSourceState() {
+        var builtinVn = false
+        if let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+           let ptr = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) {
+            let sid = Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
+            builtinVn = sid.localizedCaseInsensitiveContains("Vietnamese")
+        }
+        if isMacBuiltinVnCached != builtinVn {
+            isMacBuiltinVnCached = builtinVn
+            publishTapState()
+        }
     }
 
     /// Ultra-fast (<0.2ms) title-only check so the very first keystroke after switching to a known
@@ -778,7 +804,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
 
-        if !snap.vietnameseEnabled || snap.isBypassApp {
+        if !snap.vietnameseEnabled || snap.isBypassApp || snap.isMacBuiltinVnActive {
             return Unmanaged.passUnretained(event)
         }
         // Refresh cached remote-tab state quickly (25ms) when switching browser tabs via keyboard (Cmd+1..9, Ctrl+Tab)
@@ -835,26 +861,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static let remoteMarkers: [String] = [
-        "remotedesktop.google",
-        "remotedesktop",
-        "chrome remote desktop",
-        "máy tính từ xa của chrome",
-        "máy tính từ xa",
-        "remote desktop",
-        "novnc",
-        "guacamole",
-        "parsec",
-        "rustdesk",
-        "anydesk",
-        "teamviewer",
-        "citrix",
-        "splashtop",
-        "zoho assist",
-        "workspaces",
-        "meshcentral",
-        "pikvm",
-        "tinypilot",
-        "kasm",
+        "remotedesktop.google", "remotedesktop", "chrome remote desktop",
+        "máy tính từ xa của chrome", "máy tính từ xa", "remote desktop",
+        "novnc", "guacamole", "parsec", "rustdesk", "anydesk", "teamviewer",
+        "citrix", "splashtop", "zoho assist", "workspaces", "meshcentral",
+        "pikvm", "tinypilot", "kasm",
     ]
 
     private func matchesRemoteMarker(_ text: String) -> Bool {

@@ -111,24 +111,24 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         }
     }
 
-    // Pass 5: Vietnamese orthography `g/gh` & `ng/ngh` rules before front (`e, ê, i`) vs back (`a, o, u`) vowels.
+    // Pass 5: Vietnamese orthography `g/gh`, `ng/ngh`, and `c/k` rules before front (`e, ê, i, y`) vs back (`a, o, u`) vowels.
     if chars.len() >= 2 {
         let c0 = chars[0].to_ascii_lowercase();
         let c1 = chars[1].to_ascii_lowercase();
-        // `ng` + `e/ê/i` -> `ngh` (`ngĩ` -> `nghĩ`, `ngề` -> `nghề`)
+        // `ng` + `e/ê/i` -> `ngh` (`ngĩ` -> `nghĩ`, `Ngĩ` -> `Nghĩ`, `NGĨ` -> `NGHĨ`)
         if chars.len() >= 3
             && c0 == 'n'
             && c1 == 'g'
             && decompose_vowel(chars[2])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'e' | 'i'))
         {
-            let h_char = match_case(chars[1], 'h');
+            let h_char = match_case(chars[2], 'h');
             chars.insert(2, h_char);
         } else if c0 == 'g'
             && decompose_vowel(chars[1]).is_some_and(|(vb, _, _)| vb.to_ascii_lower() == 'e')
         {
-            // `g` + `e/ê` -> `gh` (`gế` -> `ghế`, `gép` -> `ghép`, `gét` -> `ghét`)
-            let h_char = match_case(chars[0], 'h');
+            // `g` + `e/ê` -> `gh` (`gế` -> `ghế`, `Gế` -> `Ghế`, `GẾ` -> `GHẾ`)
+            let h_char = match_case(chars[1], 'h');
             chars.insert(1, h_char);
         } else if chars.len() >= 4
             && c0 == 'n'
@@ -147,6 +147,18 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         {
             // `gh` + `a/o/u` -> `g` (`ghà` -> `gà`, `ghỗ` -> `gỗ`)
             chars.remove(1);
+        } else if c0 == 'c'
+            && decompose_vowel(chars[1])
+                .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'e' | 'i' | 'y'))
+        {
+            // `c` + `e/ê/i/y` -> `k` (`cế` -> `kế`, `ciếm` -> `kiếm`, `cỳ` -> `kỳ`)
+            chars[0] = match_case(chars[0], 'k');
+        } else if c0 == 'k'
+            && decompose_vowel(chars[1])
+                .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'a' | 'o' | 'u'))
+        {
+            // `k` + `a/ă/â/o/ô/ơ/u/ư` -> `c` (`kó` -> `có`, `ká` -> `cá`, `kũ` -> `cũ`)
+            chars[0] = match_case(chars[0], 'c');
         }
     }
 
