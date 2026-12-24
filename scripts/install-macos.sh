@@ -14,8 +14,8 @@ MOUNT_POINT="$TMP_DIR/mnt"
 trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR"' EXIT
 
 echo "==> Downloading $DMG_NAME & SHA256SUMS.txt from GitHub Releases ($REPO)..."
-curl -fsSL "https://github.com/${REPO}/releases/latest/download/${DMG_NAME}" -o "$TMP_DIR/$DMG_NAME"
-curl -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
+curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/${DMG_NAME}" -o "$TMP_DIR/$DMG_NAME"
+curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
 
 echo "==> Verifying SHA-256 checksum..."
 EXPECTED_SHA="$(awk -v f="$DMG_NAME" '$2 == f || $2 == "*"f {print $1; exit}' "$TMP_DIR/SHA256SUMS.txt")"
@@ -37,15 +37,16 @@ cp -R "$MOUNT_POINT/EV.app" "/Applications/EV.app"
 
 echo "==> Registering LaunchAgent for automatic startup after reboot..."
 PLIST_DIR="$HOME/Library/LaunchAgents"
-PLIST_PATH="$PLIST_DIR/io.github.npst6.ev.plist"
+PLIST_PATH="$PLIST_DIR/io.github.npst6.EV.plist"
 mkdir -p "$PLIST_DIR"
+rm -f "$PLIST_DIR/io.github.npst6.ev.plist" 2>/dev/null || true
 cat > "$PLIST_PATH" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>io.github.npst6.ev</string>
+    <string>io.github.npst6.EV</string>
     <key>ProgramArguments</key>
     <array>
         <string>/Applications/EV.app/Contents/MacOS/EV</string>

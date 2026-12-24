@@ -128,6 +128,7 @@ def main() -> None:
         }
         tmp = CFG_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(out, indent=2), encoding="utf-8")
+        os.chmod(tmp, 0o600)
         os.replace(tmp, CFG_PATH)
         subprocess.run(["pkill", "-USR1", "-f", "ibus-engine-ev"], check=False)
         status_var.set(t("✓ Đã lưu & áp dụng cấu hình EV.", "✓ EV settings saved & applied."))

@@ -67,14 +67,15 @@ private final class AppleGroupedCardView: NSView {
     override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             layer?.backgroundColor = (isDark
                 ? NSColor(calibratedRed: 0.17, green: 0.17, blue: 0.18, alpha: 1.0)
                 : NSColor.white
             ).cgColor
-            layer?.borderWidth = isDark ? 0.75 : 1.0
+            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.75 : 1.0)
             layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.14)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.15)
+                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.35 : 0.14)
+                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.35 : 0.15)
             ).cgColor
         }
     }
@@ -153,6 +154,9 @@ private final class AppleSidebarRow: NSControl {
         self.layer?.cornerRadius = 9
         self.translatesAutoresizingMaskIntoConstraints = false
         self.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.radioButton)
+        self.setAccessibilityTitle(title)
 
         badgeView.wantsLayer = true
         badgeView.layer?.cornerRadius = 6

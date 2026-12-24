@@ -74,6 +74,8 @@ private struct EVMenuConfig: Codable {
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             if let data = try? JSONEncoder().encode(snapshot) {
                 try? data.write(to: Self.fileURL, options: .atomic)
+                // Enforce owner-only 0600 permissions for local privacy (macros & app list)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
             }
         }
     }
@@ -198,6 +200,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let hk: String
         switch config.toggleHotkey {
         case "ctrl+shift": hk = "Ctrl+Shift"
+        case "ctrl+shift+e": hk = "Ctrl+Shift+E"
+        case "cmd+shift+e": hk = "Cmd+Shift+E"
         case "ctrl+opt+e": hk = "Ctrl+Option+E"
         default: hk = "Option+Z"
         }
@@ -410,14 +414,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
         CGEvent.tapEnable(tap: tap, enable: true)
 
-        // Watchdog: keep CGEventTap enabled if macOS ever disables it on a transient UI stall
+        // Energy-efficient watchdog: handleCGEvent already re-enables on tapDisabled events;
+        // 10s interval + 3s timer coalescing tolerance cuts idle CPU wakeups by 90%+.
         watchdogTimer?.invalidate()
-        watchdogTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
+        wd.tolerance = 3.0
+        watchdogTimer = wd
         rebuildMenu()
     }
 
@@ -663,10 +670,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         req.timeoutInterval = 8
         req.setValue("EV-AutoUpdater", forHTTPHeaderField: "User-Agent")
 
-        // Use an ephemeral URLSession (zero disk/SQLite cache) and invalidate immediately after completion
+        // Use an ephemeral URLSession (zero disk/SQLite cache) with strict TLS 1.2+
         let cfg = URLSessionConfiguration.ephemeral
         cfg.urlCache = nil
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
         let session = URLSession(configuration: cfg)
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
@@ -734,7 +742,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
         proc.arguments = [
             "-c",
-            "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash"
+            "curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash"
         ]
         try? proc.run()
     }
@@ -773,6 +781,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let oldMethod = self.config.method
                 let oldBadge = self.config.badgeStyle
                 let oldLang = self.config.uiLanguage
+                let oldHotkey = self.config.toggleHotkey
                 let oldLaunch = self.isLaunchAtLoginEnabled()
                 let oldMacros = self.config.macros
 
@@ -804,7 +813,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
                 self.config.save()
-                if oldEnabled != st.enabled || oldBadge != st.badgeStyle {
+                if oldEnabled != st.enabled || oldBadge != st.badgeStyle || oldLang != st.uiLanguage || oldHotkey != st.toggleHotkey {
                     self.updateStatusIcon()
                 }
                 if oldEnabled != st.enabled || oldMethod != st.method || oldLang != st.uiLanguage {
@@ -843,6 +852,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let json = String(cString: ptr)
         let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/ev-diagnostics.json")
         try? json.write(to: outURL, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: outURL.path)
     }
 
     private var launchAgentURL: URL {
