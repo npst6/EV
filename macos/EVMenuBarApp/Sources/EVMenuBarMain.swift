@@ -17,6 +17,9 @@ private struct EVMenuConfig: Codable {
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
     var autoCapitalize: Bool = false
+    var quickTyping: Bool = false
+    var macroInEnglish: Bool = false
+    var toggleSound: Bool = false
     var wStandaloneUHorn: Bool = true
     var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
@@ -32,7 +35,7 @@ private struct EVMenuConfig: Codable {
     var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, wStandaloneUHorn, fixAutocomplete, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, wStandaloneUHorn, fixAutocomplete, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
@@ -47,6 +50,9 @@ private struct EVMenuConfig: Codable {
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         autoCapitalize = try c.decodeIfPresent(Bool.self, forKey: .autoCapitalize) ?? false
+        quickTyping = try c.decodeIfPresent(Bool.self, forKey: .quickTyping) ?? false
+        macroInEnglish = try c.decodeIfPresent(Bool.self, forKey: .macroInEnglish) ?? false
+        toggleSound = try c.decodeIfPresent(Bool.self, forKey: .toggleSound) ?? false
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
         fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
@@ -130,6 +136,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private struct TapStateSnapshot {
         var vietnameseEnabled: Bool = true
+        /// Đang ở tiếng Anh nhưng người dùng muốn gõ tắt vẫn chạy.
+        var macrosOnly: Bool = false
         var toggleHotkeyKind: ToggleHotkeyKind = .ctrlShift
         var remoteMode: UInt8 = 0
         var activeBundleId: String = ""
@@ -158,6 +166,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var runLoopSource: CFRunLoopSource?
     private var eventSource: CGEventSource?
     private var watchdogTimer: Timer?
+    /// Chỉ luồng bắt phím đọc / ghi hai mốc này.
+    private var callbackStart: UInt64 = 0
+    private var lastSlowLog: UInt64 = 0
+    /// Bộ lõi phụ chỉ để giữ mã và từ điển nằm trong RAM; không bao giờ nhận phím thật.
+    private var warmHandle: OpaquePointer?
+    /// App người dùng đang gõ (bỏ qua cửa sổ của EnVi).
+    private var typingBundleId = ""
+    private var wasTrusted = true
+    /// Người dùng vừa tự bấm kiểm tra / cài: kết quả phải hiện ra kể cả khi cửa sổ cài đặt đóng.
+    private var updateNeedsAnswer = false
     private var autoUpdateTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
@@ -222,6 +240,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
             vietime_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
             vietime_mac_set_auto_capitalize(h, config.autoCapitalize ? 1 : 0)
+            vietime_mac_set_quick_typing(h, config.quickTyping ? 1 : 0)
             vietime_mac_set_w_standalone_u_horn(h, config.wStandaloneUHorn ? 1 : 0)
             vietime_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
@@ -380,7 +399,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         btn.title = ""
         btn.attributedTitle = NSAttributedString(string: "")
         let lang = config.uiLanguage
-        if eventTap == nil {
+        if eventTap == nil || !wasTrusted {
             btn.image = makeWarningStatusBadge()
             btn.imagePosition = .imageOnly
             btn.toolTip = EVL10n.t(
@@ -605,7 +624,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         isNativeRemoteCached = isNativeRemoteBundle(bundleId)
         isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
         ctrlShiftResetGen &+= 1
-        if switchedApp, !bundleId.isEmpty {
+        // Cửa sổ cài đặt của chính EnVi không phải nơi gõ: giữ trạng thái và nhớ app đứng trước nó.
+        let isOwnWindow = bundleId == Bundle.main.bundleIdentifier
+        if !bundleId.isEmpty, !isOwnWindow { typingBundleId = bundleId }
+        if switchedApp, !bundleId.isEmpty, !isOwnWindow {
             // App chưa được nhớ về tiếng Việt, không giữ trạng thái của app trước (24/12).
             let enabled = config.appInputStates[bundleId] ?? true
             if config.vietnameseEnabled != enabled {
@@ -643,6 +665,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         tapStateLock.lock()
         let snap = TapStateSnapshot(
             vietnameseEnabled: config.vietnameseEnabled,
+            macrosOnly: !config.vietnameseEnabled && config.macroInEnglish && config.macroEnabled && !config.macros.isEmpty,
             toggleHotkeyKind: ToggleHotkeyKind.from(config.toggleHotkey),
             remoteMode: config.remoteMode == 1 ? 1 : 0,
             activeBundleId: activeBundleId,
@@ -658,6 +681,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         )
         tapState = snap
         tapStateLock.unlock()
+        engineLock.lock()
+        if let h = handle { vietime_mac_set_macros_only(h, snap.macrosOnly ? 1 : 0) }
+        engineLock.unlock()
     }
 
     private func readTapState() -> TapStateSnapshot {
@@ -904,6 +930,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.tapRunLoop = rl
             CFRunLoopAddSource(rl, source, .commonModes)
             CGEvent.tapEnable(tap: tap, enable: true)
+            self.startKeepingWarm(on: rl)
             CFRunLoopRun()
         }
         thread.name = "io.github.npst6.ev.event-tap"
@@ -916,8 +943,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         watchdogTimer?.invalidate()
         let wd = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
-            if !CGEvent.tapIsEnabled(tap: tap), AXIsProcessTrusted() {
+            let trusted = AXIsProcessTrusted()
+            if trusted != self.wasTrusted {
+                // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
+                self.wasTrusted = trusted
+                self.updateStatusIcon()
+            }
+            if !CGEvent.tapIsEnabled(tap: tap), trusted {
                 CGEvent.tapEnable(tap: tap, enable: true)
+                // Phím gõ lúc bị ngắt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
+                self.logEvent("tap-bi-tat-cho-bat-lai")
+                self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
             }
         }
         wd.tolerance = 1.0
@@ -955,9 +991,45 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleCGEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        return autoreleasepool {
+        let start = DispatchTime.now().uptimeNanoseconds
+        callbackStart = start
+        let result = autoreleasepool {
             handleCGEventInner(proxy: proxy, type: type, event: event)
         }
+        // Máy thiếu RAM / quá tải thì phím gốc lọt ra màn hình (25/12). Ghi độ trễ để có số thật mà
+        // tra: chỉ mili giây, không ghi phím; tối đa một dòng mỗi giây.
+        let now = DispatchTime.now().uptimeNanoseconds
+        let spent = (now - start) / 1_000_000
+        if spent >= 100, now - lastSlowLog > 1_000_000_000 {
+            lastSlowLog = now
+            logEvent("xu-ly-cham-\(spent)ms")
+        }
+        return result
+    }
+
+    /// Máy thiếu RAM thì macOS đẩy app ít chạy ra ổ cứng; phím kế tiếp phải chờ nạp lại. Đo 25/12/2026:
+    /// 20,2 / 21,2 MB của EnVi nằm ngoài RAM lúc người dùng gõ ra chữ thô. Mỗi 2 giây gõ thử một câu
+    /// cố định trên bộ lõi phụ, ngay luồng bắt phím, để đường xử lý phím không bị đẩy ra.
+    private func startKeepingWarm(on loop: CFRunLoop?) {
+        warmHandle = vietime_mac_new(0, 1)
+        if let h = warmHandle { vietime_mac_set_legacy_mode(h, 1) }
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 2, 2, 0, 0) { [weak self] _ in
+            guard let self = self, let h = self.warmHandle else { return }
+            for scalar in "nguwowfi ddawngj test ".unicodeScalars {
+                let res = vietime_mac_handle_key(h, scalar == " " ? 49 : 0, 0, scalar.value, 0, 0, 0)
+                if res.text_utf8 != nil { vietime_mac_free_string(res.text_utf8) }
+            }
+            // Chỉ tạo rồi bỏ, không gửi đi.
+            _ = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 0x33, keyDown: true)
+            _ = self.readTapState()
+        }
+        CFRunLoopTimerSetTolerance(timer, 1)
+        CFRunLoopAddTimer(loop, timer, .commonModes)
+    }
+
+    /// macOS chờ quá hạn thì tự thả phím gốc ra; lúc đó còn chèn chữ là thành "tốtoos".
+    private var isCallbackTooLate: Bool {
+        DispatchTime.now().uptimeNanoseconds - callbackStart > 800_000_000
     }
 
     private func handleCGEventInner(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -1061,6 +1133,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         case .ctrlShift: false
         }
         if matchedHotkey {
+            // Giữ phím tắt: hệ thống lặp phím, chuyển qua lại liên tục rồi dừng ở chế độ ngẫu nhiên.
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return nil }
             DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
             return nil
         }
@@ -1077,7 +1151,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
 
-        if !snap.vietnameseEnabled || snap.isBypassApp || snap.isMacBuiltinVnActive {
+        if (!snap.vietnameseEnabled && !snap.macrosOnly) || snap.isBypassApp || snap.isMacBuiltinVnActive {
             return Unmanaged.passUnretained(event)
         }
         // Refresh cached remote-tab state ONLY on actual browser tab-switch shortcuts
@@ -1140,6 +1214,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             // when `res.focus_epoch >= latestEpoch`.
             let latestEpoch = readTapState().focusEpoch
             if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch < latestEpoch {
+                return Unmanaged.passUnretained(event)
+            }
+            if isCallbackTooLate {
+                logEvent("bo-chen-vi-tre")
+                notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
                 return Unmanaged.passUnretained(event)
             }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
@@ -1395,7 +1474,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
         // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
         // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
-        // Pace multi-backspace slightly so Chromium/Electron IPC never reorders synthetic backspaces.
+        // Không chèn độ trễ: đo 25/12/2026, Claude Code 2.1.358 nhận đúng khi xóa và chữ đến cùng một lượt.
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
         if cancelAutocomplete {
             // Lossless Space (`0x31`) + Delete (`0x33`) cancels Safari/Chrome/Edge/Arc address-bar
@@ -1486,6 +1565,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func toggleVietnamese() {
         config.vietnameseEnabled.toggle()
         logEvent(config.vietnameseEnabled ? "chuyen-sang-Viet" : "chuyen-sang-Anh")
+        // Hai âm khác nhau: lỡ chạm phím chuyển thì nghe là biết ngay đang ở chế độ nào.
+        if config.toggleSound { NSSound(named: config.vietnameseEnabled ? "Pop" : "Tink")?.play() }
         if !activeBundleId.isEmpty {
             config.appInputStates[activeBundleId] = config.vietnameseEnabled
         }
@@ -1542,12 +1623,25 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    private func reportUpdate(_ text: String, isBusy: Bool, color: NSColor) {
+        if let window = prefsWindow {
+            window.setUpdateStatus(text, isBusy: isBusy, color: color)
+        } else if updateNeedsAnswer, !isBusy {
+            let alert = NSAlert()
+            alert.messageText = text
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+        if !isBusy { updateNeedsAnswer = false }
+    }
+
     private func checkForUpdates(silent: Bool) {
         guard !isCheckingUpdates && !isUpdating else { return }
         isCheckingUpdates = true
+        updateNeedsAnswer = !silent
         let lang = config.uiLanguage
         if !silent {
-            prefsWindow?.setUpdateStatus(
+            reportUpdate(
                 EVL10n.t(lang, vi: "Đang kiểm tra cập nhật…", en: "Checking for updates…"),
                 isBusy: true,
                 color: .secondaryLabelColor
@@ -1576,7 +1670,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.async {
                     self.isCheckingUpdates = false
                     if !silent {
-                        self.prefsWindow?.setUpdateStatus(
+                        self.reportUpdate(
                             EVL10n.t(curLang, vi: "Không kết nối được GitHub Releases", en: "Could not reach GitHub Releases"),
                             isBusy: false,
                             color: .systemOrange
@@ -1600,7 +1694,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     self.rebuildMenu()
                     if silent {
                         // 100% quiet: no banner, no alert — only surface the menu row & Settings status.
-                        self.prefsWindow?.setUpdateStatus(
+                        self.reportUpdate(
                             EVL10n.t(curLang, vi: "Có bản mới \(tagName) — bấm Cập nhật trong menu", en: "\(tagName) available — click Update in the menu"),
                             isBusy: false,
                             color: .systemBlue
@@ -1610,7 +1704,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                         self.runAutoUpdateInstaller(tagName: tagName)
                     }
                 } else if !silent {
-                    self.prefsWindow?.setUpdateStatus(
+                    self.reportUpdate(
                         EVL10n.t(curLang, vi: "✓ Đang ở bản mới nhất (v\(currentVer))", en: "✓ Up to date (v\(currentVer))"),
                         isBusy: false,
                         color: .systemGreen
@@ -1672,7 +1766,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.async {
             self.isUpdating = false
             self.rebuildMenu()
-            self.prefsWindow?.setUpdateStatus(EVL10n.t(self.config.uiLanguage, vi: vi, en: en), isBusy: false, color: .systemOrange)
+            self.reportUpdate(EVL10n.t(self.config.uiLanguage, vi: vi, en: en), isBusy: false, color: .systemOrange)
         }
     }
 
@@ -1686,12 +1780,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isUpdating = false
             return
         }
+        updateNeedsAnswer = true
         guard ensureAppIsUpdatable() else {
             setUpdateFailed("⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", "⚠ Admin rights needed to update /Applications/EnVi.app")
             return
         }
         rebuildMenu()
-        prefsWindow?.setUpdateStatus(
+        reportUpdate(
             EVL10n.t(config.uiLanguage, vi: "Đang tải & kiểm chữ ký…", en: "Downloading & verifying signature…"),
             isBusy: true,
             color: .systemBlue
@@ -1770,7 +1865,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         DispatchQueue.main.async {
-            self.prefsWindow?.setUpdateStatus(
+            self.reportUpdate(
                 EVL10n.t(self.config.uiLanguage, vi: "Đang cài đặt bản mới, EnVi sẽ tự khởi động lại…", en: "Installing update, EnVi will relaunch…"),
                 isBusy: true,
                 color: .systemBlue
@@ -1798,6 +1893,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             smartRestore: config.smartRestore,
             autoCorrect: config.autoCorrect,
             autoCapitalize: config.autoCapitalize,
+            quickTyping: config.quickTyping,
+            macroInEnglish: config.macroInEnglish,
+            toggleSound: config.toggleSound,
             wStandaloneUHorn: config.wStandaloneUHorn,
             fixAutocomplete: config.fixAutocomplete,
             macroEnabled: config.macroEnabled,
@@ -1825,11 +1923,18 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let oldMacroEnabled = self.config.macroEnabled
 
                 self.config.vietnameseEnabled = st.enabled
+                if oldEnabled != st.enabled, !self.typingBundleId.isEmpty {
+                    // Không nhớ theo app thì vừa quay lại app là công tắc bị lật ngược.
+                    self.config.appInputStates[self.typingBundleId] = st.enabled
+                }
                 self.config.method = st.method
                 self.config.modernTone = st.modernTone ? 1 : 0
                 self.config.smartRestore = st.smartRestore
                 self.config.autoCorrect = st.autoCorrect
                 self.config.autoCapitalize = st.autoCapitalize
+                self.config.quickTyping = st.quickTyping
+                self.config.macroInEnglish = st.macroInEnglish
+                self.config.toggleSound = st.toggleSound
                 self.config.wStandaloneUHorn = st.wStandaloneUHorn
                 self.config.fixAutocomplete = st.fixAutocomplete
                 self.config.macroEnabled = st.macroEnabled
@@ -1856,6 +1961,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
                     vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
                     vietime_mac_set_auto_capitalize(h, st.autoCapitalize ? 1 : 0)
+                    vietime_mac_set_quick_typing(h, st.quickTyping ? 1 : 0)
                     vietime_mac_set_w_standalone_u_horn(h, st.wStandaloneUHorn ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
@@ -1873,7 +1979,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             },
             onExportDiag: { [weak self] in self?.exportDiagnostics() },
                 onSaveTypingReport: { [weak self] in self?.saveTypingReport() },
-            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) },
+            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) ?? false },
             onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) },
             onWindowClose: { [weak self] in
                 self?.prefsWindow = nil
@@ -1887,10 +1993,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
-    private func convertClipboardCharset(mode: UInt8) {
+    @discardableResult
+    private func convertClipboardCharset(mode: UInt8) -> Bool {
         let pb = NSPasteboard.general
-        guard let str = pb.string(forType: .string), !str.isEmpty else { return }
-        str.withCString { ptr in
+        guard let str = pb.string(forType: .string), !str.isEmpty else { return false }
+        return str.withCString { ptr in
             if let outPtr = vietime_mac_convert_charset(ptr, mode) {
                 defer { vietime_mac_free_string(outPtr) }
                 let converted = String(cString: outPtr)
@@ -1898,8 +2005,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 item.setString(converted, forType: .string)
                 item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
                 pb.clearContents()
-                pb.writeObjects([item])
+                return pb.writeObjects([item])
             }
+            return false
         }
     }
 

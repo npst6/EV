@@ -23,9 +23,10 @@ use crate::autocorrect::autocorrect_vietnamese_word;
 use crate::dictionary::BoundedDictionary;
 use crate::smart_restore::{is_english_exception_word, should_smart_restore};
 use crate::tables::{
-    compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
-    toggle_d_stroke, vn_to_lower, Tone, VowelBase,
+    compose_vowel, decompose_vowel, find_vowel_nucleus_indices, is_vietnamese_vowel,
+    select_tone_target, toggle_d_stroke, vn_to_lower, Tone, VowelBase,
 };
+use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
 /// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
 pub const MAX_WORD_CHARS: usize = 64;
@@ -570,6 +571,11 @@ impl VietImeEngine {
                 final_text = expanded;
             }
         }
+        if self.config.quick_typing && !self.reverted_raw && !self.config.macros_only {
+            if let Some(full) = quick_coda(&final_text) {
+                final_text = full;
+            }
+        }
         if final_text == self.rendered {
             if self.config.smart_restore
                 && !self.reverted_raw
@@ -682,10 +688,32 @@ impl VietImeEngine {
             return ImeAction::PassThrough;
         }
 
+        if self.config.macros_only {
+            let prev = self.rendered.clone();
+            self.raw_ascii.push(ch);
+            self.rendered.push(ch);
+            self.reverted_raw = true;
+            self.push_snapshot();
+            return self.emit_delta(focus, event, &prev);
+        }
+
         let prev_rendered = self.rendered.clone();
         if let Some((composed, reverted)) = self.resume.take() {
             self.rendered = composed;
             self.reverted_raw = reverted;
+        }
+        if self.config.quick_typing {
+            if let Some(second) = quick_double(&self.rendered, ch) {
+                self.raw_ascii.push(second);
+                self.rendered.push(second);
+                self.push_snapshot();
+                return self.emit_delta(focus, event, &prev_rendered);
+            }
+            if let Some(onset) = quick_onset(&self.raw_ascii, ch) {
+                self.raw_ascii = onset.clone();
+                self.rendered = onset;
+                self.reverted_raw = false;
+            }
         }
         self.raw_ascii.push(ch);
 
@@ -711,6 +739,8 @@ impl VietImeEngine {
             if !skip_smart_restore
                 && self.config.smart_restore
                 && should_smart_restore(&self.raw_ascii, &self.rendered)
+                // Gõ nhanh: "tíg" chưa phải âm tiết nhưng dấu cách sẽ đổi thành "tíng".
+                && !(self.config.quick_typing && quick_coda(&self.rendered).is_some())
             {
                 self.rendered = self.raw_ascii.clone();
                 self.reverted_raw = true;
@@ -850,7 +880,10 @@ impl VietImeEngine {
         }
 
         let suffix_slice = &next_text[next_byte_offset..];
-        if backspaces == 0 && suffix_slice.len() == 1 && suffix_slice.is_ascii() {
+        // Chỉ cho đi thẳng khi chữ cần thêm ĐÚNG là phím vừa bấm (`cc` → `ch` thì không phải).
+        let is_typed_key =
+            matches!(event.key, KeyCode::Char(c) if c.is_ascii() && suffix_slice.chars().eq([c]));
+        if backspaces == 0 && is_typed_key {
             // Pure single ASCII append with no transformation -> let OS type natively.
             return ImeAction::PassThrough;
         }
@@ -1132,6 +1165,10 @@ impl VietImeEngine {
         // Double-key undo: `aaa` -> `aa`, `eee` -> `ee`, `ooo` -> `oo` (essential for English words like `cool`, `free`).
         for idx in (0..chars.len()).rev() {
             if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                // `banana`: sau "â" đã là "nn", phím `a` này không phải hoàn tác mũ.
+                if base == circ && !is_rhyme_tail(&chars[idx + 1..]) {
+                    return false;
+                }
                 if base == circ {
                     chars[idx] = compose_vowel(plain, tone, upper);
                     chars.push(ch);
@@ -1140,13 +1177,19 @@ impl VietImeEngine {
                     return true;
                 }
                 if base == plain {
-                    // Do not circumflex `o` -> `ô` across an intervening `e` (e.g., `khoeo` -> `khoéo`, not `khôe`),
-                    // while still allowing late circumflex on `e` -> `ê` in `iêu` (`nhièu` + `e` -> `nhiều`).
-                    let intervening_e_for_o = plain == VowelBase::O
-                        && chars[idx + 1..].iter().any(|&c| {
-                            decompose_vowel(c).is_some_and(|(b, _, _)| b == VowelBase::E)
-                        });
-                    if intervening_e_for_o {
+                    // Mũ chỉ nhảy qua nguyên âm có trong vần thật: ôi · âu ây · êu. Nhờ vậy `khoeo`,
+                    // `khoao` giữ nguyên còn `toio`, `caua`, `tieue` vẫn ra tôi, câu, tiêu.
+                    let impossible = chars[idx + 1..].iter().any(|&c| {
+                        decompose_vowel(c).is_some_and(|(b, _, _)| {
+                            !matches!(
+                                (plain, b),
+                                (VowelBase::O, VowelBase::I)
+                                    | (VowelBase::A, VowelBase::U | VowelBase::Y)
+                                    | (VowelBase::E, VowelBase::U)
+                            )
+                        })
+                    });
+                    if impossible {
                         return false;
                     }
                     chars[idx] = compose_vowel(circ, tone, upper);
@@ -1408,16 +1451,90 @@ fn unhorn_open_uo(word: String) -> String {
     chars.into_iter().collect()
 }
 
+/// Phần sau nguyên âm chính có thể thuộc cùng một âm tiết: bán nguyên âm rồi phụ âm cuối.
+fn is_rhyme_tail(tail: &[char]) -> bool {
+    let coda: String = tail
+        .iter()
+        .skip_while(|&&c| is_vietnamese_vowel(c))
+        .map(char::to_ascii_lowercase)
+        .collect();
+    matches!(
+        coda.as_str(),
+        "" | "c" | "ch" | "k" | "m" | "n" | "ng" | "nh" | "p" | "t"
+    )
+}
+
 fn is_recallable_separator(key: KeyCode) -> bool {
     matches!(
         key,
-        KeyCode::Space | KeyCode::Char(',' | '.' | ';' | '!' | '?')
+        KeyCode::Space
+            | KeyCode::Char(',' | '.' | ';' | '!' | '?' | ':' | '-' | '(' | ')' | '"' | '\'')
     )
 }
 
 /// Từ mượn bị trả về chữ thô ngay giữa chừng (`canx` = "cãn" rồi `i` → "canxi"): xóa chữ cuối chỉ
 /// được mất đúng chữ đó, không dựng lại tiếng Việt.
 const DELETES_LITERALLY: [&str; 6] = ["canxi", "natri", "urani", "mangan", "vonfram", "pascan"];
+
+/// `cc`→`ch`… ở đầu từ; `nn`→`ng` cả sau nguyên âm.
+fn quick_double(rendered: &str, ch: char) -> Option<char> {
+    let mut back = rendered.chars().rev();
+    let last = back.next()?.to_ascii_lowercase();
+    if last != ch.to_ascii_lowercase() {
+        return None;
+    }
+    let at_onset = back
+        .next()
+        .map_or(true, |c| last == 'n' && is_vietnamese_vowel(c));
+    let second = match last {
+        'c' | 'k' | 'p' | 't' => 'h',
+        'g' => 'i',
+        'q' => 'u',
+        'n' => 'g',
+        _ => return None,
+    };
+    at_onset.then(|| match ch.is_ascii_uppercase() {
+        true => second.to_ascii_uppercase(),
+        false => second,
+    })
+}
+
+/// Phím đầu là `f`/`j`/`w` và phím kế là nguyên âm: đổi thành `ph`/`gi`/`qu`, giữ kiểu hoa.
+fn quick_onset(raw: &str, next: char) -> Option<String> {
+    if !is_vietnamese_vowel(next) {
+        return None;
+    }
+    let onset = match raw {
+        "f" => "ph",
+        "F" => "Ph",
+        "j" => "gi",
+        "J" => "Gi",
+        "w" => "qu",
+        "W" => "Qu",
+        _ => return None,
+    };
+    Some(onset.to_owned())
+}
+
+/// `g`/`h`/`k` cuối từ → `ng`/`nh`/`ch`, CHỈ khi kết quả là âm tiết Việt còn bản gõ thì không.
+fn quick_coda(word: &str) -> Option<String> {
+    if is_valid_vietnamese_syllable(word) {
+        return None;
+    }
+    let mut chars: Vec<char> = word.chars().collect();
+    let last = chars.pop()?;
+    if !chars.last().copied().is_some_and(is_vietnamese_vowel) {
+        return None;
+    }
+    let full = match last {
+        'g' => "ng",
+        'h' => "nh",
+        'k' => "ch",
+        _ => return None,
+    };
+    let candidate = chars.into_iter().chain(full.chars()).collect::<String>();
+    is_valid_vietnamese_syllable(&candidate).then_some(candidate)
+}
 
 /// Chuỗi phím gõ lại được đúng chữ đang hiện (dấu thanh gõ sau cùng).
 fn keys_for(text: &str, method: InputMethod) -> String {

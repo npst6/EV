@@ -92,6 +92,10 @@ pub struct LayoutConfig {
     /// Viết hoa chữ đầu câu (sau `. ! ?` + cách, hoặc sau Enter). Mặc định tắt: sai chỗ trong
     /// ô mã lệnh, tin nhắn viết thường.
     pub auto_capitalize: bool,
+    /// Gõ nhanh: `cc`→`ch`…, `f`/`j`/`w` đầu từ → `ph`/`gi`/`qu`, `g`/`h`/`k` cuối từ → `ng`/`nh`/`ch`.
+    pub quick_typing: bool,
+    /// Đang ở chế độ tiếng Anh nhưng vẫn bung gõ tắt: chữ giữ nguyên, không đặt dấu.
+    pub macros_only: bool,
 }
 
 impl Default for LayoutConfig {
@@ -108,6 +112,8 @@ impl Default for LayoutConfig {
             remote_policy: RemoteCommitPolicy::PassThroughToRemote,
             w_standalone_u_horn: true,
             auto_capitalize: false,
+            quick_typing: false,
+            macros_only: false,
         }
     }
 }

@@ -349,6 +349,12 @@ pub fn parse_config_json(raw: &str) -> EvRuntimeConfig {
     if let Some(ac) = parse_json_bool(raw, "autoCorrect") {
         out.engine.auto_correct = ac;
     }
+    if let Some(on) = parse_json_bool(raw, "autoCapitalize") {
+        out.engine.auto_capitalize = on;
+    }
+    if let Some(on) = parse_json_bool(raw, "quickTyping") {
+        out.engine.quick_typing = on;
+    }
     if let Some(rm) = parse_json_int(raw, "remoteMode") {
         out.engine.remote_policy = if rm == 1 {
             RemoteCommitPolicy::LocalSafeCommit
@@ -387,6 +393,8 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "modernTone",
     "smartRestore",
     "autoCorrect",
+    "autoCapitalize",
+    "quickTyping",
     "macroEnabled",
     "autoUpdate",
     "fixAutocomplete",
@@ -536,6 +544,11 @@ pub fn serialize_config(cfg: &EvRuntimeConfig, existing_raw: Option<&str>) -> St
         ("modernTone".into(), tone_i.to_string()),
         ("smartRestore".into(), cfg.engine.smart_restore.to_string()),
         ("autoCorrect".into(), cfg.engine.auto_correct.to_string()),
+        (
+            "autoCapitalize".into(),
+            cfg.engine.auto_capitalize.to_string(),
+        ),
+        ("quickTyping".into(), cfg.engine.quick_typing.to_string()),
         ("macroEnabled".into(), cfg.macro_enabled.to_string()),
         ("autoUpdate".into(), cfg.auto_update.to_string()),
         ("fixAutocomplete".into(), cfg.fix_autocomplete.to_string()),
@@ -1234,5 +1247,14 @@ mod tests {
                 let _ = parse_config_json(&rich[..cut]);
             }
         }
+    }
+
+    #[test]
+    fn typing_options_survive_a_save_and_default_to_off() {
+        let on = parse_config_json(r#"{"autoCapitalize": true, "quickTyping": true}"#);
+        let saved = parse_config_json(&serialize_config(&on, None));
+        assert!(saved.engine.auto_capitalize && saved.engine.quick_typing);
+        let off = parse_config_json("{}");
+        assert!(!off.engine.auto_capitalize && !off.engine.quick_typing);
     }
 }

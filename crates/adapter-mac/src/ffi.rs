@@ -380,6 +380,46 @@ pub unsafe extern "C" fn vietime_mac_set_auto_capitalize(
     }));
 }
 
+/// Bật / tắt gõ nhanh (mặc định tắt).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_quick_typing(handle: *mut VietImeMacHandle, enabled: u8) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.quick_typing = enabled != 0;
+            s.set_config(cfg);
+        });
+    }));
+}
+
+/// Đang ở tiếng Anh nhưng vẫn bung gõ tắt: chữ giữ nguyên, không đặt dấu.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_macros_only(handle: *mut VietImeMacHandle, enabled: u8) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.macros_only = enabled != 0;
+            s.set_config(cfg);
+        });
+    }));
+}
+
 /// Free a UTF-8 string returned inside `VietImeMacResult::text_utf8`. Safe to call with NULL.
 ///
 /// # Safety

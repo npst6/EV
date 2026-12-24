@@ -310,3 +310,22 @@ fn typing_after_backspace_builds_on_what_is_visible() {
     assert_eq!(typed("giowis<<owis "), "giới ");
     assert_eq!(typed("thuyr<y "), "thuy ");
 }
+
+/// Mũ chỉ nhảy qua nguyên âm khi vần có thật: `toio` → tôi, nhưng `khoao` không phải "khôa".
+#[test]
+fn circumflex_never_builds_an_impossible_rhyme() {
+    assert_eq!(typed("khoao ngoaos ngoafo "), "khoao ngoáo ngoào ");
+    assert_eq!(
+        typed("toio caua taya tieue muono khuaya "),
+        "tôi câu tây tiêu muôn khuây "
+    );
+    assert_eq!(typed("banana anana "), "banana anana ");
+}
+
+/// Xóa dấu ngoặc / nháy / hai chấm sau từ rồi gõ dấu: vẫn sửa được từ trước.
+#[test]
+fn recall_works_across_brackets_and_quotes() {
+    for mark in [")", "(", "\"", ":", "-", "'"] {
+        assert_eq!(typed(&format!("chaof{mark}<s ")), "cháo ", "{mark}");
+    }
+}

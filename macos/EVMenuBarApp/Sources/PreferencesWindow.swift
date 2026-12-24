@@ -12,6 +12,9 @@ struct EVPrefsState {
     var smartRestore: Bool
     var autoCorrect: Bool
     var autoCapitalize: Bool
+    var quickTyping: Bool
+    var macroInEnglish: Bool
+    var toggleSound: Bool
     var wStandaloneUHorn: Bool
     var fixAutocomplete: Bool
     var macroEnabled: Bool
@@ -276,11 +279,14 @@ private final class AppleSidebarRow: NSControl {
 
     override func mouseEntered(with event: NSEvent) { isHovered = true }
     override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func mouseDown(with event: NSEvent) {
-        if let act = action {
-            NSApp.sendAction(act, to: target, from: self)
-        }
+    override func mouseDown(with event: NSEvent) { _ = accessibilityPerformPress() }
+
+    override func accessibilityPerformPress() -> Bool {
+        guard let act = action else { return false }
+        return NSApp.sendAction(act, to: target, from: self)
     }
+
+    override func accessibilityValue() -> Any? { isSelectedItem ? 1 : 0 }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -352,7 +358,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
     private var onExportDiag: (() -> Void)?
-    private var onConvertClipboard: ((UInt8) -> Void)?
+    private var onConvertClipboard: ((UInt8) -> Bool)?
     private var onCheckUpdates: (() -> Void)?
     private var onWindowClose: (() -> Void)?
 
@@ -368,6 +374,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private var smartRestoreSwitch: NSSwitch?
     private var autoCorrectSwitch: NSSwitch?
     private var autoCapitalizeSwitch: NSSwitch?
+    private var quickTypingSwitch: NSSwitch?
+    private var macroInEnglishSwitch: NSSwitch?
+    private var toggleSoundSwitch: NSSwitch?
     private var onSaveTypingReport: (() -> Void)?
     private var wStandaloneSwitch: NSSwitch?
     private var fixAutocompleteSwitch: NSSwitch?
@@ -405,7 +414,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         onApply: @escaping (EVPrefsState) -> Void,
         onExportDiag: @escaping () -> Void = {},
         onSaveTypingReport: @escaping () -> Void = {},
-        onConvertClipboard: @escaping (UInt8) -> Void = { _ in },
+        onConvertClipboard: @escaping (UInt8) -> Bool = { _ in false },
         onCheckUpdates: @escaping () -> Void = {},
         onWindowClose: @escaping () -> Void = {}
     ) {
@@ -820,6 +829,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             textStack.addArrangedSubview(s)
         }
 
+        control.setAccessibilityLabel(title)
         control.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(textStack)
         container.addSubview(control)
@@ -970,6 +980,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         hkPop.setContentCompressionResistancePriority(.required, for: .horizontal)
         hkPop.sizeToFit()
         self.hotkeyPopUp = hkPop
+        let soundSw = makeSwitch(state.toggleSound)
+        self.toggleSoundSwitch = soundSw
 
         let card1 = makeCard(rows: [
             makeRow(
@@ -993,6 +1005,13 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 tint: .systemIndigo,
                 control: hkPop
             ),
+            makeRow(
+                title: L("Âm báo khi chuyển V ↔ E", "Sound when toggling"),
+                subtitle: L("Hai âm khác nhau, lỡ chạm phím chuyển là biết ngay", "Distinct sounds so accidental toggles are noticed"),
+                symbol: "speaker.wave.2.fill",
+                tint: .systemPink,
+                control: soundSw
+            ),
         ])
         page.addArrangedSubview(makeSectionTitle(L("Cơ bản", "Basics")))
         page.addArrangedSubview(card1)
@@ -1006,6 +1025,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.autoCorrectSwitch = acSw
         let capSw = makeSwitch(state.autoCapitalize)
         self.autoCapitalizeSwitch = capSw
+        let quickSw = makeSwitch(state.quickTyping)
+        self.quickTypingSwitch = quickSw
         let wSw = makeSwitch(state.wStandaloneUHorn)
         self.wStandaloneSwitch = wSw
         let faSw = makeSwitch(state.fixAutocomplete)
@@ -1053,6 +1074,13 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 control: capSw
             ),
             makeRow(
+                title: L("Gõ nhanh phụ âm", "Quick consonants"),
+                subtitle: L("cc → ch, nn → ng, f → ph, j → gi; cuối từ g → ng, h → nh", "cc → ch, nn → ng, f → ph, j → gi; final g → ng, h → nh"),
+                symbol: "hare.fill",
+                tint: .systemOrange,
+                control: quickSw
+            ),
+            makeRow(
                 title: L("Gõ W đứng riêng ra chữ ư", "Standalone W → ư (Telex)"),
                 subtitle: L("Bật: gõ w hoặc tw ra ư/tư · Tắt: chỉ dùng uw", "On: w / tw → ư / tư · Off: require uw"),
                 symbol: "w.square.fill",
@@ -1088,6 +1116,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         let mSw = makeSwitch(state.macroEnabled)
         self.macroEnabledSwitch = mSw
+        let engSw = makeSwitch(state.macroInEnglish)
+        self.macroInEnglishSwitch = engSw
 
         let kField = NSTextField(string: "")
         kField.placeholderString = L("Từ tắt (vd: vn)", "Shortcut (vn)")
@@ -1125,6 +1155,13 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 symbol: "text.badge.plus",
                 tint: .systemIndigo,
                 control: mSw
+            ),
+            makeRow(
+                title: L("Vẫn gõ tắt khi ở tiếng Anh", "Expand macros in English mode"),
+                subtitle: L("Chỉ bung từ tắt, không đặt dấu", "Only expands macros, never adds tones"),
+                symbol: "e.square.fill",
+                tint: .systemBlue,
+                control: engSw
             ),
             addRow,
         ])
@@ -1409,6 +1446,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         state.smartRestore = (smartRestoreSwitch?.state == .on)
         state.autoCorrect = (autoCorrectSwitch?.state == .on)
         state.autoCapitalize = (autoCapitalizeSwitch?.state == .on)
+        state.quickTyping = (quickTypingSwitch?.state == .on)
+        state.macroInEnglish = (macroInEnglishSwitch?.state == .on)
+        state.toggleSound = (toggleSoundSwitch?.state == .on)
         state.wStandaloneUHorn = (wStandaloneSwitch?.state == .on)
         state.fixAutocomplete = (fixAutocompleteSwitch?.state == .on)
         state.macroEnabled = (macroEnabledSwitch?.state == .on)
@@ -1453,11 +1493,19 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     @objc private func importMacros() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
-        guard panel.runModal() == .OK, let url = panel.url,
-              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_000_000,
-              let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? nil
+        guard let size = size, size <= 1_000_000, let text = try? String(contentsOf: url, encoding: .utf8) else {
+            notify(L("Không đọc được tệp (cần tệp chữ UTF-8, dưới 1 MB)", "Could not read the file (UTF-8 text under 1 MB)"))
+            return
+        }
+        let incoming = Self.parseMacros(text)
+        notify(incoming.isEmpty
+            ? L("Tệp không có dòng nào dạng từ tắt:nội dung", "No shortcut:text lines found")
+            : L("Đã nhập \(incoming.count) từ gõ tắt", "Imported \(incoming.count) macros"))
+        guard !incoming.isEmpty else { return }
         // Từ trùng lấy theo tệp nhập vào.
-        state.macros.merge(Self.parseMacros(text)) { _, new in new }
+        state.macros.merge(incoming) { _, new in new }
         sortedMacroKeys = state.macros.keys.sorted()
         macroTable?.reloadData()
         macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
@@ -1468,7 +1516,11 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "envi-go-tat.txt"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? Self.formatMacros(state.macros).write(to: url, atomically: true, encoding: .utf8)
+        do {
+            try Self.formatMacros(state.macros).write(to: url, atomically: true, encoding: .utf8)
+        } catch {
+            notify(L("Không ghi được tệp", "Could not write the file"))
+        }
     }
 
     @objc private func removeMacroClicked() {
@@ -1516,10 +1568,23 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         }
     }
 
+    private func convert(_ mode: UInt8, _ done: String) {
+        let ok = onConvertClipboard?(mode) ?? false
+        toastLabel?.textColor = ok ? .systemGreen : .systemOrange
+        showToast(ok ? done : L("Clipboard không có chữ để chuyển", "Clipboard has no text to convert"))
+    }
+
+    private func notify(_ message: String) {
+        guard let window = window else { return }
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.beginSheetModal(for: window)
+    }
+
     @objc private func exportDiagClicked() { onExportDiag?(); showToast(L("✓ Đã xuất ~/Desktop/ev-diagnostics.json", "✓ Exported ~/Desktop/ev-diagnostics.json")) }
-    @objc private func convUniToTcvn3() { onConvertClipboard?(0); showToast(L("✓ Đã chuyển Clipboard sang TCVN3", "✓ Converted Clipboard to TCVN3")) }
-    @objc private func convTcvn3ToUni() { onConvertClipboard?(1); showToast(L("✓ Đã chuyển Clipboard sang Unicode", "✓ Converted Clipboard to Unicode")) }
-    @objc private func convUniToVni() { onConvertClipboard?(2); showToast(L("✓ Đã chuyển Clipboard sang VNI Windows", "✓ Converted Clipboard to VNI Windows")) }
+    @objc private func convUniToTcvn3() { convert(0, L("✓ Đã chuyển Clipboard sang TCVN3", "✓ Converted Clipboard to TCVN3")) }
+    @objc private func convTcvn3ToUni() { convert(1, L("✓ Đã chuyển Clipboard sang Unicode", "✓ Converted Clipboard to Unicode")) }
+    @objc private func convUniToVni() { convert(2, L("✓ Đã chuyển Clipboard sang VNI Windows", "✓ Converted Clipboard to VNI Windows")) }
 
     // MARK: - TableView
 
@@ -1537,7 +1602,10 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             let k = sortedMacroKeys[row]
             cell.stringValue = (tableColumn?.identifier.rawValue == "k") ? k : (state.macros[k] ?? "")
         } else if tableView === bypassTable {
-            cell.stringValue = state.bypassApps[row]
+            let id = state.bypassApps[row]
+            // Tên app dễ hiểu hơn mã; app đã gỡ thì vẫn hiện mã.
+            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
+            cell.stringValue = url.map { FileManager.default.displayName(atPath: $0.path) + "  (\(id))" } ?? id
         }
         return cell
     }
