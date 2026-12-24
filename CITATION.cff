@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use EV in your work or research, please cite it as below."
 title: "EV: Cross-Platform Vietnamese Input Method Engine in Rust"
 type: software
-version: "0.9.8"
+version: "0.9.9"
 date-released: "2026-12-24"
 license:
   - MIT
