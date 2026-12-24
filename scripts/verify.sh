@@ -42,6 +42,7 @@ for req in \
     scripts/install-macos.sh \
     scripts/install-windows.ps1 \
     scripts/install-linux.sh \
+    packaging/windows/EV.iss \
     docs/legal/COPYRIGHT docs/legal/AUTHORS.md docs/legal/CITATION.cff; do
     if [ ! -f "$req" ]; then
         echo "FAIL: Missing required 3-OS release asset: $req"
@@ -51,9 +52,9 @@ done
 echo "PARITY_OK"
 
 echo "==> [7/8] Direct download link, TLS 1.2 & SHA-256 installer check"
-grep -q "releases/latest/download/EV-windows-x64.zip" docs/index.html || { echo "FAIL: docs/index.html missing direct Windows download link"; exit 1; }
+grep -q "releases/latest/download/EV-Setup-x64.exe" docs/index.html || { echo "FAIL: docs/index.html missing direct Windows 1-click installer link"; exit 1; }
 grep -q "releases/latest/download/EV-macos-arm64.dmg" docs/index.html || { echo "FAIL: docs/index.html missing direct macOS download link"; exit 1; }
-grep -q "releases/latest/download/EV-linux-x86_64.tar.gz" docs/index.html || { echo "FAIL: docs/index.html missing direct Linux download link"; exit 1; }
+grep -q "releases/latest/download/EV-linux-x86_64.deb" docs/index.html || { echo "FAIL: docs/index.html missing direct Linux .deb download link"; exit 1; }
 grep -q "Tls12" scripts/install-windows.ps1 || { echo "FAIL: install-windows.ps1 missing TLS 1.2 enforcement"; exit 1; }
 grep -q "SHA256SUMS.txt" scripts/install-macos.sh || { echo "FAIL: install-macos.sh missing SHA-256 check"; exit 1; }
 grep -q "SHA256SUMS.txt" scripts/install-windows.ps1 || { echo "FAIL: install-windows.ps1 missing SHA-256 check"; exit 1; }

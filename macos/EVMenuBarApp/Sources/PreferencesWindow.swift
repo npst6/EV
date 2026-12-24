@@ -515,7 +515,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         header.translatesAutoresizingMaskIntoConstraints = false
         detail.addSubview(header)
 
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.13"
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.14"
         let footerLbl = NSTextField(labelWithString: "EV v\(ver) · 100% Offline · 197.394 từ")
         footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         footerLbl.textColor = .tertiaryLabelColor

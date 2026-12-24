@@ -23,8 +23,8 @@
   <meta name="twitter:title" content="EV — Bộ gõ Tiếng Việt viết bằng Rust" />
   <meta name="twitter:description" content="Siêu nhẹ ~1 MB, 100% offline, Telex/VNI/VIQR, Smart Restore 197.394 từ cho macOS, Windows & Linux." />
   <meta name="twitter:image" content="https://npst6.github.io/EV/favicon.png" />
-  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0a0a0c" media="(prefers-color-scheme: dark)" />
   <link rel="icon" type="image/png" href="favicon.png" />
   <script type="application/ld+json">
   {
@@ -34,122 +34,105 @@
     "alternateName": ["EV IME", "EV Vietnamese Input Method"],
     "url": "https://npst6.github.io/EV/",
     "downloadUrl": "https://github.com/npst6/EV/releases/latest",
-    "softwareVersion": "0.9.13",
+    "softwareVersion": "0.9.14",
     "operatingSystem": "macOS, Windows, Linux, Android, iOS",
     "applicationCategory": "UtilitiesApplication",
     "inLanguage": ["vi", "en"],
     "isAccessibleForFree": true,
     "license": "https://github.com/npst6/EV/blob/main/LICENSE-MIT",
     "description": "Bộ gõ Tiếng Việt đa nền tảng viết bằng Rust: siêu nhẹ ~1 MB, 100% offline, Telex/VNI/VIQR, Smart Restore 197.394 từ và tự động chống đá nhau Remote Desktop.",
-    "author": {
-      "@type": "Person",
-      "name": "Nguyen Phuc Son Tung"
-    },
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "VND"
-    }
+    "author": { "@type": "Person", "name": "Nguyen Phuc Son Tung" },
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "VND" }
   }
   </script>
   <style>
     :root {
-      --bg: #f5f5f7;
-      --bg-glow-1: rgba(0, 113, 227, 0.10);
-      --bg-glow-2: rgba(52, 199, 89, 0.06);
-      --surface: rgba(255, 255, 255, 0.78);
-      --surface-strong: rgba(255, 255, 255, 0.92);
+      --bg: #fbfbfd;
+      --bg-alt: #f2f2f5;
+      --glow: rgba(0, 113, 227, 0.08);
+      --surface: rgba(255, 255, 255, 0.86);
       --surface-solid: #ffffff;
-      --inset: rgba(0, 0, 0, 0.04);
+      --inset: rgba(0, 0, 0, 0.045);
       --text: #1d1d1f;
-      --text-2: #515154;
+      --text-2: #424245;
       --text-3: #6e6e73;
-      --hairline: rgba(0, 0, 0, 0.08);
-      --hairline-strong: rgba(0, 0, 0, 0.14);
-      --specular: rgba(255, 255, 255, 0.88);
+      --line: rgba(0, 0, 0, 0.08);
+      --line-strong: rgba(0, 0, 0, 0.14);
       --accent: #0071e3;
       --accent-hover: #0077ed;
       --accent-soft: rgba(0, 113, 227, 0.10);
       --ok: #15803d;
-      --ok-soft: rgba(22, 163, 74, 0.12);
-      --nav-bg: rgba(245, 245, 247, 0.76);
-      --shadow-card: 0 2px 16px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.03);
-      --shadow-win: 0 28px 80px rgba(0, 0, 0, 0.10), 0 4px 16px rgba(0, 0, 0, 0.04);
-      --r-xl: 24px;
-      --r-lg: 16px;
-      --r-md: 12px;
-      --r-sm: 9px;
+      --ok-soft: rgba(22, 163, 74, 0.11);
+      --nav: rgba(251, 251, 253, 0.82);
+      --shadow: 0 2px 14px rgba(0, 0, 0, 0.04);
+      --shadow-win: 0 24px 64px rgba(0, 0, 0, 0.08), 0 2px 8px rgba(0, 0, 0, 0.04);
     }
     html[data-theme="dark"] {
-      --bg: #09090b;
-      --bg-glow-1: rgba(41, 151, 255, 0.13);
-      --bg-glow-2: rgba(48, 209, 88, 0.07);
-      --surface: rgba(28, 28, 32, 0.72);
-      --surface-strong: rgba(34, 34, 38, 0.88);
-      --surface-solid: #161618;
+      --bg: #0a0a0c;
+      --bg-alt: #141417;
+      --glow: rgba(41, 151, 255, 0.12);
+      --surface: rgba(26, 26, 30, 0.82);
+      --surface-solid: #161619;
       --inset: rgba(255, 255, 255, 0.06);
       --text: #f5f5f7;
-      --text-2: #c7c7cc;
+      --text-2: #d1d1d6;
       --text-3: #98989d;
-      --hairline: rgba(255, 255, 255, 0.10);
-      --hairline-strong: rgba(255, 255, 255, 0.18);
-      --specular: rgba(255, 255, 255, 0.14);
+      --line: rgba(255, 255, 255, 0.10);
+      --line-strong: rgba(255, 255, 255, 0.18);
       --accent: #2997ff;
       --accent-hover: #47a6ff;
       --accent-soft: rgba(41, 151, 255, 0.16);
       --ok: #30d158;
       --ok-soft: rgba(48, 209, 88, 0.15);
-      --nav-bg: rgba(9, 9, 11, 0.76);
-      --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.36);
-      --shadow-win: 0 32px 96px rgba(0, 0, 0, 0.65);
+      --nav: rgba(10, 10, 12, 0.82);
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.32);
+      --shadow-win: 0 28px 80px rgba(0, 0, 0, 0.60);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
-      *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+      *, *::before, *::after { transition-duration: 0.01ms !important; }
     }
     :focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
     body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 75% 45% at 50% -8%, var(--bg-glow-1), transparent 70%),
-        radial-gradient(ellipse 50% 35% at 85% 22%, var(--bg-glow-2), transparent 70%);
+      background-image: radial-gradient(ellipse 70% 38% at 50% -6%, var(--glow), transparent 70%);
       background-repeat: no-repeat;
       color: var(--text);
-      line-height: 1.52;
+      line-height: 1.55;
       -webkit-font-smoothing: antialiased;
       text-rendering: optimizeLegibility;
-      min-height: 100vh;
+      overflow-x: hidden;
     }
 
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
+    h1, h2, h3 { text-wrap: balance; }
+    p { text-wrap: pretty; }
     code {
       font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
       font-size: 0.88em;
       background: var(--inset);
-      border: 1px solid var(--hairline);
-      padding: 1.5px 6px;
+      padding: 2px 6px;
       border-radius: 6px;
-      color: var(--text);
     }
 
-    .container { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+    .wrap { max-width: 1000px; margin: 0 auto; padding: 0 24px; }
 
-    /* Frosted Glass Navigation Bar */
+    /* Clean Sticky Header — ZERO wrapping */
     header {
       position: sticky;
       top: 0;
       z-index: 100;
-      height: 56px;
-      background: var(--nav-bg);
-      backdrop-filter: saturate(180%) blur(24px);
-      -webkit-backdrop-filter: saturate(180%) blur(24px);
-      border-bottom: 1px solid var(--hairline);
+      height: 54px;
+      background: var(--nav);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--line);
     }
     .nav {
       height: 100%;
@@ -161,206 +144,199 @@
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       color: var(--text);
       font-weight: 700;
-      font-size: 16.5px;
-      letter-spacing: -0.025em;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand:hover { text-decoration: none; }
-    .brand img { width: 28px; height: 28px; border-radius: 7px; }
-    .nav-right {
-      display: flex;
-      align-items: center;
-      gap: 20px;
-      font-size: 13px;
-    }
+    .brand img { width: 26px; height: 26px; border-radius: 6px; }
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: 24px;
+      font-size: 13.5px;
     }
     .nav-links a {
       color: var(--text-3);
       font-weight: 500;
+      white-space: nowrap;
       transition: color 0.15s ease;
     }
     .nav-links a:hover { color: var(--text); text-decoration: none; }
-    .nav-controls {
+    .nav-actions {
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-shrink: 0;
     }
-    .icon-pill {
+    .pill-btn {
       height: 30px;
       padding: 0 11px;
       border-radius: 999px;
-      border: 1px solid var(--hairline-strong);
-      background: var(--surface);
+      border: 1px solid var(--line-strong);
+      background: var(--surface-solid);
       color: var(--text);
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      transition: background 0.15s ease, border-color 0.15s ease;
     }
-    .icon-pill:hover { background: var(--surface-strong); }
-    .nav-cta {
+    .pill-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .nav-dl {
       height: 30px;
       padding: 0 14px;
       border-radius: 999px;
       background: var(--accent);
-      color: #ffffff !important;
+      color: #fff !important;
       font-size: 12.5px;
       font-weight: 600;
+      white-space: nowrap;
       display: inline-flex;
       align-items: center;
-      transition: background 0.15s ease;
     }
-    .nav-cta:hover { background: var(--accent-hover); text-decoration: none; }
+    .nav-dl:hover { background: var(--accent-hover); text-decoration: none; }
 
     /* Hero */
     .hero {
       text-align: center;
-      padding: 68px 0 36px;
-    }
-    .hero-icon-wrap {
-      display: inline-flex;
-      padding: 10px;
-      border-radius: 26px;
-      background: var(--surface);
-      border: 1px solid var(--hairline);
-      box-shadow: inset 0 1px 0 var(--specular), var(--shadow-card);
-      margin-bottom: 22px;
+      padding: 64px 0 28px;
     }
     .hero-icon {
-      width: 68px;
-      height: 68px;
-      border-radius: 16px;
-      display: block;
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
     }
-    .eyebrow {
+    .badge {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 14px;
+      padding: 5px 14px;
       border-radius: 999px;
-      background: var(--surface);
-      border: 1px solid var(--hairline);
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
       font-size: 12.5px;
       font-weight: 600;
       color: var(--text-2);
-      letter-spacing: -0.01em;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
+      white-space: nowrap;
     }
     .dot {
       width: 7px;
       height: 7px;
       border-radius: 50%;
       background: var(--ok);
-      box-shadow: 0 0 0 3px var(--ok-soft);
+      flex-shrink: 0;
     }
     h1 {
-      font-size: clamp(38px, 6vw, 64px);
+      font-size: clamp(36px, 5.4vw, 60px);
       font-weight: 700;
-      letter-spacing: -0.04em;
-      line-height: 1.06;
-      margin-bottom: 18px;
+      letter-spacing: -0.036em;
+      line-height: 1.08;
+      margin-bottom: 16px;
     }
     .hero-sub {
-      max-width: 620px;
+      max-width: 580px;
       margin: 0 auto 28px;
-      font-size: clamp(16.5px, 2vw, 19.5px);
+      font-size: 18px;
       color: var(--text-3);
-      letter-spacing: -0.015em;
       line-height: 1.5;
     }
     .cta-row {
       display: flex;
       gap: 12px;
       justify-content: center;
+      align-items: center;
       flex-wrap: wrap;
-      margin-bottom: 48px;
+      margin-bottom: 12px;
     }
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      height: 44px;
-      padding: 0 24px;
+      height: 46px;
+      padding: 0 26px;
       border-radius: 999px;
-      font-size: 14.5px;
+      font-size: 15px;
       font-weight: 600;
-      letter-spacing: -0.01em;
-      transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      white-space: nowrap;
       cursor: pointer;
       border: 1px solid transparent;
+      transition: transform 0.15s ease, background 0.15s ease;
     }
     .btn:hover { text-decoration: none; transform: translateY(-1px); }
     .btn-primary {
       background: var(--accent);
       color: #ffffff;
-      box-shadow: 0 6px 20px rgba(0, 113, 227, 0.28);
+      box-shadow: 0 6px 20px rgba(0, 113, 227, 0.25);
     }
     .btn-primary:hover { background: var(--accent-hover); }
-    .btn-glass {
-      background: var(--surface);
+    .btn-secondary {
+      background: var(--surface-solid);
       color: var(--text);
-      border-color: var(--hairline-strong);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
+      border-color: var(--line-strong);
     }
-    .btn-glass:hover { background: var(--surface-strong); }
+    .btn-secondary:hover { border-color: var(--accent); color: var(--accent); }
+    .hero-meta {
+      font-size: 13px;
+      color: var(--text-3);
+      margin-bottom: 44px;
+    }
 
-    /* Interactive Tahoe Glass Playground Window */
-    .mac-window {
-      max-width: 820px;
+    /* Live Playground Window */
+    .window {
+      max-width: 780px;
       margin: 0 auto;
-      background: var(--surface-strong);
-      backdrop-filter: saturate(180%) blur(28px);
-      -webkit-backdrop-filter: saturate(180%) blur(28px);
-      border: 1px solid var(--hairline-strong);
-      border-radius: var(--r-xl);
-      box-shadow: inset 0 1px 0 var(--specular), var(--shadow-win);
+      background: var(--surface-solid);
+      border: 1px solid var(--line-strong);
+      border-radius: 20px;
+      box-shadow: var(--shadow-win);
       overflow: hidden;
       text-align: left;
     }
-    .mac-titlebar {
-      height: 46px;
-      padding: 0 18px;
-      border-bottom: 1px solid var(--hairline);
+    .win-bar {
+      min-height: 44px;
+      padding: 8px 16px;
+      background: var(--bg-alt);
+      border-bottom: 1px solid var(--line);
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
     }
-    .traffic-lights { display: flex; gap: 7px; }
+    .lights { display: flex; gap: 7px; flex-shrink: 0; }
     .tl { width: 11px; height: 11px; border-radius: 50%; }
     .tl-r { background: #ff5f57; }
     .tl-y { background: #febc2e; }
     .tl-g { background: #28c840; }
-    .mac-title {
-      font-size: 12.5px;
+    .win-title {
+      font-size: 13px;
       font-weight: 600;
-      color: var(--text-3);
-      letter-spacing: -0.01em;
+      color: var(--text-2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .status-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
+    .wasm-pill {
       font-size: 11.5px;
       font-weight: 600;
       color: var(--ok);
       background: var(--ok-soft);
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    .playground-body { padding: 18px 20px 20px; }
-    .controls-row {
+    .win-body { padding: 18px 20px 20px; }
+    .toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -368,78 +344,77 @@
       gap: 10px;
       margin-bottom: 14px;
     }
-    .segmented {
+    .seg {
       display: inline-flex;
       background: var(--inset);
       padding: 3px;
       border-radius: 10px;
-      border: 1px solid var(--hairline);
     }
     .seg-btn {
       border: 0;
       background: transparent;
       color: var(--text-3);
-      padding: 5px 12px;
+      padding: 6px 12px;
       border-radius: 7px;
       font-size: 12.5px;
       font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease;
     }
     .seg-btn.active {
       background: var(--surface-solid);
       color: var(--text);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
     }
     .clear-btn {
-      border: 1px solid var(--hairline);
+      border: 1px solid var(--line-strong);
       background: transparent;
-      color: var(--text-3);
-      padding: 5px 11px;
+      color: var(--text-2);
+      padding: 5px 12px;
       border-radius: 8px;
-      font-size: 12px;
+      font-size: 12.5px;
       font-weight: 600;
+      white-space: nowrap;
       cursor: pointer;
     }
-    .clear-btn:hover { color: var(--text); background: var(--inset); }
+    .clear-btn:hover { background: var(--inset); }
     .demo-input {
       width: 100%;
-      min-height: 104px;
-      padding: 16px 18px;
-      font-size: 18px;
+      min-height: 96px;
+      padding: 15px 16px;
+      font-size: 17.5px;
       font-family: inherit;
       line-height: 1.5;
-      border-radius: var(--r-lg);
-      border: 1px solid var(--hairline-strong);
-      background: var(--surface-solid);
+      border-radius: 14px;
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
       color: var(--text);
       outline: none;
       resize: none;
-      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .demo-input:focus {
       border-color: var(--accent);
-      box-shadow: 0 0 0 4px var(--accent-soft);
+      box-shadow: 0 0 0 3px var(--accent-soft);
     }
-    .demo-hints {
+    .chips {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      margin-top: 12px;
       align-items: center;
-      font-size: 12px;
+      margin-top: 12px;
+      font-size: 12.5px;
       color: var(--text-3);
     }
     .chip-btn {
       background: var(--inset);
-      border: 1px solid var(--hairline);
-      padding: 4px 10px;
+      border: 1px solid var(--line);
+      padding: 5px 11px;
       border-radius: 999px;
       font-family: ui-monospace, "SF Mono", monospace;
       font-size: 12px;
       color: var(--text-2);
+      white-space: nowrap;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     .chip-btn:hover {
       background: var(--accent-soft);
@@ -448,13 +423,13 @@
     }
 
     /* Sections */
-    section { padding: 84px 0 0; }
+    section { padding: 80px 0 0; }
     .sec-head {
       text-align: center;
-      max-width: 640px;
-      margin: 0 auto 40px;
+      max-width: 600px;
+      margin: 0 auto 36px;
     }
-    .sec-eyebrow {
+    .eyebrow {
       font-size: 12px;
       font-weight: 700;
       color: var(--accent);
@@ -463,394 +438,353 @@
       margin-bottom: 8px;
     }
     h2 {
-      font-size: clamp(28px, 4vw, 42px);
+      font-size: clamp(26px, 3.6vw, 38px);
       font-weight: 700;
-      letter-spacing: -0.035em;
-      line-height: 1.1;
-      margin-bottom: 12px;
+      letter-spacing: -0.032em;
+      line-height: 1.15;
+      margin-bottom: 10px;
     }
-    .sec-sub { font-size: 16.5px; color: var(--text-3); }
+    .sec-sub { font-size: 16px; color: var(--text-3); }
 
-    /* Glass Bento Grid */
-    .bento {
+    /* Download 3-OS Cards */
+    .dl-grid {
       display: grid;
-      grid-template-columns: repeat(12, 1fr);
+      grid-template-columns: repeat(3, 1fr);
       gap: 16px;
     }
-    .glass-card {
-      background: var(--surface);
-      backdrop-filter: saturate(180%) blur(24px);
-      -webkit-backdrop-filter: saturate(180%) blur(24px);
-      border: 1px solid var(--hairline);
-      box-shadow: inset 0 1px 0 var(--specular), var(--shadow-card);
-      border-radius: var(--r-xl);
-      padding: 28px;
+    .dl-card {
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 24px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 18px;
-      transition: transform 0.2s ease, border-color 0.2s ease;
+      gap: 16px;
+      box-shadow: var(--shadow);
     }
-    .glass-card:hover {
-      transform: translateY(-2px);
-      border-color: var(--hairline-strong);
+    .dl-card.featured {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent), var(--shadow);
     }
-    .span-7 { grid-column: span 7; }
-    .span-5 { grid-column: span 5; }
-    .span-4 { grid-column: span 4; }
-    .span-6 { grid-column: span 6; }
-    .metric {
-      font-size: clamp(32px, 3.6vw, 46px);
+    .dl-os {
+      font-size: 20px;
       font-weight: 700;
-      letter-spacing: -0.04em;
-      line-height: 1;
+      letter-spacing: -0.02em;
+      margin-bottom: 4px;
+    }
+    .dl-desc {
+      font-size: 13.5px;
+      color: var(--text-3);
+      line-height: 1.5;
+    }
+    .dl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff !important;
+      font-size: 13.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      width: 100%;
+    }
+    .dl-btn:hover { background: var(--accent-hover); text-decoration: none; }
+    .dl-alt {
+      font-size: 12px;
+      color: var(--text-3);
+      text-align: center;
+    }
+
+    /* CLI Accordion */
+    .cli-box {
+      max-width: 780px;
+      margin: 20px auto 0;
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px 18px;
+    }
+    .cli-box summary {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--text-2);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cli-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--bg-alt);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 10px;
+    }
+    .cli-row code {
+      background: transparent;
+      padding: 0;
+      font-size: 12.5px;
+      overflow-x: auto;
+      white-space: nowrap;
+    }
+    .copy-mini {
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    /* Clean 2-Column Feature Grid (Never cramped!) */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface-solid);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 26px;
+      box-shadow: var(--shadow);
+    }
+    .metric {
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.035em;
+      color: var(--accent);
+      margin-bottom: 10px;
       font-variant-numeric: tabular-nums;
     }
-    .metric.accent { color: var(--accent); }
     .metric.ok { color: var(--ok); }
-    .glass-card h3 {
-      font-size: 18.5px;
+    .card h3 {
+      font-size: 18px;
       font-weight: 600;
       letter-spacing: -0.02em;
       margin-bottom: 6px;
     }
-    .glass-card p {
-      font-size: 14px;
+    .card p {
+      font-size: 14.5px;
       color: var(--text-2);
-      line-height: 1.56;
-    }
-
-    /* Install Box */
-    .install-box {
-      max-width: 780px;
-      margin: 0 auto;
-      background: var(--surface-strong);
-      backdrop-filter: saturate(180%) blur(24px);
-      -webkit-backdrop-filter: saturate(180%) blur(24px);
-      border: 1px solid var(--hairline-strong);
-      box-shadow: inset 0 1px 0 var(--specular), var(--shadow-card);
-      border-radius: var(--r-xl);
-      padding: 24px 26px;
-    }
-    .install-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .os-tabs {
-      display: inline-flex;
-      background: var(--inset);
-      padding: 4px;
-      border-radius: 12px;
-      border: 1px solid var(--hairline);
-    }
-    .os-tab {
-      border: 0;
-      background: transparent;
-      color: var(--text-3);
-      padding: 7px 18px;
-      border-radius: 9px;
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .os-tab.active {
-      background: var(--surface-solid);
-      color: var(--text);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-    }
-    .sha-badge {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--ok);
-      background: var(--ok-soft);
-      padding: 4px 10px;
-      border-radius: 999px;
-    }
-    .cmd-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      background: var(--surface-solid);
-      border: 1px solid var(--hairline-strong);
-      border-radius: var(--r-lg);
-      padding: 13px 15px;
-      margin-bottom: 14px;
-    }
-    .cmd-text {
-      font-family: ui-monospace, "SF Mono", Menlo, monospace;
-      font-size: 13px;
-      background: transparent;
-      border: 0;
-      padding: 0;
-      overflow-x: auto;
-      white-space: nowrap;
-      color: var(--text);
-    }
-    .copy-btn {
-      flex-shrink: 0;
-      border: 0;
-      background: var(--accent);
-      color: #ffffff;
-      padding: 7px 14px;
-      border-radius: 999px;
-      font-size: 12.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease;
-    }
-    .copy-btn:hover { background: var(--accent-hover); }
-    .install-note { font-size: 13.5px; color: var(--text-2); }
-
-    /* Shield Matrix */
-    .shield-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
-    }
-    .shield-item {
-      background: var(--surface);
-      border: 1px solid var(--hairline);
-      box-shadow: inset 0 1px 0 var(--specular), var(--shadow-card);
-      border-radius: var(--r-lg);
-      padding: 20px 22px;
-    }
-    .shield-item h3 {
-      font-size: 15.5px;
-      font-weight: 600;
-      letter-spacing: -0.015em;
-      margin-bottom: 6px;
-    }
-    .shield-item p {
-      font-size: 13.5px;
-      color: var(--text-2);
-      line-height: 1.55;
+      line-height: 1.58;
     }
 
     /* Footer */
     footer {
-      margin-top: 96px;
-      padding: 28px 0 44px;
-      border-top: 1px solid var(--hairline);
-      font-size: 12.5px;
+      margin-top: 84px;
+      padding: 28px 0 40px;
+      border-top: 1px solid var(--line);
+      font-size: 13px;
       color: var(--text-3);
     }
-    .footer-inner {
+    .foot {
       display: flex;
       justify-content: space-between;
       align-items: center;
       flex-wrap: wrap;
       gap: 12px;
     }
-    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
-    .footer-links a { color: var(--text-3); }
-    .footer-links a:hover { color: var(--text); }
+    .foot-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .foot-links a { color: var(--text-3); white-space: nowrap; }
+    .foot-links a:hover { color: var(--text); }
 
     @media (max-width: 820px) {
-      .span-7, .span-5, .span-4, .span-6 { grid-column: span 12; }
-      .shield-grid { grid-template-columns: 1fr; }
+      .dl-grid, .grid-2 { grid-template-columns: 1fr; }
       .nav-links { display: none; }
-      .hero { padding: 48px 0 28px; }
-      .glass-card { padding: 22px; }
+      .hero { padding: 44px 0 24px; }
+      .badge { font-size: 11.5px; padding: 5px 12px; }
+      .hero-sub { font-size: 16px; }
     }
   </style>
 </head>
 <body>
   <header>
-    <div class="container nav">
+    <div class="wrap nav">
       <a class="brand" href="#">
         <img src="favicon.png" alt="EV Logo" />
         <span>EV</span>
       </a>
-      <div class="nav-right">
-        <nav class="nav-links" aria-label="Main">
-          <a href="#try" data-i18n="nav_try">Gõ thử</a>
-          <a href="#features" data-i18n="nav_feat">Tính năng</a>
-          <a href="#install" data-i18n="nav_inst">Cài đặt</a>
-          <a href="#shields" data-i18n="nav_sec">Bảo mật</a>
-          <a href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer">GitHub</a>
-        </nav>
-        <div class="nav-controls">
-          <button id="theme-toggle" class="icon-pill" type="button" aria-label="Đổi giao diện Sáng/Tối">☾</button>
-          <button id="lang-toggle" class="icon-pill" type="button">EN</button>
-          <a class="nav-cta" href="#install" data-i18n="nav_dl">Tải miễn phí</a>
-        </div>
+      <nav class="nav-links" aria-label="Main">
+        <a href="#try" data-i18n="nav_try">Gõ thử</a>
+        <a href="#download" data-i18n="nav_dl_nav">Tải về</a>
+        <a href="#features" data-i18n="nav_feat">Tính năng</a>
+        <a href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="theme-toggle" class="pill-btn" type="button" aria-label="Đổi Sáng/Tối">☾</button>
+        <button id="lang-toggle" class="pill-btn" type="button">EN</button>
+        <a class="nav-dl" id="nav-dl-btn" href="#download" data-i18n="nav_cta">Tải miễn phí</a>
       </div>
     </div>
   </header>
 
-  <main class="container">
+  <main class="wrap">
     <section class="hero">
-      <div class="hero-icon-wrap">
-        <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
-      </div>
+      <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div>
-        <div class="eyebrow"><span class="dot"></span><span>EV v0.9.13 · 100% Rust · 197.394 từ Offline · 0 Telemetry</span></div>
+        <span class="badge"><span class="dot"></span><span>EV v0.9.14 · Rust · 100% Offline</span></span>
       </div>
-      <h1 id="hero-title">Gõ tiếng Việt.<br />Mượt như bản năng.</h1>
+      <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
-        Bộ gõ tiếng Việt viết mới hoàn toàn bằng Rust — chống đá nhau 2 bộ gõ trên cả 4 nền tảng,
-        tự giữ nguyên tiếng Anh &amp; code, siêu nhẹ và 100% offline.
+        Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh &amp; code, hoàn toàn không gửi dữ liệu ra ngoài.
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" id="hero-dl-btn" href="https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg" rel="noopener noreferrer">Tải EV cho macOS</a>
-        <a class="btn btn-glass" href="#install" data-i18n="cta_other_os">Hệ điều hành khác &amp; cài 1 lệnh</a>
+        <a class="btn btn-secondary" href="#try" data-i18n="cta_try">Gõ thử trực tiếp</a>
       </div>
+      <div class="hero-meta" id="hero-meta">macOS Universal (.dmg) · ~1 MB · Miễn phí · Xác thực SHA-256</div>
 
-      <div class="mac-window" id="try">
-        <div class="mac-titlebar">
-          <div class="traffic-lights" aria-hidden="true">
+      <div class="window" id="try">
+        <div class="win-bar">
+          <div class="lights" aria-hidden="true">
             <span class="tl tl-r"></span>
             <span class="tl tl-y"></span>
             <span class="tl tl-g"></span>
           </div>
-          <div class="mac-title" data-i18n="demo_title">Gõ thử trực tiếp bằng lõi Rust WebAssembly</div>
-          <div class="status-pill"><span id="wasm-status">Đang nạp lõi…</span></div>
+          <div class="win-title" data-i18n="demo_title">Gõ thử trực tiếp (Rust WebAssembly)</div>
+          <div class="wasm-pill" id="wasm-status">Đang nạp…</div>
         </div>
-        <div class="playground-body">
-          <div class="controls-row">
-            <div class="segmented" id="method-seg" role="tablist">
-              <button class="seg-btn active" data-method="0" type="button" data-i18n="m_telex">Telex mở rộng</button>
+        <div class="win-body">
+          <div class="toolbar">
+            <div class="seg" id="method-seg" role="tablist">
+              <button class="seg-btn active" data-method="0" type="button">Telex</button>
               <button class="seg-btn" data-method="1" type="button">VNI</button>
               <button class="seg-btn" data-method="2" type="button">VIQR</button>
             </div>
-            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-              <div class="segmented" id="tone-seg" role="tablist">
-                <button class="seg-btn active" data-tone="1" type="button" data-i18n="t_new">Dấu mới (hoà)</button>
-                <button class="seg-btn" data-tone="0" type="button" data-i18n="t_old">Dấu cũ (hòa)</button>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <div class="seg" id="tone-seg" role="tablist">
+                <button class="seg-btn active" data-tone="1" type="button" data-i18n="t_new">Dấu mới</button>
+                <button class="seg-btn" data-tone="0" type="button" data-i18n="t_old">Dấu cũ</button>
               </div>
               <button class="clear-btn" id="clear-demo" type="button" data-i18n="btn_clear">Xóa</button>
             </div>
           </div>
           <textarea id="demo-input" class="demo-input" autocomplete="off" autocapitalize="off" spellcheck="false"
-            placeholder="Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState, --release..."></textarea>
-          <div class="demo-hints">
-            <span data-i18n="try_hint">Bấm để thử:</span>
+            placeholder="Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uwu, useState..."></textarea>
+          <div class="chips">
+            <span data-i18n="try_hint">Bấm thử:</span>
             <button class="chip-btn" type="button" data-sample="hoawjc ">hoawjc → hoặc</button>
             <button class="chip-btn" type="button" data-sample="dduwocj ">dduwocj → được</button>
             <button class="chip-btn" type="button" data-sample="nguyeenx ">nguyeenx → nguyễn</button>
             <button class="chip-btn" type="button" data-sample="uwu ">uwu → ưu</button>
-            <button class="chip-btn" type="button" data-sample="useState ">useState → useState</button>
+            <button class="chip-btn" type="button" data-sample="useState ">useState</button>
           </div>
         </div>
       </div>
+    </section>
+
+    <section id="download">
+      <div class="sec-head">
+        <div class="eyebrow" data-i18n="dl_eye">Tải 1 chạm · Đủ 3 hệ điều hành</div>
+        <h2 data-i18n="dl_h2">Bấm đúp là cài xong.</h2>
+        <p class="sec-sub" data-i18n="dl_sub">Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.</p>
+      </div>
+
+      <div class="dl-grid">
+        <div class="dl-card" id="card-macos">
+          <div>
+            <div class="dl-os">macOS</div>
+            <p class="dl-desc" data-i18n="d_mac">Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.</p>
+          </div>
+          <div>
+            <a class="dl-btn" href="https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg" rel="noopener noreferrer" data-i18n="b_mac">Tải EV-macos.dmg</a>
+          </div>
+        </div>
+
+        <div class="dl-card" id="card-windows">
+          <div>
+            <div class="dl-os">Windows</div>
+            <p class="dl-desc" data-i18n="d_win">Bộ cài 1 chạm cho Windows 10/11 (x64). Tự tạo icon, tự khởi động cùng máy và chạy khay hệ thống.</p>
+          </div>
+          <div>
+            <a class="dl-btn" href="https://github.com/npst6/EV/releases/latest/download/EV-Setup-x64.exe" rel="noopener noreferrer" data-i18n="b_win">Tải EV-Setup-x64.exe</a>
+          </div>
+        </div>
+
+        <div class="dl-card" id="card-linux">
+          <div>
+            <div class="dl-os">Linux</div>
+            <p class="dl-desc" data-i18n="d_lin">Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 &amp; Wayland), hỗ trợ đầy đủ 4 tab cài đặt.</p>
+          </div>
+          <div>
+            <a class="dl-btn" href="https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.deb" rel="noopener noreferrer" data-i18n="b_lin">Tải EV-linux.deb</a>
+          </div>
+        </div>
+      </div>
+
+      <details class="cli-box">
+        <summary data-i18n="cli_sum">Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾</summary>
+        <div class="cli-row">
+          <code>curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash</code>
+          <button class="copy-mini" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash">macOS</button>
+        </div>
+        <div class="cli-row">
+          <code>irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex</code>
+          <button class="copy-mini" type="button" data-copy="irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex">Windows</button>
+        </div>
+        <div class="cli-row">
+          <code>curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash</code>
+          <button class="copy-mini" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash">Linux</button>
+        </div>
+      </details>
     </section>
 
     <section id="features">
       <div class="sec-head">
-        <div class="sec-eyebrow" data-i18n="f_eye">Tinh hoa kỹ thuật</div>
-        <h2 data-i18n="f_h2">Nhanh, chuẩn xác và không lỗi vặt.</h2>
-        <p class="sec-sub" data-i18n="f_sub">Mọi tình huống khó của tiếng Việt và hệ điều hành đều được khóa chặt bằng kiểm thử tự động trên 3 OS.</p>
+        <div class="eyebrow" data-i18n="f_eye">Tính năng &amp; Bảo mật</div>
+        <h2 data-i18n="f_h2">Thiết kế để không còn lỗi vặt.</h2>
       </div>
 
-      <div class="bento">
-        <div class="glass-card span-7">
-          <div class="metric accent">&lt; 50 µs</div>
-          <div>
-            <h3 data-i18n="c1_h">Độ trễ lõi p99 siêu thấp &amp; thích ứng phần cứng</h3>
-            <p data-i18n="c1_p">Lõi Rust biên dịch với <code>#![forbid(unsafe_code)]</code>, 0 cấp phát bộ nhớ trên hot path, tự điều chỉnh theo Apple Silicon / Intel / Low Power Mode và chạy Universal Binary cho cả Mac M-series lẫn Intel.</p>
-          </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="metric">&lt; 50 µs</div>
+          <h3 data-i18n="c1_h">Siêu nhẹ, siêu mượt trên mọi cấu hình</h3>
+          <p data-i18n="c1_p">Viết 100% bằng Rust không unsafe ở lõi, tự thích ứng Apple Silicon / Intel / Low Power Mode, chống giật phím giữ trong game (WASD) và trần 50ms chống treo.</p>
         </div>
 
-        <div class="glass-card span-5">
-          <div class="metric ok">100%</div>
-          <div>
-            <h3 data-i18n="c2_h">Offline, SHA-256 &amp; 0 Telemetry</h3>
-            <p data-i18n="c2_p">Không thư viện mạng, không gửi dữ liệu ra ngoài. Mọi bộ cài ép TLS 1.2+ và xác thực SHA-256 trước khi giải nén.</p>
-          </div>
+        <div class="card">
+          <div class="metric ok">100% Offline</div>
+          <h3 data-i18n="c2_h">Riêng tư tuyệt đối, 0 Telemetry</h3>
+          <p data-i18n="c2_p">Không thư viện mạng, tự động PassThrough tại ô mật khẩu trên cả macOS, Windows, Linux &amp; Mobile, sao lưu nguyên tử <code>config.json.bak</code> quyền <code>0600</code>.</p>
         </div>
 
-        <div class="glass-card span-4">
+        <div class="card">
           <div class="metric">197.394</div>
-          <div>
-            <h3 data-i18n="c3_h">Từ điển O(1) nén trong 251 KB</h3>
-            <p data-i18n="c3_p">Bảo vệ 20.760 âm tiết Tiếng Việt &amp; 176.634 từ Tiếng Anh/code bằng Bloom Filter — giữ nguyên URL, CLI và tên biến.</p>
-          </div>
+          <h3 data-i18n="c3_h">Từ điển Anh–Việt O(1) chỉ 251 KB</h3>
+          <p data-i18n="c3_p">Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết Tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.</p>
         </div>
 
-        <div class="glass-card span-4">
-          <div class="metric accent">4 OS</div>
-          <div>
-            <h3 data-i18n="c4_h">Chống đá nhau Remote Desktop</h3>
-            <p data-i18n="c4_p">Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, RDP, noVNC trên macOS, Windows, Linux &amp; Android để nhường quyền 0ms.</p>
-          </div>
-        </div>
-
-        <div class="glass-card span-4">
-          <div class="metric ok">256 KiB</div>
-          <div>
-            <h3 data-i18n="c5_h">Trần RAM cứng trên di động</h3>
-            <p data-i18n="c5_p">Kiến trúc bộ nhớ giới hạn chặt chống Jetsam OOM trên iOS, <code>RequestsOpenAccess = false</code>, hỗ trợ cả Android &amp; iOS.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section id="install">
-      <div class="sec-head">
-        <div class="sec-eyebrow" data-i18n="i_eye">Cài đặt trong 5 giây</div>
-        <h2 data-i18n="i_h2">Một lệnh duy nhất. Tự xác thực SHA-256.</h2>
-        <p class="sec-sub" data-i18n="i_sub">Tự nhận diện hệ điều hành của bạn — sạch sẽ, nhẹ nhàng và hoàn toàn miễn phí.</p>
-      </div>
-
-      <div class="install-box">
-        <div class="install-top">
-          <div class="os-tabs" role="tablist">
-            <button class="os-tab active" data-os="macos" type="button">macOS</button>
-            <button class="os-tab" data-os="windows" type="button">Windows</button>
-            <button class="os-tab" data-os="linux" type="button">Linux</button>
-          </div>
-          <span class="sha-badge">TLS 1.2+ · SHA-256 Verified</span>
-        </div>
-        <div class="cmd-box">
-          <code class="cmd-text" id="install-cmd">curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash</code>
-          <button class="copy-btn" id="copy-btn" type="button" data-i18n="btn_copy">Sao chép</button>
-        </div>
-        <p class="install-note" id="install-note"></p>
-      </div>
-    </section>
-
-    <section id="shields">
-      <div class="sec-head">
-        <div class="sec-eyebrow" data-i18n="s_eye">Bảo mật &amp; 14 lá chắn thực chiến</div>
-        <h2 data-i18n="s_h2">Chặn đứng lỗi ngay từ kiến trúc.</h2>
-      </div>
-
-      <div class="shield-grid">
-        <div class="shield-item">
-          <h3 data-i18n="s1_h">Chống xóa lan khi lag hoặc đổi cửa sổ</h3>
-          <p data-i18n="s1_p">Đồng bộ 2 chiều <code>focus_epoch + seq</code> kết hợp trần cứng <code>max_backspaces_cap</code> — không bao giờ xóa nhầm sang từ hay dòng trước.</p>
-        </div>
-        <div class="shield-item">
-          <h3 data-i18n="s2_h">Chống treo khi trình duyệt bị đứng</h3>
-          <p data-i18n="s2_p">Mọi lời gọi Accessibility trên macOS giới hạn trần cứng <code>50ms</code> (<code>AXUIElementSetMessagingTimeout</code>), đảm bảo không bao giờ treo bàn phím.</p>
-        </div>
-        <div class="shield-item">
-          <h3 data-i18n="s3_h">An toàn tuyệt đối tại ô mật khẩu</h3>
-          <p data-i18n="s3_p">Tự động <code>PassThrough</code> qua <code>IsSecureEventInputEnabled</code> (macOS), <code>ES_PASSWORD</code> + <code>GetClassNameW</code> (Windows), IBus Purpose (Linux) và Android/iOS.</p>
-        </div>
-        <div class="shield-item">
-          <h3 data-i18n="s4_h">Riêng tư Clipboard &amp; Hồi phục cấu hình</h3>
-          <p data-i18n="s4_p">Đánh dấu <code>TransientType</code> khi chuyển mã Unicode ↔ TCVN3 ↔ VNI, ghi nguyên tử kèm sao lưu xoay vòng <code>config.json.bak</code> quyền <code>0600</code>.</p>
+        <div class="card">
+          <div class="metric ok">4 OS</div>
+          <h3 data-i18n="c4_h">Tự động chống đá nhau Remote Desktop</h3>
+          <p data-i18n="c4_p">Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux &amp; Android để nhường quyền 0ms, không bao giờ kẹt chữ.</p>
         </div>
       </div>
     </section>
   </main>
 
   <footer>
-    <div class="container footer-inner">
+    <div class="wrap foot">
       <div>Copyright © 2026 Nguyen Phuc Son Tung · MIT OR Apache-2.0</div>
-      <div class="footer-links">
+      <div class="foot-links">
         <a href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="https://github.com/npst6/EV/releases" target="_blank" rel="noopener noreferrer">Releases</a>
         <a href="https://github.com/npst6/EV/blob/main/docs/legal/COPYRIGHT" target="_blank" rel="noopener noreferrer">Copyright</a>
         <a href="https://github.com/npst6/EV/blob/main/.github/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
-        <a href="https://github.com/npst6/EV/blob/main/docs/legal/CITATION.cff" target="_blank" rel="noopener noreferrer">Citation</a>
       </div>
     </div>
   </footer>
@@ -858,183 +792,140 @@
   <script>
     "use strict";
 
-    // 1. System-synced Light/Dark Theme Switcher
+    // Theme
     const rootEl = document.documentElement;
     const themeBtn = document.getElementById("theme-toggle");
     const mediaDark = window.matchMedia("(prefers-color-scheme: dark)");
-    function setTheme(mode) {
-      rootEl.setAttribute("data-theme", mode);
-      themeBtn.textContent = mode === "dark" ? "☀" : "☾";
+    function setTheme(m) {
+      rootEl.setAttribute("data-theme", m);
+      themeBtn.textContent = m === "dark" ? "☀" : "☾";
     }
     setTheme(mediaDark.matches ? "dark" : "light");
     mediaDark.addEventListener("change", (e) => setTheme(e.matches ? "dark" : "light"));
-    themeBtn.addEventListener("click", () => {
-      setTheme(rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark");
-    });
+    themeBtn.addEventListener("click", () => setTheme(rootEl.getAttribute("data-theme") === "dark" ? "light" : "dark"));
 
-    // 2. Full Bilingual VI / EN Switcher (Zero innerHTML — 100% textContent safe)
-    const I18N = {
-      vi: {
-        nav_try: "Gõ thử", nav_feat: "Tính năng", nav_inst: "Cài đặt", nav_sec: "Bảo mật", nav_dl: "Tải miễn phí",
-        hero_l1: "Gõ tiếng Việt.", hero_l2: "Mượt như bản năng.",
-        hero_sub: "Bộ gõ tiếng Việt viết mới hoàn toàn bằng Rust — chống đá nhau 2 bộ gõ trên cả 4 nền tảng, tự giữ nguyên tiếng Anh & code, siêu nhẹ và 100% offline.",
-        cta_install: "Cài đặt ngay", cta_other_os: "Hệ điều hành khác & cài 1 lệnh",
-        dl_macos: "Tải EV cho macOS (Universal)", dl_windows: "Tải EV cho Windows (x64)", dl_linux: "Tải EV cho Linux (x86_64)",
-        demo_title: "Gõ thử trực tiếp bằng lõi Rust WebAssembly",
-        m_telex: "Telex mở rộng", t_new: "Dấu mới (hoà)", t_old: "Dấu cũ (hòa)", btn_clear: "Xóa",
-        try_hint: "Bấm để thử:",
-        f_eye: "Tinh hoa kỹ thuật", f_h2: "Nhanh, chuẩn xác và không lỗi vặt.",
-        f_sub: "Mọi tình huống khó của tiếng Việt và hệ điều hành đều được khóa chặt bằng kiểm thử tự động trên 3 OS.",
-        c1_h: "Độ trễ lõi p99 siêu thấp & thích ứng phần cứng",
-        c1_p: "Lõi Rust biên dịch không unsafe, 0 cấp phát bộ nhớ trên hot path, tự điều chỉnh theo Apple Silicon / Intel / Low Power Mode và chạy Universal Binary.",
-        c2_h: "Offline, SHA-256 & 0 Telemetry",
-        c2_p: "Không thư viện mạng, không gửi dữ liệu ra ngoài. Mọi bộ cài ép TLS 1.2+ và xác thực SHA-256 trước khi giải nén.",
-        c3_h: "Từ điển O(1) nén trong 251 KB",
-        c3_p: "Bảo vệ 20.760 âm tiết Tiếng Việt & 176.634 từ Tiếng Anh/code bằng Bloom Filter — giữ nguyên URL, CLI và tên biến.",
-        c4_h: "Chống đá nhau Remote Desktop",
-        c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms.",
-        c5_h: "Trần RAM cứng trên di động",
-        c5_p: "Kiến trúc bộ nhớ giới hạn chặt chống Jetsam OOM trên iOS, không cần Full Access, hỗ trợ cả Android & iOS.",
-        i_eye: "Cài đặt trong 5 giây", i_h2: "Một lệnh duy nhất. Tự xác thực SHA-256.",
-        i_sub: "Tự nhận diện hệ điều hành của bạn — sạch sẽ, nhẹ nhàng và hoàn toàn miễn phí.",
-        btn_copy: "Sao chép", btn_copied: "Đã sao chép ✓",
-        s_eye: "Bảo mật & 14 lá chắn thực chiến", s_h2: "Chặn đứng lỗi ngay từ kiến trúc.",
-        s1_h: "Chống xóa lan khi lag hoặc đổi cửa sổ",
-        s1_p: "Đồng bộ 2 chiều focus_epoch + seq kết hợp trần cứng max_backspaces_cap — không bao giờ xóa nhầm sang từ hay dòng trước.",
-        s2_h: "Chống treo khi trình duyệt bị đứng",
-        s2_p: "Mọi lời gọi Accessibility trên macOS giới hạn trần cứng 50ms (AXUIElementSetMessagingTimeout), đảm bảo không bao giờ treo bàn phím.",
-        s3_h: "An toàn tuyệt đối tại ô mật khẩu",
-        s3_p: "Tự động PassThrough qua IsSecureEventInputEnabled (macOS), ES_PASSWORD + GetClassNameW (Windows), IBus Purpose (Linux) và Android/iOS.",
-        s4_h: "Riêng tư Clipboard & Hồi phục cấu hình",
-        s4_p: "Đánh dấu TransientType khi chuyển mã Unicode ↔ TCVN3 ↔ VNI, ghi nguyên tử kèm sao lưu xoay vòng config.json.bak quyền 0600.",
-        wasm_ok: "Rust WASM sẵn sàng · 0ms", wasm_off: "Chế độ ngoại tuyến",
-        note_macos: "Tự cài vào /Applications/EV.app (Universal Apple Silicon + Intel) — hoặc tải trực tiếp: ",
-        note_windows: "Tự tạo lối tắt Start Menu/Desktop có icon EV — hoặc tải trực tiếp: ",
-        note_linux: "Tự đăng ký IBus X11/Wayland & ev-ime-daemon — hoặc tải trực tiếp: "
-      },
-      en: {
-        nav_try: "Try Live", nav_feat: "Features", nav_inst: "Install", nav_sec: "Security", nav_dl: "Download",
-        hero_l1: "Vietnamese Input.", hero_l2: "Effortlessly Native.",
-        hero_sub: "Engineered from scratch in Rust — automatic 2-IME anti-conflict across 4 OSes, 197,394-word offline Smart Restore, ultra-lightweight and 100% private.",
-        cta_install: "Install Now", cta_other_os: "Other OS & 1-Line Install",
-        dl_macos: "Download EV for macOS (Universal)", dl_windows: "Download EV for Windows (x64)", dl_linux: "Download EV for Linux (x86_64)",
-        demo_title: "Live Rust WebAssembly Playground",
-        m_telex: "Extended Telex", t_new: "Modern Tone (hoà)", t_old: "Classic Tone (hòa)", btn_clear: "Clear",
-        try_hint: "Click to try:",
-        f_eye: "Engineering", f_h2: "Fast, accurate, zero-glitch typing.",
-        f_sub: "Every Vietnamese orthography edge case and OS quirk is locked down by automated 3-OS CI verification.",
-        c1_h: "Sub-50 µs Core & Hardware-Adaptive",
-        c1_p: "Zero-unsafe Rust core, zero allocations on the hot path, auto-tuned for Apple Silicon / Intel / Low Power Mode with macOS Universal Binary.",
-        c2_h: "100% Offline, SHA-256 & Zero Telemetry",
-        c2_p: "Zero network crates, zero telemetry. Every installer enforces TLS 1.2+ and verifies SHA-256 before extraction.",
-        c3_h: "O(1) Dictionary in 251 KB",
-        c3_p: "Protects 20,760 Vietnamese syllables & 176,634 English/code words via Bloom Filter — preserving URLs, CLI flags, and identifiers.",
-        c4_h: "4-OS Remote Desktop Anti-Conflict",
-        c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms conflict-free handoff.",
-        c5_h: "Strict Mobile RAM Ceiling",
-        c5_p: "Hard-capped dictionary memory prevents iOS Jetsam kills with zero Full Access required, supporting Android & iOS.",
-        i_eye: "Install in 5 Seconds", i_h2: "One command. SHA-256 verified.",
-        i_sub: "Auto-detects your OS — clean, lightweight, and 100% free open-source.",
-        btn_copy: "Copy", btn_copied: "Copied ✓",
-        s_eye: "Security & 14 Real-World Shields", s_h2: "Bugs blocked at the architecture level.",
-        s1_h: "Runaway-Backspace Protection",
-        s1_p: "Two-way focus_epoch + seq synchronization with hard max_backspaces_cap prevents deleting previous words on lag or window switches.",
-        s2_h: "50ms Accessibility Timeout Shield",
-        s2_p: "Every macOS Accessibility IPC call enforces a strict 50ms timeout so a frozen browser can never hang your keyboard.",
-        s3_h: "Mandatory Password Field PassThrough",
-        s3_p: "Automatically yields on secure inputs via IsSecureEventInputEnabled (macOS), ES_PASSWORD + GetClassNameW (Windows), IBus (Linux), and Mobile.",
-        s4_h: "Clipboard Privacy & Atomic Config Recovery",
-        s4_p: "Marks charset conversions with TransientType and maintains rolling 0600 config.json.bak atomic backups.",
-        wasm_ok: "Rust WASM Ready · 0ms", wasm_off: "Offline mode",
-        note_macos: "Installs to /Applications/EV.app (Universal Apple Silicon + Intel) — or download directly: ",
-        note_windows: "Creates Start Menu/Desktop shortcuts with EV icon — or download directly: ",
-        note_linux: "Registers IBus X11/Wayland & ev-ime-daemon — or download directly: "
-      }
-    };
-
-    const OS_DATA = {
+    // OS Detection & Direct 1-Click Links
+    const OS_INFO = {
       macos: {
-        cmd: "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash",
-        file: "EV-macos-arm64.dmg",
-        url: "https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg"
+        url: "https://github.com/npst6/EV/releases/latest/download/EV-macos-arm64.dmg",
+        vi_btn: "Tải EV cho macOS", en_btn: "Download for macOS",
+        vi_meta: "macOS Universal (.dmg) · Apple Silicon & Intel · Miễn phí",
+        en_meta: "macOS Universal (.dmg) · Apple Silicon & Intel · Free"
       },
       windows: {
-        cmd: "irm https://raw.githubusercontent.com/npst6/EV/main/scripts/install-windows.ps1 | iex",
-        file: "EV-windows-x64.zip",
-        url: "https://github.com/npst6/EV/releases/latest/download/EV-windows-x64.zip"
+        url: "https://github.com/npst6/EV/releases/latest/download/EV-Setup-x64.exe",
+        vi_btn: "Tải EV cho Windows", en_btn: "Download for Windows",
+        vi_meta: "Windows 10/11 (EV-Setup-x64.exe) · Cài 1 chạm · Miễn phí",
+        en_meta: "Windows 10/11 (EV-Setup-x64.exe) · 1-Click Installer · Free"
       },
       linux: {
-        cmd: "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash",
-        file: "EV-linux-x86_64.tar.gz",
-        url: "https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.tar.gz"
+        url: "https://github.com/npst6/EV/releases/latest/download/EV-linux-x86_64.deb",
+        vi_btn: "Tải EV cho Linux", en_btn: "Download for Linux",
+        vi_meta: "Ubuntu / Debian / Mint (.deb) · X11 & Wayland · Miễn phí",
+        en_meta: "Ubuntu / Debian / Mint (.deb) · X11 & Wayland · Free"
       }
     };
 
-    let siteLang = (navigator.language || "vi").toLowerCase().startsWith("vi") ? "vi" : "en";
-    let activeOs = /win/i.test(navigator.userAgent) ? "windows" : (/linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent) ? "linux" : "macos");
-    let wasmReady = false;
+    const userOs = /win/i.test(navigator.userAgent)
+      ? "windows"
+      : (/linux/i.test(navigator.userAgent) && !/android/i.test(navigator.userAgent) ? "linux" : "macos");
+    const featCard = document.getElementById("card-" + userOs);
+    if (featCard) featCard.classList.add("featured");
 
+    // Full VI / EN I18N (Zero innerHTML)
+    const I18N = {
+      vi: {
+        nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_cta: "Tải miễn phí",
+        h1_a: "Gõ tiếng Việt.", h1_b: "Nhanh, chuẩn, siêu nhẹ.",
+        hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows và Linux — chống đá nhau 2 bộ gõ, tự giữ nguyên tiếng Anh & code, hoàn toàn không gửi dữ liệu ra ngoài.",
+        cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
+        t_new: "Dấu mới", t_old: "Dấu cũ", btn_clear: "Xóa", try_hint: "Bấm thử:",
+        dl_eye: "Tải 1 chạm · Đủ 3 hệ điều hành", dl_h2: "Bấm đúp là cài xong.",
+        dl_sub: "Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.",
+        d_mac: "Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.",
+        d_win: "Bộ cài 1 chạm cho Windows 10/11 (x64). Tự tạo icon, tự khởi động cùng máy và chạy khay hệ thống.",
+        d_lin: "Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 & Wayland), hỗ trợ đầy đủ 4 tab cài đặt.",
+        b_mac: "Tải EV-macos.dmg", b_win: "Tải EV-Setup-x64.exe", b_lin: "Tải EV-linux.deb",
+        cli_sum: "Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾",
+        f_eye: "Tính năng & Bảo mật", f_h2: "Thiết kế để không còn lỗi vặt.",
+        c1_h: "Siêu nhẹ, siêu mượt trên mọi cấu hình",
+        c1_p: "Viết 100% bằng Rust không unsafe ở lõi, tự thích ứng Apple Silicon / Intel / Low Power Mode, chống giật phím giữ trong game (WASD) và trần 50ms chống treo.",
+        c2_h: "Riêng tư tuyệt đối, 0 Telemetry",
+        c2_p: "Không thư viện mạng, tự động PassThrough tại ô mật khẩu trên cả macOS, Windows, Linux & Mobile, sao lưu nguyên tử config.json.bak quyền 0600.",
+        c3_h: "Từ điển Anh–Việt O(1) chỉ 251 KB",
+        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết Tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
+        c4_h: "Tự động chống đá nhau Remote Desktop",
+        c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
+        wasm_ok: "WASM sẵn sàng · 0ms", wasm_off: "Ngoại tuyến"
+      },
+      en: {
+        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_cta: "Download",
+        h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
+        hero_sub: "Open-source Vietnamese IME in Rust for macOS, Windows, and Linux — automatic 2-IME anti-conflict, Smart Restore for English & code, and 100% offline privacy.",
+        cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
+        t_new: "Modern Tone", t_old: "Classic Tone", btn_clear: "Clear", try_hint: "Try:",
+        dl_eye: "1-Click Installers · All 3 Platforms", dl_h2: "Double-click and start typing.",
+        dl_sub: "100% feature parity across macOS, Windows, and Linux — zero setup friction.",
+        d_mac: "Universal Binary for Apple Silicon (M1–M4) & Intel Macs. Drag to Applications and go.",
+        d_win: "1-click installer for Windows 10/11 (x64). Creates shortcuts, auto-starts, and runs in Tray.",
+        d_lin: "Native .deb package for Ubuntu / Debian / Mint (IBus X11 & Wayland) with full 4-tab Settings.",
+        b_mac: "Download EV-macos.dmg", b_win: "Download EV-Setup-x64.exe", b_lin: "Download EV-linux.deb",
+        cli_sum: "Install via Terminal / PowerShell (SHA-256 verified) ▾",
+        f_eye: "Features & Security", f_h2: "Engineered for zero glitches.",
+        c1_h: "Ultra-light, hardware-adaptive speed",
+        c1_p: "Zero-unsafe Rust core tuned for Apple Silicon, Intel, and Low Power Mode — with game WASD auto-repeat bypass and 50ms AX anti-freeze timeout.",
+        c2_h: "100% Offline, Zero Telemetry",
+        c2_p: "Zero network crates, mandatory PassThrough on password fields across all OSes, and atomic 0600 config.json.bak recovery.",
+        c3_h: "197,394-Word O(1) Dictionary in 251 KB",
+        c3_p: "Smart Restore keeps English, URLs, and code intact while protecting 20,760 Vietnamese syllables plus synced Macros across all 3 OSes.",
+        c4_h: "Automatic 4-OS Remote Desktop Shield",
+        c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
+        wasm_ok: "WASM Ready · 0ms", wasm_off: "Offline"
+      }
+    };
+
+    let lang = (navigator.language || "vi").toLowerCase().startsWith("vi") ? "vi" : "en";
+    let wasmReady = false;
     const langBtn = document.getElementById("lang-toggle");
     const heroTitle = document.getElementById("hero-title");
     const heroDlBtn = document.getElementById("hero-dl-btn");
-    const cmdEl = document.getElementById("install-cmd");
-    const noteEl = document.getElementById("install-note");
-    const copyBtn = document.getElementById("copy-btn");
+    const navDlBtn = document.getElementById("nav-dl-btn");
+    const heroMeta = document.getElementById("hero-meta");
     const wasmStatus = document.getElementById("wasm-status");
 
-    function renderInstallNote() {
-      const data = OS_DATA[activeOs];
-      heroDlBtn.href = data.url;
-      heroDlBtn.textContent = I18N[siteLang]["dl_" + activeOs];
-      cmdEl.textContent = data.cmd;
-      noteEl.textContent = "";
-      noteEl.appendChild(document.createTextNode(I18N[siteLang]["note_" + activeOs]));
-      const link = document.createElement("a");
-      link.href = data.url;
-      link.textContent = data.file;
-      link.rel = "noopener noreferrer";
-      noteEl.appendChild(link);
-    }
-
-    function applySiteLang(l) {
-      siteLang = l;
+    function applyLang(l) {
+      lang = l;
       rootEl.lang = l;
       langBtn.textContent = l === "vi" ? "EN" : "VI";
       heroTitle.textContent = "";
-      heroTitle.appendChild(document.createTextNode(I18N[l].hero_l1));
+      heroTitle.appendChild(document.createTextNode(I18N[l].h1_a));
       heroTitle.appendChild(document.createElement("br"));
-      heroTitle.appendChild(document.createTextNode(I18N[l].hero_l2));
+      heroTitle.appendChild(document.createTextNode(I18N[l].h1_b));
+      heroDlBtn.href = OS_INFO[userOs].url;
+      heroDlBtn.textContent = OS_INFO[userOs][l + "_btn"];
+      navDlBtn.href = OS_INFO[userOs].url;
+      heroMeta.textContent = OS_INFO[userOs][l + "_meta"];
       document.querySelectorAll("[data-i18n]").forEach((el) => {
         const k = el.getAttribute("data-i18n");
         if (I18N[l][k]) el.textContent = I18N[l][k];
       });
       if (wasmReady) wasmStatus.textContent = I18N[l].wasm_ok;
-      renderInstallNote();
     }
+    langBtn.addEventListener("click", () => applyLang(lang === "vi" ? "en" : "vi"));
+    applyLang(lang);
 
-    langBtn.addEventListener("click", () => applySiteLang(siteLang === "vi" ? "en" : "vi"));
-
-    document.querySelectorAll(".os-tab").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.os === activeOs);
-      btn.addEventListener("click", () => {
-        activeOs = btn.dataset.os;
-        document.querySelectorAll(".os-tab").forEach((t) => t.classList.toggle("active", t.dataset.os === activeOs));
-        renderInstallNote();
-        copyBtn.textContent = I18N[siteLang].btn_copy;
+    document.querySelectorAll(".copy-mini").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const orig = btn.textContent;
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy || "");
+          btn.textContent = "✓";
+          setTimeout(() => { btn.textContent = orig; }, 1400);
+        } catch (_) {}
       });
     });
 
-    copyBtn.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(cmdEl.textContent);
-        copyBtn.textContent = I18N[siteLang].btn_copied;
-        setTimeout(() => { copyBtn.textContent = I18N[siteLang].btn_copy; }, 1600);
-      } catch (_) {}
-    });
-
-    applySiteLang(siteLang);
-
-    // 3. Live Rust WebAssembly Core Playground (Desktop + Mobile Touch Support)
+    // Live Rust WebAssembly Playground
     let wasmExports = null;
     let currentMethod = 0;
     let currentTone = 1;
@@ -1044,34 +935,30 @@
 
     function runRustEngine(rawText) {
       if (!wasmExports) return rawText;
-      const tokens = rawText.split(/(\s+)/);
-      return tokens.map((tok) => {
+      return rawText.split(/(\s+)/).map((tok) => {
         if (!tok || /^\s+$/.test(tok)) return tok;
         wasmExports.ev_wasm_reset(currentMethod, currentTone);
         let len = 0;
-        for (const ch of tok) {
-          len = wasmExports.ev_wasm_push_char(ch.codePointAt(0));
-        }
+        for (const ch of tok) len = wasmExports.ev_wasm_push_char(ch.codePointAt(0));
         const ptr = wasmExports.ev_wasm_out_ptr();
-        const bytes = new Uint8Array(wasmExports.memory.buffer, ptr, len);
-        return decoder.decode(bytes);
+        return decoder.decode(new Uint8Array(wasmExports.memory.buffer, ptr, len));
       }).join("");
     }
 
-    document.querySelectorAll("#method-seg .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#method-seg .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentMethod = parseInt(btn.dataset.method, 10) || 0;
+    document.querySelectorAll("#method-seg .seg-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#method-seg .seg-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        currentMethod = parseInt(b.dataset.method, 10) || 0;
         demoInput.value = runRustEngine(rawBuffer);
       });
     });
 
-    document.querySelectorAll("#tone-seg .seg-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#tone-seg .seg-btn").forEach((b) => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentTone = parseInt(btn.dataset.tone, 10);
+    document.querySelectorAll("#tone-seg .seg-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        document.querySelectorAll("#tone-seg .seg-btn").forEach((x) => x.classList.remove("active"));
+        b.classList.add("active");
+        currentTone = parseInt(b.dataset.tone, 10);
         demoInput.value = runRustEngine(rawBuffer);
       });
     });
@@ -1082,10 +969,9 @@
       demoInput.focus();
     });
 
-    document.querySelectorAll(".chip-btn").forEach((chip) => {
-      chip.addEventListener("click", () => {
-        const sample = chip.dataset.sample || "";
-        rawBuffer += sample;
+    document.querySelectorAll(".chip-btn").forEach((c) => {
+      c.addEventListener("click", () => {
+        rawBuffer += c.dataset.sample || "";
         demoInput.value = runRustEngine(rawBuffer);
         demoInput.focus();
       });
@@ -1097,11 +983,9 @@
       .then(({ instance }) => {
         wasmExports = instance.exports;
         wasmReady = true;
-        wasmStatus.textContent = I18N[siteLang].wasm_ok;
+        wasmStatus.textContent = I18N[lang].wasm_ok;
       })
-      .catch(() => {
-        wasmStatus.textContent = I18N[siteLang].wasm_off;
-      });
+      .catch(() => { wasmStatus.textContent = I18N[lang].wasm_off; });
 
     demoInput.addEventListener("keydown", (e) => {
       if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1120,11 +1004,9 @@
       }
     });
 
-    // Fallback for mobile touch keyboards where keydown fires "Unidentified"
     demoInput.addEventListener("input", () => {
       if (!wasmExports) return;
-      const rendered = runRustEngine(rawBuffer);
-      if (demoInput.value !== rendered) {
+      if (demoInput.value !== runRustEngine(rawBuffer)) {
         rawBuffer = demoInput.value;
         demoInput.value = runRustEngine(rawBuffer);
       }

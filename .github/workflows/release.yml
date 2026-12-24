@@ -53,10 +53,17 @@ jobs:
           Copy-Item packaging/windows/EV.ico dist/EV-windows/
           Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EV-windows/
           Compress-Archive -Path dist/EV-windows/* -DestinationPath dist/EV-windows-x64.zip -Force
+      - name: Build 1-Click Windows Installer (EV-Setup-x64.exe via Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          iscc "/DEV_VERSION=$ver" packaging/windows/EV.iss
       - uses: actions/upload-artifact@v7
         with:
           name: EV-windows
-          path: dist/EV-windows-x64.zip
+          path: |
+            dist/EV-Setup-x64.exe
+            dist/EV-windows-x64.zip
 
   build-linux:
     name: Linux Shared Lib + Store Metadata
@@ -84,11 +91,13 @@ jobs:
           cp packaging/linux/snapcraft.yaml dist/EV-linux/
           cp LICENSE-MIT LICENSE-APACHE docs/legal/NOTICE dist/EV-linux/
           tar -czf dist/EV-linux-x86_64.tar.gz -C dist EV-linux
+          cp dist/ev-ime_*.deb dist/EV-linux-x86_64.deb
       - uses: actions/upload-artifact@v7
         with:
           name: EV-linux
           path: |
             dist/EV-linux-x86_64.tar.gz
+            dist/EV-linux-x86_64.deb
             dist/ev-ime_*.deb
 
   publish-release:
