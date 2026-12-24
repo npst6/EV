@@ -32,37 +32,34 @@ jobs:
           path: dist/EV-macos-*.dmg
 
   build-windows:
-    name: Windows DLL + MSIX Staging
+    name: Windows Universal Installer (64-bit + 32-bit)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build adapter-win release & EV.exe
-        env:
-          RUSTFLAGS: "-C target-feature=+sse4.2,+popcnt"
-        run: cargo build --release -p adapter-win --bins --lib
-      - name: Stage Windows release archive
+        with:
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+      - name: Build adapter-win release & EV.exe (x64 + x86)
+        run: |
+          cargo build --release --target x86_64-pc-windows-msvc -p adapter-win --bins --lib
+          cargo build --release --target i686-pc-windows-msvc -p adapter-win --bins --lib
+      - name: Stage Windows release archives & Universal EV-Setup.exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/EV-windows | Out-Null
-          Copy-Item target/release/EV.exe dist/EV-windows/
-          Copy-Item target/release/adapter_win.dll dist/EV-windows/
-          Copy-Item crates/adapter-win/include/vietime_win.h dist/EV-windows/
-          Copy-Item packaging/windows/AppxManifest.xml dist/EV-windows/
-          Copy-Item packaging/windows/ev-settings.ps1 dist/EV-windows/
-          Copy-Item packaging/windows/EV.ico dist/EV-windows/
-          Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EV-windows/
-          Compress-Archive -Path dist/EV-windows/* -DestinationPath dist/EV-windows-x64.zip -Force
-      - name: Build 1-Click Windows Installer (EV-Setup-x64.exe via Inno Setup)
-        shell: pwsh
-        run: |
+          New-Item -ItemType Directory -Force -Path dist/EV-windows-x64, dist/EV-windows-x86 | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/EV.exe dist/EV-windows-x64/
+          Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/EV-windows-x64/
+          Copy-Item target/i686-pc-windows-msvc/release/EV.exe dist/EV-windows-x86/
+          Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EV-windows-x86/
+          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/ev-settings.ps1, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EV-windows-x64/
+          Compress-Archive -Path dist/EV-windows-x64/* -DestinationPath dist/EV-windows-x64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DEV_VERSION=$ver" packaging/windows/EV.iss
       - uses: actions/upload-artifact@v7
         with:
           name: EV-windows
           path: |
-            dist/EV-Setup-x64.exe
+            dist/EV-Setup.exe
             dist/EV-windows-x64.zip
 
   build-linux:

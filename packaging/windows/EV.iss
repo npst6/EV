@@ -1,9 +1,9 @@
 ; SPDX-License-Identifier: MIT OR Apache-2.0
 ; Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-; 1-Click Windows Installer for EV (Vietnamese Input Method Engine in Rust)
+; Universal 1-Click Windows Installer (64-bit + 32-bit in ONE file) for EV
 
 #ifndef EV_VERSION
-  #define EV_VERSION "0.9.14"
+  #define EV_VERSION "0.9.15"
 #endif
 
 [Setup]
@@ -18,13 +18,12 @@ DefaultGroupName=EV
 PrivilegesRequired=lowest
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
-OutputBaseFilename=EV-Setup-x64
+OutputBaseFilename=EV-Setup
 SetupIconFile=EV.ico
 UninstallDisplayIcon={app}\EV.exe
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
 RestartApplications=no
@@ -37,13 +36,15 @@ Name: "desktopicon"; Description: "Create a Desktop shortcut (EV)"; GroupDescrip
 Name: "autostart"; Description: "Start EV automatically with Windows"; GroupDescription: "Startup:"; Flags: checkedonce
 
 [Files]
-Source: "..\..\dist\EV-windows\EV.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\adapter_win.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\ev-settings.ps1"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\EV.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\dist\EV-windows\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\EV.exe"; DestDir: "{app}"; Check: Is64BitInstallMode; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\adapter_win.dll"; DestDir: "{app}"; Check: Is64BitInstallMode; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x86\EV.exe"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x86\adapter_win.dll"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\ev-settings.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\EV.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\EV-windows-x64\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\EV"; Filename: "{app}\EV.exe"; IconFilename: "{app}\EV.ico"; Comment: "EV — Bộ gõ Tiếng Việt (Rust)"
