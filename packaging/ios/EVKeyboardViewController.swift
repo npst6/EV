@@ -11,6 +11,8 @@ import UIKit
 final class EVKeyboardViewController: UIInputViewController {
     private var handle: OpaquePointer?
     private var shifted = false
+    private var letterButtons: [UIButton] = []
+    private let impactFeedback = UIImpactFeedbackGenerator(style: .light)
     private let rows = [
         ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"],
         ["a", "s", "d", "f", "g", "h", "j", "k", "l"],
@@ -42,6 +44,7 @@ final class EVKeyboardViewController: UIInputViewController {
     }
 
     private func buildQwertyLayout() {
+        view.backgroundColor = .systemGroupedBackground
         let rootStack = UIStackView()
         rootStack.axis = .vertical
         rootStack.spacing = 8
@@ -69,18 +72,35 @@ final class EVKeyboardViewController: UIInputViewController {
                 btn.backgroundColor = .secondarySystemBackground
                 btn.setTitleColor(.label, for: .normal)
                 btn.layer.cornerRadius = 6
+                btn.layer.shadowColor = UIColor.black.cgColor
+                btn.layer.shadowOpacity = 0.14
+                btn.layer.shadowOffset = CGSize(width: 0, height: 1)
+                btn.layer.shadowRadius = 0.5
                 btn.addTarget(self, action: #selector(keyButtonTapped(_:)), for: .touchUpInside)
+                if title.count == 1, title.first?.isLetter == true {
+                    letterButtons.append(btn)
+                }
                 rowStack.addArrangedSubview(btn)
             }
             rootStack.addArrangedSubview(rowStack)
         }
     }
 
+    private func syncLetterCaps() {
+        for btn in letterButtons {
+            if let cur = btn.currentTitle {
+                btn.setTitle(shifted ? cur.uppercased() : cur.lowercased(), for: .normal)
+            }
+        }
+    }
+
     @objc private func keyButtonTapped(_ sender: UIButton) {
         guard let label = sender.currentTitle else { return }
+        impactFeedback.impactOccurred()
         switch label {
         case "⇧":
             shifted.toggle()
+            syncLetterCaps()
         case "⌫":
             handleKeyTap(keyKind: 1)
         case "🌐":
@@ -90,8 +110,11 @@ final class EVKeyboardViewController: UIInputViewController {
         case "⏎":
             handleKeyTap(keyKind: 3)
         default:
-            let ch = shifted ? label.uppercased() : label
-            shifted = false
+            let ch = shifted ? label.uppercased() : label.lowercased()
+            if shifted {
+                shifted = false
+                syncLetterCaps()
+            }
             if let first = ch.first {
                 handleKeyTap(keyKind: 0, character: first)
             }

@@ -547,9 +547,10 @@
         <a href="#features">Tính năng</a>
         <a href="#install">Cài đặt</a>
         <a href="#architecture">Kiến trúc</a>
-        <a href="#donate">Ủng hộ</a>
-        <a href="https://github.com/npst6/EV" target="_blank" rel="noopener">GitHub</a>
-        <a class="nav-cta" href="https://github.com/npst6/EV/releases/latest">Tải miễn phí</a>
+        <a href="#donate" data-i18n="nav_donate">Ủng hộ</a>
+        <a href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <button id="lang-toggle" type="button" style="border:1px solid var(--border-strong);background:var(--card);color:var(--text);padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;">EN</button>
+        <a class="nav-cta" href="https://github.com/npst6/EV/releases/latest" data-i18n="nav_dl">Tải miễn phí</a>
       </nav>
     </div>
   </header>
@@ -558,14 +559,14 @@
     <section class="hero" style="padding-top:72px;">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div class="eyebrow"><span class="dot"></span>EV v0.9.10 · 892 KB · 197.394 từ Offline · 100% Rust</div>
-      <h1>Gõ tiếng Việt.<br />Mượt như bản năng.</h1>
-      <p class="hero-sub">
+      <h1 data-i18n="hero_title">Gõ tiếng Việt.<br />Mượt như bản năng.</h1>
+      <p class="hero-sub" data-i18n="hero_sub">
         Thiết kế lại từ đầu bằng Rust cho độ chính xác tuyệt đối — chống xóa lan khi lag,
         tự giữ nguyên tiếng Anh &amp; code, an toàn qua Remote Desktop và hoàn toàn không gửi dữ liệu ra ngoài.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="#install">Cài đặt ngay</a>
-        <a class="btn btn-secondary" href="https://github.com/npst6/EV" target="_blank" rel="noopener">Xem mã nguồn GitHub</a>
+        <a class="btn btn-primary" href="#install" data-i18n="cta_install">Cài đặt ngay</a>
+        <a class="btn btn-secondary" href="https://github.com/npst6/EV" target="_blank" rel="noopener noreferrer" data-i18n="cta_src">Xem mã nguồn GitHub</a>
       </div>
 
       <div class="mac-window" id="try">
@@ -778,6 +779,39 @@
   </footer>
 
   <script>
+    // Bilingual VI / EN website switcher
+    const I18N = {
+      vi: {
+        nav_donate: "Ủng hộ",
+        nav_dl: "Tải miễn phí",
+        hero_title: "Gõ tiếng Việt.<br />Mượt như bản năng.",
+        hero_sub: "Thiết kế lại từ đầu bằng Rust cho độ chính xác tuyệt đối — chống xóa lan khi lag, tự giữ nguyên tiếng Anh &amp; code, an toàn qua Remote Desktop và hoàn toàn không gửi dữ liệu ra ngoài.",
+        cta_install: "Cài đặt ngay",
+        cta_src: "Xem mã nguồn GitHub"
+      },
+      en: {
+        nav_donate: "Donate",
+        nav_dl: "Free Download",
+        hero_title: "Vietnamese Input.<br />Effortlessly Native.",
+        hero_sub: "Engineered from scratch in Rust for zero-glitch accuracy — runaway-backspace protection, 197,394-word offline Smart Restore, Remote Desktop safety, and 100% offline privacy.",
+        cta_install: "Install Now",
+        cta_src: "View on GitHub"
+      }
+    };
+    let siteLang = (navigator.language || "vi").toLowerCase().startsWith("vi") ? "vi" : "en";
+    const langBtn = document.getElementById("lang-toggle");
+    function applySiteLang(l) {
+      siteLang = l;
+      document.documentElement.lang = l;
+      langBtn.textContent = l === "vi" ? "EN" : "VI";
+      document.querySelectorAll("[data-i18n]").forEach((el) => {
+        const k = el.getAttribute("data-i18n");
+        if (I18N[l][k]) el.innerHTML = I18N[l][k];
+      });
+    }
+    langBtn.addEventListener("click", () => applySiteLang(siteLang === "vi" ? "en" : "vi"));
+    if (siteLang === "en") applySiteLang("en");
+
     // OS Install Tabs
     const OS_DATA = {
       macos: {

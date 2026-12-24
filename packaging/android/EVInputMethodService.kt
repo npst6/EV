@@ -1,7 +1,10 @@
 package io.github.npst6.ev
 
+import android.content.res.Configuration
+import android.graphics.Color
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
@@ -30,6 +33,7 @@ data class TapAction(
 class EVInputMethodService : InputMethodService() {
     private var handle: Long = 0L
     private var shifted: Boolean = false
+    private val letterButtons = mutableListOf<Button>()
 
     private val rows = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
@@ -52,8 +56,15 @@ class EVInputMethodService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
+        letterButtons.clear()
+        val isDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val bgColor = if (isDark) Color.rgb(28, 28, 30) else Color.rgb(229, 229, 234)
+        val keyBg = if (isDark) Color.rgb(58, 58, 60) else Color.WHITE
+        val keyFg = if (isDark) Color.WHITE else Color.rgb(28, 28, 30)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bgColor)
             setPadding(8, 12, 8, 12)
         }
         for (row in rows) {
@@ -64,8 +75,18 @@ class EVInputMethodService : InputMethodService() {
                 val btn = Button(this).apply {
                     text = label
                     isAllCaps = false
-                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                    setOnClickListener { onKeyLabelClicked(label) }
+                    setBackgroundColor(keyBg)
+                    setTextColor(keyFg)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(4, 4, 4, 4)
+                    }
+                    setOnClickListener {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onKeyLabelClicked(text.toString())
+                    }
+                }
+                if (label.length == 1 && label[0].isLetter()) {
+                    letterButtons.add(btn)
                 }
                 rowLayout.addView(btn)
             }
@@ -74,26 +95,44 @@ class EVInputMethodService : InputMethodService() {
         return root
     }
 
+    private fun syncLetterCaps() {
+        for (btn in letterButtons) {
+            val cur = btn.text.toString()
+            btn.text = if (shifted) cur.uppercase() else cur.lowercase()
+        }
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         if (handle == 0L) return
-        val variation = (attribute?.inputType ?: 0) and InputType.TYPE_MASK_VARIATION
-        val isPassword = variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
-            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
-            variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        val inputType = attribute?.inputType ?: 0
+        val cls = inputType and InputType.TYPE_MASK_CLASS
+        val variation = inputType and InputType.TYPE_MASK_VARIATION
+        val isPassword = when (cls) {
+            InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+            InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            else -> false
+        }
         EVNativeBridge.nativeFieldChanged(handle, isPassword)
     }
 
     private fun onKeyLabelClicked(label: String) {
         when (label) {
-            "⇧" -> shifted = !shifted
+            "⇧" -> {
+                shifted = !shifted
+                syncLetterCaps()
+            }
             "⌫" -> handleSoftKey(keyKind = 1, codePoint = 0)
             "EV · Tiếng Việt" -> handleSoftKey(keyKind = 2, codePoint = ' '.code)
             "⏎" -> handleSoftKey(keyKind = 3, codePoint = '\n'.code)
             else -> {
-                val ch = if (shifted) label.uppercase() else label
-                shifted = false
+                val ch = if (shifted) label.uppercase() else label.lowercase()
+                if (shifted) {
+                    shifted = false
+                    syncLetterCaps()
+                }
                 handleSoftKey(keyKind = 0, codePoint = ch.codePointAt(0))
             }
         }
