@@ -64,12 +64,14 @@ mod win32_ui {
     const WM_PAINT: u32 = 0x000F;
     const WM_CLOSE: u32 = 0x0010;
     const WM_ERASEBKGND: u32 = 0x0014;
+    const WM_SETCURSOR: u32 = 0x0020;
     const WM_SETFONT: u32 = 0x0030;
     const WM_DRAWITEM: u32 = 0x002B;
     const WM_COMMAND: u32 = 0x0111;
     const WM_CTLCOLOREDIT: u32 = 0x0133;
     const WM_CTLCOLORBTN: u32 = 0x0135;
     const WM_CTLCOLORSTATIC: u32 = 0x0138;
+    const WM_MOUSEMOVE: u32 = 0x0200;
 
     const MF_STRING: u32 = 0x0000_0000;
     const MF_CHECKED: u32 = 0x0000_0008;
@@ -183,15 +185,16 @@ mod win32_ui {
     const DT_VCENTER: u32 = 0x0004;
     const DT_SINGLELINE: u32 = 0x0020;
 
-    // Exact macOS `PreferencesWindow.swift` landscape proportions (612 x 534 logical 96-DPI)
-    const CLIENT_W: i32 = 612;
-    const CLIENT_H: i32 = 534;
+    // Airy Apple macOS System Settings proportions (628 x 544 logical 96-DPI)
+    const CLIENT_W: i32 = 628;
+    const CLIENT_H: i32 = 544;
 
     static REGISTERED: AtomicBool = AtomicBool::new(false);
     static GDIP_INIT: AtomicBool = AtomicBool::new(false);
     pub(super) static SETTINGS_HWND: AtomicUsize = AtomicUsize::new(0);
     static TRAY_HWND: AtomicUsize = AtomicUsize::new(0);
     static ACTIVE_TAB: AtomicUsize = AtomicUsize::new(0);
+    static HOVER_ID: AtomicUsize = AtomicUsize::new(0);
     static IS_DARK: AtomicBool = AtomicBool::new(false);
 
     static ST_ENABLED: AtomicBool = AtomicBool::new(true);
@@ -210,7 +213,6 @@ mod win32_ui {
     static FONT_TITLE: AtomicUsize = AtomicUsize::new(0);
     static FONT_SUB: AtomicUsize = AtomicUsize::new(0);
     static FONT_MINI: AtomicUsize = AtomicUsize::new(0);
-    static FONT_BADGE: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_BG: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_CARD: AtomicUsize = AtomicUsize::new(0);
     static BRUSH_INPUT: AtomicUsize = AtomicUsize::new(0);
@@ -229,12 +231,14 @@ mod win32_ui {
     struct Theme {
         bg: u32,
         card: u32,
+        row_hover: u32,
         border: u32,
         divider: u32,
         input_bg: u32,
         text: u32,
         muted: u32,
         accent: u32,
+        accent_hover: u32,
         accent_press: u32,
         green: u32,
         badge_red: u32,
@@ -244,48 +248,55 @@ mod win32_ui {
         toggle_off: u32,
         knob: u32,
         tile_alpha: u8,
+        shadow_alpha: u8,
     }
 
     fn current_theme() -> Theme {
         if IS_DARK.load(Ordering::Relaxed) {
             Theme {
                 bg: rgb(0x1C, 0x1C, 0x1E),
-                card: rgb(0x27, 0x27, 0x2B),
-                border: rgb(0x3A, 0x3A, 0x40),
-                divider: rgb(0x33, 0x33, 0x38),
+                card: rgb(0x26, 0x26, 0x2A),
+                row_hover: rgb(0x2F, 0x2F, 0x35),
+                border: rgb(0x3A, 0x3A, 0x42),
+                divider: rgb(0x33, 0x33, 0x3A),
                 input_bg: rgb(0x1E, 0x1E, 0x22),
                 text: rgb(0xF5, 0xF5, 0xF7),
                 muted: rgb(0x9A, 0x9F, 0xAA),
                 accent: rgb(0x0A, 0x84, 0xFF),
+                accent_hover: rgb(0x2E, 0x96, 0xFF),
                 accent_press: rgb(0x00, 0x6E, 0xDE),
                 green: rgb(0x30, 0xD1, 0x58),
                 badge_red: rgb(0xE8, 0x3E, 0x3A),
-                seg_track: rgb(0x2A, 0x2A, 0x2F),
-                seg_active: rgb(0x42, 0x42, 0x49),
-                seg_active_border: rgb(0x55, 0x55, 0x5E),
+                seg_track: rgb(0x2B, 0x2B, 0x31),
+                seg_active: rgb(0x43, 0x43, 0x4B),
+                seg_active_border: rgb(0x56, 0x56, 0x60),
                 toggle_off: rgb(0x46, 0x46, 0x4D),
                 knob: rgb(0xFF, 0xFF, 0xFF),
-                tile_alpha: 56,
+                tile_alpha: 54,
+                shadow_alpha: 65,
             }
         } else {
             Theme {
-                bg: rgb(0xF3, 0xF4, 0xF7),
+                bg: rgb(0xF5, 0xF5, 0xF7),
                 card: rgb(0xFF, 0xFF, 0xFF),
-                border: rgb(0xE3, 0xE6, 0xEE),
+                row_hover: rgb(0xF7, 0xF8, 0xFB),
+                border: rgb(0xE2, 0xE5, 0xED),
                 divider: rgb(0xEE, 0xF0, 0xF5),
                 input_bg: rgb(0xF8, 0xF9, 0xFB),
                 text: rgb(0x1D, 0x1D, 0x1F),
                 muted: rgb(0x6E, 0x73, 0x7F),
                 accent: rgb(0x00, 0x71, 0xE3),
+                accent_hover: rgb(0x00, 0x7C, 0xF5),
                 accent_press: rgb(0x00, 0x5B, 0xB5),
                 green: rgb(0x28, 0xA7, 0x45),
                 badge_red: rgb(0xE5, 0x39, 0x35),
-                seg_track: rgb(0xE7, 0xEA, 0xF0),
+                seg_track: rgb(0xE8, 0xEA, 0xF0),
                 seg_active: rgb(0xFF, 0xFF, 0xFF),
-                seg_active_border: rgb(0xD4, 0xD9, 0xE2),
+                seg_active_border: rgb(0xD5, 0xDA, 0xE3),
                 toggle_off: rgb(0xCC, 0xD1, 0xDA),
                 knob: rgb(0xFF, 0xFF, 0xFF),
-                tile_alpha: 36,
+                tile_alpha: 34,
+                shadow_alpha: 16,
             }
         }
     }
@@ -388,6 +399,32 @@ mod win32_ui {
             x2: f32,
             y2: f32,
         ) -> i32;
+        fn GdipDrawArc(
+            graphics: *mut c_void,
+            pen: *mut c_void,
+            x: f32,
+            y: f32,
+            width: f32,
+            height: f32,
+            start_angle: f32,
+            sweep_angle: f32,
+        ) -> i32;
+        fn GdipDrawEllipse(
+            graphics: *mut c_void,
+            pen: *mut c_void,
+            x: f32,
+            y: f32,
+            width: f32,
+            height: f32,
+        ) -> i32;
+        fn GdipDrawRectangle(
+            graphics: *mut c_void,
+            pen: *mut c_void,
+            x: f32,
+            y: f32,
+            width: f32,
+            height: f32,
+        ) -> i32;
     }
 
     #[link(name = "kernel32")]
@@ -470,6 +507,7 @@ mod win32_ui {
         fn IsWindow(h_wnd: *mut c_void) -> i32;
         fn GetSystemMetrics(n_index: i32) -> i32;
         fn LoadCursorW(h_inst: *mut c_void, lp_cursor_name: *const u16) -> *mut c_void;
+        fn SetCursor(h_cursor: *mut c_void) -> *mut c_void;
         fn GetDC(h_wnd: *mut c_void) -> *mut c_void;
         fn ReleaseDC(h_wnd: *mut c_void, hdc: *mut c_void) -> i32;
         fn AdjustWindowRectEx(rect: *mut RECT, style: u32, menu: i32, ex_style: u32) -> i32;
@@ -587,7 +625,7 @@ mod win32_ui {
         aa_round_rect_alpha(hdc, rect, radius, fill_rgb, 255, border_rgb);
     }
 
-    unsafe fn aa_circle(hdc: *mut c_void, x: f32, y: f32, d: f32, fill_rgb: u32) {
+    unsafe fn aa_circle_alpha(hdc: *mut c_void, x: f32, y: f32, d: f32, fill_rgb: u32, alpha: u8) {
         let mut g: *mut c_void = ptr::null_mut();
         if GdipCreateFromHDC(hdc, &mut g) != 0 || g.is_null() {
             return;
@@ -595,10 +633,280 @@ mod win32_ui {
         let _ = GdipSetSmoothingMode(g, 4);
         let _ = GdipSetPixelOffsetMode(g, 2);
         let mut br: *mut c_void = ptr::null_mut();
-        if GdipCreateSolidFill(rgb_to_argb(fill_rgb, 255), &mut br) == 0 && !br.is_null() {
+        if GdipCreateSolidFill(rgb_to_argb(fill_rgb, alpha), &mut br) == 0 && !br.is_null() {
             let _ = GdipFillEllipse(g, br, x, y, d, d);
             let _ = GdipDeleteBrush(br);
         }
+        let _ = GdipDeleteGraphics(g);
+    }
+
+    unsafe fn aa_circle(hdc: *mut c_void, x: f32, y: f32, d: f32, fill_rgb: u32) {
+        aa_circle_alpha(hdc, x, y, d, fill_rgb, 255);
+    }
+
+    /// Elevated Apple card with soft 1px drop-shadow underneath.
+    unsafe fn draw_card(hdc: *mut c_void, rect: (i32, i32, i32, i32)) {
+        let t = current_theme();
+        let (x, y, w, h) = rect;
+        aa_round_rect_alpha(
+            hdc,
+            (x, y + sc(2), w, h),
+            scf(13.0),
+            rgb(0, 0, 0),
+            t.shadow_alpha,
+            None,
+        );
+        aa_round_rect(hdc, (x, y, w, h), scf(13.0), t.card, Some(t.border));
+    }
+
+    #[derive(Clone, Copy)]
+    enum IconKind {
+        Power,
+        Keyboard,
+        Shortcut,
+        ToneChar,
+        Sparkle,
+        Check,
+        UHornChar,
+        Globe,
+        Monitor,
+        MacroLines,
+        Refresh,
+        Shield,
+        HalfMoon,
+        Clipboard,
+    }
+
+    /// Crisp anti-aliased GDI+ vector icon inside a 15%-tint Apple pastel squircle (SF Symbols parity).
+    unsafe fn draw_vector_tile(hdc: *mut c_void, x: i32, y: i32, kind: IconKind, tint: u32) {
+        let t = current_theme();
+        let s = sc(26);
+        aa_round_rect_alpha(hdc, (x, y, s, s), scf(7.5), tint, t.tile_alpha, None);
+
+        if let Some(ch) = match kind {
+            IconKind::ToneChar => Some("ă"),
+            IconKind::UHornChar => Some("ư"),
+            _ => None,
+        } {
+            let f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+            let old = SelectObject(hdc, f);
+            let _ = SetBkMode(hdc, TRANSPARENT);
+            let _ = SetTextColor(hdc, tint);
+            let mut rc = RECT {
+                left: x,
+                top: y - sc(1),
+                right: x + s,
+                bottom: y + s,
+            };
+            let w = to_wide(ch);
+            let _ = DrawTextW(
+                hdc,
+                w.as_ptr(),
+                -1,
+                &mut rc,
+                DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+            );
+            let _ = SelectObject(hdc, old);
+            return;
+        }
+
+        let mut g: *mut c_void = ptr::null_mut();
+        if GdipCreateFromHDC(hdc, &mut g) != 0 || g.is_null() {
+            return;
+        }
+        let _ = GdipSetSmoothingMode(g, 4);
+        let _ = GdipSetPixelOffsetMode(g, 2);
+        let mut pen: *mut c_void = ptr::null_mut();
+        let stroke = scf(1.65);
+        if GdipCreatePen1(rgb_to_argb(tint, 255), stroke, 2, &mut pen) != 0 || pen.is_null() {
+            let _ = GdipDeleteGraphics(g);
+            return;
+        }
+        let cx = x as f32 + (s as f32) * 0.5;
+        let cy = y as f32 + (s as f32) * 0.5;
+        let u = scf(1.0);
+
+        match kind {
+            IconKind::Power => {
+                let _ = GdipDrawArc(
+                    g,
+                    pen,
+                    cx - 5.2 * u,
+                    cy - 4.8 * u,
+                    10.4 * u,
+                    10.4 * u,
+                    -55.0,
+                    290.0,
+                );
+                let _ = GdipDrawLine(g, pen, cx, cy - 6.2 * u, cx, cy - 0.6 * u);
+            }
+            IconKind::Keyboard => {
+                let _ = GdipDrawRectangle(g, pen, cx - 6.5 * u, cy - 4.2 * u, 13.0 * u, 8.4 * u);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 3.6 * u,
+                    cy - 1.2 * u,
+                    cx - 1.8 * u,
+                    cy - 1.2 * u,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx + 1.8 * u,
+                    cy - 1.2 * u,
+                    cx + 3.6 * u,
+                    cy - 1.2 * u,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 3.0 * u,
+                    cy + 1.8 * u,
+                    cx + 3.0 * u,
+                    cy + 1.8 * u,
+                );
+            }
+            IconKind::Shortcut => {
+                let _ = GdipDrawRectangle(g, pen, cx - 5.5 * u, cy - 5.5 * u, 11.0 * u, 11.0 * u);
+                let _ = GdipDrawLine(g, pen, cx - 2.6 * u, cy, cx + 2.6 * u, cy);
+                let _ = GdipDrawLine(g, pen, cx, cy - 2.6 * u, cx, cy + 2.6 * u);
+            }
+            IconKind::Sparkle => {
+                let _ = GdipDrawLine(g, pen, cx, cy - 6.0 * u, cx, cy + 6.0 * u);
+                let _ = GdipDrawLine(g, pen, cx - 6.0 * u, cy, cx + 6.0 * u, cy);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 3.4 * u,
+                    cy - 3.4 * u,
+                    cx + 3.4 * u,
+                    cy + 3.4 * u,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx + 3.4 * u,
+                    cy - 3.4 * u,
+                    cx - 3.4 * u,
+                    cy + 3.4 * u,
+                );
+            }
+            IconKind::Check => {
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 5.0 * u,
+                    cy + 0.4 * u,
+                    cx - 1.4 * u,
+                    cy + 4.0 * u,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 1.4 * u,
+                    cy + 4.0 * u,
+                    cx + 5.4 * u,
+                    cy - 3.8 * u,
+                );
+            }
+            IconKind::Globe => {
+                let _ = GdipDrawEllipse(g, pen, cx - 5.6 * u, cy - 5.6 * u, 11.2 * u, 11.2 * u);
+                let _ = GdipDrawEllipse(g, pen, cx - 2.6 * u, cy - 5.6 * u, 5.2 * u, 11.2 * u);
+                let _ = GdipDrawLine(g, pen, cx - 5.4 * u, cy, cx + 5.4 * u, cy);
+            }
+            IconKind::Monitor => {
+                let _ = GdipDrawRectangle(g, pen, cx - 6.2 * u, cy - 5.0 * u, 12.4 * u, 7.8 * u);
+                let _ = GdipDrawLine(g, pen, cx, cy + 2.8 * u, cx, cy + 5.4 * u);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 3.4 * u,
+                    cy + 5.4 * u,
+                    cx + 3.4 * u,
+                    cy + 5.4 * u,
+                );
+            }
+            IconKind::MacroLines => {
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 5.5 * u,
+                    cy - 3.6 * u,
+                    cx + 5.5 * u,
+                    cy - 3.6 * u,
+                );
+                let _ = GdipDrawLine(g, pen, cx - 5.5 * u, cy, cx + 5.5 * u, cy);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 5.5 * u,
+                    cy + 3.6 * u,
+                    cx + 2.0 * u,
+                    cy + 3.6 * u,
+                );
+            }
+            IconKind::Refresh => {
+                let _ = GdipDrawArc(
+                    g,
+                    pen,
+                    cx - 5.2 * u,
+                    cy - 5.2 * u,
+                    10.4 * u,
+                    10.4 * u,
+                    -40.0,
+                    285.0,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx + 2.0 * u,
+                    cy - 5.4 * u,
+                    cx + 5.2 * u,
+                    cy - 3.2 * u,
+                );
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx + 5.2 * u,
+                    cy - 3.2 * u,
+                    cx + 1.8 * u,
+                    cy - 1.2 * u,
+                );
+            }
+            IconKind::Shield => {
+                let _ = GdipDrawLine(g, pen, cx, cy - 6.0 * u, cx + 5.0 * u, cy - 3.8 * u);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx + 5.0 * u,
+                    cy - 3.8 * u,
+                    cx + 4.2 * u,
+                    cy + 1.8 * u,
+                );
+                let _ = GdipDrawLine(g, pen, cx + 4.2 * u, cy + 1.8 * u, cx, cy + 5.8 * u);
+                let _ = GdipDrawLine(g, pen, cx, cy + 5.8 * u, cx - 4.2 * u, cy + 1.8 * u);
+                let _ = GdipDrawLine(
+                    g,
+                    pen,
+                    cx - 4.2 * u,
+                    cy + 1.8 * u,
+                    cx - 5.0 * u,
+                    cy - 3.8 * u,
+                );
+                let _ = GdipDrawLine(g, pen, cx - 5.0 * u, cy - 3.8 * u, cx, cy - 6.0 * u);
+            }
+            IconKind::HalfMoon => {
+                let _ = GdipDrawEllipse(g, pen, cx - 5.4 * u, cy - 5.4 * u, 10.8 * u, 10.8 * u);
+                let _ = GdipDrawLine(g, pen, cx, cy - 5.4 * u, cx, cy + 5.4 * u);
+            }
+            IconKind::Clipboard => {
+                let _ = GdipDrawRectangle(g, pen, cx - 4.8 * u, cy - 4.2 * u, 9.6 * u, 9.6 * u);
+                let _ = GdipDrawRectangle(g, pen, cx - 2.4 * u, cy - 5.8 * u, 4.8 * u, 2.4 * u);
+            }
+            IconKind::ToneChar | IconKind::UHornChar => {}
+        }
+        let _ = GdipDeletePen(pen);
         let _ = GdipDeleteGraphics(g);
     }
 
@@ -617,32 +925,6 @@ mod win32_ui {
             let _ = GdipDeletePen(pen);
         }
         let _ = GdipDeleteGraphics(g);
-    }
-
-    /// Soft 15%-tint Apple icon tile (matching macOS `makeRowIcon` 1:1).
-    unsafe fn draw_apple_tile(hdc: *mut c_void, x: i32, y: i32, glyph: &str, tint: u32) {
-        let t = current_theme();
-        let s = sc(26);
-        aa_round_rect_alpha(hdc, (x, y, s, s), scf(7.0), tint, t.tile_alpha, None);
-        let f = FONT_BADGE.load(Ordering::Relaxed) as *mut c_void;
-        let old = SelectObject(hdc, f);
-        let _ = SetBkMode(hdc, TRANSPARENT);
-        let _ = SetTextColor(hdc, tint);
-        let mut rc = RECT {
-            left: x,
-            top: y,
-            right: x + s,
-            bottom: y + s,
-        };
-        let w = to_wide(glyph);
-        let _ = DrawTextW(
-            hdc,
-            w.as_ptr(),
-            -1,
-            &mut rc,
-            DT_CENTER | DT_VCENTER | DT_SINGLELINE,
-        );
-        let _ = SelectObject(hdc, old);
     }
 
     unsafe fn draw_row_text(
@@ -826,7 +1108,6 @@ mod win32_ui {
             FONT_TITLE.store(make_font(17, FW_BOLD) as usize, Ordering::Relaxed);
             FONT_SUB.store(make_font(12, FW_NORMAL) as usize, Ordering::Relaxed);
             FONT_MINI.store(make_font(11, FW_NORMAL) as usize, Ordering::Relaxed);
-            FONT_BADGE.store(make_font(11, FW_BOLD) as usize, Ordering::Relaxed);
         }
     }
 
@@ -871,7 +1152,7 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (34, y, 544, h),
+                rect: (26, y, 576, h),
                 id,
                 font,
             },
@@ -959,16 +1240,16 @@ mod win32_ui {
         }
     }
 
-    fn toggle_badge(id: usize) -> (&'static str, u32) {
+    fn toggle_badge(id: usize) -> (IconKind, u32) {
         match id {
-            IDC_ENABLED => ("V", rgb(0x28, 0xA7, 0x45)),
-            IDC_MODERN => ("ă", rgb(0x0D, 0x94, 0x88)),
-            IDC_SMART => ("En", rgb(0xEA, 0x58, 0x0C)),
-            IDC_AUTOCORR => ("OK", rgb(0x00, 0x71, 0xE3)),
-            IDC_W_UHORN => ("ư", rgb(0x08, 0x91, 0xB2)),
-            IDC_FIX_AUTO => ("G", rgb(0x16, 0xA3, 0x4A)),
-            IDC_MACRO_EN => ("M", rgb(0x63, 0x66, 0xF1)),
-            _ => ("•", rgb(0x6B, 0x72, 0x80)),
+            IDC_ENABLED => (IconKind::Power, rgb(0x28, 0xA7, 0x45)),
+            IDC_MODERN => (IconKind::ToneChar, rgb(0x0D, 0x94, 0x88)),
+            IDC_SMART => (IconKind::Sparkle, rgb(0xEA, 0x58, 0x0C)),
+            IDC_AUTOCORR => (IconKind::Check, rgb(0x00, 0x71, 0xE3)),
+            IDC_W_UHORN => (IconKind::UHornChar, rgb(0x08, 0x91, 0xB2)),
+            IDC_FIX_AUTO => (IconKind::Globe, rgb(0x16, 0xA3, 0x4A)),
+            IDC_MACRO_EN => (IconKind::MacroLines, rgb(0x63, 0x66, 0xF1)),
+            _ => (IconKind::Check, rgb(0x6B, 0x72, 0x80)),
         }
     }
 
@@ -1104,12 +1385,12 @@ mod win32_ui {
             Ordering::Relaxed,
         );
 
-        // Top-right Floating Capsule Tab Bar (4 synchronized tabs inside x=256..592, y=14..48)
+        // Top-right Floating Capsule Tab Bar (4 synchronized tabs inside x=272..608, y=14..48)
         for (id, x, w) in [
-            (IDC_TAB_BASIC, 259, 78),
-            (IDC_TAB_MACRO, 339, 76),
-            (IDC_TAB_APPS, 417, 86),
-            (IDC_TAB_SYS, 505, 84),
+            (IDC_TAB_BASIC, 275, 78),
+            (IDC_TAB_MACRO, 355, 76),
+            (IDC_TAB_APPS, 433, 86),
+            (IDC_TAB_SYS, 521, 84),
         ] {
             let _ = add(
                 hwnd,
@@ -1124,17 +1405,17 @@ mod win32_ui {
             );
         }
 
-        // --- TAB 0: Cơ bản (Card 1 y=64..202, Card 2 y=214..496) ---
+        // --- TAB 0: Cơ bản (Card 1 y=64..204, Card 2 y=218..506) ---
         toggle_row(hwnd, 66, 48, IDC_ENABLED);
-        // Segmented Telex | VNI | VIQR (inside track x=382..578, y=124..150)
-        for (id, x) in [(IDC_M_TELEX, 385), (IDC_M_VNI, 449), (IDC_M_VIQR, 513)] {
+        // Segmented Telex | VNI | VIQR (inside track x=398..594, y=126..152)
+        for (id, x) in [(IDC_M_TELEX, 401), (IDC_M_VNI, 465), (IDC_M_VIQR, 529)] {
             let _ = add(
                 hwnd,
                 &Ctl {
                     cls: "BUTTON",
                     text: "",
                     style: BS_OWNERDRAW | WS_TABSTOP,
-                    rect: (x, 126, 62, 22),
+                    rect: (x, 128, 62, 22),
                     id,
                     font: semi,
                 },
@@ -1146,27 +1427,27 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (382, 168, 196, 26),
+                rect: (398, 170, 196, 26),
                 id: IDC_HOTKEY_BTN,
                 font: body,
             },
         );
 
-        // Card 2 rows (y=216..496, 6 rows x 46px)
-        toggle_row(hwnd, 216, 46, IDC_MODERN);
-        toggle_row(hwnd, 262, 46, IDC_SMART);
-        toggle_row(hwnd, 308, 46, IDC_AUTOCORR);
-        toggle_row(hwnd, 354, 46, IDC_W_UHORN);
-        toggle_row(hwnd, 400, 46, IDC_FIX_AUTO);
-        // Remote Desktop 2-way segmented control (inside track x=356..578, y=458..484)
-        for (id, x) in [(IDC_RM_YIELD, 359), (IDC_RM_LOCAL, 468)] {
+        // Card 2 rows (y=220..504, 6 rows x 47px)
+        toggle_row(hwnd, 220, 47, IDC_MODERN);
+        toggle_row(hwnd, 267, 47, IDC_SMART);
+        toggle_row(hwnd, 314, 47, IDC_AUTOCORR);
+        toggle_row(hwnd, 361, 47, IDC_W_UHORN);
+        toggle_row(hwnd, 408, 47, IDC_FIX_AUTO);
+        // Remote Desktop 2-way segmented control (inside track x=372..594, y=466..492)
+        for (id, x) in [(IDC_RM_YIELD, 375), (IDC_RM_LOCAL, 484)] {
             let _ = add(
                 hwnd,
                 &Ctl {
                     cls: "BUTTON",
                     text: "",
                     style: BS_OWNERDRAW | WS_TABSTOP,
-                    rect: (x, 460, 107, 22),
+                    rect: (x, 468, 107, 22),
                     id,
                     font: semi,
                 },
@@ -1181,7 +1462,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Mỗi dòng 1 quy tắc:  viết_tắt = nội dung   (VD:  vn = Việt Nam)",
                 style: SS_NOPREFIX,
-                rect: (34, 134, 440, 18),
+                rect: (36, 134, 450, 18),
                 id: IDC_LBL_MACRO_HINT,
                 font: sub,
             },
@@ -1192,7 +1473,7 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (498, 128, 80, 26),
+                rect: (514, 128, 80, 26),
                 id: IDC_SAVE_MACRO,
                 font: semi,
             },
@@ -1203,7 +1484,7 @@ mod win32_ui {
                 cls: "EDIT",
                 text: &format_macro_lines(&rt.macros),
                 style: ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP,
-                rect: (42, 168, 528, 314),
+                rect: (44, 168, 540, 322),
                 id: IDC_MACROS,
                 font: body,
             },
@@ -1217,7 +1498,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Ứng dụng luôn để Tiếng Anh (mỗi dòng 1 tên .exe, VD: code.exe):",
                 style: SS_NOPREFIX,
-                rect: (34, 80, 444, 18),
+                rect: (36, 80, 456, 18),
                 id: IDC_LBL_APPS,
                 font: sub,
             },
@@ -1228,7 +1509,7 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (498, 74, 80, 26),
+                rect: (514, 74, 80, 26),
                 id: IDC_SAVE_APPS,
                 font: semi,
             },
@@ -1239,7 +1520,7 @@ mod win32_ui {
                 cls: "EDIT",
                 text: &rt.bypass_apps.join("\r\n"),
                 style: ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP,
-                rect: (42, 112, 528, 150),
+                rect: (44, 112, 540, 154),
                 id: IDC_APPS,
                 font: body,
             },
@@ -1252,7 +1533,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Tên máy từ xa (tab trình duyệt trùng tên sẽ tự nhường):",
                 style: SS_NOPREFIX,
-                rect: (34, 304, 520, 18),
+                rect: (36, 308, 536, 18),
                 id: IDC_LBL_HOSTS,
                 font: sub,
             },
@@ -1263,7 +1544,7 @@ mod win32_ui {
                 cls: "EDIT",
                 text: &rt.remote_hosts.join("\r\n"),
                 style: ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN | WS_VSCROLL | WS_TABSTOP,
-                rect: (42, 336, 528, 146),
+                rect: (44, 340, 540, 150),
                 id: IDC_HOSTS,
                 font: body,
             },
@@ -1277,7 +1558,7 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (484, 77, 94, 28),
+                rect: (500, 77, 94, 28),
                 id: IDC_UPDATE,
                 font: semi,
             },
@@ -1288,19 +1569,19 @@ mod win32_ui {
                 cls: "BUTTON",
                 text: "",
                 style: BS_OWNERDRAW | WS_TABSTOP,
-                rect: (458, 127, 120, 28),
+                rect: (474, 127, 120, 28),
                 id: IDC_ADMIN_BTN,
                 font: body,
             },
         );
-        for (id, x) in [(IDC_CLIP_1, 314), (IDC_CLIP_2, 404), (IDC_CLIP_3, 494)] {
+        for (id, x) in [(IDC_CLIP_1, 330), (IDC_CLIP_2, 420), (IDC_CLIP_3, 510)] {
             let _ = add(
                 hwnd,
                 &Ctl {
                     cls: "BUTTON",
                     text: "",
                     style: BS_OWNERDRAW | WS_TABSTOP,
-                    rect: (x, 243, 84, 26),
+                    rect: (x, 245, 84, 26),
                     id,
                     font: sub,
                 },
@@ -1312,7 +1593,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "",
                 style: SS_NOPREFIX,
-                rect: (24, 304, 560, 20),
+                rect: (24, 308, 580, 20),
                 id: IDC_TOAST,
                 font: sub,
             },
@@ -1329,7 +1610,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: &ver_text,
                 style: SS_NOPREFIX | SS_CENTER,
-                rect: (20, 507, 572, 18),
+                rect: (20, 517, 588, 18),
                 id: IDC_FOOTER,
                 font: mini,
             },
@@ -1423,7 +1704,7 @@ mod win32_ui {
         // Floating Capsule Tab Bar container (right side of header)
         aa_round_rect(
             hdc,
-            (sc(256), sc(14), sc(336), sc(34)),
+            (sc(272), sc(14), sc(336), sc(34)),
             scf(17.0),
             t.seg_track,
             Some(t.border),
@@ -1432,9 +1713,9 @@ mod win32_ui {
         let div_br = CreateSolidBrush(t.divider);
         let draw_div = |y: i32| {
             let r = RECT {
-                left: sc(72),
+                left: sc(74),
                 top: sc(y),
-                right: sc(578),
+                right: sc(594),
                 bottom: sc(y) + 1,
             };
             let _ = FillRect(hdc, &r, div_br);
@@ -1442,104 +1723,92 @@ mod win32_ui {
 
         match ACTIVE_TAB.load(Ordering::Relaxed) {
             0 => {
-                // Card 1 (y=64..202)
-                aa_round_rect(
-                    hdc,
-                    (sc(20), sc(64), sc(572), sc(138)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
-                );
+                // Card 1 (y=64..204)
+                draw_card(hdc, (sc(20), sc(64), sc(588), sc(140)));
                 // Row 2: Kiểu gõ
-                draw_apple_tile(hdc, sc(34), sc(124), "Aa", rgb(0x00, 0x71, 0xE3));
+                draw_vector_tile(
+                    hdc,
+                    sc(36),
+                    sc(126),
+                    IconKind::Keyboard,
+                    rgb(0x00, 0x71, 0xE3),
+                );
                 draw_row_text(
                     hdc,
-                    sc(72),
-                    sc(115),
-                    sc(374),
+                    sc(74),
+                    sc(117),
+                    sc(390),
                     "Kiểu gõ",
                     Some("Telex mở rộng hỗ trợ w/]/[ → ư/ơ và hoàn tác đúp phím"),
                 );
                 aa_round_rect(
                     hdc,
-                    (sc(382), sc(124), sc(196), sc(26)),
+                    (sc(398), sc(126), sc(196), sc(26)),
                     scf(7.0),
                     t.seg_track,
                     Some(t.border),
                 );
-                draw_div(160);
+                draw_div(162);
                 // Row 3: Phím tắt chuyển V ↔ E
-                draw_apple_tile(hdc, sc(34), sc(168), "Z", rgb(0x63, 0x66, 0xF1));
-                draw_row_text(hdc, sc(72), sc(160), sc(374), "Phím tắt chuyển V ↔ E", None);
-
-                // Card 2 (y=214..496)
-                aa_round_rect(
+                draw_vector_tile(
                     hdc,
-                    (sc(20), sc(214), sc(572), sc(282)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
+                    sc(36),
+                    sc(170),
+                    IconKind::Shortcut,
+                    rgb(0x63, 0x66, 0xF1),
                 );
+                draw_row_text(hdc, sc(74), sc(162), sc(390), "Phím tắt chuyển V ↔ E", None);
+
+                // Card 2 (y=218..506)
+                draw_card(hdc, (sc(20), sc(218), sc(588), sc(288)));
                 // Row 6: Điều khiển từ xa
-                draw_apple_tile(hdc, sc(34), sc(458), "RD", rgb(0x93, 0x33, 0xEA));
+                draw_vector_tile(
+                    hdc,
+                    sc(36),
+                    sc(466),
+                    IconKind::Monitor,
+                    rgb(0x93, 0x33, 0xEA),
+                );
                 draw_row_text(
                     hdc,
-                    sc(72),
-                    sc(447),
-                    sc(348),
+                    sc(74),
+                    sc(456),
+                    sc(364),
                     "Điều khiển từ xa",
                     Some("Chọn gõ trực tiếp nếu máy xa chưa cài bộ gõ Việt"),
                 );
                 aa_round_rect(
                     hdc,
-                    (sc(356), sc(458), sc(222), sc(26)),
+                    (sc(372), sc(466), sc(222), sc(26)),
                     scf(7.0),
                     t.seg_track,
                     Some(t.border),
                 );
             }
             1 => {
-                aa_round_rect(
-                    hdc,
-                    (sc(20), sc(64), sc(572), sc(432)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
-                );
+                draw_card(hdc, (sc(20), sc(64), sc(588), sc(442)));
                 draw_div(118);
                 aa_round_rect(
                     hdc,
-                    (sc(34), sc(160), sc(544), sc(328)),
+                    (sc(36), sc(160), sc(556), sc(336)),
                     scf(9.0),
                     t.input_bg,
                     Some(t.border),
                 );
             }
             2 => {
+                draw_card(hdc, (sc(20), sc(64), sc(588), sc(216)));
                 aa_round_rect(
                     hdc,
-                    (sc(20), sc(64), sc(572), sc(212)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
-                );
-                aa_round_rect(
-                    hdc,
-                    (sc(34), sc(106), sc(544), sc(160)),
+                    (sc(36), sc(106), sc(556), sc(164)),
                     scf(9.0),
                     t.input_bg,
                     Some(t.border),
                 );
+                draw_card(hdc, (sc(20), sc(292), sc(588), sc(214)));
                 aa_round_rect(
                     hdc,
-                    (sc(20), sc(288), sc(572), sc(208)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
-                );
-                aa_round_rect(
-                    hdc,
-                    (sc(34), sc(328), sc(544), sc(158)),
+                    (sc(36), sc(332), sc(556), sc(164)),
                     scf(9.0),
                     t.input_bg,
                     Some(t.border),
@@ -1547,53 +1816,65 @@ mod win32_ui {
             }
             _ => {
                 // Card 1: System integration (y=64..216)
-                aa_round_rect(
+                draw_card(hdc, (sc(20), sc(64), sc(588), sc(152)));
+                draw_vector_tile(
                     hdc,
-                    (sc(20), sc(64), sc(572), sc(152)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
+                    sc(36),
+                    sc(78),
+                    IconKind::Refresh,
+                    rgb(0x00, 0x71, 0xE3),
                 );
-                draw_apple_tile(hdc, sc(34), sc(78), "UP", rgb(0x00, 0x71, 0xE3));
                 draw_row_text(
                     hdc,
-                    sc(72),
+                    sc(74),
                     sc(68),
-                    sc(474),
+                    sc(490),
                     "Cập nhật tự động (SHA-256)",
                     Some("Luôn tự kiểm tra ngầm · Bấm Cập nhật để cài ngay"),
                 );
                 draw_div(116);
-                draw_apple_tile(hdc, sc(34), sc(128), "A", rgb(0x28, 0xA7, 0x45));
+                draw_vector_tile(
+                    hdc,
+                    sc(36),
+                    sc(128),
+                    IconKind::Shield,
+                    rgb(0x28, 0xA7, 0x45),
+                );
                 draw_row_text(
                     hdc,
-                    sc(72),
+                    sc(74),
                     sc(118),
-                    sc(448),
+                    sc(464),
                     "Quyền Quản trị (Admin)",
                     Some("Gõ mượt trong Task Manager và ứng dụng chạy Admin"),
                 );
                 draw_div(166);
-                draw_apple_tile(hdc, sc(34), sc(178), "D", rgb(0x63, 0x66, 0xF1));
+                draw_vector_tile(
+                    hdc,
+                    sc(36),
+                    sc(178),
+                    IconKind::HalfMoon,
+                    rgb(0x63, 0x66, 0xF1),
+                );
                 draw_row_text(
                     hdc,
-                    sc(72),
+                    sc(74),
                     sc(168),
-                    sc(474),
+                    sc(490),
                     "Giao diện Sáng / Tối",
                     Some("Tự động đồng bộ theo chủ đề hệ thống Windows"),
                 );
 
-                // Card 2: Clipboard charset quick tools (y=228..284)
-                aa_round_rect(
+                // Card 2: Clipboard charset quick tools (y=230..286)
+                draw_card(hdc, (sc(20), sc(230), sc(588), sc(56)));
+                draw_vector_tile(
                     hdc,
-                    (sc(20), sc(228), sc(572), sc(56)),
-                    scf(13.0),
-                    t.card,
-                    Some(t.border),
+                    sc(36),
+                    sc(245),
+                    IconKind::Clipboard,
+                    rgb(0x6E, 0x73, 0x7F),
                 );
-                draw_apple_tile(hdc, sc(34), sc(243), "Cb", rgb(0x6E, 0x73, 0x7F));
-                draw_row_text(hdc, sc(72), sc(235), sc(306), "Chuyển mã Clipboard", None);
+                draw_row_text(hdc, sc(74), sc(237), sc(322), "Chuyển mã Clipboard", None);
             }
         }
         let _ = DeleteObject(div_br);
@@ -1755,16 +2036,28 @@ mod win32_ui {
         let t = current_theme();
         let card_br = BRUSH_CARD.load(Ordering::Relaxed) as *mut c_void;
         let _ = FillRect(dis.hdc, &dis.rc_item, card_br);
+        let hovered = HOVER_ID.load(Ordering::Relaxed) == dis.ctl_id as usize;
+        if hovered {
+            let w = dis.rc_item.right - dis.rc_item.left;
+            let h = (dis.rc_item.bottom - dis.rc_item.top) - sc(4);
+            aa_round_rect(
+                dis.hdc,
+                (dis.rc_item.left, dis.rc_item.top + sc(2), w, h),
+                scf(9.0),
+                t.row_hover,
+                None,
+            );
+        }
 
-        let (glyph, tint) = toggle_badge(dis.ctl_id as usize);
+        let (icon_kind, tint) = toggle_badge(dis.ctl_id as usize);
         let ico_s = sc(26);
-        let ico_x = dis.rc_item.left;
+        let ico_x = dis.rc_item.left + sc(10);
         let ico_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - ico_s) / 2;
-        draw_apple_tile(dis.hdc, ico_x, ico_y, glyph, tint);
+        draw_vector_tile(dis.hdc, ico_x, ico_y, icon_kind, tint);
 
         let sw_w = sc(36);
         let sw_h = sc(20);
-        let sw_x = dis.rc_item.right - sw_w - sc(1);
+        let sw_x = dis.rc_item.right - sw_w - sc(10);
         let sw_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - sw_h) / 2;
         let text_x = ico_x + ico_s + sc(12);
         draw_row_text(
@@ -1793,6 +2086,14 @@ mod win32_ui {
         } else {
             sw_x as f32 + pad + 0.5
         };
+        aa_circle_alpha(
+            dis.hdc,
+            knob_x,
+            sw_y as f32 + pad + scf(0.8),
+            knob_d,
+            rgb(0, 0, 0),
+            42,
+        );
         aa_circle(dis.hdc, knob_x, sw_y as f32 + pad, knob_d, t.knob);
 
         if has_divider {
@@ -1800,7 +2101,7 @@ mod win32_ui {
             let div_rc = RECT {
                 left: text_x,
                 top: dis.rc_item.bottom - 1,
-                right: dis.rc_item.right,
+                right: dis.rc_item.right - sc(8),
                 bottom: dis.rc_item.bottom,
             };
             let _ = FillRect(dis.hdc, &div_rc, div_br);
@@ -1866,7 +2167,13 @@ mod win32_ui {
                 dis,
                 "Cập nhật",
                 card_br,
-                if pressed { t.accent_press } else { t.accent },
+                if pressed {
+                    t.accent_press
+                } else if HOVER_ID.load(Ordering::Relaxed) == cid {
+                    t.accent_hover
+                } else {
+                    t.accent
+                },
                 None,
                 rgb(0xFF, 0xFF, 0xFF),
                 true,
@@ -1875,7 +2182,13 @@ mod win32_ui {
                 dis,
                 "Lưu",
                 card_br,
-                if pressed { t.accent_press } else { t.accent },
+                if pressed {
+                    t.accent_press
+                } else if HOVER_ID.load(Ordering::Relaxed) == cid {
+                    t.accent_hover
+                } else {
+                    t.accent
+                },
                 None,
                 rgb(0xFF, 0xFF, 0xFF),
                 true,
@@ -1927,6 +2240,63 @@ mod win32_ui {
             WM_ERASEBKGND => 1,
             WM_PAINT => {
                 paint_window(hwnd);
+                0
+            }
+            WM_SETCURSOR => {
+                let target = w_param as *mut c_void;
+                let cid = if !target.is_null() && target != hwnd {
+                    GetDlgCtrlID(target) as usize
+                } else {
+                    0
+                };
+                let interactive = toggle_meta(cid).is_some()
+                    || matches!(
+                        cid,
+                        IDC_TAB_BASIC
+                            | IDC_TAB_MACRO
+                            | IDC_TAB_APPS
+                            | IDC_TAB_SYS
+                            | IDC_M_TELEX
+                            | IDC_M_VNI
+                            | IDC_M_VIQR
+                            | IDC_RM_YIELD
+                            | IDC_RM_LOCAL
+                            | IDC_HOTKEY_BTN
+                            | IDC_SAVE_MACRO
+                            | IDC_SAVE_APPS
+                            | IDC_UPDATE
+                            | IDC_ADMIN_BTN
+                            | IDC_CLIP_1
+                            | IDC_CLIP_2
+                            | IDC_CLIP_3
+                    );
+                let new_hover = if interactive { cid } else { 0 };
+                let prev = HOVER_ID.swap(new_hover, Ordering::Relaxed);
+                if prev != new_hover {
+                    for id in [prev, new_hover] {
+                        if id != 0 {
+                            let h = GetDlgItem(hwnd, id as i32);
+                            if !h.is_null() {
+                                let _ = InvalidateRect(h, ptr::null(), 0);
+                            }
+                        }
+                    }
+                }
+                if interactive {
+                    // IDC_HAND = 32649
+                    let _ = SetCursor(LoadCursorW(ptr::null_mut(), 32649usize as *const u16));
+                    return 1;
+                }
+                DefWindowProcW(hwnd, msg, w_param, l_param)
+            }
+            WM_MOUSEMOVE => {
+                let prev = HOVER_ID.swap(0, Ordering::Relaxed);
+                if prev != 0 {
+                    let h = GetDlgItem(hwnd, prev as i32);
+                    if !h.is_null() {
+                        let _ = InvalidateRect(h, ptr::null(), 0);
+                    }
+                }
                 0
             }
             WM_DRAWITEM => {

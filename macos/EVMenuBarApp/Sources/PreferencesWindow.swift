@@ -73,13 +73,13 @@ private final class EVGroupedCardView: NSView {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.16, green: 0.165, blue: 0.18, alpha: 0.78)
-                : NSColor(calibratedWhite: 1.0, alpha: 0.88)
+                ? NSColor(calibratedRed: 0.165, green: 0.17, blue: 0.19, alpha: 0.88)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.96)
             ).cgColor
-            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.85 : 1.0)
+            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.85 : 0.9)
             layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.38 : 0.16)
-                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.32 : 0.09)
+                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.38 : 0.14)
+                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.32 : 0.075)
             ).cgColor
         }
     }
@@ -160,11 +160,11 @@ private final class AppleInteractiveRowView: NSView {
     }
 }
 
-/// Pure native translucent backdrop (zero raw CALayer sublayer over NSVisualEffectView).
+/// Pure native translucent backdrop (clean macOS Sequoia System Settings material).
 private final class AppleDetailCanvasView: NSVisualEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        material = .hudWindow
+        material = .underWindowBackground
         blendingMode = .behindWindow
         state = .active
     }
@@ -407,7 +407,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 612, height: 514),
+            contentRect: NSRect(x: 0, y: 0, width: 628, height: 544),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -528,11 +528,11 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         detail.addSubview(footerLbl)
 
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: detail.topAnchor, constant: 34),
-            header.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 22),
-            header.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -22),
+            header.topAnchor.constraint(equalTo: detail.topAnchor, constant: 32),
+            header.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 24),
+            header.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -24),
 
-            footerLbl.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -10),
+            footerLbl.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -12),
             footerLbl.centerXAnchor.constraint(equalTo: detail.centerXAnchor),
         ])
 
@@ -548,9 +548,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             v.isHidden = true
             detail.addSubview(v)
             var constraints = [
-                v.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 14),
-                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 20),
-                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -20),
+                v.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 16),
+                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 22),
+                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -22),
             ]
             if idx == 1 || idx == 2 {
                 constraints.append(v.bottomAnchor.constraint(equalTo: footerLbl.topAnchor, constant: -10))
@@ -761,7 +761,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     ) -> NSView {
         let container = AppleInteractiveRowView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 38 : 48
+        let fixedH: CGFloat = subtitle == nil ? 42 : 50
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -907,7 +907,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 14
 
         let enSw = makeSwitch(state.enabled)
         self.enabledSwitch = enSw
@@ -1029,7 +1029,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 14
 
         let mSw = makeSwitch(state.macroEnabled)
         self.macroEnabledSwitch = mSw
@@ -1124,7 +1124,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let page = NSStackView()
         page.orientation = .vertical
         page.alignment = .leading
-        page.spacing = 12
+        page.spacing = 14
 
         let appPop = NSPopUpButton(frame: .zero, pullsDown: false)
         let apps = NSWorkspace.shared.runningApplications
