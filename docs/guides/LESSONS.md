@@ -58,3 +58,4 @@
 | 2026-12-25 | Lỗi gõ chập chờn, người dùng không tả lại được | Không có gì ghi lại phím đã bấm. | "Hộp đen" chỉ trong RAM, chủ dự án đồng ý: chỉ ghi tệp khi người dùng bấm Ctrl+Option+L; ô mật khẩu xóa sạch; không gửi đi đâu. Mỗi tệp lỗi thành một ca hồi quy. |
 | 2026-12-25 | Vừa gõ vừa xóa thì mất dấu / dư chữ (`tiếng` thành `tíng`, `hoa` mất dấu) | Sau Backspace, chuỗi phím được đoán theo độ dài trong lịch sử. | Suy chuỗi phím từ chính chữ đang hiện. Đáp án ca quét phải lấy chữ THẬT trên màn hình (dấu kiểu mới), không lấy chữ mong muốn. |
 | 2026-12-25 | `canxi` xóa chữ `i` mất hai ký tự | Luật dựng lại tiếng Việt khi xóa phím gõ nhầm áp cả cho từ mượn. | Ngoại lệ danh sách ngắn cho từ mượn. |
+| 2026-12-25 | Trang cài đặt cơ bản bị cắt mất các dòng cuối | Cửa sổ cao cố định, trang không cuộn. | Mọi trang cài đặt nằm trong vùng cuộn; sửa giao diện phải dựng ảnh sáng và tối để xem. |

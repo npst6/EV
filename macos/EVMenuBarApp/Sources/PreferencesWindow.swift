@@ -11,6 +11,7 @@ struct EVPrefsState {
     var modernTone: Bool
     var smartRestore: Bool
     var autoCorrect: Bool
+    var autoCapitalize: Bool
     var wStandaloneUHorn: Bool
     var fixAutocomplete: Bool
     var macroEnabled: Bool
@@ -160,6 +161,11 @@ private final class AppleInteractiveRowView: NSView {
     }
 }
 
+/// Gốc toạ độ ở trên để nội dung cuộn bắt đầu từ đầu trang.
+private final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
+
 /// Pure native translucent backdrop (clean macOS Sequoia System Settings material).
 private final class AppleDetailCanvasView: NSVisualEffectView {
     override init(frame frameRect: NSRect) {
@@ -244,8 +250,9 @@ private final class AppleSidebarRow: NSControl {
         NSLayoutConstraint.activate([
             iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 5),
-            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -11),
+            iconView.widthAnchor.constraint(equalToConstant: 20),
+            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 7),
+            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -11),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         updateAppearance()
@@ -327,6 +334,7 @@ private final class EVSettingsWindow: NSWindow {
             case "2": onSelectTab?(1); return true
             case "3": onSelectTab?(2); return true
             case "4": onSelectTab?(3); return true
+            case "5": onSelectTab?(4); return true
             case "w": close(); return true
             default: break
             }
@@ -359,6 +367,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private var modernToneSwitch: NSSwitch?
     private var smartRestoreSwitch: NSSwitch?
     private var autoCorrectSwitch: NSSwitch?
+    private var autoCapitalizeSwitch: NSSwitch?
+    private var onSaveTypingReport: (() -> Void)?
     private var wStandaloneSwitch: NSSwitch?
     private var fixAutocompleteSwitch: NSSwitch?
     private var macroEnabledSwitch: NSSwitch?
@@ -394,6 +404,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         state: EVPrefsState,
         onApply: @escaping (EVPrefsState) -> Void,
         onExportDiag: @escaping () -> Void = {},
+        onSaveTypingReport: @escaping () -> Void = {},
         onConvertClipboard: @escaping (UInt8) -> Void = { _ in },
         onCheckUpdates: @escaping () -> Void = {},
         onWindowClose: @escaping () -> Void = {}
@@ -401,13 +412,14 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.state = state
         self.onApply = onApply
         self.onExportDiag = onExportDiag
+        self.onSaveTypingReport = onSaveTypingReport
         self.onConvertClipboard = onConvertClipboard
         self.onCheckUpdates = onCheckUpdates
         self.onWindowClose = onWindowClose
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 628, height: 544),
+            contentRect: NSRect(x: 0, y: 0, width: 780, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -515,62 +527,84 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             detail.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
 
-        let header = buildUnifiedTopHeader()
-        header.translatesAutoresizingMaskIntoConstraints = false
-        detail.addSubview(header)
-
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.8"
-        let footerLbl = NSTextField(labelWithString: "EnVi v\(ver) · Gõ phím 100% Offline · 197.394 từ")
-        footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
-        footerLbl.textColor = .tertiaryLabelColor
-        footerLbl.alignment = .center
-        footerLbl.translatesAutoresizingMaskIntoConstraints = false
-        detail.addSubview(footerLbl)
-
+        let sidebar = buildSidebar()
+        detail.addSubview(sidebar)
+        let line = NSBox()
+        line.boxType = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        detail.addSubview(line)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: detail.topAnchor, constant: 32),
-            header.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 24),
-            header.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -24),
-
-            footerLbl.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -12),
-            footerLbl.centerXAnchor.constraint(equalTo: detail.centerXAnchor),
+            sidebar.topAnchor.constraint(equalTo: detail.topAnchor, constant: 44),
+            sidebar.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -14),
+            sidebar.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 12),
+            sidebar.widthAnchor.constraint(equalToConstant: 168),
+            line.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 12),
+            line.topAnchor.constraint(equalTo: detail.topAnchor),
+            line.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
+            line.widthAnchor.constraint(equalToConstant: 1),
         ])
 
         tabViews = [
-            buildGeneralPage(),
-            buildMacrosPage(),
-            buildAppsPage(),
-            buildSystemPage(),
+            makeScrollPage(L("Gõ phím", "Typing"), buildGeneralPage()),
+            makeScrollPage(L("Gõ tắt", "Macros"), buildMacrosPage()),
+            makeScrollPage(L("Ứng dụng", "Apps"), buildAppsPage()),
+            makeScrollPage(L("Hệ thống", "System"), buildSystemPage()),
+            makeScrollPage(L("Thông tin", "About"), buildAboutPage()),
         ]
-        for (idx, v) in tabViews.enumerated() {
-            v.translatesAutoresizingMaskIntoConstraints = false
+        for v in tabViews {
             v.wantsLayer = true
             v.isHidden = true
             detail.addSubview(v)
-            var constraints = [
-                v.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 16),
-                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 22),
-                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -22),
-            ]
-            if idx == 1 || idx == 2 {
-                constraints.append(v.bottomAnchor.constraint(equalTo: footerLbl.topAnchor, constant: -10))
-            }
-            NSLayoutConstraint.activate(constraints)
+            NSLayoutConstraint.activate([
+                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 18),
+                v.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
+                v.leadingAnchor.constraint(equalTo: line.trailingAnchor),
+                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor),
+            ])
         }
         selectTab(selectedTabIndex)
     }
 
-    private func buildUnifiedTopHeader() -> NSView {
-        let row = NSView()
-        row.translatesAutoresizingMaskIntoConstraints = false
-        row.heightAnchor.constraint(equalToConstant: 40).isActive = true
+    /// Mỗi trang cuộn được: trước đây trang cơ bản dài hơn cửa sổ nên bị cắt mất các dòng cuối.
+    private func makeScrollPage(_ title: String, _ body: NSView) -> NSView {
+        let heading = NSTextField(labelWithString: title)
+        heading.font = NSFont.systemFont(ofSize: 22, weight: .bold)
+        let stack = NSStackView(views: [heading, body])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 14
+        stack.translatesAutoresizingMaskIntoConstraints = false
 
-        // Left: Brand icon + EV + live status dot
-        let brandStack = NSStackView()
-        brandStack.orientation = .horizontal
-        brandStack.alignment = .centerY
-        brandStack.spacing = 9
-        brandStack.translatesAutoresizingMaskIntoConstraints = false
+        let doc = FlippedView()
+        doc.translatesAutoresizingMaskIntoConstraints = false
+        doc.addSubview(stack)
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = doc
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            doc.topAnchor.constraint(equalTo: scroll.contentView.topAnchor),
+            doc.leadingAnchor.constraint(equalTo: scroll.contentView.leadingAnchor),
+            doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
+            stack.topAnchor.constraint(equalTo: doc.topAnchor, constant: 8),
+            stack.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -18),
+            stack.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -22),
+            body.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        return scroll
+    }
+
+    private func buildSidebar() -> NSView {
+        let column = NSStackView()
+        column.orientation = .vertical
+        column.alignment = .leading
+        column.spacing = 4
+        column.translatesAutoresizingMaskIntoConstraints = false
 
         let iconView = NSImageView()
         iconView.image = NSApp.applicationIconImage
@@ -578,47 +612,31 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         iconView.widthAnchor.constraint(equalToConstant: 34).isActive = true
         iconView.heightAnchor.constraint(equalToConstant: 34).isActive = true
 
-        let brandText = NSStackView()
-        brandText.orientation = .vertical
-        brandText.alignment = .leading
-        brandText.spacing = 1
-
         let nameLbl = NSTextField(labelWithString: "EnVi")
         nameLbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
-
-        let statusRow = NSStackView()
-        statusRow.orientation = .horizontal
-        statusRow.alignment = .centerY
-        statusRow.spacing = 4
         let sIcon = NSImageView()
-        sIcon.translatesAutoresizingMaskIntoConstraints = false
         let sLbl = NSTextField(labelWithString: "")
         sLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         self.statusIconView = sIcon
         self.statusLabel = sLbl
-        statusRow.addArrangedSubview(sIcon)
-        statusRow.addArrangedSubview(sLbl)
-
-        brandText.addArrangedSubview(nameLbl)
-        brandText.addArrangedSubview(statusRow)
-        brandStack.addArrangedSubview(iconView)
-        brandStack.addArrangedSubview(brandText)
+        let statusRow = NSStackView(views: [sIcon, sLbl])
+        statusRow.spacing = 4
+        let brandText = NSStackView(views: [nameLbl, statusRow])
+        brandText.orientation = .vertical
+        brandText.alignment = .leading
+        brandText.spacing = 1
+        let brand = NSStackView(views: [iconView, brandText])
+        brand.spacing = 9
+        column.addArrangedSubview(brand)
+        column.setCustomSpacing(18, after: brand)
         refreshAccessibilityStatus(force: true)
 
-        // Right: Floating Capsule Tab Bar
-        let pillBar = EVGlassPillView()
-        pillBar.translatesAutoresizingMaskIntoConstraints = false
-        let tabStack = NSStackView()
-        tabStack.orientation = .horizontal
-        tabStack.alignment = .centerY
-        tabStack.spacing = 2
-        tabStack.translatesAutoresizingMaskIntoConstraints = false
-
         let navSpecs: [(String, String, NSColor)] = [
-            (L("Cơ bản", "General"), "keyboard.fill", .systemBlue),
+            (L("Gõ phím", "Typing"), "keyboard.fill", .systemBlue),
             (L("Gõ tắt", "Macros"), "text.badge.plus", .systemIndigo),
             (L("Ứng dụng", "Apps"), "app.badge.checkmark.fill", .systemGreen),
             (L("Hệ thống", "System"), "gearshape.fill", .systemGray),
+            (L("Thông tin", "About"), "info.circle.fill", .systemTeal),
         ]
         sidebarRows = navSpecs.enumerated().map { idx, spec in
             let tab = AppleSidebarRow(
@@ -629,28 +647,47 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 target: self,
                 action: #selector(sidebarClicked(_:))
             )
-            tabStack.addArrangedSubview(tab)
+            column.addArrangedSubview(tab)
+            tab.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             return tab
         }
-
-        pillBar.addSubview(tabStack)
-        NSLayoutConstraint.activate([
-            tabStack.topAnchor.constraint(equalTo: pillBar.topAnchor, constant: 3),
-            tabStack.bottomAnchor.constraint(equalTo: pillBar.bottomAnchor, constant: -3),
-            tabStack.leadingAnchor.constraint(equalTo: pillBar.leadingAnchor, constant: 3),
-            tabStack.trailingAnchor.constraint(equalTo: pillBar.trailingAnchor, constant: -3),
-        ])
-
-        row.addSubview(brandStack)
-        row.addSubview(pillBar)
-        NSLayoutConstraint.activate([
-            brandStack.leadingAnchor.constraint(equalTo: row.leadingAnchor),
-            brandStack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-            pillBar.trailingAnchor.constraint(equalTo: row.trailingAnchor),
-            pillBar.centerYAnchor.constraint(equalTo: row.centerYAnchor),
-        ])
-        return row
+        column.addArrangedSubview(NSView())
+        return column
     }
+
+    private func buildAboutPage() -> NSView {
+        let page = NSStackView()
+        page.orientation = .vertical
+        page.alignment = .leading
+        page.spacing = 14
+
+        let save = NSButton(title: L("Lưu đoạn vừa gõ", "Save last typing"), target: self, action: #selector(saveTypingClicked))
+        save.bezelStyle = .rounded
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let verLabel = NSTextField(labelWithString: ver)
+        verLabel.textColor = .secondaryLabelColor
+        let card = makeCard(rows: [
+            makeRow(
+                title: L("Gặp lỗi gõ? (Ctrl+Option+L)", "Typing glitch? (Ctrl+Option+L)"),
+                subtitle: L("Lưu vài trăm phím gần nhất vào tệp trên máy, không gửi đi đâu", "Saves recent keys to a local file, never sent anywhere"),
+                symbol: "ladybug.fill",
+                tint: .systemRed,
+                control: save
+            ),
+            makeRow(
+                title: L("Phiên bản", "Version"),
+                subtitle: L("Gõ phím hoàn toàn trên máy, không thu thập dữ liệu", "Fully offline typing, no data collection"),
+                symbol: "info.circle.fill",
+                tint: .systemTeal,
+                control: verLabel
+            ),
+        ])
+        page.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        return page
+    }
+
+    @objc private func saveTypingClicked() { onSaveTypingReport?() }
 
     // MARK: - Authentic Apple System Settings Building Blocks
 
@@ -957,6 +994,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 control: hkPop
             ),
         ])
+        page.addArrangedSubview(makeSectionTitle(L("Cơ bản", "Basics")))
         page.addArrangedSubview(card1)
         card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
 
@@ -966,6 +1004,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.smartRestoreSwitch = srSw
         let acSw = makeSwitch(state.autoCorrect)
         self.autoCorrectSwitch = acSw
+        let capSw = makeSwitch(state.autoCapitalize)
+        self.autoCapitalizeSwitch = capSw
         let wSw = makeSwitch(state.wStandaloneUHorn)
         self.wStandaloneSwitch = wSw
         let faSw = makeSwitch(state.fixAutocomplete)
@@ -1006,6 +1046,13 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 control: acSw
             ),
             makeRow(
+                title: L("Viết hoa đầu câu", "Capitalize sentences"),
+                subtitle: L("Sau . ! ? và dấu cách, hoặc sau Enter", "After . ! ? plus space, or after Enter"),
+                symbol: "textformat.abc",
+                tint: .systemPink,
+                control: capSw
+            ),
+            makeRow(
                 title: L("Gõ W đứng riêng ra chữ ư", "Standalone W → ư (Telex)"),
                 subtitle: L("Bật: gõ w hoặc tw ra ư/tư · Tắt: chỉ dùng uw", "On: w / tw → ư / tư · Off: require uw"),
                 symbol: "w.square.fill",
@@ -1027,6 +1074,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 control: rmPop
             ),
         ])
+        page.addArrangedSubview(makeSectionTitle(L("Đặt dấu và chính tả", "Tones and spelling")))
         page.addArrangedSubview(card2)
         card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
         return page
@@ -1102,16 +1150,21 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let delBtn = NSButton(title: L("Xóa mục chọn", "Delete Selected"), target: self, action: #selector(removeMacroClicked))
         delBtn.bezelStyle = .rounded
         delBtn.controlSize = .small
+        let impBtn = NSButton(title: L("Nhập…", "Import…"), target: self, action: #selector(importMacros))
+        let expBtn = NSButton(title: L("Xuất…", "Export…"), target: self, action: #selector(exportMacros))
+        for b in [impBtn, expBtn] { b.bezelStyle = .rounded; b.controlSize = .small }
+        let actions = NSStackView(views: [impBtn, expBtn, delBtn])
+        actions.spacing = 6
         let hdrBar = NSView()
         hdrBar.heightAnchor.constraint(equalToConstant: 24).isActive = true
         listTitle.translatesAutoresizingMaskIntoConstraints = false
-        delBtn.translatesAutoresizingMaskIntoConstraints = false
-        hdrBar.addSubview(listTitle); hdrBar.addSubview(delBtn)
+        actions.translatesAutoresizingMaskIntoConstraints = false
+        hdrBar.addSubview(listTitle); hdrBar.addSubview(actions)
         NSLayoutConstraint.activate([
             listTitle.leadingAnchor.constraint(equalTo: hdrBar.leadingAnchor, constant: 2),
             listTitle.centerYAnchor.constraint(equalTo: hdrBar.centerYAnchor),
-            delBtn.trailingAnchor.constraint(equalTo: hdrBar.trailingAnchor),
-            delBtn.centerYAnchor.constraint(equalTo: hdrBar.centerYAnchor),
+            actions.trailingAnchor.constraint(equalTo: hdrBar.trailingAnchor),
+            actions.centerYAnchor.constraint(equalTo: hdrBar.centerYAnchor),
         ])
 
         let (tblWrap, emptyLbl) = makeTableCard(
@@ -1175,7 +1228,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             headerBar: pickStack,
             table: table,
             emptyText: L("Chưa có ứng dụng nào bị loại trừ — Mật khẩu, Remote Desktop & Game tự động bảo vệ ngầm.", "No excluded apps — Passwords, Remote Desktop & Games are auto-protected."),
-            minHeight: 330
+            minHeight: 420
         )
         self.bypassEmptyLabel = emptyLbl
         emptyLbl.isHidden = !state.bypassApps.isEmpty
@@ -1355,6 +1408,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         state.modernTone = (modernToneSwitch?.state == .on)
         state.smartRestore = (smartRestoreSwitch?.state == .on)
         state.autoCorrect = (autoCorrectSwitch?.state == .on)
+        state.autoCapitalize = (autoCapitalizeSwitch?.state == .on)
         state.wStandaloneUHorn = (wStandaloneSwitch?.state == .on)
         state.fixAutocomplete = (fixAutocompleteSwitch?.state == .on)
         state.macroEnabled = (macroEnabledSwitch?.state == .on)
@@ -1378,6 +1432,43 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         macroTable?.reloadData()
         macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
         onApply?(state)
+    }
+
+    /// Mỗi dòng `từ tắt:nội dung`; dòng trống hoặc bắt đầu bằng `#` bỏ qua.
+    static func parseMacros(_ text: String) -> [String: String] {
+        var result: [String: String] = [:]
+        for line in text.split(whereSeparator: \.isNewline) {
+            guard !line.hasPrefix("#"), let colon = line.firstIndex(of: ":") else { continue }
+            let key = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            if !key.isEmpty && !value.isEmpty { result[key] = value }
+        }
+        return result
+    }
+
+    static func formatMacros(_ macros: [String: String]) -> String {
+        macros.keys.sorted().map { "\($0):\(macros[$0] ?? "")\n" }.joined()
+    }
+
+    @objc private func importMacros() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url,
+              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1_000_000,
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return }
+        // Từ trùng lấy theo tệp nhập vào.
+        state.macros.merge(Self.parseMacros(text)) { _, new in new }
+        sortedMacroKeys = state.macros.keys.sorted()
+        macroTable?.reloadData()
+        macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
+        onApply?(state)
+    }
+
+    @objc private func exportMacros() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "envi-go-tat.txt"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        try? Self.formatMacros(state.macros).write(to: url, atomically: true, encoding: .utf8)
     }
 
     @objc private func removeMacroClicked() {

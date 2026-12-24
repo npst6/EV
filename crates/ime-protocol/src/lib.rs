@@ -89,6 +89,9 @@ pub struct LayoutConfig {
     pub remote_policy: RemoteCommitPolicy,
     /// Telex extended: allow standalone `w` -> `ư` (leading `w` or consonant+`w` like `tw` -> `tư`).
     pub w_standalone_u_horn: bool,
+    /// Viết hoa chữ đầu câu (sau `. ! ?` + cách, hoặc sau Enter). Mặc định tắt: sai chỗ trong
+    /// ô mã lệnh, tin nhắn viết thường.
+    pub auto_capitalize: bool,
 }
 
 impl Default for LayoutConfig {
@@ -104,6 +107,7 @@ impl Default for LayoutConfig {
             max_lag_ms: 250,
             remote_policy: RemoteCommitPolicy::PassThroughToRemote,
             w_standalone_u_horn: true,
+            auto_capitalize: false,
         }
     }
 }

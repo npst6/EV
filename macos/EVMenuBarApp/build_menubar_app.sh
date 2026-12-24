@@ -95,6 +95,16 @@ else
     codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EVMenuBarApp/EV.entitlements" "$APP_DIR"
 fi
 codesign --verify --deep "$APP_DIR"
+# Công chứng với Apple (cần tài khoản trả phí): đặt CODESIGN_IDENTITY="Developer ID Application: ..."
+# và NOTARY_PROFILE (tạo một lần bằng `xcrun notarytool store-credentials`). Không đặt thì bỏ qua.
+if [ -n "${NOTARY_PROFILE:-}" ]; then
+    NOTARY_TMP="$(mktemp -d)"
+    ditto -c -k --keepParent "$APP_DIR" "$NOTARY_TMP/EnVi.zip"
+    xcrun notarytool submit "$NOTARY_TMP/EnVi.zip" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP_DIR"
+    spctl -a -vv "$APP_DIR"
+    rm -rf "$NOTARY_TMP"
+fi
 codesign -dr - "$APP_DIR" 2>&1 | tail -1
 
 echo "SUCCESS: Built Menu-Bar $APP_DIR"

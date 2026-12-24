@@ -16,6 +16,7 @@ private struct EVMenuConfig: Codable {
     var vietnameseEnabled: Bool = true
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
+    var autoCapitalize: Bool = false
     var wStandaloneUHorn: Bool = true
     var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
@@ -31,7 +32,7 @@ private struct EVMenuConfig: Codable {
     var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, wStandaloneUHorn, fixAutocomplete, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, wStandaloneUHorn, fixAutocomplete, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
@@ -45,6 +46,7 @@ private struct EVMenuConfig: Codable {
         vietnameseEnabled = try c.decodeIfPresent(Bool.self, forKey: .vietnameseEnabled) ?? true
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
+        autoCapitalize = try c.decodeIfPresent(Bool.self, forKey: .autoCapitalize) ?? false
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
         fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
@@ -219,6 +221,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             vietime_mac_set_legacy_mode(h, 1)
             vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
             vietime_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
+            vietime_mac_set_auto_capitalize(h, config.autoCapitalize ? 1 : 0)
             vietime_mac_set_w_standalone_u_horn(h, config.wStandaloneUHorn ? 1 : 0)
             vietime_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
@@ -1794,6 +1797,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             modernTone: config.modernTone != 0,
             smartRestore: config.smartRestore,
             autoCorrect: config.autoCorrect,
+            autoCapitalize: config.autoCapitalize,
             wStandaloneUHorn: config.wStandaloneUHorn,
             fixAutocomplete: config.fixAutocomplete,
             macroEnabled: config.macroEnabled,
@@ -1825,6 +1829,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.modernTone = st.modernTone ? 1 : 0
                 self.config.smartRestore = st.smartRestore
                 self.config.autoCorrect = st.autoCorrect
+                self.config.autoCapitalize = st.autoCapitalize
                 self.config.wStandaloneUHorn = st.wStandaloneUHorn
                 self.config.fixAutocomplete = st.fixAutocomplete
                 self.config.macroEnabled = st.macroEnabled
@@ -1850,6 +1855,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     vietime_mac_set_config(h, self.config.method, self.config.modernTone)
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
                     vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
+                    vietime_mac_set_auto_capitalize(h, st.autoCapitalize ? 1 : 0)
                     vietime_mac_set_w_standalone_u_horn(h, st.wStandaloneUHorn ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
@@ -1866,6 +1872,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             },
             onExportDiag: { [weak self] in self?.exportDiagnostics() },
+                onSaveTypingReport: { [weak self] in self?.saveTypingReport() },
             onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) },
             onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) },
             onWindowClose: { [weak self] in

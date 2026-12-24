@@ -357,6 +357,29 @@ pub unsafe extern "C" fn vietime_mac_set_auto_correct(handle: *mut VietImeMacHan
     }));
 }
 
+/// Bật / tắt viết hoa đầu câu (mặc định tắt).
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_auto_capitalize(
+    handle: *mut VietImeMacHandle,
+    enabled: u8,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.auto_capitalize = enabled != 0;
+            s.set_config(cfg);
+        });
+    }));
+}
+
 /// Free a UTF-8 string returned inside `VietImeMacResult::text_utf8`. Safe to call with NULL.
 ///
 /// # Safety

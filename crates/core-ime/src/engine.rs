@@ -75,6 +75,26 @@ impl Drop for VietImeEngine {
     }
 }
 
+/// Vị trí trong câu, cho tính năng viết hoa đầu câu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sentence {
+    Inside,
+    /// Vừa gõ `. ! ?`: phải có cách / Enter mới tính là hết câu (`google.com`).
+    Ended,
+    Ready,
+}
+
+impl Sentence {
+    fn after(self, key: KeyCode) -> Self {
+        match key {
+            KeyCode::Char('.' | '!' | '?') => Self::Ended,
+            KeyCode::Enter => Self::Ready,
+            KeyCode::Space if self != Self::Inside => Self::Ready,
+            _ => Self::Inside,
+        }
+    }
+}
+
 /// Pure, zero-dependency Vietnamese IME engine.
 #[derive(Debug, Clone)]
 pub struct VietImeEngine {
@@ -88,6 +108,7 @@ pub struct VietImeEngine {
     /// Các từ đã chốt còn nằm trước con trỏ, mỗi mục ứng với MỘT ký tự ngăn cách trên màn hình
     /// (mục rỗng = dấu cách thừa). Xóa lùi tới đâu nhớ lại tới đó, nhờ vậy sửa được cả câu dài.
     committed: Vec<WordSnapshot>,
+    sentence: Sentence,
     /// Có giá trị khi vừa nhớ lại một từ đã bị dấu cách sửa; dùng ở phím chữ kế tiếp.
     resume: Option<(String, bool)>,
     bypassed_apps: BTreeSet<String>,
@@ -109,6 +130,7 @@ impl VietImeEngine {
             reverted_raw: false,
             committed: Vec::with_capacity(MAX_RECALL_WORDS),
             resume: None,
+            sentence: Sentence::Inside,
             bypassed_apps: BTreeSet::new(),
             dictionary: BoundedDictionary::new(max_dict),
             diagnostics: RedactedRingBuffer::new(),
@@ -237,6 +259,7 @@ impl VietImeEngine {
 
     /// Xóa từ đang gõ, giữ các từ đã chốt phía trước.
     fn clear_active_word(&mut self) {
+        self.sentence = Sentence::Inside;
         self.resume = None;
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
@@ -362,6 +385,42 @@ impl VietImeEngine {
 
         self.last_seq = event.epoch.seq;
 
+        let capital = match event.key {
+            KeyCode::Char(c)
+                if self.config.auto_capitalize
+                    && self.sentence == Sentence::Ready
+                    && self.rendered.is_empty()
+                    && c.is_ascii_lowercase() =>
+            {
+                Some(c.to_ascii_uppercase())
+            }
+            _ => None,
+        };
+        let next = self.sentence.after(event.key);
+        let action = match capital {
+            Some(upper) => self.type_capital(focus, event, upper),
+            None => self.dispatch(focus, event),
+        };
+        // Gán sau khi xử lý: `reset_word` bên trong (Enter, từ mới) không được xóa mất trạng thái câu.
+        self.sentence = next;
+        action
+    }
+
+    /// Gõ chữ đầu câu dưới dạng hoa; phím gốc là chữ thường nên không thể cho đi thẳng.
+    fn type_capital(&mut self, focus: &FocusContext, event: &InputEvent, upper: char) -> ImeAction {
+        match self.handle_char(focus, event, upper) {
+            ImeAction::PassThrough if focus.commit_mode == CommitMode::LegacyInject => {
+                ImeAction::LegacyReplace {
+                    backspaces: 0,
+                    text: upper.to_string(),
+                    epoch: event.epoch,
+                }
+            }
+            action => action,
+        }
+    }
+
+    fn dispatch(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         match event.key {
             KeyCode::Backspace => self.handle_backspace(focus, event),
             KeyCode::Space | KeyCode::Enter | KeyCode::Tab => self.handle_boundary(focus, event),
