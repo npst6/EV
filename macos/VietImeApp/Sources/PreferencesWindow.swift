@@ -50,15 +50,17 @@ enum EVL10n {
     }
 }
 
-/// Clean single-layer Apple System Settings grouped card with crisp Light/Dark contrast.
+/// Authentic macOS Tahoe Liquid Glass grouped card: continuous squircle (14pt), frosted surface,
+/// luminous specular rim, and subtle ambient elevation shadow (zero nested double-border artifacts).
 private final class AppleGroupedCardView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.masksToBounds = true
+        layer?.cornerRadius = 14
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = false
     }
 
     @available(*, unavailable)
@@ -69,25 +71,32 @@ private final class AppleGroupedCardView: NSView {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.17, green: 0.17, blue: 0.18, alpha: 1.0)
-                : NSColor.white
+                ? NSColor(calibratedRed: 0.16, green: 0.165, blue: 0.18, alpha: 0.82)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.90)
             ).cgColor
-            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.75 : 1.0)
+            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.85 : 1.0)
             layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.35 : 0.14)
-                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.35 : 0.15)
+                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.38 : 0.16)
+                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.32 : 0.09)
             ).cgColor
+            layer?.shadowColor = NSColor.black.cgColor
+            layer?.shadowOpacity = isDark ? 0.28 : 0.065
+            layer?.shadowRadius = isDark ? 14 : 10
+            layer?.shadowOffset = NSSize(width: 0, height: -2)
         }
     }
 }
 
-/// Dynamic Apple detail canvas background (#F2F2F7 in Light Mode, #1C1C1E in Dark Mode) for high card contrast.
-private final class AppleDetailCanvasView: NSView {
+/// Subtle frosted glass pill for the sidebar brand header.
+private final class AppleGlassPillView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
+        layer?.cornerRadius = 13
+        layer?.cornerCurve = .continuous
+        layer?.masksToBounds = true
     }
 
     @available(*, unavailable)
@@ -97,8 +106,90 @@ private final class AppleDetailCanvasView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)
-                : NSColor(calibratedRed: 0.945, green: 0.945, blue: 0.96, alpha: 1.0)
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.075)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.62)
+            ).cgColor
+            layer?.borderWidth = 0.75
+            layer?.borderColor = (isDark
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.14)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.07)
+            ).cgColor
+        }
+    }
+}
+
+/// Interactive row container with subtle macOS Tahoe Liquid Glass hover feedback.
+private final class AppleInteractiveRowView: NSView {
+    private var trackingArea: NSTrackingArea?
+    private var isHovered = false {
+        didSet { updateHover() }
+    }
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.cornerCurve = .continuous
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let ta = trackingArea { removeTrackingArea(ta) }
+        let ta = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(ta)
+        trackingArea = ta
+    }
+
+    override func mouseEntered(with event: NSEvent) { isHovered = true }
+    override func mouseExited(with event: NSEvent) { isHovered = false }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateHover() }
+
+    private func updateHover() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.backgroundColor = isHovered
+                ? NSColor.labelColor.withAlphaComponent(isDark ? 0.045 : 0.03).cgColor
+                : NSColor.clear.cgColor
+        }
+    }
+}
+
+/// Dynamic Apple Liquid Glass detail canvas with soft tinted backdrop for crisp floating glass cards.
+private final class AppleDetailCanvasView: NSVisualEffectView {
+    private let tintLayer = CALayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        material = .underWindowBackground
+        blendingMode = .behindWindow
+        state = .active
+        wantsLayer = true
+        layer?.addSublayer(tintLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        tintLayer.frame = bounds
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            tintLayer.backgroundColor = (isDark
+                ? NSColor(calibratedRed: 0.09, green: 0.095, blue: 0.11, alpha: 0.72)
+                : NSColor(calibratedRed: 0.945, green: 0.955, blue: 0.975, alpha: 0.78)
             ).cgColor
         }
     }
@@ -151,15 +242,17 @@ private final class AppleSidebarRow: NSControl {
         self.target = target
         self.action = action
         self.wantsLayer = true
-        self.layer?.cornerRadius = 9
+        self.layer?.cornerRadius = 10
+        self.layer?.cornerCurve = .continuous
         self.translatesAutoresizingMaskIntoConstraints = false
-        self.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        self.heightAnchor.constraint(equalToConstant: 36).isActive = true
         self.setAccessibilityElement(true)
         self.setAccessibilityRole(.radioButton)
         self.setAccessibilityTitle(title)
 
         badgeView.wantsLayer = true
-        badgeView.layer?.cornerRadius = 6
+        badgeView.layer?.cornerRadius = 7
+        badgeView.layer?.cornerCurve = .continuous
         badgeView.translatesAutoresizingMaskIntoConstraints = false
 
         if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
@@ -227,21 +320,25 @@ private final class AppleSidebarRow: NSControl {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if isSelectedItem {
-                layer?.backgroundColor = NSColor.controlAccentColor.cgColor
-                layer?.borderWidth = 0
-                badgeView.layer?.backgroundColor = NSColor.white.withAlphaComponent(0.24).cgColor
-                iconView.contentTintColor = .white
-                titleLabel.textColor = .white
-                titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-            } else {
-                layer?.backgroundColor = isHovered
-                    ? NSColor.labelColor.withAlphaComponent(isDark ? 0.08 : 0.055).cgColor
-                    : NSColor.clear.cgColor
-                layer?.borderWidth = 0
+                // Refined macOS Tahoe Liquid Glass tinted selection pill
+                layer?.backgroundColor = NSColor.controlAccentColor
+                    .withAlphaComponent(isDark ? 0.28 : 0.15).cgColor
+                layer?.borderWidth = 0.75
+                layer?.borderColor = NSColor.controlAccentColor
+                    .withAlphaComponent(isDark ? 0.45 : 0.26).cgColor
                 badgeView.layer?.backgroundColor = badgeColor.cgColor
                 iconView.contentTintColor = .white
+                titleLabel.textColor = isDark ? .white : NSColor.controlAccentColor
+                titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+            } else {
+                layer?.backgroundColor = isHovered
+                    ? NSColor.labelColor.withAlphaComponent(isDark ? 0.08 : 0.05).cgColor
+                    : NSColor.clear.cgColor
+                layer?.borderWidth = 0
+                badgeView.layer?.backgroundColor = badgeColor.withAlphaComponent(0.92).cgColor
+                iconView.contentTintColor = .white
                 titleLabel.textColor = .labelColor
-                titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .regular)
+                titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
             }
         }
     }
@@ -337,7 +434,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 690, height: 504),
+            contentRect: NSRect(x: 0, y: 0, width: 724, height: 532),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -346,7 +443,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
-        win.backgroundColor = .underPageBackgroundColor
+        win.isOpaque = false
+        win.backgroundColor = .clear
         win.center()
         super.init(window: win)
         win.onSelectTab = { [weak self] idx in self?.selectTab(idx) }
@@ -432,22 +530,22 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // 1. Flush native macOS translucent sidebar (crisp contrast in both Light and Dark)
+        // 1. True macOS Tahoe Liquid Glass translucent sidebar (refracts desktop wallpaper behind window)
         let sidebar = NSVisualEffectView()
-        sidebar.material = .windowBackground
-        sidebar.blendingMode = .withinWindow
+        sidebar.material = .sidebar
+        sidebar.blendingMode = .behindWindow
         sidebar.state = .active
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(sidebar)
 
-        // Single 1pt crisp vertical divider
+        // Crisp 0.5pt luminous vertical hairline
         let vDivider = NSView()
         vDivider.wantsLayer = true
-        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.75).cgColor
+        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
         vDivider.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(vDivider)
 
-        // 2. Right high-contrast Apple grouped canvas (#F2F2F7 Light / #1C1C1E Dark)
+        // 2. Right Liquid Glass translucent backdrop with elevated floating cards
         let detail = AppleDetailCanvasView()
         detail.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(detail)
@@ -457,7 +555,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             sidebar.topAnchor.constraint(equalTo: content.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 194),
+            sidebar.widthAnchor.constraint(equalToConstant: 206),
 
             vDivider.topAnchor.constraint(equalTo: content.topAnchor),
             vDivider.bottomAnchor.constraint(equalTo: content.bottomAnchor),
@@ -480,15 +578,16 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         ]
         for (idx, v) in tabViews.enumerated() {
             v.translatesAutoresizingMaskIntoConstraints = false
+            v.wantsLayer = true
             v.isHidden = true
             detail.addSubview(v)
             var constraints = [
-                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 24),
-                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 24),
-                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -24),
+                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 26),
+                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 26),
+                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -26),
             ]
             if idx == 1 || idx == 2 {
-                constraints.append(v.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -20))
+                constraints.append(v.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -22))
             }
             NSLayoutConstraint.activate(constraints)
         }
@@ -503,7 +602,10 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         stack.translatesAutoresizingMaskIntoConstraints = false
         sidebar.addSubview(stack)
 
-        // Apple Account-style brand header below traffic lights
+        // Frosted Liquid Glass brand header pill below traffic lights
+        let brandPill = AppleGlassPillView()
+        brandPill.translatesAutoresizingMaskIntoConstraints = false
+
         let brandRow = NSStackView()
         brandRow.orientation = .horizontal
         brandRow.alignment = .centerY
@@ -513,8 +615,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let iconView = NSImageView()
         iconView.image = NSApp.applicationIconImage
         iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.widthAnchor.constraint(equalToConstant: 40).isActive = true
-        iconView.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        iconView.widthAnchor.constraint(equalToConstant: 38).isActive = true
+        iconView.heightAnchor.constraint(equalToConstant: 38).isActive = true
 
         let brandText = NSStackView()
         brandText.orientation = .vertical
@@ -542,8 +644,17 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         brandRow.addArrangedSubview(iconView)
         brandRow.addArrangedSubview(brandText)
 
-        stack.addArrangedSubview(brandRow)
-        stack.setCustomSpacing(20, after: brandRow)
+        brandPill.addSubview(brandRow)
+        NSLayoutConstraint.activate([
+            brandRow.topAnchor.constraint(equalTo: brandPill.topAnchor, constant: 8),
+            brandRow.bottomAnchor.constraint(equalTo: brandPill.bottomAnchor, constant: -8),
+            brandRow.leadingAnchor.constraint(equalTo: brandPill.leadingAnchor, constant: 10),
+            brandRow.trailingAnchor.constraint(equalTo: brandPill.trailingAnchor, constant: -10),
+        ])
+
+        stack.addArrangedSubview(brandPill)
+        brandPill.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        stack.setCustomSpacing(16, after: brandPill)
         refreshAccessibilityStatus(force: true)
 
         let navSpecs: [(String, String, NSColor)] = [
@@ -592,9 +703,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         s.spacing = 3
         s.setContentHuggingPriority(.required, for: .vertical)
         let t = NSTextField(labelWithString: title)
-        t.font = NSFont.systemFont(ofSize: 20, weight: .bold)
+        t.font = NSFont.systemFont(ofSize: 22, weight: .bold)
         let sub = NSTextField(labelWithString: subtitle)
-        sub.font = NSFont.systemFont(ofSize: 12)
+        sub.font = NSFont.systemFont(ofSize: 12.5)
         sub.textColor = .secondaryLabelColor
         s.addArrangedSubview(t)
         s.addArrangedSubview(sub)
@@ -659,9 +770,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func makeRow(title: String, subtitle: String? = nil, control: NSView) -> NSView {
-        let container = NSView()
+        let container = AppleInteractiveRowView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 38 : 48
+        let fixedH: CGFloat = subtitle == nil ? 40 : 50
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -672,7 +783,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         textStack.translatesAutoresizingMaskIntoConstraints = false
 
         let t = NSTextField(labelWithString: title)
-        t.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        t.font = NSFont.systemFont(ofSize: 13.5, weight: .medium)
         t.textColor = .labelColor
         textStack.addArrangedSubview(t)
 
@@ -803,7 +914,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             ),
             makeRow(
                 title: L("Tự động sửa lỗi chính tả", "Vietnamese Auto-Correct"),
-                subtitle: L("Bảo vệ 20.759 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 20,759 VN syllables · Fixes transpositions & g/gh"),
+                subtitle: L("Bảo vệ 20.760 âm tiết Việt · Sửa đảo phím & g/gh", "Protects 20,760 VN syllables · Fixes transpositions & g/gh"),
                 control: acSw
             ),
         ])
@@ -1076,8 +1187,23 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         for (i, row) in sidebarRows.enumerated() {
             row.isSelectedItem = (i == index)
         }
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         for (i, v) in tabViews.enumerated() {
-            v.isHidden = (i != index)
+            if i == index {
+                v.isHidden = false
+                if reduceMotion {
+                    v.alphaValue = 1.0
+                } else {
+                    v.alphaValue = 0.0
+                    NSAnimationContext.runAnimationGroup { ctx in
+                        ctx.duration = 0.14
+                        ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                        v.animator().alphaValue = 1.0
+                    }
+                }
+            } else {
+                v.isHidden = true
+            }
         }
     }
 
