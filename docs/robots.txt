@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://npst6.github.io/EV/sitemap.xml

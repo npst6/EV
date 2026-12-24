@@ -13,6 +13,7 @@
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `332.9 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
+- Tự vá UTF-8 BOM cho `packaging/windows/ev-settings.ps1`
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 
