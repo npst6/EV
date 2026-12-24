@@ -378,7 +378,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let updItem = NSMenuItem(
                 title: isUpdating
                     ? EVL10n.t(lang, vi: "Đang cập nhật lên \(pendingUpdateTag)…", en: "Updating to \(pendingUpdateTag)…")
-                    : EVL10n.t(lang, vi: "⬆ Cập nhật lên \(pendingUpdateTag) (bấm để cài ngay)", en: "⬆ Update to \(pendingUpdateTag) (click to install)"),
+                    : EVL10n.t(lang, vi: "⬆ Cập nhật lên \(pendingUpdateTag)", en: "⬆ Update to \(pendingUpdateTag)"),
                 action: #selector(installPendingUpdate),
                 keyEquivalent: ""
             )
@@ -493,7 +493,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let curVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
         let chkItem = NSMenuItem(
-            title: EVL10n.t(lang, vi: "Kiểm tra cập nhật (đang dùng v\(curVer))", en: "Check for Updates (v\(curVer))"),
+            title: EVL10n.t(lang, vi: "Kiểm tra cập nhật (v\(curVer))", en: "Check for Updates (v\(curVer))"),
             action: #selector(checkForUpdatesManually),
             keyEquivalent: ""
         )

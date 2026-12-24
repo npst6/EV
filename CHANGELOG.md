@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.25](https://github.com/npst6/VnKey/releases/tag/v1.0.25) — 2026-12-24
+
+- feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
+
 ## [v1.0.24](https://github.com/npst6/VnKey/releases/tag/v1.0.24) — 2026-12-24
 
 - perf: zero-alloc SendInput stack buffer, cached HKL, <5us remote bypass & broader remote app/web coverage (v1.0.24) (`419b84d`)
@@ -89,9 +93,6 @@
 ## [v1.0.6](https://github.com/npst6/VnKey/releases/tag/v1.0.6) — 2026-12-24
 
 - Hỗ trợ phím tắt Ctrl+Shift & tự hồi icon TaskbarCreated trên Windows, sửa ev.desktop Linux, giảm chuyển động web và kiểm thử PowerShell CI (v1.0.6) (`1870802`)
-
-## [v1.0.5](https://github.com/npst6/VnKey/releases/tag/v1.0.5) — 2026-12-24
-
 - Hoàn thiện Dark/Light ComboBox + áp dụng nóng WPF, dọn AppxManifest và LaunchAgent (v1.0.5) (`38fdf63`)
 - Sửa tên nhị phân VnKey.exe trong CI Windows (ci.yml) (`8cad9ec`)
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`071e5a6`)
@@ -103,4 +104,3 @@
 - Thêm thẻ xác minh Google Search Console cho VnKey (`844afbb`)
 - Tối ưu SEO Google (FAQPage JSON-LD, hreflang) và tự động gửi IndexNow khi deploy (`e4e8dcc`)
 - Sửa triệt để lỗi gõ tiếng Việt 2 chiều qua điều khiển từ xa (v1.0.1) (`da31990`)
-- Đổi tên thương hiệu sang VnKey v1.0.0, đồng bộ đa nền tảng và tối ưu SEO Google (`360fdf1`)

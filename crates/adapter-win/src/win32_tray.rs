@@ -2069,43 +2069,30 @@ mod win32_impl {
         if menu.is_null() {
             return;
         }
-        let (enabled, method, hk, browser_title, remote_hosts) = HOST.with(|cell| {
+        let (enabled, method, hk) = HOST.with(|cell| {
             cell.borrow()
                 .as_ref()
-                .map(|s| {
-                    (
-                        s.vietnamese_enabled,
-                        s.method,
-                        s.toggle_hotkey,
-                        s.last_browser_title.clone(),
-                        s.remote_hosts.clone(),
-                    )
-                })
-                .unwrap_or((
-                    true,
-                    InputMethod::Telex,
-                    ToggleHotkey::AltZ,
-                    String::new(),
-                    Vec::new(),
-                ))
+                .map(|s| (s.vietnamese_enabled, s.method, s.toggle_hotkey))
+                .unwrap_or((true, InputMethod::Telex, ToggleHotkey::AltZ))
         });
 
-        let lbl_toggle = to_wide_null(&if enabled {
-            format!("Tiếng Việt [V]  ({})", hk.label())
-        } else {
-            format!("Tiếng Anh [E]  ({})", hk.label())
-        });
         let upd_tag = pending_update_tag();
         if !upd_tag.is_empty() {
             let busy = UPDATE_BUSY.load(Ordering::Relaxed) != 0;
             let lbl_upd = to_wide_null(&if busy {
                 format!("Đang cập nhật lên {upd_tag}…")
             } else {
-                format!("⬆ Cập nhật lên {upd_tag} (bấm để cài ngay)")
+                format!("⬆ Cập nhật lên {upd_tag}")
             });
             let _ = AppendMenuW(menu, MF_STRING, IDM_UPDATE_NOW, lbl_upd.as_ptr());
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         }
+
+        let lbl_toggle = to_wide_null(&if enabled {
+            format!("Tiếng Việt [V]  ({})", hk.label())
+        } else {
+            format!("Tiếng Anh [E]  ({})", hk.label())
+        });
         let _ = AppendMenuW(
             menu,
             MF_STRING | if enabled { MF_CHECKED } else { 0 },
@@ -2114,11 +2101,11 @@ mod win32_impl {
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
 
-        // Compact "Kiểu gõ" submenu
+        // Compact "Kiểu gõ" submenu (matches macOS menu bar)
         let method_menu = CreatePopupMenu();
         if !method_menu.is_null() {
             for (id, name, m) in [
-                (IDM_TELEX, "Telex", InputMethod::Telex),
+                (IDM_TELEX, "Telex (mở rộng)", InputMethod::Telex),
                 (IDM_VNI, "VNI", InputMethod::Vni),
                 (IDM_VIQR, "VIQR", InputMethod::Viqr),
             ] {
@@ -2130,11 +2117,16 @@ mod win32_impl {
                     w.as_ptr(),
                 );
             }
-            let lbl_method = to_wide_null("Kiểu gõ");
+            let cur_method = match method {
+                InputMethod::Vni => "VNI",
+                InputMethod::Viqr => "VIQR",
+                _ => "Telex",
+            };
+            let lbl_method = to_wide_null(&format!("Kiểu gõ: {cur_method}"));
             let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
         }
 
-        // Full Clipboard text toolkit (encoding conversion, diacritic strip, case transforms)
+        // Clipboard text toolkit submenu (100% parity with macOS)
         let clip_menu = CreatePopupMenu();
         if !clip_menu.is_null() {
             for (id, name) in [
@@ -2162,42 +2154,14 @@ mod win32_impl {
         }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let host = host_from_browser_title(&browser_title);
-        if host.chars().count() >= 2 {
-            let short: String = host.chars().take(40).collect();
-            let marked = remote_hosts.iter().any(|h| same_host(h, &host));
-            let lbl = to_wide_null(&if marked {
-                format!("Máy từ xa: {short} (bấm để bỏ)")
-            } else {
-                format!("Đánh dấu tab \"{short}\" là máy từ xa")
-            });
-            let _ = AppendMenuW(
-                menu,
-                MF_STRING | if marked { MF_CHECKED } else { 0 },
-                IDM_MARK_REMOTE,
-                lbl.as_ptr(),
-            );
-        }
-        let keylog_on = DIAG_UNTIL.load(Ordering::Relaxed) != 0;
-        let lbl_kl = to_wide_null(if keylog_on {
-            "Dừng và mở log chẩn đoán phím"
-        } else {
-            "Ghi log chẩn đoán phím (2 phút)"
-        });
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | if keylog_on { MF_CHECKED } else { 0 },
-            IDM_KEYLOG,
-            lbl_kl.as_ptr(),
-        );
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let lbl_cfg = to_wide_null("Cài đặt VnKey…");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_chk = to_wide_null(&format!(
-            "Kiểm tra cập nhật (đang dùng v{})",
+            "Kiểm tra cập nhật (v{})",
             env!("CARGO_PKG_VERSION")
         ));
         let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
-        let lbl_cfg = to_wide_null("Cài đặt VnKey…");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_exit = to_wide_null("Thoát VnKey");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
