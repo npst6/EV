@@ -63,10 +63,12 @@ $subColor  = if ($isDark) { [System.Drawing.Color]::FromArgb(165, 165, 172) } el
 
 $form = New-Object System.Windows.Forms.Form
 $form.Text = T "Cài đặt EV" "EV Settings"
-$form.Size = New-Object System.Drawing.Size(470, 485)
+$form.Size = New-Object System.Drawing.Size(470, 505)
 $form.FormBorderStyle = "FixedDialog"
 $form.MaximizeBox = $false
 $form.StartPosition = "CenterScreen"
+$form.KeyPreview = $true
+$form.Add_KeyDown({ if ($_.KeyCode -eq "Escape") { $form.Close() } })
 $form.Font = New-Object System.Drawing.Font("Segoe UI", 9.5)
 $form.BackColor = $bgColor
 $form.ForeColor = $fgColor
@@ -196,6 +198,12 @@ $btnUpdate.Add_Click({
     }
 })
 
+$lblStatus = New-Object System.Windows.Forms.Label
+$lblStatus.Text = ""
+$lblStatus.ForeColor = [System.Drawing.Color]::FromArgb(40, 167, 69)
+$lblStatus.Location = New-Object System.Drawing.Point(20, 414)
+$lblStatus.AutoSize = $true
+
 $btnSave = New-Object System.Windows.Forms.Button
 $btnSave.Text = T "Lưu cài đặt" "Save Settings"
 $btnSave.Location = New-Object System.Drawing.Point(305, 372)
@@ -216,14 +224,15 @@ $btnSave.Add_Click({
     $tmp = "$cfgPath.tmp"
     $cfg | ConvertTo-Json | Set-Content -Path $tmp -Encoding UTF8
     Move-Item -Path $tmp -Destination $cfgPath -Force
-    [System.Windows.Forms.MessageBox]::Show((T "Đã lưu cấu hình EV." "EV settings saved."), "EV") | Out-Null
+    $lblStatus.Text = T "✓ Đã lưu cấu hình EV (tự áp dụng khi đóng cửa sổ)." "✓ EV settings saved (auto-applied on close)."
 })
 
 $lblFoot = New-Object System.Windows.Forms.Label
 $lblFoot.Text = "EV · 100% Offline · Copyright © 2026 Nguyen Phuc Son Tung"
 $lblFoot.ForeColor = $subColor
-$lblFoot.Location = New-Object System.Drawing.Point(20, 418)
+$lblFoot.Location = New-Object System.Drawing.Point(20, 438)
 $lblFoot.AutoSize = $true
 
-$form.Controls.AddRange(@($lblTitle, $chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblRemote, $cbRemote, $lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate, $btnSave, $lblFoot))
+$form.AcceptButton = $btnSave
+$form.Controls.AddRange(@($lblTitle, $chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblRemote, $cbRemote, $lblTheme, $cbTheme, $lblLang, $cbLang, $btnAdmin, $btnUpdate, $btnSave, $lblStatus, $lblFoot))
 [void]$form.ShowDialog()

@@ -383,9 +383,20 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
     private func startStatusPolling() {
         statusTimer?.invalidate()
-        statusTimer = Timer.scheduledTimer(withTimeInterval: 1.2, repeats: true) { [weak self] _ in
-            self?.refreshAccessibilityStatus()
+        statusTimer = nil
+        if AXIsProcessTrusted() {
+            return
         }
+        let t = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            self.refreshAccessibilityStatus()
+            if AXIsProcessTrusted() {
+                timer.invalidate()
+                self.statusTimer = nil
+            }
+        }
+        t.tolerance = 0.5
+        statusTimer = t
     }
 
     private func refreshAccessibilityStatus(force: Bool = false) {

@@ -9,6 +9,7 @@ import json
 import locale
 import os
 import pathlib
+import ssl
 import subprocess
 import urllib.request
 import webbrowser
@@ -141,7 +142,9 @@ def main() -> None:
                 "https://api.github.com/repos/npst6/EV/releases/latest",
                 headers={"User-Agent": "EV-AutoUpdater"},
             )
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            tls_ctx = ssl.create_default_context()
+            tls_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+            with urllib.request.urlopen(req, timeout=8, context=tls_ctx) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
                 tag = data.get("tag_name", "latest")
             status_var.set(t(f"Bản mới nhất trên GitHub: {tag}", f"Latest on GitHub: {tag}"))
@@ -177,6 +180,8 @@ def main() -> None:
         foreground="gray",
     ).grid(row=9, column=0, columnspan=2, sticky="w")
 
+    root.bind("<Escape>", lambda _e: root.destroy())
+    root.bind("<Control-s>", lambda _e: save())
     root.mainloop()
 
 
