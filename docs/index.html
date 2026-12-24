@@ -91,6 +91,7 @@
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
+    #try, section[id] { scroll-margin-top: 84px; }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition-duration: 0.01ms !important; }
@@ -1026,6 +1027,16 @@
     let currentTone = 1;
     let rawBuffer = "";
     const demoInput = document.getElementById("demo-input");
+    document.querySelectorAll('a[href="#try"]').forEach(link => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        const tryBox = document.getElementById("try");
+        if (tryBox) {
+          tryBox.scrollIntoView({ behavior: "smooth", block: "center" });
+          setTimeout(() => demoInput.focus({ preventScroll: true }), 280);
+        }
+      });
+    });
     const decoder = new TextDecoder("utf-8");
 
     function runRustEngine(rawText) {
@@ -1066,14 +1077,14 @@
     document.getElementById("clear-demo").addEventListener("click", () => {
       rawBuffer = "";
       demoInput.value = "";
-      demoInput.focus();
+      demoInput.focus({ preventScroll: true });
     });
 
     document.querySelectorAll(".chip-btn").forEach((c) => {
       c.addEventListener("click", () => {
         rawBuffer += c.dataset.sample || "";
         demoInput.value = runRustEngine(rawBuffer);
-        demoInput.focus();
+        demoInput.focus({ preventScroll: true });
       });
     });
 
