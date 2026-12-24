@@ -1320,7 +1320,7 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, lbl_reload.as_ptr());
         let lbl_diag = to_wide_null("Xuất file chẩn đoán (Desktop)");
         let _ = AppendMenuW(menu, MF_STRING, IDM_DIAG, lbl_diag.as_ptr());
-        let lbl_admin = to_wide_null("Chạy quyền Admin (vượt UIPI)");
+        let lbl_admin = to_wide_null("Khởi động lại quyền Admin");
         let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
         let lbl_exit = to_wide_null("Thoát VnKey");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());

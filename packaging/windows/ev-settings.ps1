@@ -156,7 +156,7 @@ $tThemeSub   = T "Đồng bộ giao diện Sáng / Tối theo Windows" "Sync Lig
 $tLang       = T "Ngôn ngữ ứng dụng" "App Language"
 $tAutoUpd    = T "Tự động cập nhật im lặng" "Silent Auto-Update"
 $tAutoUpdS   = T "Tự kiểm tra và cập nhật phiên bản mới không làm phiền" "Automatically checks and installs updates silently"
-$tBtnAdmin   = T "Chạy quyền Admin (vượt UIPI)" "Run as Admin (Bypass UIPI)"
+$tBtnAdmin   = T "Bật tự khởi động (Admin)" "Enable Admin Auto-Start"
 $tBtnUpdate  = T "Kiểm tra cập nhật ngay" "Check for Updates"
 $tBtnExport  = T "Xuất cấu hình (.json)" "Export Config (.json)"
 $tBtnImport  = T "Nhập cấu hình (.json)" "Import Config (.json)"
@@ -675,8 +675,8 @@ $btnAdmin.Add_Click({
     $exe = Join-Path $PSScriptRoot "VnKey.exe"
     if (Test-Path $exe) {
         try {
-            Start-Process -FilePath $exe -Verb RunAs
-            $lblStatus.Text = T "✓ Đã khởi chạy lại VnKey với quyền Admin." "✓ Relaunched VnKey as Admin."
+            Start-Process schtasks.exe -Verb RunAs -WindowStyle Hidden -ArgumentList "/create /tn `"VnKey-AutoStart`" /tr `"`"`"$exe`"`"`" /sc onlogon /rl highest /f" -Wait
+            $lblStatus.Text = T "✓ Đã bật tự khởi động cùng Windows (quyền Admin)." "✓ Enabled Admin auto-start with Windows."
         } catch {}
     }
 })
