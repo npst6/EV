@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="no-referrer" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; font-src 'self'; base-uri 'none'; form-action 'none';" />
   <title>VnKey — Bộ gõ Tiếng Việt viết bằng Rust cho macOS, Windows, Linux</title>
   <meta name="description" content="VnKey — Bộ gõ Tiếng Việt mã nguồn mở viết bằng Rust cho macOS, Windows, Linux. Siêu nhẹ ~1 MB, 100% offline, không quảng cáo, hỗ trợ Telex/VNI/VIQR, tương thích mượt Remote Desktop và Smart Restore 198.261 từ." />
   <meta name="keywords" content="VnKey, VNKey, bộ gõ VnKey, tải VnKey, bộ gõ tiếng Việt, bộ gõ tiếng Việt macOS, bộ gõ tiếng Việt Windows, bộ gõ tiếng Việt Linux, bộ gõ tiếng Việt Rust, Telex, VNI, VIQR, Vietnamese IME, Vietnamese input method, bộ gõ nhẹ, bộ gõ offline" />
@@ -1295,6 +1295,37 @@
         io.observe(el);
       });
     }
+
+    // Live GitHub Releases sync: automatically updates visible version & exact download URLs on every page load
+    fetch("https://api.github.com/repos/npst6/VnKey/releases/latest", { credentials: "omit" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((rel) => {
+        if (!rel || !/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(rel.tag_name || "")) return;
+        const tag = rel.tag_name;
+        I18N.vi.dl_eye = `Phiên bản mới nhất: ${tag} · Đủ 3 hệ điều hành`;
+        I18N.en.dl_eye = `Latest release: ${tag} · All 3 Platforms`;
+        I18N.vi.b_mac = `Tải VnKey-macos.dmg (${tag})`;
+        I18N.vi.b_win = `Tải VnKey-Setup.exe (${tag})`;
+        I18N.vi.b_lin = `Tải VnKey-linux.deb (${tag})`;
+        I18N.en.b_mac = `Download VnKey-macos.dmg (${tag})`;
+        I18N.en.b_win = `Download VnKey-Setup.exe (${tag})`;
+        I18N.en.b_lin = `Download VnKey-linux.deb (${tag})`;
+        const assets = Array.isArray(rel.assets) ? rel.assets : [];
+        const pick = (name) => (assets.find((a) => a.name === name) || {}).browser_download_url;
+        const map = [
+          ["#card-macos .dl-btn", pick("VnKey-macos-arm64.dmg")],
+          ["#card-windows .dl-btn", pick("VnKey-Setup.exe")],
+          ["#card-linux .dl-btn", pick("VnKey-linux-x86_64.deb")],
+        ];
+        map.forEach(([sel, href]) => {
+          const el = document.querySelector(sel);
+          if (el && href && href.startsWith("https://github.com/npst6/VnKey/releases/download/")) {
+            el.href = href;
+          }
+        });
+        applyLang(lang);
+      })
+      .catch(() => {});
   </script>
 </body>
 </html>
