@@ -87,14 +87,14 @@ private final class AppleGroupedCardView: NSView {
     }
 }
 
-/// Subtle frosted glass pill for the sidebar brand header.
+/// Subtle frosted glass capsule container for the top floating Liquid Glass tab bar.
 private final class AppleGlassPillView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         wantsLayer = true
-        layer?.cornerRadius = 13
+        layer?.cornerRadius = 17
         layer?.cornerCurve = .continuous
         layer?.masksToBounds = true
     }
@@ -106,13 +106,13 @@ private final class AppleGlassPillView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.075)
-                : NSColor(calibratedWhite: 1.0, alpha: 0.62)
+                ? NSColor(calibratedWhite: 1.0, alpha: 0.08)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.055)
             ).cgColor
             layer?.borderWidth = 0.75
             layer?.borderColor = (isDark
                 ? NSColor(calibratedWhite: 1.0, alpha: 0.14)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.07)
+                : NSColor(calibratedWhite: 0.0, alpha: 0.06)
             ).cgColor
         }
     }
@@ -220,10 +220,9 @@ private final class HairlineDivider: NSView {
     }
 }
 
-/// Authentic macOS System Settings sidebar row: 22x22 colored SF Symbol squircle + hover + accent selection.
+/// Authentic macOS Tahoe Liquid Glass floating capsule tab button (top pill navigation, zero split lines).
 private final class AppleSidebarRow: NSControl {
     let indexTag: Int
-    private let badgeView = NSView()
     private let iconView = NSImageView()
     private let titleLabel = NSTextField(labelWithString: "")
     private var trackingArea: NSTrackingArea?
@@ -242,46 +241,33 @@ private final class AppleSidebarRow: NSControl {
         self.target = target
         self.action = action
         self.wantsLayer = true
-        self.layer?.cornerRadius = 10
+        self.layer?.cornerRadius = 14
         self.layer?.cornerCurve = .continuous
         self.translatesAutoresizingMaskIntoConstraints = false
-        self.heightAnchor.constraint(equalToConstant: 36).isActive = true
+        self.heightAnchor.constraint(equalToConstant: 28).isActive = true
         self.setAccessibilityElement(true)
         self.setAccessibilityRole(.radioButton)
         self.setAccessibilityTitle(title)
-
-        badgeView.wantsLayer = true
-        badgeView.layer?.cornerRadius = 7
-        badgeView.layer?.cornerCurve = .continuous
-        badgeView.translatesAutoresizingMaskIntoConstraints = false
 
         if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
             let cfg = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .semibold)
             iconView.image = sym.withSymbolConfiguration(cfg)
         }
-        iconView.contentTintColor = .white
         iconView.translatesAutoresizingMaskIntoConstraints = false
-        badgeView.addSubview(iconView)
 
         titleLabel.stringValue = title
-        titleLabel.font = NSFont.systemFont(ofSize: 13, weight: .medium)
+        titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
         titleLabel.lineBreakMode = .byTruncatingTail
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        addSubview(badgeView)
+        addSubview(iconView)
         addSubview(titleLabel)
 
         NSLayoutConstraint.activate([
-            badgeView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 8),
-            badgeView.centerYAnchor.constraint(equalTo: centerYAnchor),
-            badgeView.widthAnchor.constraint(equalToConstant: 22),
-            badgeView.heightAnchor.constraint(equalToConstant: 22),
-
-            iconView.centerXAnchor.constraint(equalTo: badgeView.centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: badgeView.centerYAnchor),
-
-            titleLabel.leadingAnchor.constraint(equalTo: badgeView.trailingAnchor, constant: 9),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
+            iconView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            iconView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            titleLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 5),
+            titleLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -11),
             titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         updateAppearance()
@@ -320,25 +306,32 @@ private final class AppleSidebarRow: NSControl {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if isSelectedItem {
-                // Refined macOS Tahoe Liquid Glass tinted selection pill
-                layer?.backgroundColor = NSColor.controlAccentColor
-                    .withAlphaComponent(isDark ? 0.28 : 0.15).cgColor
-                layer?.borderWidth = 0.75
-                layer?.borderColor = NSColor.controlAccentColor
-                    .withAlphaComponent(isDark ? 0.45 : 0.26).cgColor
-                badgeView.layer?.backgroundColor = badgeColor.cgColor
-                iconView.contentTintColor = .white
-                titleLabel.textColor = isDark ? .white : NSColor.controlAccentColor
-                titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .semibold)
+                // Elevated luminous Liquid Glass active pill
+                layer?.backgroundColor = (isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.20)
+                    : NSColor(calibratedWhite: 1.0, alpha: 0.96)
+                ).cgColor
+                layer?.borderWidth = 0.5
+                layer?.borderColor = (isDark
+                    ? NSColor(calibratedWhite: 1.0, alpha: 0.28)
+                    : NSColor(calibratedWhite: 0.0, alpha: 0.08)
+                ).cgColor
+                layer?.shadowColor = NSColor.black.cgColor
+                layer?.shadowOpacity = isDark ? 0.25 : 0.09
+                layer?.shadowRadius = 4
+                layer?.shadowOffset = NSSize(width: 0, height: -1)
+                iconView.contentTintColor = isDark ? .white : badgeColor
+                titleLabel.textColor = .labelColor
+                titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
             } else {
                 layer?.backgroundColor = isHovered
-                    ? NSColor.labelColor.withAlphaComponent(isDark ? 0.08 : 0.05).cgColor
+                    ? NSColor.labelColor.withAlphaComponent(isDark ? 0.08 : 0.045).cgColor
                     : NSColor.clear.cgColor
                 layer?.borderWidth = 0
-                badgeView.layer?.backgroundColor = badgeColor.withAlphaComponent(0.92).cgColor
-                iconView.contentTintColor = .white
-                titleLabel.textColor = .labelColor
-                titleLabel.font = NSFont.systemFont(ofSize: 13.5, weight: .regular)
+                layer?.shadowOpacity = 0
+                iconView.contentTintColor = .secondaryLabelColor
+                titleLabel.textColor = .secondaryLabelColor
+                titleLabel.font = NSFont.systemFont(ofSize: 12.5, weight: .medium)
             }
         }
     }
@@ -434,7 +427,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 724, height: 532),
+            contentRect: NSRect(x: 0, y: 0, width: 576, height: 598),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -530,45 +523,39 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // 1. True macOS Tahoe Liquid Glass translucent sidebar (refracts desktop wallpaper behind window)
-        let sidebar = NSVisualEffectView()
-        sidebar.material = .sidebar
-        sidebar.blendingMode = .behindWindow
-        sidebar.state = .active
-        sidebar.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(sidebar)
-
-        // Crisp 0.5pt luminous vertical hairline
-        let vDivider = NSView()
-        vDivider.wantsLayer = true
-        vDivider.layer?.backgroundColor = NSColor.separatorColor.withAlphaComponent(0.55).cgColor
-        vDivider.translatesAutoresizingMaskIntoConstraints = false
-        content.addSubview(vDivider)
-
-        // 2. Right Liquid Glass translucent backdrop with elevated floating cards
+        // Single unified seamless macOS Tahoe Liquid Glass canvas (ZERO vertical divider line!)
         let detail = AppleDetailCanvasView()
         detail.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(detail)
         self.detailContainer = detail
 
         NSLayoutConstraint.activate([
-            sidebar.topAnchor.constraint(equalTo: content.topAnchor),
-            sidebar.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 206),
-
-            vDivider.topAnchor.constraint(equalTo: content.topAnchor),
-            vDivider.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            vDivider.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
-            vDivider.widthAnchor.constraint(equalToConstant: 0.5),
-
             detail.topAnchor.constraint(equalTo: content.topAnchor),
             detail.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            detail.leadingAnchor.constraint(equalTo: vDivider.trailingAnchor),
+            detail.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             detail.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
 
-        buildSidebarContent(in: sidebar)
+        let header = buildUnifiedTopHeader()
+        header.translatesAutoresizingMaskIntoConstraints = false
+        detail.addSubview(header)
+
+        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.12"
+        let footerLbl = NSTextField(labelWithString: "EV v\(ver) · 100% Offline · 197.394 từ")
+        footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
+        footerLbl.textColor = .tertiaryLabelColor
+        footerLbl.alignment = .center
+        footerLbl.translatesAutoresizingMaskIntoConstraints = false
+        detail.addSubview(footerLbl)
+
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: detail.topAnchor, constant: 34),
+            header.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 22),
+            header.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -22),
+
+            footerLbl.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -10),
+            footerLbl.centerXAnchor.constraint(equalTo: detail.centerXAnchor),
+        ])
 
         tabViews = [
             buildGeneralPage(),
@@ -582,46 +569,40 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             v.isHidden = true
             detail.addSubview(v)
             var constraints = [
-                v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 26),
-                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 26),
-                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -26),
+                v.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 18),
+                v.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 22),
+                v.trailingAnchor.constraint(equalTo: detail.trailingAnchor, constant: -22),
             ]
             if idx == 1 || idx == 2 {
-                constraints.append(v.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -22))
+                constraints.append(v.bottomAnchor.constraint(equalTo: footerLbl.topAnchor, constant: -12))
             }
             NSLayoutConstraint.activate(constraints)
         }
         selectTab(selectedTabIndex)
     }
 
-    private func buildSidebarContent(in sidebar: NSView) {
-        let stack = NSStackView()
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 3
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(stack)
+    private func buildUnifiedTopHeader() -> NSView {
+        let row = NSView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        row.heightAnchor.constraint(equalToConstant: 40).isActive = true
 
-        // Frosted Liquid Glass brand header pill below traffic lights
-        let brandPill = AppleGlassPillView()
-        brandPill.translatesAutoresizingMaskIntoConstraints = false
-
-        let brandRow = NSStackView()
-        brandRow.orientation = .horizontal
-        brandRow.alignment = .centerY
-        brandRow.spacing = 10
-        brandRow.translatesAutoresizingMaskIntoConstraints = false
+        // Left: Brand icon + EV + live status dot
+        let brandStack = NSStackView()
+        brandStack.orientation = .horizontal
+        brandStack.alignment = .centerY
+        brandStack.spacing = 9
+        brandStack.translatesAutoresizingMaskIntoConstraints = false
 
         let iconView = NSImageView()
         iconView.image = NSApp.applicationIconImage
         iconView.translatesAutoresizingMaskIntoConstraints = false
-        iconView.widthAnchor.constraint(equalToConstant: 38).isActive = true
-        iconView.heightAnchor.constraint(equalToConstant: 38).isActive = true
+        iconView.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        iconView.heightAnchor.constraint(equalToConstant: 34).isActive = true
 
         let brandText = NSStackView()
         brandText.orientation = .vertical
         brandText.alignment = .leading
-        brandText.spacing = 2
+        brandText.spacing = 1
 
         let nameLbl = NSTextField(labelWithString: "EV")
         nameLbl.font = NSFont.systemFont(ofSize: 16, weight: .bold)
@@ -633,7 +614,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let sIcon = NSImageView()
         sIcon.translatesAutoresizingMaskIntoConstraints = false
         let sLbl = NSTextField(labelWithString: "")
-        sLbl.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        sLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
         self.statusIconView = sIcon
         self.statusLabel = sLbl
         statusRow.addArrangedSubview(sIcon)
@@ -641,30 +622,27 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
 
         brandText.addArrangedSubview(nameLbl)
         brandText.addArrangedSubview(statusRow)
-        brandRow.addArrangedSubview(iconView)
-        brandRow.addArrangedSubview(brandText)
-
-        brandPill.addSubview(brandRow)
-        NSLayoutConstraint.activate([
-            brandRow.topAnchor.constraint(equalTo: brandPill.topAnchor, constant: 8),
-            brandRow.bottomAnchor.constraint(equalTo: brandPill.bottomAnchor, constant: -8),
-            brandRow.leadingAnchor.constraint(equalTo: brandPill.leadingAnchor, constant: 10),
-            brandRow.trailingAnchor.constraint(equalTo: brandPill.trailingAnchor, constant: -10),
-        ])
-
-        stack.addArrangedSubview(brandPill)
-        brandPill.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-        stack.setCustomSpacing(16, after: brandPill)
+        brandStack.addArrangedSubview(iconView)
+        brandStack.addArrangedSubview(brandText)
         refreshAccessibilityStatus(force: true)
+
+        // Right: Floating Liquid Glass Capsule Tab Bar
+        let pillBar = AppleGlassPillView()
+        pillBar.translatesAutoresizingMaskIntoConstraints = false
+        let tabStack = NSStackView()
+        tabStack.orientation = .horizontal
+        tabStack.alignment = .centerY
+        tabStack.spacing = 2
+        tabStack.translatesAutoresizingMaskIntoConstraints = false
 
         let navSpecs: [(String, String, NSColor)] = [
             (L("Cơ bản", "General"), "keyboard.fill", .systemBlue),
-            (L("Gõ tắt", "Text Macros"), "text.badge.plus", .systemIndigo),
-            (L("Ứng dụng", "Applications"), "app.badge.checkmark.fill", .systemGreen),
+            (L("Gõ tắt", "Macros"), "text.badge.plus", .systemIndigo),
+            (L("Ứng dụng", "Apps"), "app.badge.checkmark.fill", .systemGreen),
             (L("Hệ thống", "System"), "gearshape.fill", .systemGray),
         ]
         sidebarRows = navSpecs.enumerated().map { idx, spec in
-            let row = AppleSidebarRow(
+            let tab = AppleSidebarRow(
                 title: spec.0,
                 symbol: spec.1,
                 badgeColor: spec.2,
@@ -672,26 +650,27 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 target: self,
                 action: #selector(sidebarClicked(_:))
             )
-            stack.addArrangedSubview(row)
-            row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
-            return row
+            tabStack.addArrangedSubview(tab)
+            return tab
         }
 
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.9.7"
-        let footerLbl = NSTextField(labelWithString: "EV v\(ver) · 100% Offline")
-        footerLbl.font = NSFont.systemFont(ofSize: 10.5, weight: .medium)
-        footerLbl.textColor = .tertiaryLabelColor
-        footerLbl.translatesAutoresizingMaskIntoConstraints = false
-        sidebar.addSubview(footerLbl)
-
+        pillBar.addSubview(tabStack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: sidebar.topAnchor, constant: 44),
-            stack.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 12),
-            stack.trailingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: -12),
-
-            footerLbl.bottomAnchor.constraint(equalTo: sidebar.bottomAnchor, constant: -14),
-            footerLbl.leadingAnchor.constraint(equalTo: sidebar.leadingAnchor, constant: 16),
+            tabStack.topAnchor.constraint(equalTo: pillBar.topAnchor, constant: 3),
+            tabStack.bottomAnchor.constraint(equalTo: pillBar.bottomAnchor, constant: -3),
+            tabStack.leadingAnchor.constraint(equalTo: pillBar.leadingAnchor, constant: 3),
+            tabStack.trailingAnchor.constraint(equalTo: pillBar.trailingAnchor, constant: -3),
         ])
+
+        row.addSubview(brandStack)
+        row.addSubview(pillBar)
+        NSLayoutConstraint.activate([
+            brandStack.leadingAnchor.constraint(equalTo: row.leadingAnchor),
+            brandStack.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            pillBar.trailingAnchor.constraint(equalTo: row.trailingAnchor),
+            pillBar.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+        ])
+        return row
     }
 
     // MARK: - Authentic Apple System Settings Building Blocks
