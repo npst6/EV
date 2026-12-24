@@ -221,3 +221,17 @@ pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
     }
     is_common_english_exception(raw_ascii)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_vietnamese_syllables_are_shielded_from_english_bloom_hits() {
+        assert!(!is_english_exception_word("car", "cả"));
+        assert!(!is_english_exception_word("bar", "bả"));
+        assert!(!is_english_exception_word("has", "há"));
+        assert!(!is_english_exception_word("view", "việt"));
+        assert!(is_english_exception_word("view", "viê"));
+    }
+}

@@ -13,6 +13,7 @@ crate-type = ["lib", "staticlib", "cdylib"]
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }
+ev-runtime = { path = "../ev-runtime" }
 
 [lints]
 workspace = true

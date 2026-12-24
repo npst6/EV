@@ -22,20 +22,27 @@ pub fn run_windows_tray_ime() {
 #[allow(unsafe_code, clippy::upper_case_acronyms)]
 mod win32_impl {
     use std::cell::RefCell;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
     use std::ffi::c_void;
     use std::mem::size_of;
     use std::os::windows::process::CommandExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use ime_protocol::{
-        InputMethod, KeyModifiers, LayoutConfig, RemoteCommitPolicy, TonePlacement,
+    use ev_runtime::{
+        generate_synthetic_nonce, load_config_with_backup, RemoteTabMemory, ToggleHotkey,
     };
+    use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
-    const EV_SYNTHETIC_TAG: usize = 0x4556_5253; // "EVRS"
+    /// Per-process random synthetic event nonce (initialized on startup via `ev_runtime`).
+    static SYNTHETIC_TAG: AtomicUsize = AtomicUsize::new(0x4556_5253);
+
+    fn synthetic_tag() -> usize {
+        SYNTHETIC_TAG.load(Ordering::Relaxed)
+    }
     const WH_KEYBOARD_LL: i32 = 13;
     const WH_MOUSE_LL: i32 = 14;
     const WM_KEYDOWN: usize = 0x0100;
@@ -77,7 +84,13 @@ mod win32_impl {
     const IDM_ELEVATE: usize = 1007;
     const IDM_RELOAD: usize = 1008;
     const IDM_DIAG: usize = 1009;
+    const IDM_CLIP_TCVN3: usize = 1010;
+    const IDM_CLIP_TO_UNI: usize = 1011;
+    const IDM_CLIP_VNI: usize = 1012;
     const SW_SHOWNORMAL: i32 = 1;
+    const SM_CXSMICON: i32 = 49;
+    const CF_UNICODETEXT: u32 = 13;
+    const GMEM_MOVEABLE: u32 = 0x0002;
 
     const INPUT_KEYBOARD: u32 = 1;
     const KEYEVENTF_KEYUP: u32 = 0x0002;
@@ -98,6 +111,7 @@ mod win32_impl {
     const VK_DOWN: u16 = 0x28;
     const VK_DELETE: u16 = 0x2E;
     const VK_ESCAPE: u16 = 0x1B;
+    const VK_E: u16 = 0x45;
     const VK_Z: u16 = 0x5A;
     const VK_PACKET: u32 = 0xE7;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
@@ -208,6 +222,10 @@ mod win32_impl {
             lp_exe_name: *mut u16,
             lpdw_size: *mut u32,
         ) -> i32;
+        fn GlobalAlloc(u_flags: u32, dw_bytes: usize) -> *mut c_void;
+        fn GlobalLock(h_mem: *mut c_void) -> *mut c_void;
+        fn GlobalUnlock(h_mem: *mut c_void) -> i32;
+        fn GlobalFree(h_mem: *mut c_void) -> *mut c_void;
     }
 
     #[link(name = "user32")]
@@ -247,14 +265,22 @@ mod win32_impl {
         fn GetAsyncKeyState(v_key: i32) -> i16;
         fn GetKeyState(n_virt_key: i32) -> i16;
         fn GetKeyboardState(lp_key_state: *mut u8) -> i32;
-        fn ToUnicode(
+        fn GetKeyboardLayout(id_thread: u32) -> *mut c_void;
+        fn ToUnicodeEx(
             w_virt_key: u32,
             w_scan_code: u32,
             lp_key_state: *const u8,
             pwsz_buff: *mut u16,
             cch_buff: i32,
             w_flags: u32,
+            dwhkl: *mut c_void,
         ) -> i32;
+        fn GetSystemMetrics(n_index: i32) -> i32;
+        fn OpenClipboard(h_wnd_new_owner: *mut c_void) -> i32;
+        fn EmptyClipboard() -> i32;
+        fn GetClipboardData(u_format: u32) -> *mut c_void;
+        fn SetClipboardData(u_format: u32, h_mem: *mut c_void) -> *mut c_void;
+        fn CloseClipboard() -> i32;
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
         fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
@@ -321,6 +347,7 @@ mod win32_impl {
         current_cfg: LayoutConfig,
         vietnamese_enabled: bool,
         method: InputMethod,
+        toggle_hotkey: ToggleHotkey,
         hwnd: *mut c_void,
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
@@ -329,7 +356,7 @@ mod win32_impl {
         last_fg_is_browser: bool,
         last_fg_title: String,
         last_fg_was_remote_browser: bool,
-        known_remote_titles: BTreeSet<String>,
+        remote_memory: RemoteTabMemory,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_vk: u32,
@@ -342,200 +369,116 @@ mod win32_impl {
         static HOST: RefCell<Option<HostState>> = const { RefCell::new(None) };
     }
 
-    fn parse_json_int(src: &str, key: &str) -> Option<u8> {
-        let needle = format!("\"{key}\"");
-        let after = src.split_once(&needle)?.1;
-        let colon = after.split_once(':')?.1.trim_start();
-        let digits: String = colon.chars().take_while(char::is_ascii_digit).collect();
-        digits.parse::<u8>().ok()
-    }
-
-    fn parse_json_bool(src: &str, key: &str) -> Option<bool> {
-        let needle = format!("\"{key}\"");
-        let after = src.split_once(&needle)?.1;
-        let val = after.split_once(':')?.1.trim_start();
-        if val.starts_with("true") {
-            Some(true)
-        } else if val.starts_with("false") {
-            Some(false)
-        } else {
-            None
-        }
-    }
-
     struct LoadedWinConfig {
         cfg: LayoutConfig,
         enabled: bool,
+        auto_update: bool,
+        toggle_hotkey: ToggleHotkey,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
     }
 
-    fn parse_json_quoted_string(chars: &[char], mut idx: usize) -> Option<(String, usize)> {
-        while idx < chars.len() && chars[idx].is_whitespace() {
-            idx += 1;
-        }
-        if idx >= chars.len() || chars[idx] != '"' {
-            return None;
-        }
-        idx += 1;
-        let mut out = String::new();
-        while idx < chars.len() {
-            let ch = chars[idx];
-            idx += 1;
-            if ch == '"' {
-                return Some((out, idx));
-            }
-            if ch == '\\' && idx < chars.len() {
-                let esc = chars[idx];
-                idx += 1;
-                match esc {
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    '/' => out.push('/'),
-                    'n' => out.push('\n'),
-                    'r' => out.push('\r'),
-                    't' => out.push('\t'),
-                    other => out.push(other),
-                }
-            } else {
-                out.push(ch);
-            }
-        }
-        None
-    }
-
-    fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
-        let needle = format!("\"{key}\"");
-        let Some((_, after)) = src.split_once(&needle) else {
-            return Vec::new();
-        };
-        let Some((_, rest)) = after.split_once('[') else {
-            return Vec::new();
-        };
-        let chars: Vec<char> = rest.chars().collect();
-        let mut idx = 0;
-        let mut out = Vec::new();
-        while idx < chars.len() {
-            while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
-                idx += 1;
-            }
-            if idx >= chars.len() || chars[idx] == ']' {
-                break;
-            }
-            if let Some((s, next_idx)) = parse_json_quoted_string(&chars, idx) {
-                if !s.is_empty() {
-                    out.push(s);
-                }
-                idx = next_idx;
-            } else {
-                break;
-            }
-        }
-        out
-    }
-
-    fn parse_json_string_map(src: &str, key: &str) -> BTreeMap<String, String> {
-        let needle = format!("\"{key}\"");
-        let Some((_, after)) = src.split_once(&needle) else {
-            return BTreeMap::new();
-        };
-        let Some((_, rest)) = after.split_once('{') else {
-            return BTreeMap::new();
-        };
-        let chars: Vec<char> = rest.chars().collect();
-        let mut idx = 0;
-        let mut map = BTreeMap::new();
-        while idx < chars.len() {
-            while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
-                idx += 1;
-            }
-            if idx >= chars.len() || chars[idx] == '}' {
-                break;
-            }
-            let Some((k, next_idx)) = parse_json_quoted_string(&chars, idx) else {
-                break;
-            };
-            idx = next_idx;
-            while idx < chars.len() && chars[idx].is_whitespace() {
-                idx += 1;
-            }
-            if idx >= chars.len() || chars[idx] != ':' {
-                break;
-            }
-            idx += 1;
-            let Some((v, next_idx)) = parse_json_quoted_string(&chars, idx) else {
-                break;
-            };
-            idx = next_idx;
-            if !k.is_empty() && !v.is_empty() {
-                map.insert(k, v);
-            }
-        }
-        map
-    }
-
-    fn read_non_empty_config(dir: &std::path::Path) -> Option<String> {
-        for name in ["config.json", "config.json.bak"] {
-            if let Ok(raw) = std::fs::read_to_string(dir.join(name)) {
-                if !raw.trim().is_empty() {
-                    return Some(raw);
-                }
-            }
-        }
-        None
-    }
-
-    /// Zero-dependency loader for `%APPDATA%\EV\config.json` (with 0-byte `config.json.bak` recovery).
+    /// Unified loader backed by `ev_runtime` for `%APPDATA%\EV\config.json` (with `.json.bak` recovery).
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
-        let mut enabled = true;
-        let mut macros = BTreeMap::new();
-        let mut bypass_apps = Vec::new();
-        if let Ok(appdata) = std::env::var("APPDATA") {
-            let dir = std::path::PathBuf::from(appdata).join("EV");
-            if let Some(raw) = read_non_empty_config(&dir) {
-                if let Some(m) = parse_json_int(&raw, "method") {
-                    cfg.method = match m {
-                        1 => InputMethod::Vni,
-                        2 => InputMethod::Viqr,
-                        _ => InputMethod::Telex,
-                    };
-                }
-                if let Some(t) = parse_json_int(&raw, "modernTone") {
-                    cfg.tone_placement = if t == 0 {
-                        TonePlacement::Classic
-                    } else {
-                        TonePlacement::Modern
-                    };
-                }
-                if let Some(en) = parse_json_bool(&raw, "vietnameseEnabled") {
-                    enabled = en;
-                }
-                if let Some(sr) = parse_json_bool(&raw, "smartRestore") {
-                    cfg.smart_restore = sr;
-                }
-                if let Some(ac) = parse_json_bool(&raw, "autoCorrect") {
-                    cfg.auto_correct = ac;
-                }
-                if let Some(rm) = parse_json_int(&raw, "remoteMode") {
-                    cfg.remote_policy = if rm == 1 {
-                        RemoteCommitPolicy::LocalSafeCommit
-                    } else {
-                        RemoteCommitPolicy::PassThroughToRemote
-                    };
-                }
-                if parse_json_bool(&raw, "macroEnabled").unwrap_or(true) {
-                    macros = parse_json_string_map(&raw, "macros");
-                }
-                bypass_apps = parse_json_string_array(&raw, "bypassApps");
-            }
-        }
+        let rt = if let Ok(appdata) = std::env::var("APPDATA") {
+            let cfg_path = std::path::PathBuf::from(appdata)
+                .join("EV")
+                .join("config.json");
+            load_config_with_backup(&cfg_path)
+        } else {
+            ev_runtime::EvRuntimeConfig::default()
+        };
+        cfg.method = rt.engine.method;
+        cfg.tone_placement = rt.engine.tone_placement;
+        cfg.smart_restore = rt.engine.smart_restore;
+        cfg.auto_correct = rt.engine.auto_correct;
+        cfg.remote_policy = rt.engine.remote_policy;
         LoadedWinConfig {
             cfg,
-            enabled,
-            macros,
-            bypass_apps,
+            enabled: rt.vietnamese_enabled,
+            auto_update: rt.auto_update,
+            toggle_hotkey: rt.toggle_hotkey,
+            macros: rt.macros,
+            bypass_apps: rt.bypass_apps,
         }
+    }
+
+    fn convert_clipboard_charset(hwnd: *mut c_void, mode: u8) {
+        // SAFETY: Standard Win32 clipboard lock/unlock lifecycle guarded against null handles.
+        unsafe {
+            if OpenClipboard(hwnd) == 0 {
+                return;
+            }
+            let h_data = GetClipboardData(CF_UNICODETEXT);
+            let mut input_text = String::new();
+            if !h_data.is_null() {
+                let ptr_u16 = GlobalLock(h_data).cast::<u16>();
+                if !ptr_u16.is_null() {
+                    let mut len = 0usize;
+                    while len < 65_536 && *ptr_u16.add(len) != 0 {
+                        len += 1;
+                    }
+                    let slice = std::slice::from_raw_parts(ptr_u16, len);
+                    input_text = String::from_utf16_lossy(slice);
+                    let _ = GlobalUnlock(h_data);
+                }
+            }
+            if !input_text.is_empty() {
+                let converted = match mode {
+                    0 => core_ime::unicode_to_tcvn3(&input_text),
+                    1 => core_ime::tcvn3_to_unicode(&input_text),
+                    2 => core_ime::unicode_to_vni_windows(&input_text),
+                    _ => input_text,
+                };
+                let wide: Vec<u16> = converted.encode_utf16().chain(std::iter::once(0)).collect();
+                let bytes = wide.len() * size_of::<u16>();
+                let h_mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
+                if !h_mem.is_null() {
+                    let dst = GlobalLock(h_mem).cast::<u16>();
+                    if !dst.is_null() {
+                        ptr::copy_nonoverlapping(wide.as_ptr(), dst, wide.len());
+                        let _ = GlobalUnlock(h_mem);
+                        let _ = EmptyClipboard();
+                        if SetClipboardData(CF_UNICODETEXT, h_mem).is_null() {
+                            let _ = GlobalFree(h_mem);
+                        }
+                    } else {
+                        let _ = GlobalFree(h_mem);
+                    }
+                }
+            }
+            let _ = CloseClipboard();
+        }
+    }
+
+    fn spawn_silent_auto_update() {
+        let cur_ver = env!("CARGO_PKG_VERSION").to_owned();
+        let _ = std::thread::Builder::new()
+            .name("ev-win-autoupdate".to_owned())
+            .spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+                let ps_cmd = format!(
+                    "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
+                    $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/EV/releases/latest' -Headers @{{'User-Agent'='EV-AutoUpdater'}} -TimeoutSec 10;\
+                    $t=[string]$r.tag_name;\
+                    if($t -match '^v[0-9]+\\.[0-9]+\\.[0-9]+$' -and ([version]($t.TrimStart('v')) -gt [version]'{cur_ver}')){{\
+                    irm \"https://raw.githubusercontent.com/npst6/EV/$t/scripts/install-windows.ps1\" | iex }}"
+                );
+                let _ = std::process::Command::new("powershell.exe")
+                    .args([
+                        "-NoProfile",
+                        "-WindowStyle",
+                        "Hidden",
+                        "-ExecutionPolicy",
+                        "Bypass",
+                        "-Command",
+                        &ps_cmd,
+                    ])
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn();
+            });
     }
 
     fn apply_macros(session: &mut WinSession, macros: &BTreeMap<String, String>) {
@@ -755,6 +698,7 @@ mod win32_impl {
     }
 
     fn send_backspaces_and_unicode(backspaces: usize, text: &str) {
+        let tag = synthetic_tag();
         let mut inputs: Vec<INPUT> =
             Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2);
         for _ in 0..backspaces {
@@ -766,7 +710,7 @@ mod win32_impl {
                         w_scan: 0,
                         dw_flags: 0,
                         time: 0,
-                        dw_extra_info: EV_SYNTHETIC_TAG,
+                        dw_extra_info: tag,
                     },
                 },
             });
@@ -778,7 +722,7 @@ mod win32_impl {
                         w_scan: 0,
                         dw_flags: KEYEVENTF_KEYUP,
                         time: 0,
-                        dw_extra_info: EV_SYNTHETIC_TAG,
+                        dw_extra_info: tag,
                     },
                 },
             });
@@ -792,7 +736,7 @@ mod win32_impl {
                         w_scan: unit,
                         dw_flags: KEYEVENTF_UNICODE,
                         time: 0,
-                        dw_extra_info: EV_SYNTHETIC_TAG,
+                        dw_extra_info: tag,
                     },
                 },
             });
@@ -804,7 +748,7 @@ mod win32_impl {
                         w_scan: unit,
                         dw_flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
                         time: 0,
-                        dw_extra_info: EV_SYNTHETIC_TAG,
+                        dw_extra_info: tag,
                     },
                 },
             });
@@ -830,7 +774,7 @@ mod win32_impl {
         if w_param == WM_KEYUP || w_param == WM_SYSKEYUP {
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
-                if kb.dw_extra_info != EV_SYNTHETIC_TAG && (kb.vk_code as usize) < 256 {
+                if kb.dw_extra_info != synthetic_tag() && (kb.vk_code as usize) < 256 {
                     HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
@@ -848,7 +792,7 @@ mod win32_impl {
         let res = catch_unwind(AssertUnwindSafe(|| {
             // SAFETY: When `code >= 0`, `l_param` points to a valid `KBDLLHOOKSTRUCT`.
             let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
-            if kb.dw_extra_info == EV_SYNTHETIC_TAG {
+            if kb.dw_extra_info == synthetic_tag() {
                 return false;
             }
             let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
@@ -867,23 +811,45 @@ mod win32_impl {
                 return true;
             }
 
-            // Global hotkey: Alt + Z or Ctrl + Shift + Z toggles Vietnamese <-> English and remembers per-app state
-            let toggle_hit = (alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z)
-                || (ctrl && shift && !alt && kb.vk_code as u16 == VK_Z);
-            if toggle_hit {
+            // Customizable global toggle hotkey (`ev_runtime::ToggleHotkey`) with per-app memory
+            let vk_ascii = match kb.vk_code as u16 {
+                VK_Z => b'z',
+                VK_E => b'e',
+                _ => 0,
+            };
+            let mut toggle_hit = false;
+            if vk_ascii != 0 {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
-                            st.vietnamese_enabled = !st.vietnamese_enabled;
-                            if !st.last_proc_name.is_empty() {
-                                st.per_app_enabled
-                                    .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                            if st.toggle_hotkey.matches_key(ctrl, alt, shift, vk_ascii) {
+                                toggle_hit = true;
+                                st.vietnamese_enabled = !st.vietnamese_enabled;
+                                if !st.last_proc_name.is_empty() {
+                                    st.per_app_enabled
+                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                                }
+                                update_tray_tip(st);
                             }
-                            update_tray_tip(st);
                         }
                     }
                 });
+            }
+            if toggle_hit {
                 return true;
+            }
+
+            // Reset composing word cleanly on any Ctrl+* shortcut (Ctrl+V/Z/A/X/Backspace)
+            // so pasting or undoing never leaves stale characters in the buffer.
+            if ctrl && !alt {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                        }
+                    }
+                });
+                return false;
             }
 
             // Navigation keys (arrows, Home/End/PgUp/PgDn/Delete) break word context cleanly
@@ -910,13 +876,22 @@ mod win32_impl {
                 return false;
             }
 
+            let fg = unsafe { GetForegroundWindow() };
+            let fg_id = fg as usize as u64;
+            let mut fg_pid: u32 = 0;
+            let fg_tid = if fg.is_null() {
+                0
+            } else {
+                unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
+            };
+
             let mut key_state = [0u8; 256];
             let mut uni_buf = [0u16; 4];
             let caps_on = (unsafe { GetKeyState(VK_CAPITAL) } & 1) != 0;
             let uni_char = if kb.vk_code == VK_PACKET {
                 // Remote Desktop / Chrome Remote Desktop / RustDesk / AnyDesk often inject keys
                 // via `SendInput(KEYEVENTF_UNICODE)` (`VK_PACKET = 0xE7`), where `scan_code` IS
-                // the UTF-16 scalar and `ToUnicode(VK_PACKET)` always returns 0!
+                // the UTF-16 scalar and `ToUnicodeEx(VK_PACKET)` always returns 0!
                 char::from_u32(kb.scan_code)
             } else {
                 let from_to_uni = unsafe {
@@ -927,14 +902,17 @@ mod win32_impl {
                     if caps_on {
                         key_state[VK_CAPITAL as usize] |= 0x01;
                     }
-                    // Flag `0x04` (Win10 1607+): do not modify kernel keyboard/dead-key state!
-                    let n = ToUnicode(
+                    // Use the foreground window's active keyboard layout (`GetKeyboardLayout(fg_tid)`)
+                    // + flag `0x04` (Win10 1607+: preserve kernel dead-key state).
+                    let hkl = GetKeyboardLayout(fg_tid);
+                    let n = ToUnicodeEx(
                         kb.vk_code,
                         kb.scan_code,
                         key_state.as_ptr(),
                         uni_buf.as_mut_ptr(),
                         4,
                         0x0000_0004,
+                        hkl,
                     );
                     if n == 1 {
                         char::from_u32(u32::from(uni_buf[0]))
@@ -942,7 +920,7 @@ mod win32_impl {
                         None
                     }
                 };
-                // Fallback for remote-injected ANSI keys with `scan_code == 0` where `ToUnicode` returns 0
+                // Fallback for remote-injected ANSI keys with `scan_code == 0` where `ToUnicodeEx` returns 0
                 from_to_uni.or_else(|| {
                     if (0x41..=0x5A).contains(&kb.vk_code) {
                         let base = (kb.vk_code as u8) as char;
@@ -958,9 +936,6 @@ mod win32_impl {
                     }
                 })
             };
-
-            let fg = unsafe { GetForegroundWindow() };
-            let fg_id = fg as usize as u64;
 
             HOST.with(|cell| {
                 let Ok(mut guard) = cell.try_borrow_mut() else {
@@ -1006,32 +981,15 @@ mod win32_impl {
                         let trimmed_title = cur_title.trim().to_owned();
                         let direct_remote =
                             st.last_fg_is_browser && title_is_remote_session(&trimmed_title);
-                        let is_generic = matches!(
-                            trimmed_title.to_lowercase().as_str(),
-                            "" | "google chrome"
-                                | "chrome"
-                                | "new tab"
-                                | "thẻ mới"
-                                | "microsoft edge"
-                                | "brave"
-                                | "firefox"
-                                | "untitled"
-                        );
                         if !hwnd_changed
                             && st.last_fg_is_browser
                             && st.last_fg_was_remote_browser
                             && !direct_remote
-                            && !is_generic
-                            && trimmed_title.len() <= 80
                         {
-                            if st.known_remote_titles.len() >= 32 {
-                                st.known_remote_titles.clear();
-                            }
-                            st.known_remote_titles.insert(trimmed_title.clone());
+                            st.remote_memory.remember(&trimmed_title);
                         }
-                        let is_remote_tab = direct_remote
-                            || (st.last_fg_is_browser
-                                && st.known_remote_titles.contains(&trimmed_title));
+                        let is_remote_tab =
+                            st.last_fg_is_browser && st.remote_memory.is_remote(&trimmed_title);
                         st.last_fg_was_remote_browser = is_remote_tab;
                         st.last_fg_title = cur_title;
                         let effective_proc = if is_remote_tab {
@@ -1258,6 +1216,7 @@ mod win32_impl {
                                 let loaded = load_windows_config();
                                 st.method = loaded.cfg.method;
                                 st.vietnamese_enabled = loaded.enabled;
+                                st.toggle_hotkey = loaded.toggle_hotkey;
                                 st.current_cfg = loaded.cfg.clone();
                                 st.bypass_apps = loaded.bypass_apps;
                                 st.last_fg_bypassed = st
@@ -1270,6 +1229,9 @@ mod win32_impl {
                             }
                         }
                     }),
+                    IDM_CLIP_TCVN3 => convert_clipboard_charset(hwnd, 0),
+                    IDM_CLIP_TO_UNI => convert_clipboard_charset(hwnd, 1),
+                    IDM_CLIP_VNI => convert_clipboard_charset(hwnd, 2),
                     IDM_DIAG => HOST.with(|cell| {
                         if let Ok(guard) = cell.try_borrow() {
                             if let Some(st) = guard.as_ref() {
@@ -1340,6 +1302,14 @@ mod win32_impl {
         }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let lbl_c1 = to_wide_null("Chuyển Clipboard: Unicode → TCVN3");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_TCVN3, lbl_c1.as_ptr());
+        let lbl_c2 = to_wide_null("Chuyển Clipboard: TCVN3 → Unicode");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_TO_UNI, lbl_c2.as_ptr());
+        let lbl_c3 = to_wide_null("Chuyển Clipboard: Unicode → VNI");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_VNI, lbl_c3.as_ptr());
+
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt EV…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_reload = to_wide_null("Tải lại cấu hình");
@@ -1359,6 +1329,7 @@ mod win32_impl {
     }
 
     pub fn run() {
+        SYNTHETIC_TAG.store(generate_synthetic_nonce() as usize, Ordering::Relaxed);
         // SAFETY: All Win32 handles are checked for null and released before exit.
         unsafe {
             let _ = FreeConsole();
@@ -1409,6 +1380,7 @@ mod win32_impl {
             }
 
             let mut fallback_icon: *mut c_void = ptr::null_mut();
+            let sm_cx = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(dir) = exe.parent() {
                     let ico = dir.join("EV.ico");
@@ -1418,8 +1390,8 @@ mod win32_impl {
                             ptr::null_mut(),
                             w_ico.as_ptr(),
                             IMAGE_ICON,
-                            16,
-                            16,
+                            sm_cx,
+                            sm_cx,
                             LR_LOADFROMFILE,
                         );
                     }
@@ -1462,6 +1434,7 @@ mod win32_impl {
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
             let init_method = loaded.cfg.method;
+            let auto_update = loaded.auto_update;
             let mut init_session = WinSession::new(loaded.cfg.clone());
             apply_macros(&mut init_session, &loaded.macros);
             HOST.with(|cell| {
@@ -1470,6 +1443,7 @@ mod win32_impl {
                     current_cfg: loaded.cfg,
                     vietnamese_enabled: loaded.enabled,
                     method: init_method,
+                    toggle_hotkey: loaded.toggle_hotkey,
                     hwnd,
                     hicon_v,
                     hicon_e,
@@ -1478,7 +1452,7 @@ mod win32_impl {
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
                     last_fg_was_remote_browser: false,
-                    known_remote_titles: BTreeSet::new(),
+                    remote_memory: RemoteTabMemory::new(),
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
@@ -1487,6 +1461,9 @@ mod win32_impl {
                     per_app_enabled: BTreeMap::new(),
                 });
             });
+            if auto_update {
+                spawn_silent_auto_update();
+            }
 
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
             let mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, ll_mouse_proc, ptr::null_mut(), 0);

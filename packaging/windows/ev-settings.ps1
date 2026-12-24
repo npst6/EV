@@ -157,9 +157,29 @@ $chkAutoCorrect.Checked = $cfg.autoCorrect
 $chkAutoCorrect.Location = New-Object System.Drawing.Point(18, 180)
 $chkAutoCorrect.AutoSize = $true
 
+$lblHotkey = New-Object System.Windows.Forms.Label
+$lblHotkey.Text = T "Phím tắt V <-> E:" "Toggle Shortcut:"
+$lblHotkey.Location = New-Object System.Drawing.Point(18, 222)
+$lblHotkey.AutoSize = $true
+
+$cbHotkey = New-Object System.Windows.Forms.ComboBox
+$cbHotkey.DropDownStyle = "DropDownList"
+$cbHotkey.BackColor = $cardColor
+$cbHotkey.ForeColor = $fgColor
+$hkValues = @("alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
+[void]$cbHotkey.Items.Add("Alt + Z (Mặc định)")
+[void]$cbHotkey.Items.Add("Ctrl + Shift + Z")
+[void]$cbHotkey.Items.Add("Ctrl + Shift + E")
+[void]$cbHotkey.Items.Add("Ctrl + Alt + E")
+$hkIdx = [Array]::IndexOf($hkValues, ([string]$cfg.toggleHotkey).ToLowerInvariant())
+if ($hkIdx -lt 0) { $hkIdx = 0 }
+$cbHotkey.SelectedIndex = $hkIdx
+$cbHotkey.Location = New-Object System.Drawing.Point(168, 218)
+$cbHotkey.Width = 280
+
 $lblRemote = New-Object System.Windows.Forms.Label
 $lblRemote.Text = T "Điều khiển từ xa:" "Remote Desktop:"
-$lblRemote.Location = New-Object System.Drawing.Point(18, 224)
+$lblRemote.Location = New-Object System.Drawing.Point(18, 256)
 $lblRemote.AutoSize = $true
 
 $cbRemote = New-Object System.Windows.Forms.ComboBox
@@ -169,16 +189,16 @@ $cbRemote.ForeColor = $fgColor
 [void]$cbRemote.Items.Add((T "Tự nhường máy từ xa (Mặc định)" "Yield to remote IME (Default)"))
 [void]$cbRemote.Items.Add((T "Gõ trực tiếp từ máy này" "Type directly from here"))
 $cbRemote.SelectedIndex = [Math]::Min([Math]::Max([int]$cfg.remoteMode, 0), 1)
-$cbRemote.Location = New-Object System.Drawing.Point(168, 220)
+$cbRemote.Location = New-Object System.Drawing.Point(168, 252)
 $cbRemote.Width = 280
 
-$lblAutoShield = New-Object System.Windows.Forms.Label
-$lblAutoShield.Text = T "Chọn 'Gõ trực tiếp' nếu máy từ xa không cài bộ gõ tiếng Việt." "Choose 'Type directly' if the remote PC has no Vietnamese IME."
-$lblAutoShield.ForeColor = $subColor
-$lblAutoShield.Location = New-Object System.Drawing.Point(18, 258)
-$lblAutoShield.Size = New-Object System.Drawing.Size(435, 34)
+$chkAutoUpdate = New-Object System.Windows.Forms.CheckBox
+$chkAutoUpdate.Text = T "Tự động cập nhật im lặng khi có bản mới" "Silent background auto-update"
+$chkAutoUpdate.Checked = [bool]$cfg.autoUpdate
+$chkAutoUpdate.Location = New-Object System.Drawing.Point(18, 288)
+$chkAutoUpdate.AutoSize = $true
 
-$tabGen.Controls.AddRange(@($chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblRemote, $cbRemote, $lblAutoShield))
+$tabGen.Controls.AddRange(@($chkEnabled, $lblMethod, $cbMethod, $chkModern, $chkSmart, $chkAutoCorrect, $lblHotkey, $cbHotkey, $lblRemote, $cbRemote, $chkAutoUpdate))
 
 # --- Tab 2: Macros ---
 $tabMac = New-Object System.Windows.Forms.TabPage (T "Gõ tắt" "Macros")
@@ -444,7 +464,9 @@ $btnSave.Add_Click({
     $cfg.smartRestore = $chkSmart.Checked
     $cfg.autoCorrect = $chkAutoCorrect.Checked
     $cfg.macroEnabled = $chkMacro.Checked
+    $cfg.toggleHotkey = $hkValues[$cbHotkey.SelectedIndex]
     $cfg.remoteMode = $cbRemote.SelectedIndex
+    $cfg.autoUpdate = $chkAutoUpdate.Checked
     $cfg.appearanceMode = $cbTheme.SelectedIndex
     $cfg.uiLanguage = if ($cbLang.SelectedIndex -eq 1) { "vi" } elseif ($cbLang.SelectedIndex -eq 2) { "en" } else { "auto" }
     # Rolling backup + clean UTF-8 (no BOM) atomic config write so PowerShell 5.1 never corrupts arrays

@@ -231,13 +231,15 @@ def main() -> None:
             tls_ctx = ssl.create_default_context()
             tls_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             with urllib.request.urlopen(req, timeout=8, context=tls_ctx) as resp:
-                tag = json.loads(resp.read().decode("utf-8")).get("tag_name", "latest")
-            status_var.set(t(f"Bản mới nhất: {tag}", f"Latest release: {tag}"))
-            if messagebox.askyesno(
-                "EV Auto-Update",
-                t(f"Phiên bản mới nhất: {tag}.\nTải xuống, xác thực SHA-256 và cập nhật ngay?", f"Latest: {tag}.\nVerify SHA-256 and update now?"),
-            ):
-                subprocess.Popen(["/bin/bash", "-c", "curl -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-linux.sh | bash"])
+                tag = str(json.loads(resp.read().decode("utf-8")).get("tag_name", "")).strip()
+            import re
+            if re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+$", tag):
+                status_var.set(t(f"Đang cập nhật im lặng lên {tag}…", f"Silently updating to {tag}…"))
+                subprocess.Popen(
+                    ["/bin/bash", "-c", f"curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EV/{tag}/scripts/install-linux.sh | bash"]
+                )
+            else:
+                status_var.set(t("Không xác định được phiên bản mới.", "Could not verify latest release tag."))
         except Exception:
             status_var.set(t("Không kết nối được GitHub.", "Could not reach GitHub."))
             webbrowser.open("https://github.com/npst6/EV/releases/latest")

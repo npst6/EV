@@ -1,0 +1,16 @@
+[package]
+name = "ev-runtime"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+rust-version.workspace = true
+description = "Shared cross-platform runtime config, hotkey, remote desktop policy, and synthetic nonce helpers for EV"
+
+[dependencies]
+ime-protocol = { path = "../ime-protocol" }
+
+[lints]
+workspace = true

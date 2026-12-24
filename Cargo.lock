@@ -4,15 +4,16 @@ version = 3
 
 [[package]]
 name = "adapter-linux"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
+ "ev-runtime",
  "ime-protocol",
 ]
 
 [[package]]
 name = "adapter-mac"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -20,7 +21,7 @@ dependencies = [
 
 [[package]]
 name = "adapter-mobile"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -28,30 +29,38 @@ dependencies = [
 
 [[package]]
 name = "adapter-win"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
+ "ev-runtime",
  "ime-protocol",
 ]
 
 [[package]]
 name = "core-ime"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "ime-protocol",
 ]
 
 [[package]]
 name = "diag-harness"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
  "ime-protocol",
 ]
 
 [[package]]
+name = "ev-runtime"
+version = "0.9.23"
+dependencies = [
+ "ime-protocol",
+]
+
+[[package]]
 name = "ev-wasm"
-version = "0.9.22"
+version = "0.9.23"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -59,4 +68,4 @@ dependencies = [
 
 [[package]]
 name = "ime-protocol"
-version = "0.9.22"
+version = "0.9.23"

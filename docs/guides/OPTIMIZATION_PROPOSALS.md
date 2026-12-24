@@ -1,14 +1,14 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.22`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.23`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v0.9.22` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v0.9.23` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `37` bài học | Tăng dần, 0 tái diễn |
-| Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
+| Số tệp nguồn Rust (`crates/`) | `38` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `51.2 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `124.7 KiB` | ≤ 450 KiB |
 
@@ -17,8 +17,8 @@
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 1525 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1477 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 1502 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1492 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/PreferencesWindow.swift` có 1415 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)

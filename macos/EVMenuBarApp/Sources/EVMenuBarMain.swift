@@ -6,7 +6,8 @@ import Carbon
 import Cocoa
 import Darwin
 
-private let EV_SYNTHETIC_TAG: Int64 = 0x4556_5253 // "EVRS"
+// Per-process random synthetic event nonce (prevents static tag spoofing across processes).
+private let EV_SYNTHETIC_TAG: Int64 = Int64(((UInt32(bitPattern: getpid()) &* 2_654_435_761) ^ arc4random()) | 1)
 
 private struct EVMenuConfig: Codable {
     var method: UInt8 = 0 // 0=Telex, 1=VNI, 2=VIQR
@@ -140,6 +141,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isMacBuiltinVnCached: Bool = false
     private var activeRemoteHostTitle: String = ""
     private var knownRemoteTitles: Set<String> = []
+    private var lastAxBfsKey: String = ""
+    private var lastAxBfsResult: Bool = false
     private var axObserver: AXObserver?
     private var axObservedPid: pid_t = 0
     private var axObservedWindow: AXUIElement?
@@ -1007,7 +1010,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
                 if matchesRemoteMarker(trimmedTitle) {
                     rememberRemoteTitle(trimmedTitle)
+                    lastAxBfsKey = "\(pid):\(trimmedTitle)"
+                    lastAxBfsResult = true
                     return (true, trimmedTitle)
+                }
+                // Fast title cache: avoid repeating 160-node AX BFS on identical (pid, title) clicks.
+                let cacheKey = "\(pid):\(trimmedTitle)"
+                if cacheKey == lastAxBfsKey {
+                    return (lastAxBfsResult, lastAxBfsResult ? trimmedTitle : "")
                 }
             }
             if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
@@ -1060,6 +1070,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     queue.append(contentsOf: children)
                 }
             }
+            if !trimmedTitle.isEmpty {
+                lastAxBfsKey = "\(pid):\(trimmedTitle)"
+                lastAxBfsResult = false
+            }
         }
         return (false, "")
     }
@@ -1084,19 +1098,20 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         // Zero-sleep FIFO injection: NEVER call `usleep()` inside CGEventTap callback so WindowServer
         // never triggers `tapDisabledByTimeout` during fast typing in Electron/Chromium apps.
-        // Zero-allocation per-code-unit UTF-16 injection: 100% compatible with Kitty, Alacritty,
-        // XQuartz, JetBrains/Java, Terminal, Chromium, Electron, and native AppKit.
+        // Per-UnicodeScalar injection preserves UTF-16 surrogate pairs (Emoji / U+10000+ macros)
+        // in a single atomic CGEvent while staying 100% compatible with Kitty, Alacritty,
+        // JetBrains/Java, Terminal, Chromium, Electron, and native AppKit.
         _ = isLowPower
-        for unit in text.utf16 {
-            var ch = unit
+        for scalar in text.unicodeScalars {
+            var units = Array(scalar.utf16)
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                down.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
-                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
+                down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+                up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
@@ -1170,7 +1185,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.22"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.23"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,

@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EV/)
 
-[Tải bản mới nhất `v0.9.22`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v0.9.23`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -53,7 +53,7 @@
 ---
 
 <details>
-<summary><strong>Kiến trúc Workspace (8 crates) & Build từ mã nguồn</strong></summary>
+<summary><strong>Kiến trúc Workspace (9 crates) & Build từ mã nguồn</strong></summary>
 
 ### Các crate trong Workspace
 
@@ -61,6 +61,7 @@
 |---|---|
 | `ime-protocol` | Giao thức chuẩn hóa sự kiện phím, `focus_epoch`, `CommitMode`, `LayoutConfig` |
 | `core-ime` | Lõi bộ gõ tiếng Việt zero-dep (Telex/VNI/VIQR, Snapshot Undo, Smart Restore, chuyển mã) |
+| `ev-runtime` | Workspace crate `crates/ev-runtime` |
 | `diag-harness` | Bộ mô phỏng replay lag 50–400ms, mất focus, race condition & xuất log ẩn danh |
 | `adapter-mac` | Adapter macOS (CGEventTap / IMK, `IsSecureEventInputEnabled`, C-ABI an toàn) |
 | `adapter-win` | Adapter Windows (TSF / Win32, chống UIPI, RDP SafeCommit, Clipboard guard) |
@@ -81,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`v0.9.22`](https://github.com/npst6/EV/releases/tag/v0.9.22) (2026-12-24)
 - [`v0.9.21`](https://github.com/npst6/EV/releases/tag/v0.9.21) (2026-12-24)
 - [`v0.9.20`](https://github.com/npst6/EV/releases/tag/v0.9.20) (2026-12-24)
 - [`v0.9.19`](https://github.com/npst6/EV/releases/tag/v0.9.19) (2026-12-24)
 - [`v0.9.18`](https://github.com/npst6/EV/releases/tag/v0.9.18) (2026-12-24)
-- [`v0.9.17`](https://github.com/npst6/EV/releases/tag/v0.9.17) (2026-12-24)
 
 ---
 

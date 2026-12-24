@@ -3,6 +3,7 @@ resolver = "2"
 members = [
     "crates/ime-protocol",
     "crates/core-ime",
+    "crates/ev-runtime",
     "crates/diag-harness",
     "crates/adapter-mac",
     "crates/adapter-win",
@@ -12,7 +13,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.9.22"
+version = "0.9.23"
 edition = "2021"
 authors = ["Nguyen Phuc Son Tung <npst66@gmail.com>"]
 license = "MIT OR Apache-2.0"

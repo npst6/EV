@@ -17,6 +17,7 @@ path = "src/bin/ev.rs"
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }
+ev-runtime = { path = "../ev-runtime" }
 
 [lints.rust]
 unsafe_code = "warn"
