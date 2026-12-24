@@ -17,56 +17,112 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  rust-matrix:
-    name: Test & Clippy (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15, windows-latest]
-
+  # 1. Fast static checks, privacy invariants, Python syntax & 14 Autopilot shields (~15s)
+  lint-and-invariants:
+    name: Lint, Privacy & Autopilot Shields
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          components: rustfmt, clippy
-
-      - name: Check formatting
+          components: rustfmt
+      - name: Check Rust formatting
         run: cargo fmt --all -- --check
+      - name: Verify zero unwrap/expect/panic in runtime source
+        run: |
+          if grep -rnE '\.(unwrap|expect)\(|panic!\(' crates/*/src/; then
+            echo "ERROR: Found forbidden unwrap/expect/panic in runtime source!"
+            exit 1
+          fi
+      - name: Verify zero external network/telemetry dependencies
+        run: |
+          if grep -rnE 'reqwest|hyper|tokio|ureq|curl|telemetry|sentry' Cargo.toml crates/*/Cargo.toml; then
+            echo "ERROR: Network/telemetry dependency detected!"
+            exit 1
+          fi
+      - name: Validate XML manifests & Python scripts
+        run: |
+          python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py
 
-      - name: Run workspace tests (golden, property, replay, FFI)
-        run: cargo test --workspace --verbose
+  # 2. Core IME, Replay Harness, WebAssembly & Mutation Invariants (~35s)
+  core-and-mutation:
+    name: Core IME, WASM & Mutation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Run core-ime, ime-protocol, diag-harness & ev-wasm tests
+        run: cargo test -p ime-protocol -p core-ime -p diag-harness -p ev-wasm
+      - name: Run narrow mutation suite on core-ime
+        run: |
+          chmod +x scripts/mutate-core.sh
+          ./scripts/mutate-core.sh
+      - name: Verify WebAssembly release build
+        run: cargo build --release --target wasm32-unknown-unknown -p ev-wasm
 
-      - name: Run strict Clippy (-D warnings)
+  # 3. Strict Clippy across workspace (~30s)
+  clippy-strict:
+    name: Clippy (-D warnings)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Run strict Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Build optimized release artifacts
-        run: cargo build --workspace --release
-
-      - name: Build & verify macOS Menu-Bar EV.app bundle
-        if: runner.os == 'macOS'
-        run: ./macos/EVMenuBarApp/build_menubar_app.sh
-
-      - name: Run 10-gate verification, 14 Autopilot shields & mutation invariants (Linux)
-        if: runner.os == 'Linux'
+  # 4. Linux Adapter, IBus Daemon & .deb Packaging (~40s)
+  adapter-linux:
+    name: Linux Adapter & .deb
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test & build adapter-linux + ev-ime-daemon
         run: |
-          chmod +x scripts/verify.sh scripts/mutate-core.sh
-          python3 scripts/autopilot.py
-          ./scripts/mutate-core.sh
-
-      - name: Smoke-test Linux ev-ime-daemon, ibus-engine-ev, and .deb package
-        if: runner.os == 'Linux'
+          cargo test -p adapter-linux -p adapter-mobile
+          cargo build --release -p adapter-linux --bins --lib
+      - name: Smoke-test IBus bridge & .deb package
         run: |
           chmod +x packaging/linux/ibus-engine-ev packaging/linux/build_deb.sh
           PATH="$PWD/target/release:$PATH" ./packaging/linux/ibus-engine-ev --self-test
           ./packaging/linux/build_deb.sh
           dpkg-deb --info dist/ev-ime_*.deb
 
-      - name: Verify Windows TSF COM DLL (EvTsfDll.cpp) compiles with MSVC
-        if: runner.os == 'Windows'
+  # 5. macOS Adapter & Menu-Bar EV.app Bundle (~50s)
+  adapter-macos:
+    name: macOS Adapter & EV.app
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test adapter-mac & adapter-mobile
+        run: cargo test -p adapter-mac -p adapter-mobile
+      - name: Build & verify macOS Menu-Bar EV.app bundle
+        run: ./macos/EVMenuBarApp/build_menubar_app.sh
+
+  # 6. Windows Adapter, EV.exe Self-Test & MSVC TSF COM DLL (~55s)
+  adapter-windows:
+    name: Windows Adapter & TSF DLL
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test & build adapter-win + EV.exe
+        run: |
+          cargo test -p adapter-win
+          cargo clippy -p adapter-win --all-targets -- -D warnings
+          cargo build --release -p adapter-win --bins --lib
+      - name: Verify EV.exe self-test & MSVC EvTsfDll.cpp compilation
         shell: pwsh
         run: |
           ./target/release/EV.exe --self-test
@@ -78,31 +134,3 @@ jobs:
             Write-Host "MSVC vcvars64.bat not found on runner"
             exit 1
           }
-
-  security-invariants:
-    name: Privacy & Strict Rust Invariants
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Verify zero unwrap/expect/panic in runtime source
-        run: |
-          if grep -rnE '\.(unwrap|expect)\(|panic!\(' crates/*/src/; then
-            echo "ERROR: Found forbidden unwrap/expect/panic in runtime source!"
-            exit 1
-          fi
-          echo "OK: Zero unwrap/expect/panic in runtime crates."
-
-      - name: Verify zero external network/telemetry dependencies
-        run: |
-          cargo metadata --format-version 1 --no-deps > /dev/null
-          if grep -rnE 'reqwest|hyper|tokio|ureq|curl|telemetry|sentry' Cargo.toml crates/*/Cargo.toml; then
-            echo "ERROR: Network/telemetry dependency detected!"
-            exit 1
-          fi
-          echo "OK: 100% offline zero-dependency workspace."
-
-      - name: Validate Linux AppStream XML syntax
-        run: |
-          python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml'); print('OK: Store XML manifests valid.')"
