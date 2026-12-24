@@ -3,7 +3,7 @@ message: "If you use EV in your work or research, please cite it as below."
 title: "EV: Cross-Platform Vietnamese Input Method Engine in Rust"
 type: software
 version: "0.9.8"
-date-released: "2026-12-23"
+date-released: "2026-12-24"
 license:
   - MIT
   - Apache-2.0

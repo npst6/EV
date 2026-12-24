@@ -17,12 +17,76 @@ use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
     XKB_KEY_BACKSPACE, XKB_KEY_SPACE,
 };
-use ime_protocol::{KeyModifiers, LayoutConfig};
+use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig, RemoteCommitPolicy, TonePlacement};
+
+fn parse_json_int(src: &str, key: &str) -> Option<u8> {
+    let needle = format!("\"{key}\"");
+    let after = src.split_once(&needle)?.1;
+    let colon = after.split_once(':')?.1.trim_start();
+    let digits: String = colon.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse::<u8>().ok()
+}
+
+fn parse_json_bool(src: &str, key: &str) -> Option<bool> {
+    let needle = format!("\"{key}\"");
+    let after = src.split_once(&needle)?.1;
+    let val = after.split_once(':')?.1.trim_start();
+    if val.starts_with("true") {
+        Some(true)
+    } else if val.starts_with("false") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Zero-dependency loader for `~/.config/ev/config.json` written by `ev-settings`.
+fn load_linux_config() -> LayoutConfig {
+    let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+    if let Ok(home) = std::env::var("HOME") {
+        let path = std::path::PathBuf::from(home)
+            .join(".config")
+            .join("ev")
+            .join("config.json");
+        if let Ok(raw) = std::fs::read_to_string(path) {
+            if let Some(m) = parse_json_int(&raw, "method") {
+                cfg.method = match m {
+                    1 => InputMethod::Vni,
+                    2 => InputMethod::Viqr,
+                    _ => InputMethod::Telex,
+                };
+            }
+            if let Some(t) = parse_json_int(&raw, "modernTone") {
+                cfg.tone_placement = if t == 0 {
+                    TonePlacement::Classic
+                } else {
+                    TonePlacement::Modern
+                };
+            }
+            if let Some(sr) = parse_json_bool(&raw, "smartRestore") {
+                cfg.smart_restore = sr;
+            }
+            if let Some(ac) = parse_json_bool(&raw, "autoCorrect") {
+                cfg.auto_correct = ac;
+            }
+            if let Some(rm) = parse_json_int(&raw, "remoteMode") {
+                cfg.remote_policy = if rm == 1 {
+                    RemoteCommitPolicy::LocalSafeCommit
+                } else {
+                    RemoteCommitPolicy::PassThroughToRemote
+                };
+            }
+        }
+    }
+    cfg
+}
 
 fn main() {
-    let hw_cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
-    let mut session =
-        LinuxSession::new(hw_cfg, LinuxImeFrontend::IBus, LinuxDisplayServer::Wayland);
+    let mut session = LinuxSession::new(
+        load_linux_config(),
+        LinuxImeFrontend::IBus,
+        LinuxDisplayServer::Wayland,
+    );
     let stdin = io::stdin();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
@@ -35,6 +99,22 @@ fn main() {
         }
         if trimmed == "QUIT" {
             break;
+        }
+        if trimmed == "RELOAD" {
+            session = LinuxSession::new(
+                load_linux_config(),
+                LinuxImeFrontend::IBus,
+                LinuxDisplayServer::Wayland,
+            );
+            let _ = writeln!(out, "OK");
+            let _ = out.flush();
+            continue;
+        }
+        if trimmed == "RESET" {
+            let _ = session.on_focus_out();
+            let _ = writeln!(out, "HIDE");
+            let _ = out.flush();
+            continue;
         }
         if let Some(rest) = trimmed.strip_prefix("FOCUS ") {
             let mut parts = rest.split_whitespace();
