@@ -25,6 +25,9 @@ mkdir -p "$HOME/.local/bin" "$HOME/.local/lib" "$HOME/.local/share/metainfo" \
          "$HOME/.local/share/icons/hicolor/256x256/apps"
 
 install -m 755 "$TMP_DIR/EV-linux/ev-ime-daemon" "$HOME/.local/bin/ev-ime-daemon"
+if [ -f "$TMP_DIR/EV-linux/ibus-engine-ev" ]; then
+    install -m 755 "$TMP_DIR/EV-linux/ibus-engine-ev" "$HOME/.local/bin/ibus-engine-ev"
+fi
 if [ -f "$TMP_DIR/EV-linux/ev-settings" ]; then
     install -m 755 "$TMP_DIR/EV-linux/ev-settings" "$HOME/.local/bin/ev-settings"
 fi

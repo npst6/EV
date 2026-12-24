@@ -6,14 +6,29 @@
 from __future__ import annotations
 
 import os
+import shutil
 import signal
 import subprocess
 import sys
 
 
+def resolve_daemon_bin() -> str:
+    found = shutil.which("ev-ime-daemon")
+    if found:
+        return found
+    for candidate in (
+        os.path.expanduser("~/.local/bin/ev-ime-daemon"),
+        "/usr/local/bin/ev-ime-daemon",
+        "/usr/bin/ev-ime-daemon",
+    ):
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return "ev-ime-daemon"
+
+
 def spawn_daemon() -> subprocess.Popen[str]:
     return subprocess.Popen(
-        ["ev-ime-daemon"],
+        [resolve_daemon_bin()],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
@@ -93,6 +108,11 @@ def run_ibus_engine() -> None:
             self._clear_preedit()
             self._send("FOCUS ibus 0 0")
 
+        def do_set_content_type(self, purpose: int, _hints: int) -> None:
+            is_pw = purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
+            self._clear_preedit()
+            self._send(f"FOCUS ibus {1 if is_pw else 0} 0")
+
         def do_focus_out(self) -> None:
             self._clear_preedit()
             self._send("RESET")
@@ -151,8 +171,10 @@ def run_ibus_engine() -> None:
                 if text:
                     self.commit_text(IBus.Text.new_from_string(text))
                 return True
-            if resp == "CLEAR":
+            if resp in ("HIDE", "CLEAR"):
                 self._clear_preedit()
+                return True
+            if resp == "NOOP":
                 return True
             return False
 

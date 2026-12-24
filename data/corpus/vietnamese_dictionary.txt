@@ -1,4 +1,4 @@
-# Từ điển âm tiết Tiếng Việt chuẩn cho EV (20759 âm tiết NFC hợp lệ)
+# Từ điển âm tiết Tiếng Việt chuẩn cho EV (20760 âm tiết NFC hợp lệ)
 # Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.
 a
 acgông
@@ -19743,6 +19743,7 @@ yệu
 đoọc
 đoọng
 đoỏng
+đrô
 đu
 đua
 đui

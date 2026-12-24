@@ -41,8 +41,9 @@ fn parse_json_bool(src: &str, key: &str) -> Option<bool> {
 }
 
 /// Zero-dependency loader for `~/.config/ev/config.json` written by `ev-settings`.
-fn load_linux_config() -> LayoutConfig {
+fn load_linux_config() -> (LayoutConfig, bool) {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+    let mut enabled = true;
     if let Ok(home) = std::env::var("HOME") {
         let path = std::path::PathBuf::from(home)
             .join(".config")
@@ -63,6 +64,9 @@ fn load_linux_config() -> LayoutConfig {
                     TonePlacement::Modern
                 };
             }
+            if let Some(en) = parse_json_bool(&raw, "vietnameseEnabled") {
+                enabled = en;
+            }
             if let Some(sr) = parse_json_bool(&raw, "smartRestore") {
                 cfg.smart_restore = sr;
             }
@@ -78,12 +82,13 @@ fn load_linux_config() -> LayoutConfig {
             }
         }
     }
-    cfg
+    (cfg, enabled)
 }
 
 fn main() {
+    let (init_cfg, mut vietnamese_enabled) = load_linux_config();
     let mut session = LinuxSession::new(
-        load_linux_config(),
+        init_cfg,
         LinuxImeFrontend::IBus,
         LinuxDisplayServer::Wayland,
     );
@@ -101,11 +106,9 @@ fn main() {
             break;
         }
         if trimmed == "RELOAD" {
-            session = LinuxSession::new(
-                load_linux_config(),
-                LinuxImeFrontend::IBus,
-                LinuxDisplayServer::Wayland,
-            );
+            let (cfg, enabled) = load_linux_config();
+            vietnamese_enabled = enabled;
+            session = LinuxSession::new(cfg, LinuxImeFrontend::IBus, LinuxDisplayServer::Wayland);
             let _ = writeln!(out, "OK");
             let _ = out.flush();
             continue;
@@ -123,6 +126,11 @@ fn main() {
             let remote = parts.next().unwrap_or("0") == "1";
             let ep = session.on_focus_in(app, pw, remote);
             let _ = writeln!(out, "EPOCH|{ep}");
+            let _ = out.flush();
+            continue;
+        }
+        if !vietnamese_enabled {
+            let _ = writeln!(out, "PASS");
             let _ = out.flush();
             continue;
         }
