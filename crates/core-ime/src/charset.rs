@@ -344,3 +344,330 @@ pub fn unicode_to_vni_windows(input: &str) -> String {
     }
     out
 }
+
+/// Decode a 2-character VNI Windows sequence (base + modifier/tone code) into a single Unicode char.
+fn vni_windows_pair_to_unicode(c0: char, c1: char) -> Option<char> {
+    let ch = match (c0, c1) {
+        // a
+        ('a', '\u{00F9}') => 'á',
+        ('a', '\u{00F8}') => 'à',
+        ('a', '\u{00FB}') => 'ả',
+        ('a', '\u{00F5}') => 'ã',
+        ('a', '\u{00EF}') => 'ạ',
+        ('A', '\u{00D9}') => 'Á',
+        ('A', '\u{00D8}') => 'À',
+        ('A', '\u{00DB}') => 'Ả',
+        ('A', '\u{00D5}') => 'Ã',
+        ('A', '\u{00CF}') => 'Ạ',
+        // â
+        ('a', '\u{00E2}') => 'â',
+        ('a', '\u{00E1}') => 'ấ',
+        ('a', '\u{00E0}') => 'ầ',
+        ('a', '\u{00E5}') => 'ẩ',
+        ('a', '\u{00E3}') => 'ẫ',
+        ('a', '\u{00E4}') => 'ậ',
+        ('A', '\u{00C2}') => 'Â',
+        ('A', '\u{00C1}') => 'Ấ',
+        ('A', '\u{00C0}') => 'Ầ',
+        ('A', '\u{00C5}') => 'Ẩ',
+        ('A', '\u{00C3}') => 'Ẫ',
+        ('A', '\u{00C4}') => 'Ậ',
+        // ă
+        ('a', '\u{00EA}') => 'ă',
+        ('a', '\u{00E9}') => 'ắ',
+        ('a', '\u{00E8}') => 'ằ',
+        ('a', '\u{00FA}') => 'ẳ',
+        ('a', '\u{00FC}') => 'ẵ',
+        ('a', '\u{00EB}') => 'ặ',
+        ('A', '\u{00CA}') => 'Ă',
+        ('A', '\u{00C9}') => 'Ắ',
+        ('A', '\u{00C8}') => 'Ằ',
+        ('A', '\u{00DA}') => 'Ẳ',
+        ('A', '\u{00DC}') => 'Ẵ',
+        ('A', '\u{00CB}') => 'Ặ',
+        // e
+        ('e', '\u{00F9}') => 'é',
+        ('e', '\u{00F8}') => 'è',
+        ('e', '\u{00FB}') => 'ẻ',
+        ('e', '\u{00F5}') => 'ẽ',
+        ('e', '\u{00EF}') => 'ẹ',
+        ('E', '\u{00D9}') => 'É',
+        ('E', '\u{00D8}') => 'È',
+        ('E', '\u{00DB}') => 'Ẻ',
+        ('E', '\u{00D5}') => 'Ẽ',
+        ('E', '\u{00CF}') => 'Ẹ',
+        // ê
+        ('e', '\u{00E2}') => 'ê',
+        ('e', '\u{00E1}') => 'ế',
+        ('e', '\u{00E0}') => 'ề',
+        ('e', '\u{00E5}') => 'ể',
+        ('e', '\u{00E3}') => 'ễ',
+        ('e', '\u{00E4}') => 'ệ',
+        ('E', '\u{00C2}') => 'Ê',
+        ('E', '\u{00C1}') => 'Ế',
+        ('E', '\u{00C0}') => 'Ề',
+        ('E', '\u{00C5}') => 'Ể',
+        ('E', '\u{00C3}') => 'Ễ',
+        ('E', '\u{00C4}') => 'Ệ',
+        // o
+        ('o', '\u{00F9}') => 'ó',
+        ('o', '\u{00F8}') => 'ò',
+        ('o', '\u{00FB}') => 'ỏ',
+        ('o', '\u{00F5}') => 'õ',
+        ('o', '\u{00EF}') => 'ọ',
+        ('O', '\u{00D9}') => 'Ó',
+        ('O', '\u{00D8}') => 'Ò',
+        ('O', '\u{00DB}') => 'Ỏ',
+        ('O', '\u{00D5}') => 'Õ',
+        ('O', '\u{00CF}') => 'Ọ',
+        // ô
+        ('o', '\u{00E2}') => 'ô',
+        ('o', '\u{00E1}') => 'ố',
+        ('o', '\u{00E0}') => 'ồ',
+        ('o', '\u{00E5}') => 'ổ',
+        ('o', '\u{00E3}') => 'ỗ',
+        ('o', '\u{00E4}') => 'ộ',
+        ('O', '\u{00C2}') => 'Ô',
+        ('O', '\u{00C1}') => 'Ố',
+        ('O', '\u{00C0}') => 'Ồ',
+        ('O', '\u{00C5}') => 'Ổ',
+        ('O', '\u{00C3}') => 'Ỗ',
+        ('O', '\u{00C4}') => 'Ộ',
+        // ơ
+        ('\u{00F4}', '\u{00F9}') => 'ớ',
+        ('\u{00F4}', '\u{00F8}') => 'ờ',
+        ('\u{00F4}', '\u{00FB}') => 'ở',
+        ('\u{00F4}', '\u{00F5}') => 'ỡ',
+        ('\u{00F4}', '\u{00EF}') => 'ợ',
+        ('\u{00D4}', '\u{00D9}') => 'Ớ',
+        ('\u{00D4}', '\u{00D8}') => 'Ờ',
+        ('\u{00D4}', '\u{00DB}') => 'Ở',
+        ('\u{00D4}', '\u{00D5}') => 'Ỡ',
+        ('\u{00D4}', '\u{00CF}') => 'Ợ',
+        // u
+        ('u', '\u{00F9}') => 'ú',
+        ('u', '\u{00F8}') => 'ù',
+        ('u', '\u{00FB}') => 'ủ',
+        ('u', '\u{00F5}') => 'ũ',
+        ('u', '\u{00EF}') => 'ụ',
+        ('U', '\u{00D9}') => 'Ú',
+        ('U', '\u{00D8}') => 'Ù',
+        ('U', '\u{00DB}') => 'Ủ',
+        ('U', '\u{00D5}') => 'Ũ',
+        ('U', '\u{00CF}') => 'Ụ',
+        // ư
+        ('\u{00F6}', '\u{00F9}') => 'ứ',
+        ('\u{00F6}', '\u{00F8}') => 'ừ',
+        ('\u{00F6}', '\u{00FB}') => 'ử',
+        ('\u{00F6}', '\u{00F5}') => 'ữ',
+        ('\u{00F6}', '\u{00EF}') => 'ự',
+        ('\u{00D6}', '\u{00D9}') => 'Ứ',
+        ('\u{00D6}', '\u{00D8}') => 'Ừ',
+        ('\u{00D6}', '\u{00DB}') => 'Ử',
+        ('\u{00D6}', '\u{00D5}') => 'Ữ',
+        ('\u{00D6}', '\u{00CF}') => 'Ự',
+        // y
+        ('y', '\u{00F9}') => 'ý',
+        ('y', '\u{00F8}') => 'ỳ',
+        ('y', '\u{00FB}') => 'ỷ',
+        ('y', '\u{00F5}') => 'ỹ',
+        ('Y', '\u{00D9}') => 'Ý',
+        ('Y', '\u{00D8}') => 'Ỳ',
+        ('Y', '\u{00DB}') => 'Ỷ',
+        ('Y', '\u{00D5}') => 'Ỹ',
+        _ => return None,
+    };
+    Some(ch)
+}
+
+/// Convert VNI Windows encoded Vietnamese text back into Unicode NFC.
+#[must_use]
+pub fn vni_windows_to_unicode(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if i + 1 < chars.len() {
+            if let Some(u) = vni_windows_pair_to_unicode(chars[i], chars[i + 1]) {
+                out.push(u);
+                i += 2;
+                continue;
+            }
+        }
+        let single = match chars[i] {
+            '\u{00F1}' => 'đ',
+            '\u{00D1}' => 'Đ',
+            '\u{00F4}' => 'ơ',
+            '\u{00D4}' => 'Ơ',
+            '\u{00F6}' => 'ư',
+            '\u{00D6}' => 'Ư',
+            '\u{00ED}' => 'í',
+            '\u{00EC}' => 'ì',
+            '\u{00E6}' => 'ỉ',
+            '\u{00F3}' => 'ĩ',
+            '\u{00F2}' => 'ị',
+            '\u{00CD}' => 'Í',
+            '\u{00CC}' => 'Ì',
+            '\u{00C6}' => 'Ỉ',
+            '\u{00D3}' => 'Ĩ',
+            '\u{00D2}' => 'Ị',
+            '\u{00EE}' => 'ỵ',
+            '\u{00CE}' => 'Ỵ',
+            other => other,
+        };
+        out.push(single);
+        i += 1;
+    }
+    out
+}
+
+/// Remove all Vietnamese tone marks, diacritics, and `đ/Đ` strokes while preserving case.
+#[must_use]
+pub fn strip_vietnamese_diacritics(input: &str) -> String {
+    let nfc = normalize_vietnamese_nfd_to_nfc(input);
+    let mut out = String::with_capacity(nfc.len());
+    for ch in nfc.chars() {
+        if ch == 'đ' {
+            out.push('d');
+        } else if ch == 'Đ' {
+            out.push('D');
+        } else if let Some((base, _, upper)) = decompose_vowel(ch) {
+            let ascii = match base {
+                VowelBase::A | VowelBase::ACirc | VowelBase::ABreve => 'a',
+                VowelBase::E | VowelBase::ECirc => 'e',
+                VowelBase::I => 'i',
+                VowelBase::O | VowelBase::OCirc | VowelBase::OHorn => 'o',
+                VowelBase::U | VowelBase::UHorn => 'u',
+                VowelBase::Y => 'y',
+            };
+            out.push(if upper {
+                ascii.to_ascii_uppercase()
+            } else {
+                ascii
+            });
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Convert Vietnamese Unicode text to ALL UPPERCASE (`Tiếng Việt` -> `TIẾNG VIỆT`).
+#[must_use]
+pub fn to_uppercase_vietnamese(input: &str) -> String {
+    normalize_vietnamese_nfd_to_nfc(input).to_uppercase()
+}
+
+/// Convert Vietnamese Unicode text to all lowercase (`TIẾNG VIỆT` -> `tiếng việt`).
+#[must_use]
+pub fn to_lowercase_vietnamese(input: &str) -> String {
+    normalize_vietnamese_nfd_to_nfc(input).to_lowercase()
+}
+
+/// Capitalize the first letter of each word (`tiếng việt nam` -> `Tiếng Việt Nam`).
+#[must_use]
+pub fn to_title_case_vietnamese(input: &str) -> String {
+    let nfc = normalize_vietnamese_nfd_to_nfc(input);
+    let mut out = String::with_capacity(nfc.len());
+    let mut start_of_word = true;
+    for ch in nfc.chars() {
+        if ch.is_alphabetic() {
+            if start_of_word {
+                for up in ch.to_uppercase() {
+                    out.push(up);
+                }
+                start_of_word = false;
+            } else {
+                for lo in ch.to_lowercase() {
+                    out.push(lo);
+                }
+            }
+        } else {
+            out.push(ch);
+            start_of_word = !ch.is_numeric();
+        }
+    }
+    out
+}
+
+/// Invert uppercase and lowercase letters (`Tiếng Việt` -> `tIẾNG vIỆT`).
+#[must_use]
+pub fn invert_case_vietnamese(input: &str) -> String {
+    let nfc = normalize_vietnamese_nfd_to_nfc(input);
+    let mut out = String::with_capacity(nfc.len());
+    for ch in nfc.chars() {
+        if ch.is_uppercase() {
+            for lo in ch.to_lowercase() {
+                out.push(lo);
+            }
+        } else if ch.is_lowercase() {
+            for up in ch.to_uppercase() {
+                out.push(up);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// Unified clipboard text transformation dispatcher shared across Windows, macOS, and Linux:
+/// - `0`: Unicode -> TCVN3 (ABC)
+/// - `1`: TCVN3 (ABC) -> Unicode
+/// - `2`: Unicode -> VNI Windows
+/// - `3`: VNI Windows -> Unicode
+/// - `4`: Strip Vietnamese diacritics (Bỏ dấu)
+/// - `5`: UPPERCASE (CHỮ HOA)
+/// - `6`: lowercase (chữ thường)
+/// - `7`: Title Case (Viết Hoa Đầu Từ)
+/// - `8`: Invert case (Đảo HOA ↔ thường)
+#[must_use]
+pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
+    match mode {
+        0 => unicode_to_tcvn3(input),
+        1 => tcvn3_to_unicode(input),
+        2 => unicode_to_vni_windows(input),
+        3 => vni_windows_to_unicode(input),
+        4 => strip_vietnamese_diacritics(input),
+        5 => to_uppercase_vietnamese(input),
+        6 => to_lowercase_vietnamese(input),
+        7 => to_title_case_vietnamese(input),
+        8 => invert_case_vietnamese(input),
+        _ => input.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vni_windows_round_trips_full_vietnamese_pangram() {
+        let sample = "Tiếng Việt ĐẸP lắm! Ăn ở, ươm mầm, khuya khoắt, ĐÀ NẴNG — 123";
+        let vni = unicode_to_vni_windows(sample);
+        assert_ne!(vni, sample);
+        assert_eq!(vni_windows_to_unicode(&vni), sample);
+    }
+
+    #[test]
+    fn strip_diacritics_and_case_transforms_work_on_vietnamese() {
+        assert_eq!(
+            strip_vietnamese_diacritics("Tiếng Việt Đà Nẵng 123"),
+            "Tieng Viet Da Nang 123"
+        );
+        assert_eq!(
+            to_uppercase_vietnamese("tiếng việt đệ nhất"),
+            "TIẾNG VIỆT ĐỆ NHẤT"
+        );
+        assert_eq!(
+            to_lowercase_vietnamese("TIẾNG VIỆT ĐỆ NHẤT"),
+            "tiếng việt đệ nhất"
+        );
+        assert_eq!(
+            to_title_case_vietnamese("tiếng VIỆT đà nẵng"),
+            "Tiếng Việt Đà Nẵng"
+        );
+        assert_eq!(invert_case_vietnamese("Tiếng Việt"), "tIẾNG vIỆT");
+        assert_eq!(transform_vietnamese_text("Đà Nẵng", 4), "Da Nang");
+    }
+}

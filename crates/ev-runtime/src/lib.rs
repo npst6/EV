@@ -279,6 +279,9 @@ pub fn parse_config_json(raw: &str) -> EvRuntimeConfig {
             RemoteCommitPolicy::PassThroughToRemote
         };
     }
+    if let Some(wu) = parse_json_bool(raw, "wStandaloneUHorn") {
+        out.engine.w_standalone_u_horn = wu;
+    }
     if let Some(me) = parse_json_bool(raw, "macroEnabled") {
         out.macro_enabled = me;
     }
@@ -307,6 +310,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "macroEnabled",
     "autoUpdate",
     "remoteMode",
+    "wStandaloneUHorn",
     "toggleHotkey",
     "macros",
     "bypassApps",
@@ -454,6 +458,10 @@ pub fn serialize_config(cfg: &EvRuntimeConfig, existing_raw: Option<&str>) -> St
         ("macroEnabled".into(), cfg.macro_enabled.to_string()),
         ("autoUpdate".into(), cfg.auto_update.to_string()),
         ("remoteMode".into(), remote_i.to_string()),
+        (
+            "wStandaloneUHorn".into(),
+            cfg.engine.w_standalone_u_horn.to_string(),
+        ),
         (
             "toggleHotkey".into(),
             json_escape(cfg.toggle_hotkey.as_config_str()),

@@ -226,12 +226,7 @@ pub unsafe extern "C" fn vietime_mac_convert_charset(
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null NUL-terminated C string.
         let input = unsafe { CStr::from_ptr(text_utf8) }.to_string_lossy();
-        let converted = match mode {
-            0 => core_ime::unicode_to_tcvn3(&input),
-            1 => core_ime::tcvn3_to_unicode(&input),
-            2 => core_ime::unicode_to_vni_windows(&input),
-            _ => input.into_owned(),
-        };
+        let converted = core_ime::transform_vietnamese_text(&input, mode);
         to_c_string_ptr(&converted)
     }));
     res.unwrap_or(ptr::null_mut())

@@ -20,7 +20,11 @@ pub use autocorrect::autocorrect_vietnamese_word;
 pub use hardware::{HardwareTier, HardwareTuning};
 pub use vn_dict_generated::is_valid_vietnamese_syllable;
 
-pub use charset::{tcvn3_to_unicode, unicode_to_tcvn3, unicode_to_vni_windows};
+pub use charset::{
+    invert_case_vietnamese, strip_vietnamese_diacritics, tcvn3_to_unicode, to_lowercase_vietnamese,
+    to_title_case_vietnamese, to_uppercase_vietnamese, transform_vietnamese_text, unicode_to_tcvn3,
+    unicode_to_vni_windows, vni_windows_to_unicode,
+};
 pub use dictionary::{BoundedDictionary, DictError};
 pub use engine::{VietImeEngine, MAX_WORD_CHARS};
 pub use tables::{

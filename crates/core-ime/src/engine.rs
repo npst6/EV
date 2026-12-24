@@ -644,11 +644,13 @@ impl VietImeEngine {
     fn apply_key_to_rendered(&mut self, ch: char, skip_smart_restore: &mut bool) -> bool {
         let mut chars: Vec<char> = self.rendered.chars().collect();
         if chars.is_empty() {
-            // Telex extended: standalone leading `w` -> `ư`, `[` -> `ơ`, `]` -> `ư`.
+            // Telex extended: standalone leading `w` -> `ư` (when enabled), `[` -> `ơ`, `]` -> `ư`.
             if self.config.method == InputMethod::Telex {
                 let mapped = match ch {
-                    'w' | ']' => Some('ư'),
-                    'W' | '}' => Some('Ư'),
+                    'w' if self.config.w_standalone_u_horn => Some('ư'),
+                    'W' if self.config.w_standalone_u_horn => Some('Ư'),
+                    ']' => Some('ư'),
+                    '}' => Some('Ư'),
                     '[' => Some('ơ'),
                     '{' => Some('Ơ'),
                     _ => None,
@@ -980,7 +982,7 @@ impl VietImeEngine {
         }
 
         // 3. Telex extended: `w` after consonant cluster with no vowel yet -> `ư` (e.g., `tw` -> `tư`, `ngw` -> `ngư`).
-        if find_vowel_nucleus_indices(chars).is_empty() {
+        if self.config.w_standalone_u_horn && find_vowel_nucleus_indices(chars).is_empty() {
             chars.push(if ch.is_ascii_uppercase() { 'Ư' } else { 'ư' });
             return true;
         }

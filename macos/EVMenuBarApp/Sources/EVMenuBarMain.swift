@@ -402,6 +402,42 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
+        // Full Clipboard text toolkit (100% parity with Windows via shared Rust `core_ime`)
+        let clipParent = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let clipSub = NSMenu(title: EVL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"))
+        let encItems: [(String, Int)] = [
+            ("Unicode → TCVN3 (ABC)", 0),
+            ("TCVN3 (ABC) → Unicode", 1),
+            ("Unicode → VNI Windows", 2),
+            ("VNI Windows → Unicode", 3),
+        ]
+        for (title, tag) in encItems {
+            let it = NSMenuItem(title: title, action: #selector(transformClipboard(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = tag
+            clipSub.addItem(it)
+        }
+        clipSub.addItem(NSMenuItem.separator())
+        let caseItems: [(String, Int)] = [
+            (EVL10n.t(lang, vi: "Loại bỏ dấu tiếng Việt", en: "Strip Vietnamese Diacritics"), 4),
+            (EVL10n.t(lang, vi: "CHUYỂN SANG CHỮ HOA", en: "UPPERCASE"), 5),
+            (EVL10n.t(lang, vi: "chuyển sang chữ thường", en: "lowercase"), 6),
+            (EVL10n.t(lang, vi: "Viết Hoa Chữ Cái Đầu", en: "Title Case"), 7),
+            (EVL10n.t(lang, vi: "Đảo chữ HOA ↔ thường", en: "Invert Case"), 8),
+        ]
+        for (title, tag) in caseItems {
+            let it = NSMenuItem(title: title, action: #selector(transformClipboard(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = tag
+            clipSub.addItem(it)
+        }
+        clipParent.submenu = clipSub
+        menu.addItem(clipParent)
+
         let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt VnKey…", en: "VnKey Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
@@ -1193,6 +1229,18 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
     @objc private func selectTelex() { config.method = 0; applyAndSave() }
     @objc private func selectVni() { config.method = 1; applyAndSave() }
     @objc private func selectViqr() { config.method = 2; applyAndSave() }
+
+    @objc private func transformClipboard(_ sender: NSMenuItem) {
+        let pb = NSPasteboard.general
+        guard let input = pb.string(forType: .string), !input.isEmpty else { return }
+        let mode = UInt8(clamping: sender.tag)
+        guard let cPtr = input.withCString({ vietime_mac_convert_charset($0, mode) }) else { return }
+        defer { vietime_mac_free_string(cPtr) }
+        let out = String(cString: cPtr)
+        pb.clearContents()
+        pb.setString(out, forType: .string)
+        NSSound.beep()
+    }
 
     @objc private func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {

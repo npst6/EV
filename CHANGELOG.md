@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.12](https://github.com/npst6/VnKey/releases/tag/v1.0.12) — 2026-12-24
+
+- feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
+
 ## [v1.0.11](https://github.com/npst6/VnKey/releases/tag/v1.0.11) — 2026-12-24
 
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
@@ -93,9 +97,6 @@
 ## [v0.9.18](https://github.com/npst6/VnKey/releases/tag/v0.9.18) — 2026-12-24
 
 - Phát hành EV v0.9.18: thêm icon khay hệ thống V đỏ / E xanh trên Windows và ghi nhớ tab Remote Desktop chống xung đột Win->Mac (`029e4aa`)
-
-## [v0.9.17](https://github.com/npst6/VnKey/releases/tag/v0.9.17) — 2026-12-24
-
 - Phát hành EV v0.9.17: sửa triệt để gõ từ Windows sang Mac (fallback keyCode khi unicodeString rỗng) và sửa lỗi mất chữ đúp ee/dd/aa/oo/uu trên Windows (`83ec436`)
 - Loại bỏ hoàn toàn bảng Unicode 16.0 của Rust std bằng bộ xử lý tiếng Việt 0-table, giảm mạnh dung lượng binary & WASM (`e15f0d6`)
 - Cắt giảm 94% en_dict.bin (240->15 KB, độ chính xác gấp 4x), giảm ~35% dung lượng EV.app & 61% WASM (`3d88f81`)
@@ -107,4 +108,3 @@
 - Tối ưu tốc độ test local (verify.sh --fast + 5 lá chắn mới) & bật rust-cache cho Release CI (`47de9b7`)
 - Sửa toàn bộ lỗi nhỏ nhất (Ctrl+Opt+Z/B macOS, Gế->Ghế + luật c/k, TIS detector, IBus 50ms select, Win High-DPI, iOS 123/V-E, WASM cache-bust) (`d1f95c2`)
 - Chia nhỏ CI thành 6 job chạy song song + bật Swatinem/rust-cache giúp tăng tốc 3x-5x (`71eac41`)
-- Phát hành EV v0.9.16 (ưu tự do, 21.627 âm tiết, 1 MB, update ngầm 0 popup, vá CWE-426) (`11e48d2`)

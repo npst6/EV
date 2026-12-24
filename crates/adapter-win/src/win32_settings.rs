@@ -73,6 +73,7 @@ mod win32_ui {
     const IDCANCEL: usize = 2;
 
     const IDM_RELOAD: usize = 1008;
+    const IDM_UPDATE_NOW: usize = 1015;
     const IDC_ENABLED: usize = 2001;
     const IDC_METHOD: usize = 2002;
     const IDC_HOTKEY: usize = 2003;
@@ -88,6 +89,8 @@ mod win32_ui {
     const IDC_MACROS: usize = 2013;
     const IDC_APPS: usize = 2014;
     const IDC_HOSTS: usize = 2015;
+    const IDC_W_UHORN: usize = 2016;
+    const IDC_UPDATE: usize = 2017;
 
     const COLOR_BTNFACE: isize = 15;
     const SW_SHOW: i32 = 5;
@@ -98,7 +101,7 @@ mod win32_ui {
     const FW_NORMAL: i32 = 400;
     const LOGPIXELSY: i32 = 90;
     const CLIENT_W: i32 = 770;
-    const CLIENT_H: i32 = 410;
+    const CLIENT_H: i32 = 440;
 
     static REGISTERED: AtomicBool = AtomicBool::new(false);
     pub(super) static SETTINGS_HWND: AtomicUsize = AtomicUsize::new(0);
@@ -485,6 +488,14 @@ mod win32_ui {
             IDC_AUTOUPD,
             rt.auto_update,
         );
+        checkbox(
+            hwnd,
+            font,
+            "Gõ phím W đứng riêng ra chữ ư (Telex mở rộng)",
+            278,
+            IDC_W_UHORN,
+            rt.engine.w_standalone_u_horn,
+        );
         let rm_idx = match rt.engine.remote_policy {
             RemoteCommitPolicy::LocalSafeCommit => 1,
             RemoteCommitPolicy::PassThroughToRemote => 0,
@@ -493,7 +504,7 @@ mod win32_ui {
             hwnd,
             font,
             "Điều khiển từ xa:",
-            282,
+            312,
             IDC_REMOTE,
             &["Nhường máy từ xa gõ (Mặc định)", "Gõ dấu ngay tại máy này"],
             rm_idx,
@@ -510,8 +521,20 @@ mod win32_ui {
                 text: &ver_text,
                 style: SS_NOPREFIX,
                 ex: 0,
-                rect: (20, 326, 420, 40),
+                rect: (20, 356, 420, 34),
                 id: IDC_STATUS,
+            },
+        );
+        let _ = add(
+            hwnd,
+            font,
+            &Ctl {
+                cls: "BUTTON",
+                text: "Kiểm tra && Cập nhật ngay",
+                style: BS_PUSHBUTTON | WS_TABSTOP,
+                ex: 0,
+                rect: (20, 394, 195, 32),
+                id: IDC_UPDATE,
             },
         );
 
@@ -551,7 +574,7 @@ mod win32_ui {
                 text: "Lưu && Áp dụng",
                 style: BS_DEFPUSHBUTTON | WS_TABSTOP,
                 ex: 0,
-                rect: (520, 364, 130, 32),
+                rect: (520, 394, 130, 32),
                 id: IDC_SAVE,
             },
         );
@@ -563,7 +586,7 @@ mod win32_ui {
                 text: "Đóng",
                 style: BS_PUSHBUTTON | WS_TABSTOP,
                 ex: 0,
-                rect: (660, 364, 90, 32),
+                rect: (660, 394, 90, 32),
                 id: IDC_CLOSE,
             },
         );
@@ -609,6 +632,7 @@ mod win32_ui {
         rt.engine.auto_correct = checked(IDC_AUTOCORR);
         rt.macro_enabled = checked(IDC_MACRO_EN);
         rt.auto_update = checked(IDC_AUTOUPD);
+        rt.engine.w_standalone_u_horn = checked(IDC_W_UHORN);
         rt.engine.remote_policy = if sel(IDC_REMOTE) == 1 {
             RemoteCommitPolicy::LocalSafeCommit
         } else {
@@ -653,6 +677,12 @@ mod win32_ui {
                 let id = w_param & 0xFFFF;
                 if id == IDC_SAVE || id == IDOK {
                     save_from_controls(hwnd);
+                } else if id == IDC_UPDATE {
+                    let tray = TRAY_HWND.load(Ordering::Relaxed) as *mut c_void;
+                    if !tray.is_null() {
+                        let _ = PostMessageW(tray, WM_COMMAND, IDM_UPDATE_NOW, 0);
+                        set_status(hwnd, "Đang kiểm tra / cài bản cập nhật mới nhất…");
+                    }
                 } else if id == IDC_CLOSE || id == IDCANCEL {
                     let _ = DestroyWindow(hwnd);
                 }

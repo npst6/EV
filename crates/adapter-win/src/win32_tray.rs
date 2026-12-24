@@ -99,6 +99,12 @@ mod win32_impl {
     const IDM_KEYLOG: usize = 1014;
     const IDM_UPDATE_NOW: usize = 1015;
     const IDM_CHECK_UPDATE: usize = 1016;
+    const IDM_CLIP_VNI_TO_UNI: usize = 1017;
+    const IDM_CLIP_STRIP: usize = 1018;
+    const IDM_CLIP_UPPER: usize = 1019;
+    const IDM_CLIP_LOWER: usize = 1020;
+    const IDM_CLIP_TITLE: usize = 1021;
+    const IDM_CLIP_INVERT: usize = 1022;
     const WM_TIMER: u32 = 0x0113;
     const KEYLOG_TIMER_ID: usize = 77;
     const KEYLOG_DURATION_MS: u32 = 120_000;
@@ -453,6 +459,7 @@ mod win32_impl {
         cfg.smart_restore = rt.engine.smart_restore;
         cfg.auto_correct = rt.engine.auto_correct;
         cfg.remote_policy = rt.engine.remote_policy;
+        cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
         LoadedWinConfig {
             cfg,
             enabled: rt.vietnamese_enabled,
@@ -488,13 +495,9 @@ mod win32_impl {
                     let _ = GlobalUnlock(h_data);
                 }
             }
+            let mut converted_ok = false;
             if !input_text.is_empty() {
-                let converted = match mode {
-                    0 => core_ime::unicode_to_tcvn3(&input_text),
-                    1 => core_ime::tcvn3_to_unicode(&input_text),
-                    2 => core_ime::unicode_to_vni_windows(&input_text),
-                    _ => input_text,
-                };
+                let converted = core_ime::transform_vietnamese_text(&input_text, mode);
                 let wide: Vec<u16> = converted.encode_utf16().chain(std::iter::once(0)).collect();
                 let bytes = wide.len() * size_of::<u16>();
                 let h_mem = GlobalAlloc(GMEM_MOVEABLE, bytes);
@@ -506,6 +509,8 @@ mod win32_impl {
                         let _ = EmptyClipboard();
                         if SetClipboardData(CF_UNICODETEXT, h_mem).is_null() {
                             let _ = GlobalFree(h_mem);
+                        } else {
+                            converted_ok = true;
                         }
                     } else {
                         let _ = GlobalFree(h_mem);
@@ -513,6 +518,13 @@ mod win32_impl {
                 }
             }
             let _ = CloseClipboard();
+            if converted_ok {
+                show_balloon(
+                    hwnd,
+                    "VnKey",
+                    "✓ Đã chuyển đổi văn bản trong Clipboard (Ctrl+V để dán).",
+                );
+            }
         }
     }
 
@@ -1793,6 +1805,12 @@ mod win32_impl {
                     IDM_CLIP_TCVN3 => convert_clipboard_charset(hwnd, 0),
                     IDM_CLIP_TO_UNI => convert_clipboard_charset(hwnd, 1),
                     IDM_CLIP_VNI => convert_clipboard_charset(hwnd, 2),
+                    IDM_CLIP_VNI_TO_UNI => convert_clipboard_charset(hwnd, 3),
+                    IDM_CLIP_STRIP => convert_clipboard_charset(hwnd, 4),
+                    IDM_CLIP_UPPER => convert_clipboard_charset(hwnd, 5),
+                    IDM_CLIP_LOWER => convert_clipboard_charset(hwnd, 6),
+                    IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
+                    IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
                     IDM_MARK_REMOTE => toggle_mark_remote(hwnd),
                     IDM_UPDATE_NOW => start_update_install(),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
@@ -1946,18 +1964,30 @@ mod win32_impl {
             let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
         }
 
-        // Compact "Chuyển bảng mã" submenu
+        // Full Clipboard text toolkit (encoding conversion, diacritic strip, case transforms)
         let clip_menu = CreatePopupMenu();
         if !clip_menu.is_null() {
             for (id, name) in [
-                (IDM_CLIP_TCVN3, "Unicode → TCVN3"),
-                (IDM_CLIP_TO_UNI, "TCVN3 → Unicode"),
+                (IDM_CLIP_TCVN3, "Unicode → TCVN3 (ABC)"),
+                (IDM_CLIP_TO_UNI, "TCVN3 (ABC) → Unicode"),
                 (IDM_CLIP_VNI, "Unicode → VNI Windows"),
+                (IDM_CLIP_VNI_TO_UNI, "VNI Windows → Unicode"),
             ] {
                 let w = to_wide_null(name);
                 let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
             }
-            let lbl_clip = to_wide_null("Chuyển bảng mã Clipboard");
+            let _ = AppendMenuW(clip_menu, MF_SEPARATOR, 0, ptr::null());
+            for (id, name) in [
+                (IDM_CLIP_STRIP, "Loại bỏ dấu tiếng Việt"),
+                (IDM_CLIP_UPPER, "CHUYỂN SANG CHỮ HOA"),
+                (IDM_CLIP_LOWER, "chuyển sang chữ thường"),
+                (IDM_CLIP_TITLE, "Viết Hoa Chữ Cái Đầu"),
+                (IDM_CLIP_INVERT, "Đảo chữ HOA ↔ thường"),
+            ] {
+                let w = to_wide_null(name);
+                let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
+            }
+            let lbl_clip = to_wide_null("Công cụ Clipboard");
             let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
         }
 

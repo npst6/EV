@@ -87,6 +87,8 @@ pub struct LayoutConfig {
     pub max_lag_ms: u32,
     /// Behavior when typing into Remote Desktop / VM / screen-share windows.
     pub remote_policy: RemoteCommitPolicy,
+    /// Telex extended: allow standalone `w` -> `ư` (leading `w` or consonant+`w` like `tw` -> `tư`).
+    pub w_standalone_u_horn: bool,
 }
 
 impl Default for LayoutConfig {
@@ -101,6 +103,7 @@ impl Default for LayoutConfig {
             clipboard_fallback_allowed: false,
             max_lag_ms: 250,
             remote_policy: RemoteCommitPolicy::PassThroughToRemote,
+            w_standalone_u_horn: true,
         }
     }
 }
