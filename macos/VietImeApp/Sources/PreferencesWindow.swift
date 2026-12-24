@@ -1018,10 +1018,6 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         page.alignment = .leading
         page.spacing = 12
 
-        let secBadge = NSTextField(labelWithString: L("● Luôn bật", "● Always On"))
-        secBadge.textColor = .systemGreen
-        secBadge.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
-
         let remotePop = NSPopUpButton(frame: .zero, pullsDown: false)
         remotePop.addItems(withTitles: [
             L("Nhường máy kia (PassThrough)", "Yield to Remote (PassThrough)"),
@@ -1033,11 +1029,6 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.remoteModePopUp = remotePop
 
         let card = makeCard(rows: [
-            makeRow(
-                title: L("Bảo vệ ô mật khẩu", "Password Field Protection"),
-                subtitle: L("Tự động PassThrough khi Secure Event Input đang bật", "Auto PassThrough whenever Secure Event Input is active"),
-                control: secBadge
-            ),
             makeRow(
                 title: L("Điều khiển từ xa (Remote / VM)", "Remote Desktop & VMs"),
                 subtitle: L("Chống đụng 2 bộ gõ trên Chrome Remote, RustDesk, AnyDesk", "Prevents double-IME conflicts on Chrome Remote & RustDesk"),
