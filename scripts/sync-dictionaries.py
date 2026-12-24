@@ -276,7 +276,7 @@ def sync_english_exceptions() -> int:
         encoding="utf-8",
     )
 
-    count, nbytes = write_bloom_filter(sorted_words, EN_BIN, bits_per_key=12, k=8)
+    count, nbytes = write_bloom_filter(sorted_words, EN_BIN, bits_per_key=11, k=8)
     EN_RS.write_text(
         "// SPDX-License-Identifier: MIT OR Apache-2.0\n"
         "// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>\n"

@@ -5,7 +5,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Ultra-compact zero-relocation Bloom filter (176634 English/tech words in 264952 bytes, O(1) lookup).
+/// Ultra-compact zero-relocation Bloom filter (176634 English/tech words in 242872 bytes, O(1) lookup).
 const EN_BLOOM_BITS: &[u8] = include_bytes!("en_dict.bin");
 const BLOOM_K: u64 = 8;
 

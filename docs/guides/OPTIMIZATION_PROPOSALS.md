@@ -9,15 +9,15 @@
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/LESSONS.md`) | `35` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
-| Dung lượng từ điển nhị phân (`en + vn`) | `295.7 KiB` | ≤ 300 KiB |
-| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `386.5 KiB` | ≤ 450 KiB |
+| Dung lượng từ điển nhị phân (`en + vn`) | `274.1 KiB` | ≤ 300 KiB |
+| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `365.0 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1408 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1419 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |

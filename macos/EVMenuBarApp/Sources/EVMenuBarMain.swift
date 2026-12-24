@@ -122,6 +122,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
     private var latencyActivity: NSObjectProtocol?
+    private var cachedBadgeImages: [String: NSImage] = [:]
     private var config: EVMenuConfig = EVMenuConfig.load()
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -168,8 +169,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             guard let self = self, Date().timeIntervalSince(self.launchTime) > 3.0 else { return }
             self.openPreferences()
         }
+        // Disable macOS App Nap without forcing P-cores (runs smoothly on low-power E-cores)
         self.latencyActivity = ProcessInfo.processInfo.beginActivity(
-            options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical],
+            options: [.userInitiatedAllowingIdleSystemSleep],
             reason: "Real-time Vietnamese IME keystroke processing"
         )
         self.eventSource = CGEventSource(stateID: .privateState)
@@ -207,6 +209,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
                 self?.checkForUpdates(silent: true)
             }
+        }
+        // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            malloc_zone_pressure_relief(nil, 0)
         }
     }
 
@@ -253,13 +259,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
+        let cacheKey = "\(vietnamese ? "V" : "E")-\(config.badgeStyle)"
+        if let cached = cachedBadgeImages[cacheKey] {
+            return cached
+        }
         let size = NSSize(width: 18, height: 22)
         let letter = vietnamese ? "V" : "E"
         let font = NSFont.systemFont(ofSize: 20.0, weight: .heavy)
         let fgColor: NSColor
         let isTemplate: Bool
         if config.badgeStyle == 1 {
-            // Same clean, full-size glyph as monochrome — tinted with Apple system colors, no boxy pill
+            // Same clean, full-size glyph as monochrome — tinted with crisp V/E colors, no boxy pill
             fgColor = vietnamese
                 ? NSColor(calibratedRed: 0.92, green: 0.22, blue: 0.20, alpha: 1.0)
                 : NSColor(calibratedRed: 0.16, green: 0.52, blue: 0.96, alpha: 1.0)
@@ -282,6 +292,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         img.isTemplate = isTemplate
+        cachedBadgeImages[cacheKey] = img
         return img
     }
 
@@ -720,16 +731,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.tapThread = thread
         thread.start()
 
-        // Ultra-fast 0.5s watchdog (2ns Mach port check, 0.0% idle CPU) guarantees instant recovery
-        // if WindowServer ever disables the tap on sleep/wake or screen lock.
+        // Balanced coalesced watchdog (2.0s + 0.5s tolerance = 4x fewer idle wakeups, 0.0% CPU)
+        // while `.tapDisabledByTimeout`, `syncFocus`, and `didWakeNotification` recover in 0ms.
         watchdogTimer?.invalidate()
-        let wd = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
-        wd.tolerance = 0.1
+        wd.tolerance = 0.5
         watchdogTimer = wd
         rebuildMenu()
     }
