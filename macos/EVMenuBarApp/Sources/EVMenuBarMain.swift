@@ -112,6 +112,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var watchdogTimer: Timer?
     private var prefsWindow: EVPreferencesWindowController?
     private var activeBundleId: String = ""
+    private let launchTime = Date()
     private var isRemoteBrowserCached: Bool = false
     private var isBrowserCached: Bool = false
     private var isBypassAppCached: Bool = false
@@ -182,6 +183,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Stay quiet in the menu bar on initial launch / login; only open Settings when user explicitly reopens EV later.
+        guard Date().timeIntervalSince(launchTime) > 1.5 else {
+            return false
+        }
         openPreferences()
         return true
     }
