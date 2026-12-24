@@ -11,7 +11,7 @@
 | Âm tiết Tiếng Việt (`O(1)` Bloom Filter) | `20,760` âm tiết (`35.5 KiB`) |
 | Ngữ liệu văn/thơ/từ láy kiểm chứng | `219` câu kiểm chứng |
 | Kích thước lõi WebAssembly (`docs/ev_wasm.wasm`) | `332.9 KiB` |
-| Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `906.9 KiB` |
+| Kích thước bộ cài macOS (`dist/EV-macos-arm64.dmg`) | `959.6 KiB` |
 
 ## 2. Top 3 đề xuất tối ưu ưu tiên tiếp theo
 1. **Giữ quyền Accessibility cố định qua mọi bản build macOS (Chứng chỉ ký số ổn định):**

@@ -745,14 +745,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func detectBrowserRemoteTab() -> (Bool, String) {
-        guard isBrowserBundle(activeBundleId),
-              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-            return (false, "")
-        }
-        return queryBrowserRemoteTab(pid: pid)
-    }
-
     private func matchesRemoteMarker(_ text: String) -> Bool {
         let lower = text.lowercased()
         let remoteMarkers = [

@@ -51,11 +51,32 @@ const REMOTE_WIN_PROCESSES: [&str; 17] = [
     "deskin.exe",
 ];
 
+/// Substring keywords catching portable/versioned remote-desktop executables (e.g. `rustdesk-1.3.exe`).
+const REMOTE_WIN_KEYWORDS: [&str; 12] = [
+    "rustdesk",
+    "anydesk",
+    "teamviewer",
+    "vncviewer",
+    "tigervnc",
+    "realvnc",
+    "parsec",
+    "splashtop",
+    "ultraviewer",
+    "todesk",
+    "sunlogin",
+    "remotedesktop",
+];
+
 #[must_use]
 pub fn is_remote_win_process(process_name: &str) -> bool {
-    REMOTE_WIN_PROCESSES
+    if REMOTE_WIN_PROCESSES
         .iter()
         .any(|known| process_name.eq_ignore_ascii_case(known))
+    {
+        return true;
+    }
+    let lower = process_name.to_ascii_lowercase();
+    REMOTE_WIN_KEYWORDS.iter().any(|kw| lower.contains(kw))
 }
 
 /// Focus metadata captured from foreground HWND / TSF `ITfDocumentMgr`.
