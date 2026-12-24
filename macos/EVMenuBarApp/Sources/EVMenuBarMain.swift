@@ -4,6 +4,7 @@
 import ApplicationServices
 import Carbon
 import Cocoa
+import CryptoKit
 import Darwin
 
 // Per-process random synthetic event nonce (prevents static tag spoofing across processes).
@@ -249,7 +250,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
-        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2 + SHA-256 verified, zero popup).
+        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, chỉ kiểm tra ngầm; cài đặt thì hỏi và kiểm chữ ký).
         config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.checkForUpdates(silent: true)
@@ -1530,7 +1531,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             // Only offer releases that actually ship the macOS DMG (a congested macOS CI runner can
             // publish Windows/Linux first) so clicking "Update" never hits a 404.
             let assets = (json["assets"] as? [[String: Any]]) ?? []
-            let hasDmg = assets.contains { ($0["name"] as? String) == Self.macDmgName }
+            // Chưa có chữ ký thì chưa mời cập nhật (máy phát hành ký sau khi CI dựng xong).
+            let names = Set(assets.compactMap { $0["name"] as? String })
+            let hasDmg = names.contains(Self.macDmgName) && names.contains("SHA256SUMS.sig")
 
             DispatchQueue.main.async {
                 self.isCheckingUpdates = false
@@ -1595,74 +1598,129 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return errInfo == nil && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
     }
 
+    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Để sau" để đang gõ mà bấm Return không cài nhầm.
+    private func confirmUpdate(tagName: String) -> Bool {
+        let lang = config.uiLanguage
+        let alert = NSAlert()
+        alert.messageText = EVL10n.t(lang, vi: "Cài EnVi \(tagName)?", en: "Install EnVi \(tagName)?")
+        alert.informativeText = EVL10n.t(lang, vi: "Bản tải về được kiểm chữ ký trước khi cài. EnVi sẽ tự khởi động lại.", en: "The download is signature-checked before installing. EnVi will relaunch.")
+        alert.addButton(withTitle: EVL10n.t(lang, vi: "Để sau", en: "Later"))
+        alert.addButton(withTitle: EVL10n.t(lang, vi: "Cài đặt", en: "Install"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func setUpdateFailed(_ vi: String, _ en: String) {
+        DispatchQueue.main.async {
+            self.isUpdating = false
+            self.rebuildMenu()
+            self.prefsWindow?.setUpdateStatus(EVL10n.t(self.config.uiLanguage, vi: vi, en: en), isBusy: false, color: .systemOrange)
+        }
+    }
+
     private func runAutoUpdateInstaller(tagName: String) {
         guard !isUpdating else { return }
-        guard ensureAppIsUpdatable() else {
-            prefsWindow?.setUpdateStatus(
-                EVL10n.t(config.uiLanguage, vi: "⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", en: "⚠ Admin rights needed to update /Applications/EnVi.app"),
-                isBusy: false,
-                color: .systemOrange
-            )
-            return
-        }
-        // Strict semver tag validation (`vX.Y.Z`) prevents URL/shell injection and REFUSES
-        // falling back to mutable `main`.
-        guard tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else {
-            return
-        }
-        let ref = tagName
+        // Strict semver tag validation (`vX.Y.Z`) prevents URL injection.
+        guard tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else { return }
+        // Đặt cờ trước khi hỏi: hộp thoại chạy vòng lặp riêng, bộ hẹn giờ vẫn có thể gọi lại hàm này.
         isUpdating = true
+        guard confirmUpdate(tagName: tagName) else {
+            isUpdating = false
+            return
+        }
+        guard ensureAppIsUpdatable() else {
+            setUpdateFailed("⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", "⚠ Admin rights needed to update /Applications/EnVi.app")
+            return
+        }
         rebuildMenu()
-        let lang = config.uiLanguage
         prefsWindow?.setUpdateStatus(
-            EVL10n.t(lang, vi: "Đang tải & xác thực SHA-256…", en: "Downloading & verifying SHA-256…"),
+            EVL10n.t(config.uiLanguage, vi: "Đang tải & kiểm chữ ký…", en: "Downloading & verifying signature…"),
             isBusy: true,
             color: .systemBlue
         )
-        // Detach installer via `nohup` into its own session so `pkill EnVi` inside `install-macos.sh`
-        // cannot terminate the updater mid-copy.
-        let script = """
-        TMP="$(mktemp /tmp/ev-update.XXXXXX.sh)" && \
-        curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/npst6/VnKey/\(ref)/scripts/install-macos.sh" -o "$TMP" && \
-        nohup /bin/bash -c '/bin/bash "$1"; rm -f "$1"' _ "$TMP" >/dev/null 2>&1 &
-        """
-        let proc = Process()
-        proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = ["-c", script]
-        proc.terminationHandler = { [weak self] p in
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                let curLang = self.config.uiLanguage
-                if p.terminationStatus == 0 {
-                    self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "Đang cài đặt bản mới, EnVi sẽ tự khởi động lại…", en: "Installing update, EnVi will relaunch…"),
-                        isBusy: true,
-                        color: .systemBlue
-                    )
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
-                        self?.isUpdating = false
-                        self?.rebuildMenu()
-                    }
-                } else {
-                    self.isUpdating = false
-                    self.rebuildMenu()
-                    self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "⚠ Lỗi tải trình cập nhật (bản cũ vẫn an toàn)", en: "⚠ Failed to download updater (current version safe)"),
-                        isBusy: false,
-                        color: .systemOrange
-                    )
-                }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.downloadVerifyInstall(tagName: tagName)
+        }
+    }
+
+    private func download(_ address: String) -> Data? {
+        guard let url = URL(string: address) else { return nil }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
+        cfg.timeoutIntervalForResource = 120
+        let session = URLSession(configuration: cfg)
+        defer { session.finishTasksAndInvalidate() }
+        let done = DispatchSemaphore(value: 0)
+        var result: Data?
+        session.dataTask(with: url) { data, response, _ in
+            if (response as? HTTPURLResponse)?.statusCode == 200 { result = data }
+            done.signal()
+        }.resume()
+        done.wait()
+        return result
+    }
+
+    private func signatureOK(tag: String, sums: Data, sig: Data, sha: String) -> Bool {
+        sums.withUnsafeBytes { (sumsRaw: UnsafeRawBufferPointer) -> Bool in
+            sig.withUnsafeBytes { (sigRaw: UnsafeRawBufferPointer) -> Bool in
+                vietime_mac_verify_update(
+                    tag,
+                    sumsRaw.bindMemory(to: UInt8.self).baseAddress,
+                    sumsRaw.count,
+                    sigRaw.bindMemory(to: UInt8.self).baseAddress,
+                    sigRaw.count,
+                    Self.macDmgName,
+                    sha
+                ) == 1
             }
         }
+    }
+
+    /// Không tải script từ GitHub về chạy nữa: chỉ cài DMG đã kiểm chữ ký bằng script đóng sẵn trong app.
+    private func downloadVerifyInstall(tagName: String) {
+        let base = "https://github.com/npst6/VnKey/releases/download/\(tagName)"
+        guard let sums = download("\(base)/SHA256SUMS.txt"),
+              let sig = download("\(base)/SHA256SUMS.sig"),
+              let dmg = download("\(base)/\(Self.macDmgName)") else {
+            setUpdateFailed("⚠ Lỗi tải bản mới (bản cũ vẫn an toàn)", "⚠ Download failed (current version safe)")
+            return
+        }
+        let sha = SHA256.hash(data: dmg).map { String(format: "%02x", $0) }.joined()
+        guard signatureOK(tag: tagName, sums: sums, sig: sig, sha: sha) else {
+            setUpdateFailed("⚠ Chữ ký không hợp lệ, không cài", "⚠ Invalid signature, not installed")
+            return
+        }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("envi-update-\(UUID().uuidString)")
+        let dmgURL = dir.appendingPathComponent(Self.macDmgName)
+        let scriptURL = dir.appendingPathComponent("install-macos.sh")
         do {
+            guard let bundled = Bundle.main.url(forResource: "install-macos", withExtension: "sh") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try dmg.write(to: dmgURL)
+            // Chép ra ngoài vì script sẽ thay chính EnVi.app đang chứa nó.
+            try fm.copyItem(at: bundled, to: scriptURL)
+            // Detach via `nohup` so `pkill EnVi` inside the installer cannot terminate it mid-copy.
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = ["-c", #"nohup /bin/bash "$1" "$2" >/dev/null 2>&1 &"#, "_", scriptURL.path, dmgURL.path]
             try proc.run()
         } catch {
-            isUpdating = false
-            prefsWindow?.setUpdateStatus(
-                EVL10n.t(lang, vi: "⚠ Không khởi chạy được trình cập nhật", en: "⚠ Failed to launch updater"),
-                isBusy: false,
-                color: .systemOrange
+            setUpdateFailed("⚠ Không khởi chạy được trình cập nhật", "⚠ Failed to launch updater")
+            return
+        }
+        DispatchQueue.main.async {
+            self.prefsWindow?.setUpdateStatus(
+                EVL10n.t(self.config.uiLanguage, vi: "Đang cài đặt bản mới, EnVi sẽ tự khởi động lại…", en: "Installing update, EnVi will relaunch…"),
+                isBusy: true,
+                color: .systemBlue
             )
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
+            self?.isUpdating = false
+            self?.rebuildMenu()
         }
     }
 

@@ -1842,8 +1842,8 @@ mod win32_ui {
                     sc(74),
                     sc(68),
                     sc(490),
-                    "Cập nhật tự động (SHA-256)",
-                    Some("Luôn tự kiểm tra ngầm · Bấm Cập nhật để cài ngay"),
+                    "Kiểm tra cập nhật (chữ ký số)",
+                    Some("Tự kiểm tra ngầm · Hỏi trước khi cài"),
                 );
                 draw_div(116);
                 draw_vector_tile(
@@ -2401,7 +2401,7 @@ mod win32_ui {
                     IDC_UPDATE => {
                         if !tray.is_null() {
                             let _ = PostMessageW(tray, WM_COMMAND, IDM_UPDATE_NOW, 0);
-                            set_toast(hwnd, "Đang kiểm tra và cài bản cập nhật mới nhất…");
+                            set_toast(hwnd, "Đang kiểm tra bản mới, sẽ hỏi trước khi cài…");
                         }
                     }
                     IDC_ADMIN_BTN => {

@@ -13,18 +13,23 @@ TMP_DIR="$(mktemp -d)"
 MOUNT_POINT="$TMP_DIR/mnt"
 trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR" "$LOCK_DIR"' EXIT
 
-echo "==> Downloading $DMG_NAME & SHA256SUMS.txt from GitHub Releases ($REPO)..."
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/${DMG_NAME}" -o "$TMP_DIR/$DMG_NAME"
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
+# App gọi kèm đường dẫn DMG đã kiểm chữ ký thì không tải lại.
+if [ -n "${1:-}" ]; then
+    cp "$1" "$TMP_DIR/$DMG_NAME"
+else
+    echo "==> Downloading $DMG_NAME & SHA256SUMS.txt from GitHub Releases ($REPO)..."
+    curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/${DMG_NAME}" -o "$TMP_DIR/$DMG_NAME"
+    curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
 
-echo "==> Verifying SHA-256 checksum..."
-EXPECTED_SHA="$(awk -v f="$DMG_NAME" '$2 == f || $2 == "*"f {print $1; exit}' "$TMP_DIR/SHA256SUMS.txt")"
-ACTUAL_SHA="$(shasum -a 256 "$TMP_DIR/$DMG_NAME" | awk '{print $1}')"
-if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
-    echo "ERROR: SHA-256 verification failed for $DMG_NAME (expected=$EXPECTED_SHA actual=$ACTUAL_SHA). Aborting safely." >&2
-    exit 1
+    echo "==> Verifying SHA-256 checksum..."
+    EXPECTED_SHA="$(awk -v f="$DMG_NAME" '$2 == f || $2 == "*"f {print $1; exit}' "$TMP_DIR/SHA256SUMS.txt")"
+    ACTUAL_SHA="$(shasum -a 256 "$TMP_DIR/$DMG_NAME" | awk '{print $1}')"
+    if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+        echo "ERROR: SHA-256 verification failed for $DMG_NAME (expected=$EXPECTED_SHA actual=$ACTUAL_SHA). Aborting safely." >&2
+        exit 1
+    fi
+    echo "SHA-256 OK ($ACTUAL_SHA)"
 fi
-echo "SHA-256 OK ($ACTUAL_SHA)"
 
 echo "==> Mounting $DMG_NAME..."
 mkdir -p "$MOUNT_POINT"

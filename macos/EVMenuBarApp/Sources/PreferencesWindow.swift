@@ -1272,8 +1272,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             makeRow(title: L("Biểu tượng thanh menu", "Menu Bar Icon"), symbol: "menubar.rectangle", tint: .systemTeal, control: badgePop),
             makeRow(title: L("Quyền Trợ năng (Accessibility)", "Accessibility Permission"), symbol: "lock.shield.fill", tint: .systemGreen, control: axBtn),
             makeRow(
-                title: L("Cập nhật tự động (SHA-256)", "Auto-Update (SHA-256)"),
-                subtitle: L("Luôn tự kiểm tra ngầm · Bấm Cập nhật để cài ngay", "Always checks quietly · Click Update to install"),
+                title: L("Kiểm tra cập nhật (chữ ký số)", "Update check (signed)"),
+                subtitle: L("Tự kiểm tra ngầm · Hỏi trước khi cài", "Checks quietly · Asks before installing"),
                 symbol: "arrow.triangle.2.circlepath",
                 tint: .systemBlue,
                 control: updCtrl

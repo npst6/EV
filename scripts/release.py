@@ -56,6 +56,9 @@ def main() -> int:
     new_ver = next_version(cur_ver, spec)
     print(f"==> Releasing EnVi v{cur_ver} -> v{new_ver}")
 
+    # Thiếu khóa ký thì dừng ngay: bản không có chữ ký sẽ không được mời cập nhật.
+    run(["python3", "scripts/sign-release.py", "--check-key"])
+
     # 1. Bump Cargo.toml (single source of truth)
     cargo.write_text(
         re.sub(r'^(version\s*=\s*")\d+\.\d+\.\d+(")', rf"\g<1>{new_ver}\g<2>", txt, count=1, flags=re.M),
@@ -145,6 +148,9 @@ def main() -> int:
                 time.sleep(8)
         finally:
             shutil.rmtree(tmp_dmg_dir, ignore_errors=True)
+
+    # 8. Ký SHA256SUMS bằng khóa giữ ngoài GitHub (chờ đủ tệp; chạy lại lệnh này nếu lỗi)
+    run(["python3", "scripts/sign-release.py", f"v{new_ver}"])
 
     print(f"RELEASE_OK: EnVi v{new_ver} live on Windows, macOS, Linux & Website.")
     return 0

@@ -62,7 +62,7 @@ Chỉ học ý tưởng, không chép mã (khác giấy phép). Mỗi mục ch�
 | Không xóa nhầm ở thanh địa chỉ, bảng tính | Chưa kiểm | Cần ca gõ tự động trên app thật, đo số ký tự sai / 1.000 từ |
 | Gõ không gạch chân + ổn định trên Wayland | Chưa kiểm | Cần máy Linux |
 | Ký số, công chứng bản cài | Chưa làm | Cần tài khoản nhà phát triển trả phí của chủ dự án |
-| Tự cập nhật: hỏi trước khi cài, kiểm chữ ký | Chờ chủ dự án quyết | Đổi hành vi mặc định (đang cập nhật im lặng) |
+| Tự cập nhật: hỏi trước khi cài, kiểm chữ ký | Đã làm (25/12) | Ed25519, khóa giữ ngoài GitHub. UNVERIFIED_ON_HOST: chưa chạy một lượt cập nhật thật trên Windows / macOS |
 | Bản điện thoại | Chưa kiểm chứng | Ưu tiên sau khi máy tính ổn định |
 
 ## Còn tồn sau lượt đối chiếu tiêu chuẩn (25/12/2026)
@@ -72,7 +72,7 @@ Lượt này không phủ mọi mục; mục X (Linux, di động) và ma trận
 | Mức | Việc | Vì sao chưa làm |
 |---|---|---|
 | P0 | Ô mật khẩu trong trình duyệt, WPF, UWP không được nhận ra (Windows); ô mật khẩu tự vẽ (Mac) | Cần UIA/AX chạy ngoài hook và máy thật |
-| P0 | Bản cập nhật chỉ so SHA-256 lấy cùng nơi với bộ cài; Mac tự cài im lặng | Cần khóa ký riêng và chủ dự án quyết đổi hành vi |
+| P1 | Cài lần đầu bằng `curl \| bash` / `irm \| iex` và script Linux vẫn chỉ so SHA-256 | Chữ ký mới chỉ bảo vệ đường cập nhật trong app |
 | P1 | SafeCommit mất phần đang gõ khi click hoặc đổi cửa sổ (chế độ tùy chọn) | Cần thiết kế lại thời điểm gửi |
 | P1 | Hook chung luồng với cửa sổ cài đặt, ghi tệp, chuyển mã | Đổi kiến trúc luồng |
 | P1 | Không nhận ra cửa sổ quyền cao (UIPI) | Cần máy Windows |

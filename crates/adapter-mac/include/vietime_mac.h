@@ -86,6 +86,16 @@ void vietime_mac_set_w_standalone_u_horn(
     uint8_t enabled
 );
 
+uint8_t vietime_mac_verify_update(
+    const char *tag_utf8,
+    const uint8_t *sums,
+    size_t sums_len,
+    const uint8_t *sig,
+    size_t sig_len,
+    const char *asset_utf8,
+    const char *sha_hex_utf8
+);
+
 #ifdef __cplusplus
 }
 #endif

@@ -315,6 +315,8 @@ mod win32_impl {
     #[link(name = "user32")]
     extern "system" {
         fn RegisterClassW(lp_wnd_class: *const WNDCLASSW) -> u16;
+        fn MessageBoxW(h_wnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32)
+            -> i32;
         fn CreateWindowExW(
             dw_ex_style: u32,
             lp_class_name: *const u16,
@@ -1002,7 +1004,9 @@ mod win32_impl {
         ) {
             Ok(body) => {
                 let tag = extract_json_tag_name(&body);
-                let has_setup = body.contains("\"EnVi-Setup.exe\"");
+                // Chưa có chữ ký thì chưa mời cập nhật.
+                let has_setup =
+                    body.contains("\"EnVi-Setup.exe\"") && body.contains("\"SHA256SUMS.sig\"");
                 if has_setup
                     && ev_runtime::parse_semver_tag(&tag).is_some()
                     && ev_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
@@ -1051,7 +1055,41 @@ mod win32_impl {
             .spawn(|| check_for_update(true));
     }
 
-    /// One click: download + verify SHA-256 + launch the installer silently with admin rights.
+    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Không" để đang gõ mà bấm Enter không cài nhầm.
+    fn confirm_update(tag: &str) -> bool {
+        // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
+        const FLAGS: u32 = 0x0004 | 0x0020 | 0x0100 | 0x0001_0000;
+        const IDYES: i32 = 6;
+        let text = to_wide_null(&format!(
+            "Cài EnVi {tag}? Bản tải về được kiểm chữ ký trước khi cài."
+        ));
+        let title = to_wide_null("EnVi");
+        // SAFETY: Hai chuỗi NUL-terminated còn sống suốt lời gọi.
+        unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), FLAGS) == IDYES }
+    }
+
+    /// Đọc SHA256SUMS và chữ ký vừa tải, đối chiếu với mã băm bộ cài.
+    fn installer_is_signed(tag: &str, exe: &str, sha: &str) -> bool {
+        let Some(dir) = std::path::Path::new(exe).parent() else {
+            return false;
+        };
+        let (Ok(sums), Ok(sig)) = (
+            std::fs::read(dir.join("SHA256SUMS.txt")),
+            std::fs::read(dir.join("SHA256SUMS.sig")),
+        ) else {
+            return false;
+        };
+        ev_runtime::verify_update(
+            &ev_runtime::UPDATE_PUBLIC_KEY,
+            tag,
+            &sums,
+            &sig,
+            "EnVi-Setup.exe",
+            sha,
+        )
+    }
+
+    /// One click: ask, download, verify signature, launch the installer silently with admin rights.
     fn start_update_install() {
         let tag = pending_update_tag();
         if ev_runtime::parse_semver_tag(&tag).is_none() {
@@ -1064,6 +1102,10 @@ mod win32_impl {
         let _ = std::thread::Builder::new()
             .name("vnkey-update-install".to_owned())
             .spawn(move || {
+                if !confirm_update(&tag) {
+                    UPDATE_BUSY.store(0, Ordering::Relaxed);
+                    return;
+                }
                 // `tag` is validated by `parse_semver_tag` (digits + dots only) before embedding.
                 let script = format!(
                     "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
@@ -1077,16 +1119,23 @@ mod win32_impl {
                     $exe=Join-Path $d 'EnVi-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/EnVi-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
                     Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 20;\
-                    $line=Get-Content $sums | Where-Object {{ $_ -match '\\s\\*?EnVi-Setup\\.exe$' }} | Select-Object -First 1;\
-                    $exp=($line -split '\\s+')[0];$act=(Get-FileHash -Algorithm SHA256 $exe).Hash;\
-                    if(-not $exp -or $exp.ToLower() -ne $act.ToLower()){{ throw 'SHA-256 không khớp' }};\
+                    Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.sig\" -OutFile (Join-Path $d 'SHA256SUMS.sig') -TimeoutSec 20;\
+                    Write-Output ('SHA=' + (Get-FileHash -Algorithm SHA256 $exe).Hash);\
                     Write-Output ('OK=' + $exe)"
                 );
                 let result = run_powershell(&script).and_then(|out| {
-                    out.lines()
-                        .find_map(|l| l.strip_prefix("OK="))
-                        .map(|p| p.trim().to_owned())
-                        .ok_or_else(|| "không tải được bộ cài".to_owned())
+                    let value = |key| {
+                        out.lines()
+                            .find_map(|l| l.strip_prefix(key))
+                            .map(|v| v.trim().to_owned())
+                            .ok_or_else(|| "không tải được bộ cài".to_owned())
+                    };
+                    let (exe, sha) = (value("OK=")?, value("SHA=")?);
+                    if installer_is_signed(&tag, &exe, &sha) {
+                        Ok(exe)
+                    } else {
+                        Err("chữ ký không hợp lệ, không cài".to_owned())
+                    }
                 });
                 match result {
                     Ok(exe) => {

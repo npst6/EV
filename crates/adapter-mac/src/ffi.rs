@@ -22,6 +22,40 @@ use ime_protocol::{ConflictSignal, InputMethod, LayoutConfig, TonePlacement};
 
 use crate::imk_controller::{MacImkDirective, MacImkSession, MacKeyEvent};
 
+/// Trả 1 khi bản cập nhật mang chữ ký của khóa phát hành và đúng mã băm; mọi lỗi trả 0.
+///
+/// # Safety
+/// Chuỗi phải là UTF-8 kết thúc NUL; `sums`/`sig` phải trỏ tới đủ số byte đã khai.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_verify_update(
+    tag: *const c_char,
+    sums: *const u8,
+    sums_len: usize,
+    sig: *const u8,
+    sig_len: usize,
+    asset: *const c_char,
+    sha_hex: *const c_char,
+) -> u8 {
+    if tag.is_null() || sums.is_null() || sig.is_null() || asset.is_null() || sha_hex.is_null() {
+        return 0;
+    }
+    let ok = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Con trỏ đã kiểm khác NULL; bên gọi bảo đảm độ dài và kết thúc NUL.
+        unsafe {
+            let text = |p| CStr::from_ptr(p).to_str().unwrap_or("");
+            ev_runtime::verify_update(
+                &ev_runtime::UPDATE_PUBLIC_KEY,
+                text(tag),
+                std::slice::from_raw_parts(sums, sums_len),
+                std::slice::from_raw_parts(sig, sig_len),
+                text(asset),
+                text(sha_hex),
+            )
+        }
+    }));
+    u8::from(ok.unwrap_or(false))
+}
+
 /// Opaque session handle owned by Swift/ObjC `IMKInputController`.
 /// Interior `Mutex` guarantees zero `&mut` aliasing UB even if host threads call concurrently.
 #[derive(Debug)]
