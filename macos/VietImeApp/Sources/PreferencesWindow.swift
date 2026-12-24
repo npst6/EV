@@ -773,6 +773,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
+        scroll.backgroundColor = .clear
+        scroll.contentView.drawsBackground = false
         scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
         holder.addSubview(scroll)
@@ -809,6 +811,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
+        scroll.backgroundColor = .clear
+        scroll.contentView.drawsBackground = false
         scroll.documentView = table
         scroll.translatesAutoresizingMaskIntoConstraints = false
 
@@ -968,6 +972,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = L("Từ tắt", "Shortcut"); c1.width = 120
         let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = L("Nội dung thay thế", "Replacement"); c2.width = 360
         table.addTableColumn(c1); table.addTableColumn(c2)
+        table.headerView = nil
+        table.style = .plain
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = false
         table.backgroundColor = .clear
@@ -1067,6 +1073,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         col.title = L("Ứng dụng luôn để Tiếng Anh (Bypass)", "Excluded Applications (Always English)")
         col.width = 480
         table.addTableColumn(col)
+        table.headerView = nil
+        table.style = .plain
         table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
         table.usesAlternatingRowBackgroundColors = false
         table.backgroundColor = .clear
