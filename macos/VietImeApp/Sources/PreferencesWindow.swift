@@ -51,7 +51,7 @@ enum EVL10n {
 }
 
 /// Authentic macOS Tahoe Liquid Glass grouped card: continuous squircle (14pt), frosted surface,
-/// luminous specular rim, and subtle ambient elevation shadow (zero nested double-border artifacts).
+/// crisp specular rim, and clean corner clipping (zero subview poke-out or double-border glitch).
 private final class AppleGroupedCardView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
@@ -60,7 +60,7 @@ private final class AppleGroupedCardView: NSView {
         wantsLayer = true
         layer?.cornerRadius = 14
         layer?.cornerCurve = .continuous
-        layer?.masksToBounds = false
+        layer?.masksToBounds = true
     }
 
     @available(*, unavailable)
@@ -71,18 +71,14 @@ private final class AppleGroupedCardView: NSView {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
             layer?.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.16, green: 0.165, blue: 0.18, alpha: 0.82)
-                : NSColor(calibratedWhite: 1.0, alpha: 0.90)
+                ? NSColor(calibratedRed: 0.16, green: 0.165, blue: 0.18, alpha: 0.78)
+                : NSColor(calibratedWhite: 1.0, alpha: 0.88)
             ).cgColor
             layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.85 : 1.0)
             layer?.borderColor = (isDark
                 ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.38 : 0.16)
                 : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.32 : 0.09)
             ).cgColor
-            layer?.shadowColor = NSColor.black.cgColor
-            layer?.shadowOpacity = isDark ? 0.28 : 0.065
-            layer?.shadowRadius = isDark ? 14 : 10
-            layer?.shadowOffset = NSSize(width: 0, height: -2)
         }
     }
 }
@@ -162,37 +158,17 @@ private final class AppleInteractiveRowView: NSView {
     }
 }
 
-/// Dynamic Apple Liquid Glass detail canvas with soft tinted backdrop for crisp floating glass cards.
+/// Pure native Apple Tahoe Liquid Glass backdrop (zero raw CALayer sublayer over NSVisualEffectView).
 private final class AppleDetailCanvasView: NSVisualEffectView {
-    private let tintLayer = CALayer()
-
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
-        material = .underWindowBackground
+        material = .hudWindow
         blendingMode = .behindWindow
         state = .active
-        wantsLayer = true
-        layer?.addSublayer(tintLayer)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
-
-    override func layout() {
-        super.layout()
-        tintLayer.frame = bounds
-    }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            tintLayer.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.09, green: 0.095, blue: 0.11, alpha: 0.72)
-                : NSColor(calibratedRed: 0.945, green: 0.955, blue: 0.975, alpha: 0.78)
-            ).cgColor
-        }
-    }
 }
 
 /// Dynamic 0.5pt Apple inset hairline separator.
@@ -427,7 +403,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EVSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 576, height: 472),
+            contentRect: NSRect(x: 0, y: 0, width: 596, height: 504),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -436,8 +412,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         win.titlebarAppearsTransparent = true
         win.titleVisibility = .hidden
         win.isMovableByWindowBackground = true
-        win.isOpaque = false
-        win.backgroundColor = .clear
+        win.backgroundColor = .windowBackgroundColor
         win.center()
         super.init(window: win)
         win.onSelectTab = { [weak self] idx in self?.selectTab(idx) }
