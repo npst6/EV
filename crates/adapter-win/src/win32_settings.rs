@@ -4,9 +4,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Modern native Win32 Settings window built directly inside `VnKey.exe`:
-//! - Windows 11 Fluent look (Common Controls v6 manifest, rounded cards, Segoe UI hierarchy,
-//!   auto Light/Dark mode synced with Windows Personalize, DWM rounded corners & dark title bar).
-//! - Clean 3-tab layout (Cơ bản · Gõ tắt · Nâng cao) matching macOS `PreferencesWindow.swift`.
+//! - Matches macOS `PreferencesWindow.swift` & Windows 11 Fluent design:
+//!   owner-drawn pill Toggle Switches, 3-way Segmented Control (`Telex | VNI | VIQR`),
+//!   solid accent primary button (`Lưu & Đóng` — saves, applies, and closes in 1 click),
+//!   rounded cards with subtle hairline dividers, and automatic Windows 11 Dark/Light Mode.
 //! - `< 5ms` open time, 0 PowerShell/WPF crashes over Remote Desktop, atomic config save.
 
 #[cfg(not(target_os = "windows"))]
@@ -56,9 +57,6 @@ mod win32_ui {
     const ES_AUTOVSCROLL: u32 = 0x0040;
     const ES_WANTRETURN: u32 = 0x1000;
     const SS_NOPREFIX: u32 = 0x0080;
-    const BS_AUTOCHECKBOX: u32 = 0x0003;
-    const BS_DEFPUSHBUTTON: u32 = 0x0001;
-    const BS_PUSHBUTTON: u32 = 0x0000;
     const BS_OWNERDRAW: u32 = 0x000B;
     const CBS_DROPDOWNLIST: u32 = 0x0003;
     const CBS_HASSTRINGS: u32 = 0x0200;
@@ -75,9 +73,6 @@ mod win32_ui {
     const WM_CTLCOLORBTN: u32 = 0x0135;
     const WM_CTLCOLORSTATIC: u32 = 0x0138;
 
-    const BM_GETCHECK: u32 = 0x00F0;
-    const BM_SETCHECK: u32 = 0x00F1;
-    const BST_CHECKED: usize = 1;
     const CB_ADDSTRING: u32 = 0x0143;
     const CB_SETCURSEL: u32 = 0x014E;
     const CB_GETCURSEL: u32 = 0x0147;
@@ -87,53 +82,57 @@ mod win32_ui {
     const IDM_RELOAD: usize = 1008;
     const IDM_UPDATE_NOW: usize = 1015;
 
-    // Tab buttons
+    // Navigation tabs
     const IDC_TAB_BASIC: usize = 1901;
     const IDC_TAB_MACRO: usize = 1902;
     const IDC_TAB_ADV: usize = 1903;
 
-    // Tab 0 (Cơ bản) controls
-    const IDC_LBL_SEC1: usize = 2050;
+    // Segmented input method buttons (Telex / VNI / VIQR)
+    const IDC_M_TELEX: usize = 1910;
+    const IDC_M_VNI: usize = 1911;
+    const IDC_M_VIQR: usize = 1912;
+
+    // Owner-drawn modern toggle switches
     const IDC_ENABLED: usize = 2001;
-    const IDC_LBL_METHOD: usize = 2051;
-    const IDC_METHOD: usize = 2002;
-    const IDC_LBL_HOTKEY: usize = 2052;
-    const IDC_HOTKEY: usize = 2003;
     const IDC_MODERN: usize = 2004;
-    const IDC_LBL_SEC2: usize = 2053;
     const IDC_SMART: usize = 2005;
     const IDC_AUTOCORR: usize = 2006;
+    const IDC_MACRO_EN: usize = 2011;
+    const IDC_AUTOUPD: usize = 2012;
     const IDC_W_UHORN: usize = 2016;
     const IDC_FIX_AUTO: usize = 2018;
-    const IDC_LBL_REMOTE: usize = 2054;
+
+    // ComboBoxes, Edits & Action buttons
+    const IDC_HOTKEY: usize = 2003;
     const IDC_REMOTE: usize = 2007;
-
-    // Tab 1 (Gõ tắt) controls
-    const IDC_LBL_SEC_MACRO: usize = 2055;
-    const IDC_MACRO_EN: usize = 2011;
-    const IDC_LBL_MACRO_HINT: usize = 2056;
-    const IDC_MACROS: usize = 2013;
-
-    // Tab 2 (Nâng cao & Cập nhật) controls
-    const IDC_LBL_SEC_ADV1: usize = 2057;
-    const IDC_LBL_APPS: usize = 2058;
-    const IDC_APPS: usize = 2014;
-    const IDC_LBL_HOSTS: usize = 2059;
-    const IDC_HOSTS: usize = 2015;
-    const IDC_LBL_SEC_UPD: usize = 2060;
-    const IDC_AUTOUPD: usize = 2012;
-    const IDC_UPDATE: usize = 2017;
-
-    // Footer controls (always visible)
-    const IDC_STATUS: usize = 2010;
     const IDC_SAVE: usize = 2008;
     const IDC_CLOSE: usize = 2009;
+    const IDC_STATUS: usize = 2010;
+    const IDC_MACROS: usize = 2013;
+    const IDC_APPS: usize = 2014;
+    const IDC_HOSTS: usize = 2015;
+    const IDC_UPDATE: usize = 2017;
+
+    // Section & caption labels
+    const IDC_LBL_SEC1: usize = 2050;
+    const IDC_LBL_METHOD: usize = 2051;
+    const IDC_LBL_HOTKEY: usize = 2052;
+    const IDC_LBL_SEC2: usize = 2053;
+    const IDC_LBL_REMOTE: usize = 2054;
+    const IDC_LBL_SEC_MACRO: usize = 2055;
+    const IDC_LBL_MACRO_HINT: usize = 2056;
+    const IDC_LBL_SEC_ADV1: usize = 2057;
+    const IDC_LBL_APPS: usize = 2058;
+    const IDC_LBL_HOSTS: usize = 2059;
+    const IDC_LBL_SEC_UPD: usize = 2060;
 
     const TAB0_IDS: &[usize] = &[
         IDC_LBL_SEC1,
         IDC_ENABLED,
         IDC_LBL_METHOD,
-        IDC_METHOD,
+        IDC_M_TELEX,
+        IDC_M_VNI,
+        IDC_M_VIQR,
         IDC_LBL_HOTKEY,
         IDC_HOTKEY,
         IDC_MODERN,
@@ -174,18 +173,30 @@ mod win32_ui {
     const LOGPIXELSY: i32 = 90;
     const TRANSPARENT: i32 = 1;
     const PS_SOLID: i32 = 0;
+    const DT_LEFT: u32 = 0x0000;
     const DT_CENTER: u32 = 0x0001;
     const DT_VCENTER: u32 = 0x0004;
     const DT_SINGLELINE: u32 = 0x0020;
 
-    const CLIENT_W: i32 = 540;
-    const CLIENT_H: i32 = 516;
+    const CLIENT_W: i32 = 560;
+    const CLIENT_H: i32 = 556;
 
     static REGISTERED: AtomicBool = AtomicBool::new(false);
     pub(super) static SETTINGS_HWND: AtomicUsize = AtomicUsize::new(0);
     static TRAY_HWND: AtomicUsize = AtomicUsize::new(0);
     static ACTIVE_TAB: AtomicUsize = AtomicUsize::new(0);
     static IS_DARK: AtomicBool = AtomicBool::new(false);
+
+    // Live UI state for owner-drawn toggles and segmented method selector
+    static ST_ENABLED: AtomicBool = AtomicBool::new(true);
+    static ST_MODERN: AtomicBool = AtomicBool::new(true);
+    static ST_SMART: AtomicBool = AtomicBool::new(true);
+    static ST_AUTOCORR: AtomicBool = AtomicBool::new(true);
+    static ST_W_UHORN: AtomicBool = AtomicBool::new(true);
+    static ST_FIX_AUTO: AtomicBool = AtomicBool::new(true);
+    static ST_MACRO_EN: AtomicBool = AtomicBool::new(true);
+    static ST_AUTOUPD: AtomicBool = AtomicBool::new(true);
+    static ST_METHOD: AtomicUsize = AtomicUsize::new(0);
 
     static FONT_BODY: AtomicUsize = AtomicUsize::new(0);
     static FONT_SEMI: AtomicUsize = AtomicUsize::new(0);
@@ -203,38 +214,50 @@ mod win32_ui {
         bg: u32,
         card: u32,
         border: u32,
+        divider: u32,
         input_bg: u32,
         text: u32,
         muted: u32,
         accent: u32,
+        accent_hover: u32,
         badge_red: u32,
-        tab_idle: u32,
+        pill_idle: u32,
+        toggle_off: u32,
+        knob: u32,
     }
 
     fn current_theme() -> Theme {
         if IS_DARK.load(Ordering::Relaxed) {
             Theme {
-                bg: rgb(0x1E, 0x1E, 0x1E),
-                card: rgb(0x2B, 0x2B, 0x2B),
-                border: rgb(0x3D, 0x3D, 0x3D),
-                input_bg: rgb(0x22, 0x22, 0x22),
-                text: rgb(0xF3, 0xF3, 0xF3),
-                muted: rgb(0xA8, 0xAD, 0xB5),
-                accent: rgb(0x3B, 0x82, 0xF6),
+                bg: rgb(0x1C, 0x1C, 0x1E),
+                card: rgb(0x28, 0x28, 0x2B),
+                border: rgb(0x3A, 0x3A, 0x3E),
+                divider: rgb(0x34, 0x34, 0x38),
+                input_bg: rgb(0x20, 0x20, 0x22),
+                text: rgb(0xF5, 0xF5, 0xF7),
+                muted: rgb(0xA1, 0xA6, 0xB0),
+                accent: rgb(0x0A, 0x84, 0xFF),
+                accent_hover: rgb(0x33, 0x99, 0xFF),
                 badge_red: rgb(0xE8, 0x3E, 0x3A),
-                tab_idle: rgb(0x25, 0x25, 0x25),
+                pill_idle: rgb(0x32, 0x32, 0x36),
+                toggle_off: rgb(0x48, 0x48, 0x4E),
+                knob: rgb(0xFF, 0xFF, 0xFF),
             }
         } else {
             Theme {
-                bg: rgb(0xF3, 0xF4, 0xF7),
+                bg: rgb(0xF4, 0xF5, 0xF8),
                 card: rgb(0xFF, 0xFF, 0xFF),
-                border: rgb(0xE1, 0xE4, 0xEA),
-                input_bg: rgb(0xFF, 0xFF, 0xFF),
-                text: rgb(0x1A, 0x1D, 0x24),
-                muted: rgb(0x63, 0x6B, 0x7A),
+                border: rgb(0xE2, 0xE5, 0xEC),
+                divider: rgb(0xEE, 0xF0, 0xF4),
+                input_bg: rgb(0xFA, 0xFB, 0xFD),
+                text: rgb(0x18, 0x1B, 0x22),
+                muted: rgb(0x64, 0x6C, 0x7A),
                 accent: rgb(0x00, 0x67, 0xC0),
+                accent_hover: rgb(0x00, 0x56, 0xA3),
                 badge_red: rgb(0xE5, 0x39, 0x35),
-                tab_idle: rgb(0xE9, 0xEC, 0xF2),
+                pill_idle: rgb(0xEA, 0xED, 0xF3),
+                toggle_off: rgb(0xC5, 0xCA, 0xD3),
+                knob: rgb(0xFF, 0xFF, 0xFF),
             }
         }
     }
@@ -336,6 +359,7 @@ mod win32_ui {
             width: i32,
             height: i32,
         ) -> i32;
+        fn Ellipse(hdc: *mut c_void, left: i32, top: i32, right: i32, bottom: i32) -> i32;
         fn SetBkMode(hdc: *mut c_void, mode: i32) -> i32;
         fn SetBkColor(hdc: *mut c_void, color: u32) -> u32;
         fn SetTextColor(hdc: *mut c_void, color: u32) -> u32;
@@ -442,6 +466,32 @@ mod win32_ui {
         let _ = f(hwnd, 33, (&corner_round as *const u32).cast::<c_void>(), 4);
     }
 
+    /// Apply Windows 11 `DarkMode_Explorer` / `Explorer` theme to native ComboBox & Edit controls.
+    unsafe fn apply_control_theme(ctrl: *mut c_void, dark: bool) {
+        if ctrl.is_null() {
+            return;
+        }
+        let dll = to_wide("uxtheme.dll");
+        let h = LoadLibraryW(dll.as_ptr());
+        if h.is_null() {
+            return;
+        }
+        let p = GetProcAddress(h, b"SetWindowTheme\0".as_ptr());
+        if p.is_null() {
+            return;
+        }
+        let f = std::mem::transmute::<
+            *const c_void,
+            unsafe extern "system" fn(*mut c_void, *const u16, *const u16) -> i32,
+        >(p);
+        let name = to_wide(if dark {
+            "DarkMode_Explorer"
+        } else {
+            "Explorer"
+        });
+        let _ = f(ctrl, name.as_ptr(), ptr::null());
+    }
+
     fn system_dpi() -> i32 {
         // SAFETY: `GetDC(NULL)` returns the screen DC, released immediately after the query.
         unsafe {
@@ -507,7 +557,6 @@ mod win32_ui {
         cls: &'a str,
         text: &'a str,
         style: u32,
-        ex: u32,
         rect: (i32, i32, i32, i32),
         id: usize,
         font: *mut c_void,
@@ -518,7 +567,7 @@ mod win32_ui {
         let w_txt = to_wide(c.text);
         let (x, y, w, h) = c.rect;
         let hwnd = CreateWindowExW(
-            c.ex,
+            0,
             w_cls.as_ptr(),
             w_txt.as_ptr(),
             WS_CHILD | WS_VISIBLE | c.style,
@@ -545,31 +594,26 @@ mod win32_ui {
                 cls: "STATIC",
                 text,
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (34, y, 470, 20),
+                rect: (34, y, 492, 18),
                 id,
                 font,
             },
         );
     }
 
-    unsafe fn checkbox(parent: *mut c_void, text: &str, y: i32, id: usize, checked: bool) {
+    unsafe fn toggle_row(parent: *mut c_void, y: i32, id: usize) {
         let font = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
-        let h = add(
+        let _ = add(
             parent,
             &Ctl {
                 cls: "BUTTON",
-                text,
-                style: BS_AUTOCHECKBOX | WS_TABSTOP,
-                ex: 0,
-                rect: (36, y, 466, 24),
+                text: "",
+                style: BS_OWNERDRAW | WS_TABSTOP,
+                rect: (34, y, 492, 34),
                 id,
                 font,
             },
         );
-        if checked && !h.is_null() {
-            let _ = SendMessageW(h, BM_SETCHECK, BST_CHECKED, 0);
-        }
     }
 
     unsafe fn combo(
@@ -588,8 +632,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: caption,
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (36, y + 4, 154, 22),
+                rect: (34, y + 4, 160, 22),
                 id: lbl_id,
                 font,
             },
@@ -600,8 +643,7 @@ mod win32_ui {
                 cls: "COMBOBOX",
                 text: "",
                 style: CBS_DROPDOWNLIST | CBS_HASSTRINGS | WS_TABSTOP,
-                ex: 0,
-                rect: (196, y, 306, 170),
+                rect: (202, y, 324, 170),
                 id,
                 font,
             },
@@ -609,6 +651,7 @@ mod win32_ui {
         if h.is_null() {
             return;
         }
+        apply_control_theme(h, IS_DARK.load(Ordering::Relaxed));
         for item in items {
             let w = to_wide(item);
             let _ = SendMessageW(h, CB_ADDSTRING, 0, w.as_ptr() as isize);
@@ -649,59 +692,130 @@ mod win32_ui {
         let _ = InvalidateRect(hwnd, ptr::null(), 1);
     }
 
+    fn toggle_meta(id: usize) -> Option<(&'static AtomicBool, &'static str, &'static str)> {
+        match id {
+            IDC_ENABLED => Some((
+                &ST_ENABLED,
+                "Bật gõ Tiếng Việt",
+                "Tự nhớ chế độ V / E riêng theo từng ứng dụng",
+            )),
+            IDC_MODERN => Some((
+                &ST_MODERN,
+                "Đặt dấu kiểu mới",
+                "Bật: hoà, khoẻ, thuý · Tắt: hòa, khỏe, thúy",
+            )),
+            IDC_SMART => Some((
+                &ST_SMART,
+                "Smart Restore thông minh",
+                "Tự giữ nguyên 176.634 từ tiếng Anh và mã nguồn",
+            )),
+            IDC_AUTOCORR => Some((
+                &ST_AUTOCORR,
+                "Tự động sửa lỗi chính tả",
+                "Bảo vệ 21.627 âm tiết Việt, sửa đảo phím nhanh",
+            )),
+            IDC_W_UHORN => Some((
+                &ST_W_UHORN,
+                "Gõ W đứng riêng ra chữ ư",
+                "Telex mở rộng: w → ư, tw → tư (tắt nếu chỉ dùng uw)",
+            )),
+            IDC_FIX_AUTO => Some((
+                &ST_FIX_AUTO,
+                "Sửa lỗi gợi ý trình duyệt",
+                "Tránh mất dấu trên thanh địa chỉ Chrome, Edge, Brave",
+            )),
+            IDC_MACRO_EN => Some((
+                &ST_MACRO_EN,
+                "Bật mở rộng gõ tắt tự động",
+                "Tự thay thế từ viết tắt khi gõ dấu cách hoặc Enter",
+            )),
+            IDC_AUTOUPD => Some((
+                &ST_AUTOUPD,
+                "Tự động kiểm tra cập nhật",
+                "Kiểm tra 6 giờ/lần và hiện hộp thoại cài 1 chạm",
+            )),
+            _ => None,
+        }
+    }
+
     unsafe fn build_controls(hwnd: *mut c_void) {
         let body = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
         let semi = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
         let sub = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
+        let dark = IS_DARK.load(Ordering::Relaxed);
 
-        // 3 Modern pill tabs across the top bar (y = 66..98)
-        for (id, title, x) in [
-            (IDC_TAB_BASIC, "Cơ bản", 18),
-            (IDC_TAB_MACRO, "Gõ tắt", 188),
-            (IDC_TAB_ADV, "Nâng cao & Cập nhật", 358),
+        let rt = config_path()
+            .map(|p| load_config_with_backup(&p))
+            .unwrap_or_default();
+        ST_ENABLED.store(rt.vietnamese_enabled, Ordering::Relaxed);
+        ST_MODERN.store(
+            rt.engine.tone_placement == TonePlacement::Modern,
+            Ordering::Relaxed,
+        );
+        ST_SMART.store(rt.engine.smart_restore, Ordering::Relaxed);
+        ST_AUTOCORR.store(rt.engine.auto_correct, Ordering::Relaxed);
+        ST_W_UHORN.store(rt.engine.w_standalone_u_horn, Ordering::Relaxed);
+        ST_FIX_AUTO.store(rt.fix_autocomplete, Ordering::Relaxed);
+        ST_MACRO_EN.store(rt.macro_enabled, Ordering::Relaxed);
+        ST_AUTOUPD.store(rt.auto_update, Ordering::Relaxed);
+        ST_METHOD.store(
+            match rt.engine.method {
+                InputMethod::Vni => 1,
+                InputMethod::Viqr => 2,
+                _ => 0,
+            },
+            Ordering::Relaxed,
+        );
+
+        // 3 Modern pill tabs (y = 66..98)
+        for (id, x) in [
+            (IDC_TAB_BASIC, 18),
+            (IDC_TAB_MACRO, 195),
+            (IDC_TAB_ADV, 372),
         ] {
             let _ = add(
                 hwnd,
                 &Ctl {
                     cls: "BUTTON",
-                    text: title,
+                    text: "",
                     style: BS_OWNERDRAW | WS_TABSTOP,
-                    ex: 0,
-                    rect: (x, 66, 164, 32),
+                    rect: (x, 66, 170, 32),
                     id,
                     font: semi,
                 },
             );
         }
 
-        let rt = config_path()
-            .map(|p| load_config_with_backup(&p))
-            .unwrap_or_default();
-
         // --- TAB 0: Cơ bản ---
-        // Card 1: Bộ gõ & Phím tắt (y = 110..268)
+        // Card 1: Bộ gõ & Phím tắt (y = 110..294)
         section_label(hwnd, "BỘ GÕ & PHÍM TẮT", 122, IDC_LBL_SEC1);
-        checkbox(
+        toggle_row(hwnd, 146, IDC_ENABLED);
+
+        let _ = add(
             hwnd,
-            "Bật gõ Tiếng Việt (tự nhớ V / E theo từng ứng dụng)",
-            148,
-            IDC_ENABLED,
-            rt.vietnamese_enabled,
+            &Ctl {
+                cls: "STATIC",
+                text: "Kiểu gõ:",
+                style: SS_NOPREFIX,
+                rect: (34, 192, 160, 22),
+                id: IDC_LBL_METHOD,
+                font: body,
+            },
         );
-        let m_idx = match rt.engine.method {
-            InputMethod::Vni => 1,
-            InputMethod::Viqr => 2,
-            _ => 0,
-        };
-        combo(
-            hwnd,
-            "Kiểu gõ:",
-            IDC_LBL_METHOD,
-            178,
-            IDC_METHOD,
-            &["Telex (Mặc định)", "VNI", "VIQR"],
-            m_idx,
-        );
+        for (id, x) in [(IDC_M_TELEX, 202), (IDC_M_VNI, 312), (IDC_M_VIQR, 422)] {
+            let _ = add(
+                hwnd,
+                &Ctl {
+                    cls: "BUTTON",
+                    text: "",
+                    style: BS_OWNERDRAW | WS_TABSTOP,
+                    rect: (x, 187, 104, 28),
+                    id,
+                    font: semi,
+                },
+            );
+        }
+
         let hk_idx = match rt.toggle_hotkey {
             ToggleHotkey::CtrlShift => 1,
             ToggleHotkey::CtrlShiftZ => 2,
@@ -713,7 +827,7 @@ mod win32_ui {
             hwnd,
             "Phím tắt V ↔ E:",
             IDC_LBL_HOTKEY,
-            210,
+            224,
             IDC_HOTKEY,
             &[
                 "Alt + Z (Mặc định)",
@@ -724,44 +838,14 @@ mod win32_ui {
             ],
             hk_idx,
         );
-        checkbox(
-            hwnd,
-            "Đặt dấu kiểu mới (hoà, khoẻ, thuý)",
-            242,
-            IDC_MODERN,
-            rt.engine.tone_placement == TonePlacement::Modern,
-        );
+        toggle_row(hwnd, 256, IDC_MODERN);
 
-        // Card 2: Gõ thông minh & Điều khiển từ xa (y = 280..452)
-        section_label(hwnd, "GÕ THÔNG MINH & ĐIỀU KHIỂN TỪ XA", 292, IDC_LBL_SEC2);
-        checkbox(
-            hwnd,
-            "Smart Restore (giữ nguyên 176.634 từ tiếng Anh và mã nguồn)",
-            318,
-            IDC_SMART,
-            rt.engine.smart_restore,
-        );
-        checkbox(
-            hwnd,
-            "Tự động sửa lỗi chính tả (bảo vệ 21.627 âm tiết Việt)",
-            344,
-            IDC_AUTOCORR,
-            rt.engine.auto_correct,
-        );
-        checkbox(
-            hwnd,
-            "Gõ phím W đứng riêng ra chữ ư (Telex mở rộng)",
-            370,
-            IDC_W_UHORN,
-            rt.engine.w_standalone_u_horn,
-        );
-        checkbox(
-            hwnd,
-            "Sửa lỗi gợi ý thanh địa chỉ trình duyệt (Chrome, Edge, Brave)",
-            396,
-            IDC_FIX_AUTO,
-            rt.fix_autocomplete,
-        );
+        // Card 2: Gõ thông minh & Điều khiển từ xa (y = 304..496)
+        section_label(hwnd, "GÕ THÔNG MINH & ĐIỀU KHIỂN TỪ XA", 314, IDC_LBL_SEC2);
+        toggle_row(hwnd, 336, IDC_SMART);
+        toggle_row(hwnd, 372, IDC_AUTOCORR);
+        toggle_row(hwnd, 408, IDC_W_UHORN);
+        toggle_row(hwnd, 444, IDC_FIX_AUTO);
         let rm_idx = match rt.engine.remote_policy {
             RemoteCommitPolicy::LocalSafeCommit => 1,
             RemoteCommitPolicy::PassThroughToRemote => 0,
@@ -770,7 +854,7 @@ mod win32_ui {
             hwnd,
             "Điều khiển từ xa:",
             IDC_LBL_REMOTE,
-            422,
+            484,
             IDC_REMOTE,
             &["Nhường máy từ xa gõ (Mặc định)", "Gõ dấu ngay tại máy này"],
             rm_idx,
@@ -778,26 +862,19 @@ mod win32_ui {
 
         // --- TAB 1: Gõ tắt ---
         section_label(hwnd, "GÕ TẮT (MACROS)", 122, IDC_LBL_SEC_MACRO);
-        checkbox(
-            hwnd,
-            "Bật mở rộng gõ tắt tự động",
-            148,
-            IDC_MACRO_EN,
-            rt.macro_enabled,
-        );
+        toggle_row(hwnd, 146, IDC_MACRO_EN);
         let _ = add(
             hwnd,
             &Ctl {
                 cls: "STATIC",
-                text: "Mỗi dòng 1 quy tắc theo dạng:  viết_tắt = nội dung thay thế   (VD:  vn = Việt Nam)",
+                text: "Mỗi dòng 1 quy tắc:  viết_tắt = nội dung thay thế   (VD:  vn = Việt Nam)",
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (36, 178, 466, 20),
+                rect: (34, 190, 492, 20),
                 id: IDC_LBL_MACRO_HINT,
                 font: sub,
             },
         );
-        let _ = add(
+        let ed_m = add(
             hwnd,
             &Ctl {
                 cls: "EDIT",
@@ -808,12 +885,12 @@ mod win32_ui {
                     | WS_VSCROLL
                     | WS_BORDER
                     | WS_TABSTOP,
-                ex: 0,
-                rect: (36, 204, 468, 232),
+                rect: (34, 214, 492, 272),
                 id: IDC_MACROS,
                 font: body,
             },
         );
+        apply_control_theme(ed_m, dark);
 
         // --- TAB 2: Nâng cao & Cập nhật ---
         section_label(hwnd, "LOẠI TRỪ ỨNG DỤNG & MÁY TỪ XA", 122, IDC_LBL_SEC_ADV1);
@@ -823,13 +900,12 @@ mod win32_ui {
                 cls: "STATIC",
                 text: "Ứng dụng luôn gõ tiếng Anh (mỗi dòng 1 tên .exe, VD: code.exe, wt.exe):",
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (36, 148, 466, 20),
+                rect: (34, 148, 492, 20),
                 id: IDC_LBL_APPS,
                 font: sub,
             },
         );
-        let _ = add(
+        let ed_a = add(
             hwnd,
             &Ctl {
                 cls: "EDIT",
@@ -840,25 +916,25 @@ mod win32_ui {
                     | WS_VSCROLL
                     | WS_BORDER
                     | WS_TABSTOP,
-                ex: 0,
-                rect: (36, 170, 468, 72),
+                rect: (34, 170, 492, 78),
                 id: IDC_APPS,
                 font: body,
             },
         );
+        apply_control_theme(ed_a, dark);
+
         let _ = add(
             hwnd,
             &Ctl {
                 cls: "STATIC",
                 text: "Tên máy từ xa (tab trình duyệt trùng tên sẽ tự nhường bộ gõ bên máy kia):",
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (36, 252, 466, 20),
+                rect: (34, 258, 492, 20),
                 id: IDC_LBL_HOSTS,
                 font: sub,
             },
         );
-        let _ = add(
+        let ed_h = add(
             hwnd,
             &Ctl {
                 cls: "EDIT",
@@ -869,35 +945,28 @@ mod win32_ui {
                     | WS_VSCROLL
                     | WS_BORDER
                     | WS_TABSTOP,
-                ex: 0,
-                rect: (36, 274, 468, 66),
+                rect: (34, 280, 492, 76),
                 id: IDC_HOSTS,
                 font: body,
             },
         );
+        apply_control_theme(ed_h, dark);
 
-        section_label(hwnd, "CẬP NHẬT TỰ ĐỘNG", 364, IDC_LBL_SEC_UPD);
-        checkbox(
-            hwnd,
-            "Tự động kiểm tra và báo cập nhật bản mới (6 giờ/lần)",
-            390,
-            IDC_AUTOUPD,
-            rt.auto_update,
-        );
+        section_label(hwnd, "CẬP NHẬT TỰ ĐỘNG", 380, IDC_LBL_SEC_UPD);
+        toggle_row(hwnd, 404, IDC_AUTOUPD);
         let _ = add(
             hwnd,
             &Ctl {
                 cls: "BUTTON",
-                text: "Kiểm tra && Cập nhật ngay",
-                style: BS_PUSHBUTTON | WS_TABSTOP,
-                ex: 0,
-                rect: (36, 418, 204, 30),
+                text: "",
+                style: BS_OWNERDRAW | WS_TABSTOP,
+                rect: (34, 448, 224, 34),
                 id: IDC_UPDATE,
                 font: semi,
             },
         );
 
-        // --- Footer Bar (always visible, y = 468..506) ---
+        // --- Footer Bar (always visible, y = 508..548) ---
         let ver_text = format!("VnKey v{} · 100% Offline", env!("CARGO_PKG_VERSION"));
         let _ = add(
             hwnd,
@@ -905,8 +974,7 @@ mod win32_ui {
                 cls: "STATIC",
                 text: &ver_text,
                 style: SS_NOPREFIX,
-                ex: 0,
-                rect: (20, 476, 276, 24),
+                rect: (20, 520, 290, 22),
                 id: IDC_STATUS,
                 font: sub,
             },
@@ -915,10 +983,9 @@ mod win32_ui {
             hwnd,
             &Ctl {
                 cls: "BUTTON",
-                text: "Lưu && Áp dụng",
-                style: BS_DEFPUSHBUTTON | WS_TABSTOP,
-                ex: 0,
-                rect: (304, 470, 128, 32),
+                text: "",
+                style: BS_OWNERDRAW | WS_TABSTOP,
+                rect: (316, 512, 134, 34),
                 id: IDC_SAVE,
                 font: semi,
             },
@@ -927,10 +994,9 @@ mod win32_ui {
             hwnd,
             &Ctl {
                 cls: "BUTTON",
-                text: "Đóng",
-                style: BS_PUSHBUTTON | WS_TABSTOP,
-                ex: 0,
-                rect: (440, 470, 82, 32),
+                text: "",
+                style: BS_OWNERDRAW | WS_TABSTOP,
+                rect: (458, 512, 84, 34),
                 id: IDC_CLOSE,
                 font: body,
             },
@@ -939,7 +1005,7 @@ mod win32_ui {
         switch_tab(hwnd, 0);
     }
 
-    unsafe fn draw_card(
+    unsafe fn fill_round_rect(
         hdc: *mut c_void,
         rect: (i32, i32, i32, i32),
         r: i32,
@@ -951,7 +1017,7 @@ mod win32_ui {
         let brush = CreateSolidBrush(fill);
         let old_p = SelectObject(hdc, pen);
         let old_b = SelectObject(hdc, brush);
-        let _ = RoundRect(hdc, sc(x), sc(y), sc(x + w), sc(y + h), sc(r), sc(r));
+        let _ = RoundRect(hdc, x, y, x + w, y + h, r, r);
         let _ = SelectObject(hdc, old_p);
         let _ = SelectObject(hdc, old_b);
         let _ = DeleteObject(pen);
@@ -987,8 +1053,14 @@ mod win32_ui {
         let bg_br = BRUSH_BG.load(Ordering::Relaxed) as *mut c_void;
         let _ = FillRect(hdc, &rc, bg_br);
 
-        // Header badge (rounded red `V` square) + bold title + subtitle
-        draw_card(hdc, (18, 14, 40, 40), 10, t.badge_red, t.badge_red);
+        // Header badge (rounded red `V` icon) + bold title + subtitle
+        fill_round_rect(
+            hdc,
+            (sc(18), sc(14), sc(40), sc(40)),
+            sc(10),
+            t.badge_red,
+            t.badge_red,
+        );
         let _ = SetBkMode(hdc, TRANSPARENT);
         let title_f = FONT_TITLE.load(Ordering::Relaxed) as *mut c_void;
         let sub_f = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
@@ -1013,9 +1085,9 @@ mod win32_ui {
         let _ = SetTextColor(hdc, t.text);
         let mut title_rc = RECT {
             left: sc(70),
-            top: sc(14),
-            right: sc(520),
-            bottom: sc(38),
+            top: sc(13),
+            right: sc(540),
+            bottom: sc(37),
         };
         let t_w = to_wide(&format!("VnKey v{}", env!("CARGO_PKG_VERSION")));
         let _ = DrawTextW(hdc, t_w.as_ptr(), -1, &mut title_rc, DT_SINGLELINE);
@@ -1024,9 +1096,9 @@ mod win32_ui {
         let _ = SetTextColor(hdc, t.muted);
         let mut sub_rc = RECT {
             left: sc(70),
-            top: sc(38),
-            right: sc(520),
-            bottom: sc(56),
+            top: sc(37),
+            right: sc(540),
+            bottom: sc(55),
         };
         let s_w = to_wide("Bộ gõ Tiếng Việt đa nền tảng · 100% Offline · Nhanh & Nhẹ");
         let _ = DrawTextW(hdc, s_w.as_ptr(), -1, &mut sub_rc, DT_SINGLELINE);
@@ -1035,68 +1107,79 @@ mod win32_ui {
         // Rounded cards for the active tab
         match ACTIVE_TAB.load(Ordering::Relaxed) {
             0 => {
-                draw_card(hdc, (18, 110, 504, 162), 10, t.card, t.border);
-                draw_card(hdc, (18, 282, 504, 174), 10, t.card, t.border);
+                fill_round_rect(
+                    hdc,
+                    (sc(18), sc(110), sc(524), sc(186)),
+                    sc(12),
+                    t.card,
+                    t.border,
+                );
+                fill_round_rect(
+                    hdc,
+                    (sc(18), sc(304), sc(524), sc(200)),
+                    sc(12),
+                    t.card,
+                    t.border,
+                );
             }
             1 => {
-                draw_card(hdc, (18, 110, 504, 346), 10, t.card, t.border);
+                fill_round_rect(
+                    hdc,
+                    (sc(18), sc(110), sc(524), sc(394)),
+                    sc(12),
+                    t.card,
+                    t.border,
+                );
             }
             _ => {
-                draw_card(hdc, (18, 110, 504, 240), 10, t.card, t.border);
-                draw_card(hdc, (18, 356, 504, 100), 10, t.card, t.border);
+                fill_round_rect(
+                    hdc,
+                    (sc(18), sc(110), sc(524), sc(258)),
+                    sc(12),
+                    t.card,
+                    t.border,
+                );
+                fill_round_rect(
+                    hdc,
+                    (sc(18), sc(374), sc(524), sc(122)),
+                    sc(12),
+                    t.card,
+                    t.border,
+                );
             }
         }
 
         let _ = EndPaint(hwnd, &ps);
     }
 
-    unsafe fn draw_tab_button(dis: &DRAWITEMSTRUCT) {
-        let t = current_theme();
-        let tab_idx = match dis.ctl_id as usize {
-            IDC_TAB_MACRO => 1,
-            IDC_TAB_ADV => 2,
-            _ => 0,
-        };
-        let active = ACTIVE_TAB.load(Ordering::Relaxed) == tab_idx;
-        let fill = if active { t.accent } else { t.tab_idle };
-        let border = if active { t.accent } else { t.border };
-        let fg = if active {
-            rgb(0xFF, 0xFF, 0xFF)
-        } else {
-            t.text
-        };
-
-        let bg_br = BRUSH_BG.load(Ordering::Relaxed) as *mut c_void;
-        let _ = FillRect(dis.hdc, &dis.rc_item, bg_br);
-
-        let pen = CreatePen(PS_SOLID, 1, border);
-        let brush = CreateSolidBrush(fill);
-        let old_p = SelectObject(dis.hdc, pen);
-        let old_b = SelectObject(dis.hdc, brush);
-        let _ = RoundRect(
+    unsafe fn draw_pill_button(
+        dis: &DRAWITEMSTRUCT,
+        label: &str,
+        bg_outside: *mut c_void,
+        fill: u32,
+        border: u32,
+        fg: u32,
+        bold: bool,
+    ) {
+        let _ = FillRect(dis.hdc, &dis.rc_item, bg_outside);
+        let w = dis.rc_item.right - dis.rc_item.left;
+        let h = dis.rc_item.bottom - dis.rc_item.top;
+        fill_round_rect(
             dis.hdc,
-            dis.rc_item.left,
-            dis.rc_item.top,
-            dis.rc_item.right,
-            dis.rc_item.bottom,
+            (dis.rc_item.left, dis.rc_item.top, w, h),
             sc(8),
-            sc(8),
+            fill,
+            border,
         );
-        let _ = SelectObject(dis.hdc, old_p);
-        let _ = SelectObject(dis.hdc, old_b);
-        let _ = DeleteObject(pen);
-        let _ = DeleteObject(brush);
-
-        let title = match tab_idx {
-            1 => "Gõ tắt",
-            2 => "Nâng cao & Cập nhật",
-            _ => "Cơ bản",
-        };
-        let w = to_wide(title);
         let _ = SetBkMode(dis.hdc, TRANSPARENT);
         let _ = SetTextColor(dis.hdc, fg);
-        let f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+        let f = if bold {
+            FONT_SEMI.load(Ordering::Relaxed) as *mut c_void
+        } else {
+            FONT_BODY.load(Ordering::Relaxed) as *mut c_void
+        };
         let old_f = SelectObject(dis.hdc, f);
+        let txt = to_wide(label);
         let mut r = RECT {
             left: dis.rc_item.left,
             top: dis.rc_item.top,
@@ -1105,7 +1188,7 @@ mod win32_ui {
         };
         let _ = DrawTextW(
             dis.hdc,
-            w.as_ptr(),
+            txt.as_ptr(),
             -1,
             &mut r,
             DT_CENTER | DT_VCENTER | DT_SINGLELINE,
@@ -1113,16 +1196,187 @@ mod win32_ui {
         let _ = SelectObject(dis.hdc, old_f);
     }
 
-    unsafe fn save_from_controls(hwnd: *mut c_void) {
+    unsafe fn draw_toggle_row(dis: &DRAWITEMSTRUCT, title: &str, subtitle: &str, on: bool) {
+        let t = current_theme();
+        let card_br = BRUSH_CARD.load(Ordering::Relaxed) as *mut c_void;
+        let _ = FillRect(dis.hdc, &dis.rc_item, card_br);
+        let _ = SetBkMode(dis.hdc, TRANSPARENT);
+
+        let body_f = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
+        let sub_f = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
+        let sw_w = sc(40);
+        let sw_h = sc(22);
+        let sw_x = dis.rc_item.right - sw_w - sc(2);
+        let sw_y = dis.rc_item.top + ((dis.rc_item.bottom - dis.rc_item.top) - sw_h) / 2;
+
+        // Title + muted subtitle on the left (macOS Settings style)
+        let old_f = SelectObject(dis.hdc, body_f);
+        let _ = SetTextColor(dis.hdc, t.text);
+        let mut tr = RECT {
+            left: dis.rc_item.left,
+            top: dis.rc_item.top + sc(1),
+            right: sw_x - sc(12),
+            bottom: dis.rc_item.top + sc(18),
+        };
+        let tw = to_wide(title);
+        let _ = DrawTextW(dis.hdc, tw.as_ptr(), -1, &mut tr, DT_LEFT | DT_SINGLELINE);
+
+        let _ = SelectObject(dis.hdc, sub_f);
+        let _ = SetTextColor(dis.hdc, t.muted);
+        let mut sr = RECT {
+            left: dis.rc_item.left,
+            top: dis.rc_item.top + sc(18),
+            right: sw_x - sc(12),
+            bottom: dis.rc_item.bottom,
+        };
+        let sw = to_wide(subtitle);
+        let _ = DrawTextW(dis.hdc, sw.as_ptr(), -1, &mut sr, DT_LEFT | DT_SINGLELINE);
+        let _ = SelectObject(dis.hdc, old_f);
+
+        // Modern rounded pill track + circular white knob on the right
+        let track_color = if on { t.accent } else { t.toggle_off };
+        fill_round_rect(
+            dis.hdc,
+            (sw_x, sw_y, sw_w, sw_h),
+            sw_h,
+            track_color,
+            track_color,
+        );
+
+        let pad = sc(3);
+        let knob_d = sw_h - pad * 2;
+        let knob_x = if on {
+            sw_x + sw_w - pad - knob_d
+        } else {
+            sw_x + pad
+        };
+        let pen = CreatePen(PS_SOLID, 1, t.knob);
+        let br = CreateSolidBrush(t.knob);
+        let old_p = SelectObject(dis.hdc, pen);
+        let old_b = SelectObject(dis.hdc, br);
+        let _ = Ellipse(
+            dis.hdc,
+            knob_x,
+            sw_y + pad,
+            knob_x + knob_d,
+            sw_y + pad + knob_d,
+        );
+        let _ = SelectObject(dis.hdc, old_p);
+        let _ = SelectObject(dis.hdc, old_b);
+        let _ = DeleteObject(pen);
+        let _ = DeleteObject(br);
+
+        // Subtle hairline divider at bottom of row
+        let div_br = CreateSolidBrush(t.divider);
+        let div_rc = RECT {
+            left: dis.rc_item.left,
+            top: dis.rc_item.bottom - 1,
+            right: dis.rc_item.right,
+            bottom: dis.rc_item.bottom,
+        };
+        let _ = FillRect(dis.hdc, &div_rc, div_br);
+        let _ = DeleteObject(div_br);
+    }
+
+    unsafe fn draw_owner_item(dis: &DRAWITEMSTRUCT) {
+        let t = current_theme();
+        let bg_br = BRUSH_BG.load(Ordering::Relaxed) as *mut c_void;
+        let card_br = BRUSH_CARD.load(Ordering::Relaxed) as *mut c_void;
+        let cid = dis.ctl_id as usize;
+        let pressed = (dis.item_state & 0x0001) != 0;
+
+        if let Some((flag, title, sub)) = toggle_meta(cid) {
+            draw_toggle_row(dis, title, sub, flag.load(Ordering::Relaxed));
+            return;
+        }
+        match cid {
+            IDC_TAB_BASIC | IDC_TAB_MACRO | IDC_TAB_ADV => {
+                let idx = match cid {
+                    IDC_TAB_MACRO => 1,
+                    IDC_TAB_ADV => 2,
+                    _ => 0,
+                };
+                let active = ACTIVE_TAB.load(Ordering::Relaxed) == idx;
+                let title = match idx {
+                    1 => "Gõ tắt",
+                    2 => "Nâng cao & Cập nhật",
+                    _ => "Cơ bản",
+                };
+                draw_pill_button(
+                    dis,
+                    title,
+                    bg_br,
+                    if active { t.accent } else { t.pill_idle },
+                    if active { t.accent } else { t.border },
+                    if active {
+                        rgb(0xFF, 0xFF, 0xFF)
+                    } else {
+                        t.text
+                    },
+                    active,
+                );
+            }
+            IDC_M_TELEX | IDC_M_VNI | IDC_M_VIQR => {
+                let idx = match cid {
+                    IDC_M_VNI => 1,
+                    IDC_M_VIQR => 2,
+                    _ => 0,
+                };
+                let active = ST_METHOD.load(Ordering::Relaxed) == idx;
+                let title = match idx {
+                    1 => "VNI",
+                    2 => "VIQR",
+                    _ => "Telex",
+                };
+                draw_pill_button(
+                    dis,
+                    title,
+                    card_br,
+                    if active { t.accent } else { t.pill_idle },
+                    if active { t.accent } else { t.border },
+                    if active {
+                        rgb(0xFF, 0xFF, 0xFF)
+                    } else {
+                        t.text
+                    },
+                    active,
+                );
+            }
+            IDC_SAVE => {
+                draw_pill_button(
+                    dis,
+                    "Lưu & Đóng",
+                    bg_br,
+                    if pressed { t.accent_hover } else { t.accent },
+                    t.accent,
+                    rgb(0xFF, 0xFF, 0xFF),
+                    true,
+                );
+            }
+            IDC_CLOSE => {
+                draw_pill_button(dis, "Hủy", bg_br, t.pill_idle, t.border, t.text, false);
+            }
+            IDC_UPDATE => {
+                draw_pill_button(
+                    dis,
+                    "Kiểm tra & Cập nhật ngay",
+                    card_br,
+                    if pressed { t.accent_hover } else { t.accent },
+                    t.accent,
+                    rgb(0xFF, 0xFF, 0xFF),
+                    true,
+                );
+            }
+            _ => {}
+        }
+    }
+
+    unsafe fn save_and_close(hwnd: *mut c_void) {
         let Some(path) = config_path() else {
             set_status(hwnd, "✗ Không tìm thấy thư mục %APPDATA%.");
             return;
         };
         let mut rt = load_config_with_backup(&path);
-        let checked = |cid: usize| -> bool {
-            let h = GetDlgItem(hwnd, cid as i32);
-            !h.is_null() && SendMessageW(h, BM_GETCHECK, 0, 0) as usize == BST_CHECKED
-        };
         let sel = |cid: usize| -> isize {
             let h = GetDlgItem(hwnd, cid as i32);
             if h.is_null() {
@@ -1131,8 +1385,8 @@ mod win32_ui {
                 SendMessageW(h, CB_GETCURSEL, 0, 0)
             }
         };
-        rt.vietnamese_enabled = checked(IDC_ENABLED);
-        rt.engine.method = match sel(IDC_METHOD) {
+        rt.vietnamese_enabled = ST_ENABLED.load(Ordering::Relaxed);
+        rt.engine.method = match ST_METHOD.load(Ordering::Relaxed) {
             1 => InputMethod::Vni,
             2 => InputMethod::Viqr,
             _ => InputMethod::Telex,
@@ -1144,17 +1398,17 @@ mod win32_ui {
             4 => ToggleHotkey::CtrlAltE,
             _ => ToggleHotkey::AltZ,
         };
-        rt.engine.tone_placement = if checked(IDC_MODERN) {
+        rt.engine.tone_placement = if ST_MODERN.load(Ordering::Relaxed) {
             TonePlacement::Modern
         } else {
             TonePlacement::Classic
         };
-        rt.engine.smart_restore = checked(IDC_SMART);
-        rt.engine.auto_correct = checked(IDC_AUTOCORR);
-        rt.macro_enabled = checked(IDC_MACRO_EN);
-        rt.auto_update = checked(IDC_AUTOUPD);
-        rt.engine.w_standalone_u_horn = checked(IDC_W_UHORN);
-        rt.fix_autocomplete = checked(IDC_FIX_AUTO);
+        rt.engine.smart_restore = ST_SMART.load(Ordering::Relaxed);
+        rt.engine.auto_correct = ST_AUTOCORR.load(Ordering::Relaxed);
+        rt.macro_enabled = ST_MACRO_EN.load(Ordering::Relaxed);
+        rt.auto_update = ST_AUTOUPD.load(Ordering::Relaxed);
+        rt.engine.w_standalone_u_horn = ST_W_UHORN.load(Ordering::Relaxed);
+        rt.fix_autocomplete = ST_FIX_AUTO.load(Ordering::Relaxed);
         rt.engine.remote_policy = if sel(IDC_REMOTE) == 1 {
             RemoteCommitPolicy::LocalSafeCommit
         } else {
@@ -1170,15 +1424,8 @@ mod win32_ui {
                 if !tray.is_null() {
                     let _ = PostMessageW(tray, WM_COMMAND, IDM_RELOAD, 0);
                 }
-                set_status(
-                    hwnd,
-                    &format!(
-                        "✓ Đã lưu ({} gõ tắt · {} app · {} máy từ xa)",
-                        rt.macros.len(),
-                        rt.bypass_apps.len(),
-                        rt.remote_hosts.len()
-                    ),
-                );
+                // Close immediately after saving — no extra click required!
+                let _ = DestroyWindow(hwnd);
             }
             Err(e) => set_status(hwnd, &format!("✗ Lỗi lưu: {e}")),
         }
@@ -1207,7 +1454,7 @@ mod win32_ui {
             WM_DRAWITEM => {
                 if l_param != 0 {
                     let dis = &*(l_param as *const DRAWITEMSTRUCT);
-                    draw_tab_button(dis);
+                    draw_owner_item(dis);
                 }
                 1
             }
@@ -1250,11 +1497,34 @@ mod win32_ui {
             }
             WM_COMMAND => {
                 let id = w_param & 0xFFFF;
+                if let Some((flag, _, _)) = toggle_meta(id) {
+                    let prev = flag.load(Ordering::Relaxed);
+                    flag.store(!prev, Ordering::Relaxed);
+                    let h = GetDlgItem(hwnd, id as i32);
+                    if !h.is_null() {
+                        let _ = InvalidateRect(h, ptr::null(), 0);
+                    }
+                    return 0;
+                }
                 match id {
                     IDC_TAB_BASIC => switch_tab(hwnd, 0),
                     IDC_TAB_MACRO => switch_tab(hwnd, 1),
                     IDC_TAB_ADV => switch_tab(hwnd, 2),
-                    IDC_SAVE | IDOK => save_from_controls(hwnd),
+                    IDC_M_TELEX | IDC_M_VNI | IDC_M_VIQR => {
+                        let idx = match id {
+                            IDC_M_VNI => 1,
+                            IDC_M_VIQR => 2,
+                            _ => 0,
+                        };
+                        ST_METHOD.store(idx, Ordering::Relaxed);
+                        for cid in [IDC_M_TELEX, IDC_M_VNI, IDC_M_VIQR] {
+                            let h = GetDlgItem(hwnd, cid as i32);
+                            if !h.is_null() {
+                                let _ = InvalidateRect(h, ptr::null(), 0);
+                            }
+                        }
+                    }
+                    IDC_SAVE | IDOK => save_and_close(hwnd),
                     IDC_UPDATE => {
                         let tray = TRAY_HWND.load(Ordering::Relaxed) as *mut c_void;
                         if !tray.is_null() {

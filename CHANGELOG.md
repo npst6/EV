@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.15](https://github.com/npst6/VnKey/releases/tag/v1.0.15) — 2026-12-24
+
+- feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
+- chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
+
 ## [v1.0.14](https://github.com/npst6/VnKey/releases/tag/v1.0.14) — 2026-12-24
 
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
@@ -93,9 +98,6 @@
 ## [v0.9.21](https://github.com/npst6/VnKey/releases/tag/v0.9.21) — 2026-12-24
 
 - Sửa lỗi biên dịch Windows v0.9.21 và tối ưu gõ tiếng Việt qua điều khiển từ xa đa nền tảng (`e793f69`)
-
-## [v0.9.20](https://github.com/npst6/VnKey/releases/tag/v0.9.20) — 2026-12-24
-
 - Phát hành EV v0.9.20: giải mã VK_PACKET (0xE7) & fallback ANSI trên Windows để gõ tiếng Việt 100% trên máy Windows bị điều khiển từ xa (`2f26e65`)
 - Phát hành EV v0.9.19: sửa toàn bộ lỗi bảng Cài đặt Windows (-STA/Hidden, mở lại icon bật Cài đặt, tìm đúng Program Files, lưu JSON sạch, update ngầm) (`61401fa`)
 - Phát hành EV v0.9.18: thêm icon khay hệ thống V đỏ / E xanh trên Windows và ghi nhớ tab Remote Desktop chống xung đột Win->Mac (`029e4aa`)
@@ -107,4 +109,3 @@
 - chore(ci): bump softprops/action-gh-release from 2 to 3 (#1) (`61b920b`)
 - Tạo 3 skill chuyên biệt cho dự án EV (ev-autopilot, ev-release, ev-ime-qa) (`4bd8568`)
 - Bật Swatinem/rust-cache cho GitHub Pages và Nightly Mutation CI (`dd4e1a8`)
-- Tối ưu tốc độ test local (verify.sh --fast + 5 lá chắn mới) & bật rust-cache cho Release CI (`47de9b7`)

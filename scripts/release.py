@@ -114,7 +114,7 @@ def main() -> int:
         tag = f"v{new_ver}"
         print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
         try:
-            for _ in range(30):
+            for _ in range(50):
                 probe = subprocess.run(
                     [gh, "release", "view", tag, "--repo", "npst6/VnKey", "--json", "assets", "--jq", ".assets[].name"],
                     cwd=ROOT,
