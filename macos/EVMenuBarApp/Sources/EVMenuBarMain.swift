@@ -1110,6 +1110,19 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // JetBrains/Java, Terminal, Chromium, Electron, and native AppKit.
         _ = isLowPower
         for scalar in text.unicodeScalars {
+            if scalar == "\n" {
+                // Emit real physical Return (`kVK_Return = 0x24`) for multi-line macros so chat/IDE apps insert a newline.
+                if let letDown = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: true),
+                   let letUp = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: false) {
+                    letDown.flags = []
+                    letUp.flags = []
+                    letDown.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    letUp.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    letDown.tapPostEvent(proxy)
+                    letUp.tapPostEvent(proxy)
+                }
+                continue
+            }
             var units = Array(scalar.utf16)
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
@@ -1192,7 +1205,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.6"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.7"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
@@ -1439,7 +1452,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     "Label": "io.github.npst6.VnKey",
                     "ProgramArguments": ["/Applications/VnKey.app/Contents/MacOS/VnKey"],
                     "RunAtLoad": true,
-                    "KeepAlive": false,
+                    "KeepAlive": ["SuccessfulExit": false],
                 ]
                 if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
                     try? data.write(to: url, options: .atomic)

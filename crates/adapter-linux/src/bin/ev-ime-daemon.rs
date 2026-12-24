@@ -12,7 +12,7 @@
 //! - `SPACE` / `BACKSPACE` / `RESET` / `QUIT`
 
 use std::collections::BTreeMap;
-use std::io::{self, BufRead, Write};
+use std::io::{self, BufRead, Read, Write};
 
 use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
@@ -236,11 +236,24 @@ fn main() {
     );
     apply_linux_macros(&mut session, &loaded.macros);
     let stdin = io::stdin();
+    let mut reader = stdin.lock();
     let stdout = io::stdout();
     let mut out = io::BufWriter::new(stdout.lock());
     let mut ts = 1u64;
+    const MAX_IPC_LINE_BYTES: u64 = 16_384;
+    let mut line = String::new();
 
-    for line in stdin.lock().lines().map_while(Result::ok) {
+    loop {
+        line.clear();
+        let Ok(n) = io::Read::by_ref(&mut reader)
+            .take(MAX_IPC_LINE_BYTES)
+            .read_line(&mut line)
+        else {
+            break;
+        };
+        if n == 0 {
+            break;
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;

@@ -1,0 +1,37 @@
+name: Báo lỗi VnKey (Bug Report)
+description: Báo lỗi gõ tiếng Việt, giao diện, hoặc cài đặt trên macOS / Windows / Linux
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Hệ điều hành (OS)
+      options:
+        - macOS (Apple Silicon / Intel)
+        - Windows 10 / 11 (64-bit / 32-bit)
+        - Linux (Ubuntu / Debian / Arch / Fedora)
+        - WebAssembly Demo (npst6.github.io/VnKey)
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản VnKey
+      placeholder: "vd: v1.0.7"
+    validations:
+      required: true
+  - type: input
+    id: app
+    attributes:
+      label: Ứng dụng đang gõ (và phần mềm Remote Desktop nếu có)
+      placeholder: "vd: Chrome, VS Code, Word, Chrome Remote Desktop..."
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Chuỗi phím gõ & kết quả thực tế vs mong muốn
+      description: Ghi rõ từng phím bạn bấm (vd gõ `tiengs` -> mong muốn `tiếng`, thực tế ra `...`).
+    validations:
+      required: true

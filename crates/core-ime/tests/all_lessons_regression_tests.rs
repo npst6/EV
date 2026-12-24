@@ -380,3 +380,60 @@ fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
         assert_eq!(got, expected, "VNI vowel-cluster check failed on `{raw}`");
     }
 }
+
+#[test]
+fn fuzz_2000_random_keystroke_sequences_never_panic_or_exceed_cap() {
+    let mut state: u64 = 0x5EED_CAFE_BABE_1234;
+    let mut next_u64 = || {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        state
+    };
+    let alphabet: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]/.-_ :";
+    for method in [InputMethod::Telex, InputMethod::Vni, InputMethod::Viqr] {
+        let cfg = LayoutConfig {
+            method,
+            ..LayoutConfig::default()
+        };
+        let mut engine = VietImeEngine::new(cfg);
+        let focus = FocusContext {
+            app_id: "fuzz".to_owned(),
+            class_name: "fuzz".to_owned(),
+            focus_epoch: 1,
+            commit_mode: CommitMode::LegacyInject,
+            is_secure_input: false,
+            is_remote_session: false,
+        };
+        let mut seq = 1u64;
+        for _ in 0..700 {
+            let len = (next_u64() % 28) + 1;
+            for _ in 0..len {
+                let r = next_u64();
+                let key = if r % 11 == 0 {
+                    KeyCode::Backspace
+                } else if r % 17 == 0 {
+                    KeyCode::Space
+                } else {
+                    KeyCode::Char(alphabet[(r as usize) % alphabet.len()] as char)
+                };
+                let ev = InputEvent {
+                    epoch: EpochToken::new(1, seq),
+                    timestamp_ms: seq * 10,
+                    rtt_ms: 0,
+                    scan_code: 0,
+                    virtual_key: 0,
+                    key,
+                    modifiers: KeyModifiers::default(),
+                    is_synthetic: false,
+                };
+                seq += 1;
+                let action = engine.process_event(&focus, &ev);
+                if let ImeAction::LegacyReplace { backspaces, .. } = action {
+                    assert!(backspaces <= engine.config().max_backspaces_cap);
+                }
+            }
+            engine.reset_word();
+        }
+    }
+}

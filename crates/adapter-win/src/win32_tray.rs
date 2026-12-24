@@ -102,6 +102,7 @@ mod win32_impl {
     const KEYEVENTF_UNICODE: u32 = 0x0004;
 
     const VK_BACK: u16 = 0x08;
+    const VK_RETURN: u16 = 0x0D;
     const VK_SHIFT: i32 = 0x10;
     const VK_CONTROL: i32 = 0x11;
     const VK_MENU: i32 = 0x12;
@@ -747,31 +748,61 @@ mod win32_impl {
                 },
             });
         }
-        for unit in text.encode_utf16() {
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                u: INPUT_UNION {
-                    ki: KEYBDINPUT {
-                        w_vk: 0,
-                        w_scan: unit,
-                        dw_flags: KEYEVENTF_UNICODE,
-                        time: 0,
-                        dw_extra_info: tag,
+        for ch in text.chars() {
+            if ch == '\n' {
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: VK_RETURN,
+                            w_scan: 0,
+                            dw_flags: 0,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
                     },
-                },
-            });
-            inputs.push(INPUT {
-                r#type: INPUT_KEYBOARD,
-                u: INPUT_UNION {
-                    ki: KEYBDINPUT {
-                        w_vk: 0,
-                        w_scan: unit,
-                        dw_flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
-                        time: 0,
-                        dw_extra_info: tag,
+                });
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: VK_RETURN,
+                            w_scan: 0,
+                            dw_flags: KEYEVENTF_KEYUP,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
                     },
-                },
-            });
+                });
+                continue;
+            }
+            let mut buf = [0u16; 2];
+            for &unit in ch.encode_utf16(&mut buf) {
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: 0,
+                            w_scan: unit,
+                            dw_flags: KEYEVENTF_UNICODE,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
+                    },
+                });
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: 0,
+                            w_scan: unit,
+                            dw_flags: KEYEVENTF_UNICODE | KEYEVENTF_KEYUP,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
+                    },
+                });
+            }
         }
         if !inputs.is_empty() {
             // SAFETY: `inputs` is a valid contiguous slice of `INPUT` structs.
@@ -904,6 +935,19 @@ mod win32_impl {
             // Reset composing word cleanly on any Ctrl+* shortcut (Ctrl+V/Z/A/X/Backspace)
             // so pasting or undoing never leaves stale characters in the buffer.
             if ctrl && !alt {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                        }
+                    }
+                });
+                return false;
+            }
+
+            // Dedicated Numpad digits (`VK_NUMPAD0..=VK_NUMPAD9`, 0x60..=0x69) must always pass
+            // through as raw numbers so Excel/calculator input never turns into VNI tone marks.
+            if (0x60..=0x69).contains(&kb.vk_code) {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
@@ -1457,7 +1501,7 @@ mod win32_impl {
         // SAFETY: All Win32 handles are checked for null and released before exit.
         unsafe {
             let _ = FreeConsole();
-            let mutex_name = to_wide_null("Global\\EV_IME_SINGLE_INSTANCE");
+            let mutex_name = to_wide_null("Local\\VnKey_IME_SINGLE_INSTANCE");
             let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
             if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
                 let class_name = to_wide_null("EVTrayWindowClass");

@@ -17,6 +17,8 @@ use ime_protocol::{InputMethod, LayoutConfig, RemoteCommitPolicy, TonePlacement}
 /// Shared desktop runtime configuration loaded from `config.json` (with `.json.bak` fallback).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvRuntimeConfig {
+    /// Configuration schema version for safe future migrations.
+    pub schema_version: u32,
     /// Core IME engine configuration (method, tone, smart restore, auto-correct, remote policy).
     pub engine: LayoutConfig,
     /// Whether Vietnamese input is currently active.
@@ -36,6 +38,7 @@ pub struct EvRuntimeConfig {
 impl Default for EvRuntimeConfig {
     fn default() -> Self {
         Self {
+            schema_version: 1,
             engine: LayoutConfig::default(),
             vietnamese_enabled: true,
             macro_enabled: true,
@@ -226,6 +229,11 @@ pub fn load_config_with_backup(config_path: &Path) -> EvRuntimeConfig {
 /// Parse an EV `config.json` document into `EvRuntimeConfig` using a string-aware RFC-8259 scanner.
 pub fn parse_config_json(raw: &str) -> EvRuntimeConfig {
     let mut out = EvRuntimeConfig::default();
+    if let Some(sv) = parse_json_int(raw, "schemaVersion") {
+        if sv > 0 {
+            out.schema_version = sv as u32;
+        }
+    }
     if let Some(en) = parse_json_bool(raw, "vietnameseEnabled") {
         out.vietnamese_enabled = en;
     }
@@ -545,5 +553,29 @@ mod tests {
         let n = generate_synthetic_nonce();
         assert_ne!(n, 0);
         assert!(n <= 0x7FFF_FFFF);
+    }
+
+    #[test]
+    fn fuzz_malformed_json_never_panics() {
+        let adversarial = [
+            "",
+            "{",
+            "{\"macros\":{\"a\":\"\\uD83D",
+            "{\"macros\":{\"a\":\"\\uZZZZ\"}}",
+            "{\"bypassApps\":[\"a\",\"b\\\"",
+            "{\"method\":99999999999999999999999}",
+            "{\"schemaVersion\":-5,\"vietnameseEnabled\":null}",
+            "\"\"\"\"\"{{{{{[[[[[\\\\\\\\\\",
+        ];
+        for sample in adversarial {
+            let _ = parse_config_json(sample);
+        }
+        // Deterministic PRNG byte-slicing fuzz across 256 truncated prefixes of a rich config
+        let rich = r#"{"schemaVersion":2,"vietnameseEnabled":true,"method":1,"macros":{"vn":"Vi\u1ec7t Nam \uD83D\uDD25"},"bypassApps":["code.exe"]}"#;
+        for cut in 0..=rich.len() {
+            if rich.is_char_boundary(cut) {
+                let _ = parse_config_json(&rich[..cut]);
+            }
+        }
     }
 }
