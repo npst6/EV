@@ -38,7 +38,9 @@ mod win32_impl {
     const WH_KEYBOARD_LL: i32 = 13;
     const WH_MOUSE_LL: i32 = 14;
     const WM_KEYDOWN: usize = 0x0100;
+    const WM_KEYUP: usize = 0x0101;
     const WM_SYSKEYDOWN: usize = 0x0104;
+    const WM_SYSKEYUP: usize = 0x0105;
     const WM_LBUTTONDOWN: usize = 0x0201;
     const WM_RBUTTONDOWN: usize = 0x0204;
     const ERROR_ALREADY_EXISTS: u32 = 183;
@@ -303,6 +305,7 @@ mod win32_impl {
         bypass_apps: Vec<String>,
         last_vk: u32,
         last_key_time: u32,
+        key_is_down: [bool; 256],
         per_app_enabled: BTreeMap<String, bool>,
     }
 
@@ -711,7 +714,27 @@ mod win32_impl {
     }
 
     unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: isize) -> isize {
-        if code < 0 || (w_param != WM_KEYDOWN && w_param != WM_SYSKEYDOWN) || l_param == 0 {
+        if code < 0 || l_param == 0 {
+            return CallNextHookEx(ptr::null_mut(), code, w_param, l_param);
+        }
+        // Track physical key releases so real fast double-taps (`ee`, `dd`, `aa`, `oo`, `uu`)
+        // are NEVER confused with held-key auto-repeat (games WASD / held Backspace).
+        if w_param == WM_KEYUP || w_param == WM_SYSKEYUP {
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
+                if kb.dw_extra_info != EV_SYNTHETIC_TAG && (kb.vk_code as usize) < 256 {
+                    HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                st.key_is_down[kb.vk_code as usize] = false;
+                            }
+                        }
+                    });
+                }
+            }));
+            return CallNextHookEx(ptr::null_mut(), code, w_param, l_param);
+        }
+        if w_param != WM_KEYDOWN && w_param != WM_SYSKEYDOWN {
             return CallNextHookEx(ptr::null_mut(), code, w_param, l_param);
         }
         let res = catch_unwind(AssertUnwindSafe(|| {
@@ -818,6 +841,7 @@ mod win32_impl {
                 let hwnd_changed = fg_id != st.last_fg_hwnd;
                 if hwnd_changed {
                     st.last_fg_hwnd = fg_id;
+                    st.key_is_down = [false; 256];
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
                         if let Some(&remembered) = st.per_app_enabled.get(&proc_name) {
@@ -866,13 +890,15 @@ mod win32_impl {
                     return false;
                 }
 
-                // Auto-repeat held-key guard (games WASD / held Backspace): rapid identical key
-                // repeats within 45ms reset word cleanly and pass straight through.
-                let is_fast_repeat =
-                    kb.vk_code == st.last_vk && kb.time.wrapping_sub(st.last_key_time) <= 45;
+                // True held-key auto-repeat guard (games WASD / held Backspace):
+                // ONLY fires when the physical key was NEVER released (`WM_KEYUP`), so fast
+                // double-taps (`ee`, `dd`, `aa`, `oo`, `uu`) at 10–45ms ALWAYS transform cleanly!
+                let vk_idx = (kb.vk_code as usize).min(255);
+                let is_held_repeat = st.key_is_down[vk_idx];
+                st.key_is_down[vk_idx] = true;
                 st.last_vk = kb.vk_code;
                 st.last_key_time = kb.time;
-                if is_fast_repeat {
+                if is_held_repeat {
                     st.session.reset_word();
                     return false;
                 }
@@ -1240,6 +1266,7 @@ mod win32_impl {
                     bypass_apps: loaded.bypass_apps,
                     last_vk: 0,
                     last_key_time: 0,
+                    key_is_down: [false; 256],
                     per_app_enabled: BTreeMap::new(),
                 });
             });

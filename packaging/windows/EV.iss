@@ -3,7 +3,7 @@
 ; Universal 1-Click Windows Installer (64-bit + 32-bit in ONE file) for EV
 
 #ifndef EV_VERSION
-  #define EV_VERSION "0.9.16"
+  #define EV_VERSION "0.9.17"
 #endif
 
 [Setup]

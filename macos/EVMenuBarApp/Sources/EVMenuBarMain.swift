@@ -789,7 +789,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let flags = event.flags
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
 
-        // Extract Unicode scalar on stack (zero heap allocation per keystroke)
+        // Extract Unicode scalar on stack (zero heap allocation per keystroke).
+        // Remote desktop hosts (Chrome Remote Desktop, RustDesk, AnyDesk, VNC) injecting keys from
+        // Windows -> macOS often omit `unicodeString` (`actualLen == 0`), so fall back to ANSI keyCode!
         var stackBuf: (UniChar, UniChar, UniChar, UniChar) = (0, 0, 0, 0)
         var actualLen = 0
         withUnsafeMutablePointer(to: &stackBuf) { ptr in
@@ -797,7 +799,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &actualLen, unicodeString: buf)
             }
         }
-        let scalar: UInt32 = actualLen > 0 ? UInt32(stackBuf.0) : 0
+        let isShiftFlag = flags.contains(.maskShift)
+        let isCapsFlag = flags.contains(.maskAlphaShift)
+        let scalar: UInt32 = actualLen > 0
+            ? UInt32(stackBuf.0)
+            : Self.fallbackAsciiScalar(keyCode: keyCode, upper: isShiftFlag != isCapsFlag)
 
         // Check customizable global toggle hotkey (Option+Z, Ctrl+Option+E, Ctrl+Shift+E, Cmd+Shift+E)
         let isCtrl = flags.contains(.maskControl)
@@ -878,6 +884,54 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         default:
             return Unmanaged.passUnretained(event)
         }
+    }
+
+    /// Map macOS virtual `kVK_ANSI_*` keycode to ASCII scalar when a remote desktop host
+    /// (Chrome Remote Desktop / RustDesk / AnyDesk / VNC) injects a CGEvent without `unicodeString`.
+    private static func fallbackAsciiScalar(keyCode: UInt16, upper: Bool) -> UInt32 {
+        let lower: UInt32? = switch keyCode {
+        case 0x00: 97  // a
+        case 0x0B: 98  // b
+        case 0x08: 99  // c
+        case 0x02: 100 // d
+        case 0x0E: 101 // e
+        case 0x03: 102 // f
+        case 0x05: 103 // g
+        case 0x04: 104 // h
+        case 0x22: 105 // i
+        case 0x26: 106 // j
+        case 0x28: 107 // k
+        case 0x25: 108 // l
+        case 0x2E: 109 // m
+        case 0x2D: 110 // n
+        case 0x1F: 111 // o
+        case 0x23: 112 // p
+        case 0x0C: 113 // q
+        case 0x0F: 114 // r
+        case 0x01: 115 // s
+        case 0x11: 116 // t
+        case 0x20: 117 // u
+        case 0x09: 118 // v
+        case 0x0D: 119 // w
+        case 0x07: 120 // x
+        case 0x10: 121 // y
+        case 0x06: 122 // z
+        case 0x12: 49  // 1
+        case 0x13: 50  // 2
+        case 0x14: 51  // 3
+        case 0x15: 52  // 4
+        case 0x17: 53  // 5
+        case 0x16: 54  // 6
+        case 0x1A: 55  // 7
+        case 0x1C: 56  // 8
+        case 0x19: 57  // 9
+        case 0x1D: 48  // 0
+        case 0x21: 91  // [
+        case 0x1E: 93  // ]
+        default: nil
+        }
+        guard let ch = lower else { return 0 }
+        return (upper && ch >= 97 && ch <= 122) ? (ch - 32) : ch
     }
 
     private static let remoteMarkers: [String] = [
@@ -1112,7 +1166,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.16"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.17"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
