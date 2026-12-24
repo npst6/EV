@@ -173,3 +173,70 @@ fn backspace_after_double_space_does_not_recall_previous_word() {
     }
     assert_eq!(screen, "á f");
 }
+
+/// Gõ cả chuỗi phím như người dùng ('<' là Backspace) rồi trả về chữ trên màn hình.
+fn typed(keys: &str) -> String {
+    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let mut screen = String::new();
+    for (seq, ch) in (1u64..).zip(keys.chars()) {
+        let key = match ch {
+            ' ' => KeyCode::Space,
+            '<' => KeyCode::Backspace,
+            c => KeyCode::Char(c),
+        };
+        let ev = InputEvent {
+            epoch: EpochToken::new(1, seq),
+            timestamp_ms: seq * 150,
+            rtt_ms: 2,
+            scan_code: 0,
+            virtual_key: 0,
+            key,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        };
+        match eng.process_event(&focus, &ev) {
+            ImeAction::PassThrough if ch == '<' => {
+                screen.pop();
+            }
+            ImeAction::PassThrough => screen.push(ch),
+            ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                for _ in 0..backspaces {
+                    screen.pop();
+                }
+                screen.push_str(&text);
+            }
+            _ => {}
+        }
+    }
+    screen
+}
+
+#[test]
+fn open_uo_without_coda_is_not_horned_twice() {
+    assert_eq!(typed("thuowr "), "thuở ");
+    assert_eq!(typed("THUOWR "), "THUỞ ");
+    assert_eq!(typed("huow, "), "huơ, ");
+    // Có âm cuối thì vẫn là ươ.
+    assert_eq!(typed("thuowng "), "thương ");
+    assert_eq!(typed("dduowcj "), "được ");
+    assert_eq!(typed("nguowif "), "người ");
+}
+
+#[test]
+fn backspace_recalls_word_after_punctuation() {
+    assert_eq!(typed("chao,<s "), "cháo ");
+    assert_eq!(typed("chao.<f "), "chào ");
+}
+
+#[test]
+fn common_tech_tokens_are_restored() {
+    assert_eq!(typed("beep "), "beep ");
+    assert_eq!(typed("/usr/"), "/usr/");
+}

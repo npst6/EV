@@ -1050,7 +1050,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
         // resets the composing word cleanly and passes straight through.
-        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+        // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 || actualLen > 1 {
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
@@ -1386,8 +1387,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 flushChunk()
                 if let letDown = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: true),
                    let letUp = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: false) {
-                    letDown.flags = []
-                    letUp.flags = []
+                    // Shift+Return: trong khung chat, Return trần sẽ gửi đi tin nhắn đang soạn dở.
+                    letDown.flags = .maskShift
+                    letUp.flags = .maskShift
                     letDown.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                     letUp.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                     letDown.tapPostEvent(proxy)

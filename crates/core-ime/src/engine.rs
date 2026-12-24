@@ -490,7 +490,16 @@ impl VietImeEngine {
         }
 
         let prev = self.rendered.clone();
-        let recalled = if event.key == KeyCode::Space && final_text == prev {
+        // Không âm tiết Việt nào kết thúc bằng "ươ": `thuowr` là "thuở", không phải "thưở".
+        if final_text == prev {
+            final_text = unhorn_open_uo(final_text);
+        }
+        // Dấu câu cũng là ranh giới: xóa nó đi rồi vẫn bỏ dấu tiếp được cho từ vừa gõ.
+        let recallable = matches!(
+            event.key,
+            KeyCode::Space | KeyCode::Char(',' | '.' | ';' | '!' | '?')
+        );
+        let recalled = if recallable && final_text == prev {
             Some(WordSnapshot {
                 raw_ascii: self.raw_ascii.clone(),
                 rendered: self.rendered.clone(),
@@ -1242,4 +1251,19 @@ impl VietImeEngine {
             }
         }
     }
+}
+
+/// Đổi "ươ" đứng cuối từ thành "uơ" (giữ nguyên dấu thanh trên "ơ").
+fn unhorn_open_uo(word: String) -> String {
+    let mut chars: Vec<char> = word.chars().collect();
+    let len = chars.len();
+    if len < 2 || !"ơớờởỡợƠỚỜỞỠỢ".contains(chars[len - 1]) {
+        return word;
+    }
+    chars[len - 2] = match chars[len - 2] {
+        'ư' => 'u',
+        'Ư' => 'U',
+        _ => return word,
+    };
+    chars.into_iter().collect()
 }

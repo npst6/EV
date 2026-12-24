@@ -49,6 +49,8 @@ mod win32_impl {
         SYNTHETIC_TAG.load(Ordering::Relaxed)
     }
     const WH_KEYBOARD_LL: i32 = 13;
+    const VK_LWIN: i32 = 0x5B;
+    const VK_RWIN: i32 = 0x5C;
     const WH_MOUSE_LL: i32 = 14;
     const WM_KEYDOWN: usize = 0x0100;
     const WM_KEYUP: usize = 0x0101;
@@ -482,9 +484,8 @@ mod win32_impl {
         remote_hosts: Vec<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
-        last_vk: u32,
         last_key_time: u32,
-        key_down_streak: u8,
+        key_is_down: [bool; 256],
         pending_ctrl_shift: bool,
         per_app_enabled: BTreeMap<String, bool>,
     }
@@ -1483,30 +1484,26 @@ mod win32_impl {
         // intentionally do NOT re-press Shift synthetically (prevents stuck Shift if released).
         for ch in text.chars() {
             if ch == '\n' {
-                push_in(INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    u: INPUT_UNION {
-                        ki: KEYBDINPUT {
-                            w_vk: VK_RETURN,
-                            w_scan: 0,
-                            dw_flags: 0,
-                            time: 0,
-                            dw_extra_info: tag,
+                // Shift+Enter: trong khung chat, Enter trần sẽ gửi đi tin nhắn đang soạn dở.
+                for (vk, flags) in [
+                    (VK_SHIFT as u16, 0),
+                    (VK_RETURN, 0),
+                    (VK_RETURN, KEYEVENTF_KEYUP),
+                    (VK_SHIFT as u16, KEYEVENTF_KEYUP),
+                ] {
+                    push_in(INPUT {
+                        r#type: INPUT_KEYBOARD,
+                        u: INPUT_UNION {
+                            ki: KEYBDINPUT {
+                                w_vk: vk,
+                                w_scan: 0,
+                                dw_flags: flags,
+                                time: 0,
+                                dw_extra_info: tag,
+                            },
                         },
-                    },
-                });
-                push_in(INPUT {
-                    r#type: INPUT_KEYBOARD,
-                    u: INPUT_UNION {
-                        ki: KEYBDINPUT {
-                            w_vk: VK_RETURN,
-                            w_scan: 0,
-                            dw_flags: KEYEVENTF_KEYUP,
-                            time: 0,
-                            dw_extra_info: tag,
-                        },
-                    },
-                });
+                    });
+                }
                 continue;
             }
             let mut buf = [0u16; 2];
@@ -1595,7 +1592,7 @@ mod win32_impl {
                     HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
-                                st.key_down_streak = 0;
+                                st.key_is_down[kb.vk_code as usize] = false;
                                 if is_cs_up
                                     && st.pending_ctrl_shift
                                     && st.toggle_hotkey == ToggleHotkey::CtrlShift
@@ -1799,7 +1796,6 @@ mod win32_impl {
                         unsafe { GetWindowThreadProcessId(fg, &mut fg_pid) }
                     };
                     st.last_fg_hkl = unsafe { GetKeyboardLayout(fg_tid) };
-                    st.key_down_streak = 0;
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
                         let enabled = ev_runtime::vietnamese_for_app(
@@ -1919,17 +1915,12 @@ mod win32_impl {
                     })
                 };
 
-                // Held-key auto-repeat guard (games WASD / held Backspace):
-                // Only triggers on 3+ consecutive `WM_KEYDOWN`s of the same key without a `WM_KEYUP`
-                // (`streak >= 3`), so fast human double-taps (`aa`, `ee`, `oo`, `dd`) NEVER drop!
-                let dt_ms = kb.time.wrapping_sub(st.last_key_time);
-                if kb.vk_code != VK_PACKET && kb.vk_code == st.last_vk && dt_ms <= 90 {
-                    st.key_down_streak = st.key_down_streak.saturating_add(1);
-                } else if kb.vk_code != VK_PACKET {
-                    st.key_down_streak = 1;
-                }
-                let is_held_repeat = kb.vk_code != VK_PACKET && st.key_down_streak >= 3;
-                st.last_vk = kb.vk_code;
+                // Phím giữ lì = KEYDOWN mới khi chưa thấy KEYUP. Không đoán theo thời gian:
+                // Windows chờ tới ~1s mới lặp lần đầu, còn gõ đúp nhanh thì có KEYUP ở giữa.
+                let vk = kb.vk_code as usize;
+                let is_held_repeat = kb.vk_code != VK_PACKET
+                    && vk < 256
+                    && std::mem::replace(&mut st.key_is_down[vk], true);
                 st.last_key_time = kb.time;
                 if is_held_repeat {
                     st.session.reset_word();
@@ -1944,7 +1935,10 @@ mod win32_impl {
                         shift,
                         ctrl,
                         alt,
-                        meta: false,
+                        // Win+W, Win+E... là phím tắt hệ thống, không được biến thành chữ.
+                        meta: unsafe {
+                            GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0
+                        },
                     },
                     timestamp_ms: u64::from(kb.time),
                     rtt_ms: 2,
@@ -1987,7 +1981,14 @@ mod win32_impl {
                     WinDirective::SafeCommitUnicode { text, .. }
                     | WinDirective::TsfCommitComposition { text, .. } => {
                         match send_backspaces_and_unicode(fg, 0, &text, false) {
-                            Ok(()) => true,
+                            Ok(()) => {
+                                if kb.vk_code == u32::from(VK_RETURN)
+                                    || kb.vk_code == u32::from(VK_TAB)
+                                {
+                                    send_key_tap(kb.vk_code as u16);
+                                }
+                                true
+                            }
                             Err(sent) => {
                                 st.session.reset_word();
                                 ev_runtime::swallow_original_key(sent)
@@ -2277,7 +2278,6 @@ mod win32_impl {
                         if let Some(st) = guard.as_mut() {
                             st.session.reset_word();
                             st.pending_ctrl_shift = false;
-                            st.key_down_streak = 0;
                         }
                     }
                 });
@@ -2561,9 +2561,8 @@ mod win32_impl {
                     remote_hosts: loaded.remote_hosts,
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
-                    last_vk: 0,
                     last_key_time: 0,
-                    key_down_streak: 0,
+                    key_is_down: [false; 256],
                     pending_ctrl_shift: false,
                     per_app_enabled: BTreeMap::new(),
                 });

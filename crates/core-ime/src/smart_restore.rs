@@ -15,8 +15,8 @@ use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 /// Valid Vietnamese syllables (`lát`, `rét`, `sót`, `lít`, `hót`, `mót`, `cót`, `bét`, `tét`,
 /// `rút`, `trê`) ALWAYS take priority when typing Vietnamese (matching classic IME behavior).
 const EXACT_EN_PRIORITY: &[&str] = &[
-    "aws", "core", "css", "for", "git", "jsx", "jwt", "more", "port", "raw", "soon", "sort", "sql",
-    "ssh", "true", "tsx", "use", "user", "var",
+    "aws", "beep", "core", "css", "for", "git", "jsx", "jwt", "more", "port", "raw", "soon",
+    "sort", "sql", "ssh", "true", "tsx", "use", "user", "usr", "var",
 ];
 
 /// Invalid ASCII letters that never appear in standard Vietnamese syllables.
