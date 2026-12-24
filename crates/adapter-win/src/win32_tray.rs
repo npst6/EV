@@ -576,31 +576,31 @@ mod win32_impl {
     static PROMPTED_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_MSG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
-    static PROBED_TITLES: Mutex<std::collections::BTreeSet<String>> =
-        Mutex::new(std::collections::BTreeSet::new());
+    static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
 
-    /// Off-thread zero-false-positive Chrome/Edge Omnibox URL probe via Windows UIAutomation.
-    /// Runs AT MOST ONCE per unseen browser tab title (0us on the keyboard hook!). When the active
-    /// tab URL is genuinely `remotedesktop.google.com` / noVNC / Parsec / Kasm, saves the host
-    /// title into `remoteHosts` and triggers `IDM_RELOAD` so BOTH Windows (V) and macOS (V) can
-    /// stay on Vietnamese simultaneously with zero conflict — even if the tab was already open!
-    fn probe_browser_url_async(fg_hwnd: usize, tab_title: String) {
+    /// Off-thread zero-false-positive Chrome/Edge Omnibox + Document URL probe via Windows
+    /// UIAutomation (`UIAutomationClient` + `UIAutomationTypes` — BOTH required on PS 5.1!).
+    /// Checks BOTH `ControlType.Edit` (address bar) AND `ControlType.Document` (works even in
+    /// Fullscreen and Chrome App/PWA mode where there is no address bar!).
+    fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
         let host = host_from_browser_title(&tab_title);
         if host.chars().count() < 2 || ev_runtime::is_generic_browser_title(&host) {
             return;
         }
+        // Re-probe at most once every 10s per negative title (so a page still loading is retried).
         let should_probe = PROBED_TITLES
             .lock()
-            .map(|mut set| {
-                if set.contains(&host) {
-                    false
-                } else {
-                    if set.len() >= 64 {
-                        set.clear();
+            .map(|mut map| {
+                if let Some(&prev) = map.get(&host) {
+                    if now_ms.wrapping_sub(prev) < 10_000 {
+                        return false;
                     }
-                    set.insert(host.clone());
-                    true
                 }
+                if map.len() >= 64 {
+                    map.clear();
+                }
+                map.insert(host.clone(), now_ms);
+                true
             })
             .unwrap_or(false);
         if !should_probe {
@@ -612,13 +612,16 @@ mod win32_impl {
                 let ps = format!(
                     "$ErrorActionPreference='SilentlyContinue';\
                     Add-Type -AssemblyName UIAutomationClient;\
+                    Add-Type -AssemblyName UIAutomationTypes;\
                     $el=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new({fg_hwnd}));\
                     if($el){{\
-                      $c=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
-                      $edits=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$c);\
-                      foreach($e in $edits){{\
+                      $cEdit=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
+                      $cDoc=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Document);\
+                      $cond=New-Object System.Windows.Automation.OrCondition($cEdit,$cDoc);\
+                      $nodes=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cond);\
+                      foreach($n in $nodes){{\
                         $p=$null;\
-                        if($e.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
+                        if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
                           $u=[string]$p.Current.Value;\
                           if($u -match 'remotedesktop\\.google|novnc|guacamole|parsec|kasm|meshcentral'){{ Write-Output 'REMOTE_URL_HIT'; break }}\
                         }}\
@@ -1819,7 +1822,7 @@ mod win32_impl {
                                 || title_matches_remote_host(trimmed_title, &st.remote_hosts)
                                 || title_matches_remote_host(trimmed_title, &st.auto_remote_hosts));
                         if st.last_fg_is_browser && !is_remote_tab && !trimmed_title.is_empty() {
-                            probe_browser_url_async(fg as usize, trimmed_title.to_owned());
+                            probe_browser_url_async(fg as usize, trimmed_title.to_owned(), kb.time);
                         }
                         if st.last_fg_is_browser && !trimmed_title.is_empty() {
                             st.last_browser_title = trimmed_title.to_owned();
@@ -1853,6 +1856,12 @@ mod win32_impl {
                     )
                 });
                 if !st.vietnamese_enabled || st.last_fg_bypassed {
+                    return false;
+                }
+                if st.last_fg_remote
+                    && st.current_cfg.remote_policy
+                        == ime_protocol::RemoteCommitPolicy::PassThroughToRemote
+                {
                     return false;
                 }
 

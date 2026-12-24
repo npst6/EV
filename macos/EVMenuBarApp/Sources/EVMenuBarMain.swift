@@ -205,7 +205,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         }
 
         EVL10n.applyAppearance(config.appearanceMode)
-        knownRemoteTitles = Set(config.knownRemoteHosts)
+        knownRemoteTitles = Set(config.knownRemoteHosts.map { Self.stripBrowserSuffix($0) })
         refreshMacInputSourceState()
         DistributedNotificationCenter.default().addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -549,6 +549,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             // Fast path (<0.2ms): when clicking inside a browser (e.g. switching between Gmail and a known
             // Chrome Remote Desktop tab like `B660M`), immediately sync `isRemoteBrowserCached` before async scan.
             if self.isBrowserCached {
+                // Clear any stale negative AX BFS cache on mouse click (e.g. page finished loading).
+                self.remoteCheckQueue.async { [weak self] in
+                    guard let self = self else { return }
+                    if !self.lastAxBfsResult {
+                        self.lastAxBfsKey = ""
+                    }
+                }
                 if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
                     let (fastHit, fastTitle) = self.quickCheckBrowserTitle(pid: pid)
                     if fastHit {

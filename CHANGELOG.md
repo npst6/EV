@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.22](https://github.com/npst6/VnKey/releases/tag/v1.0.22) — 2026-12-24
+
+- fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
+
 ## [v1.0.21](https://github.com/npst6/VnKey/releases/tag/v1.0.21) — 2026-12-24
 
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
@@ -94,10 +98,6 @@
 - Bỏ thuật ngữ UIPI trên giao diện Windows, giữ nút bật tự khởi động quyền Admin gọn dễ hiểu (`e11a2d4`)
 - Thiết kế lại toàn bộ UI Cài đặt Windows bằng WPF đồng bộ 1:1 với macOS (v1.0.2) (`871c668`)
 - docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`01b398a`)
-
-## [v1.0.2](https://github.com/npst6/VnKey/releases/tag/v1.0.2) — 2026-12-24
-
-- Thiết kế lại toàn bộ UI Cài đặt Windows bằng WPF đồng bộ 1:1 với macOS (v1.0.2) (`cbd7dc4`)
 - Thêm thẻ xác minh Google Search Console cho VnKey (`844afbb`)
 - Tối ưu SEO Google (FAQPage JSON-LD, hreflang) và tự động gửi IndexNow khi deploy (`e4e8dcc`)
 - Sửa triệt để lỗi gõ tiếng Việt 2 chiều qua điều khiển từ xa (v1.0.1) (`da31990`)
@@ -106,6 +106,3 @@
 - Gom lõi đa nền tảng ev-runtime và xử lý toàn bộ nhược điểm v0.9.23 (`85d0689`)
 - Thêm tùy chọn gõ trực tiếp vào máy từ xa (macOS, Windows, Linux) ở v0.9.22 (`6f15210`)
 - Sửa lỗi biên dịch Windows v0.9.21 và tối ưu gõ tiếng Việt qua điều khiển từ xa đa nền tảng (`e793f69`)
-- Phát hành EV v0.9.20: giải mã VK_PACKET (0xE7) & fallback ANSI trên Windows để gõ tiếng Việt 100% trên máy Windows bị điều khiển từ xa (`2f26e65`)
-- Phát hành EV v0.9.19: sửa toàn bộ lỗi bảng Cài đặt Windows (-STA/Hidden, mở lại icon bật Cài đặt, tìm đúng Program Files, lưu JSON sạch, update ngầm) (`61401fa`)
-- Phát hành EV v0.9.18: thêm icon khay hệ thống V đỏ / E xanh trên Windows và ghi nhớ tab Remote Desktop chống xung đột Win->Mac (`029e4aa`)
