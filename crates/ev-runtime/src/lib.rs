@@ -279,6 +279,18 @@ pub fn vietnamese_for_app(remembered: Option<bool>) -> bool {
     remembered.unwrap_or(true)
 }
 
+/// Chưa chèn được sự kiện nào (cửa sổ khác giành focus, UIPI) thì không nuốt phím thật.
+pub fn swallow_original_key(events_sent: u32) -> bool {
+    events_sent > 0
+}
+
+/// Windows lặng lẽ gỡ hook xử lý quá lâu: hệ thống vẫn nhận thao tác mà hook không còn được gọi.
+/// So theo hiệu quay vòng vì tick 32-bit tràn sau 49 ngày.
+pub fn hook_looks_dead(last_input_tick: u32, last_hook_tick: u32) -> bool {
+    let behind = last_input_tick.wrapping_sub(last_hook_tick);
+    behind > 2_000 && behind < u32::MAX / 2
+}
+
 pub fn load_config_with_backup(config_path: &Path) -> EvRuntimeConfig {
     let mut candidates = vec![config_path.to_path_buf()];
     let mut bak = config_path.as_os_str().to_os_string();
@@ -1045,6 +1057,23 @@ mod tests {
         assert!(vietnamese_for_app(None));
         assert!(!vietnamese_for_app(Some(false)));
         assert!(vietnamese_for_app(Some(true)));
+    }
+
+    #[test]
+    fn key_survives_when_nothing_was_injected() {
+        // Gửi chữ thất bại hoàn toàn thì phím thật phải đi tiếp, gửi dở thì vẫn nuốt để khỏi đúp.
+        assert!(!swallow_original_key(0));
+        assert!(swallow_original_key(3));
+    }
+
+    #[test]
+    fn hook_is_dead_only_when_input_outruns_it() {
+        assert!(hook_looks_dead(10_000, 1_000));
+        assert!(!hook_looks_dead(10_000, 9_500));
+        assert!(!hook_looks_dead(1_000, 10_000));
+        // Bộ đếm tick quay vòng sau 49 ngày.
+        assert!(hook_looks_dead(5_000, u32::MAX - 100));
+        assert!(!hook_looks_dead(100, u32::MAX - 100));
     }
 
     #[test]

@@ -48,3 +48,19 @@
 3. **[Linux Wayland & fcitx5]** Bổ sung bridge `fcitx5` dùng chung `ev-ime-daemon` và tối ưu probe cửa sổ X11 bằng thư viện nhẹ thay vì fork `xprop`.
 4. **[Đa kiến trúc ARM64]** Thêm target phát hành `aarch64-pc-windows-msvc` (Surface Snapdragon X) và `aarch64-unknown-linux-gnu` (Raspberry Pi / Linux ARM).
 5. **[Mobile Hoàn chỉnh]** Dựng bộ build CI xuất `.apk` (Android với tầng số/ký tự đặc biệt) và `.ipa` (iOS Keyboard Extension).
+
+## Học từ các bộ gõ tương tự (khảo sát 25/12/2026)
+
+Chỉ học ý tưởng, không chép mã (khác giấy phép). Mỗi mục chỉ đánh dấu xong khi có ca kiểm hoặc đã thử trên máy thật.
+
+| Việc | Trạng thái | Cách đo / còn vướng |
+|---|---|---|
+| Cài lại bộ bắt phím khi Windows lặng lẽ gỡ | Đã viết, có ca kiểm phần quyết định | Chưa thử trên Windows thật |
+| Không mất phím khi chèn chữ thất bại | Đã viết, có ca kiểm phần quyết định | Chưa thử trên Windows thật |
+| Loại trừ app, khôi phục từ tiếng Anh, gõ tắt | Đã có | |
+| Không mất chữ trong cửa sổ dòng lệnh, công cụ AI | Chưa làm | Cần tái hiện trên máy thật trước khi sửa |
+| Không xóa nhầm ở thanh địa chỉ, bảng tính | Chưa kiểm | Cần ca gõ tự động trên app thật, đo số ký tự sai / 1.000 từ |
+| Gõ không gạch chân + ổn định trên Wayland | Chưa kiểm | Cần máy Linux |
+| Ký số, công chứng bản cài | Chưa làm | Cần tài khoản nhà phát triển trả phí của chủ dự án |
+| Tự cập nhật: hỏi trước khi cài, kiểm chữ ký | Chờ chủ dự án quyết | Đổi hành vi mặc định (đang cập nhật im lặng) |
+| Bản điện thoại | Chưa kiểm chứng | Ưu tiên sau khi máy tính ổn định |

@@ -375,6 +375,23 @@ mod win32_impl {
             lpdw_result: *mut usize,
         ) -> isize;
         fn GetForegroundWindow() -> *mut c_void;
+        fn GetLastInputInfo(plii: *mut LASTINPUTINFO) -> i32;
+        fn SetTimer(
+            h_wnd: *mut c_void,
+            id_event: usize,
+            elapse_ms: u32,
+            timer_fn: unsafe extern "system" fn(*mut c_void, u32, usize, u32),
+        ) -> usize;
+        fn SetWinEventHook(
+            event_min: u32,
+            event_max: u32,
+            hmod: *mut c_void,
+            callback: unsafe extern "system" fn(*mut c_void, u32, *mut c_void, i32, i32, u32, u32),
+            id_process: u32,
+            id_thread: u32,
+            flags: u32,
+        ) -> *mut c_void;
+        fn UnhookWinEvent(hook: *mut c_void) -> i32;
         fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
         fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
         fn GetCursorPos(lp_point: *mut POINT) -> i32;
@@ -432,6 +449,17 @@ mod win32_impl {
             lp_directory: *const u16,
             n_show_cmd: i32,
         ) -> isize;
+    }
+
+    #[repr(C)]
+    struct LASTINPUTINFO {
+        cb_size: u32,
+        dw_time: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount() -> u32;
     }
 
     struct HostState {
@@ -1346,7 +1374,7 @@ mod win32_impl {
         backspaces: usize,
         text: &str,
         fix_browser_autocomplete: bool,
-    ) -> bool {
+    ) -> Result<(), u32> {
         let tag = synthetic_tag();
         // Release whichever physical Shift key (Left/Right) is held around synthetic Backspaces
         // so uppercase typing (`Tiếng`, `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` AND never
@@ -1540,19 +1568,20 @@ mod win32_impl {
             // Cross-window focus guard: if foreground HWND changed before `SendInput`,
             // abort immediately so we NEVER delete characters in the newly focused window.
             if !expected_fg.is_null() && unsafe { GetForegroundWindow() } != expected_fg {
-                return false;
+                return Err(0);
             }
             let Ok(expected) = u32::try_from(slice.len()) else {
-                return false;
+                return Err(0);
             };
             // SAFETY: `slice` is a valid contiguous slice of `INPUT` structs.
             let sent = unsafe { SendInput(expected, slice.as_ptr(), size_of::<INPUT>() as i32) };
-            return sent == expected;
+            return if sent == expected { Ok(()) } else { Err(sent) };
         }
-        true
+        Ok(())
     }
 
     unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: isize) -> isize {
+        hook_heartbeat();
         if code < 0 || l_param == 0 {
             return CallNextHookEx(ptr::null_mut(), code, w_param, l_param);
         }
@@ -1938,23 +1967,32 @@ mod win32_impl {
                             && st.last_fg_is_browser
                             && !st.last_fg_remote
                             && backspaces > 0;
-                        if !send_backspaces_and_unicode(fg, backspaces, &text, fix_ac) {
-                            // UIPI, focus switch, or partial send blocked injection -> reset engine
-                            // buffer cleanly so subsequent keystrokes never emit destructive backspaces.
-                            st.session.reset_word();
+                        match send_backspaces_and_unicode(fg, backspaces, &text, fix_ac) {
+                            Ok(()) => {
+                                // Enter / Tab không nằm trong chữ chèn lại: gửi lại sau chữ.
+                                if kb.vk_code == u32::from(VK_RETURN)
+                                    || kb.vk_code == u32::from(VK_TAB)
+                                {
+                                    send_key_tap(kb.vk_code as u16);
+                                }
+                                true
+                            }
+                            // Focus đổi / UIPI: bỏ bộ đệm; chưa chèn gì thì để phím thật đi tiếp.
+                            Err(sent) => {
+                                st.session.reset_word();
+                                ev_runtime::swallow_original_key(sent)
+                            }
                         }
-                        // Enter / Tab không nằm trong chữ chèn lại: gửi lại sau chữ, nếu không sẽ mất phím.
-                        if kb.vk_code == u32::from(VK_RETURN) || kb.vk_code == u32::from(VK_TAB) {
-                            send_key_tap(kb.vk_code as u16);
-                        }
-                        true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
                     | WinDirective::TsfCommitComposition { text, .. } => {
-                        if !send_backspaces_and_unicode(fg, 0, &text, false) {
-                            st.session.reset_word();
+                        match send_backspaces_and_unicode(fg, 0, &text, false) {
+                            Ok(()) => true,
+                            Err(sent) => {
+                                st.session.reset_word();
+                                ev_runtime::swallow_original_key(sent)
+                            }
                         }
-                        true
                     }
                 }
             })
@@ -1979,7 +2017,90 @@ mod win32_impl {
         }
     }
 
+    static KB_HOOK: AtomicUsize = AtomicUsize::new(0);
+    static MOUSE_HOOK: AtomicUsize = AtomicUsize::new(0);
+    static LAST_HOOK_TICK: AtomicU32 = AtomicU32::new(0);
+
+    fn hook_heartbeat() {
+        // SAFETY: GetTickCount không nhận tham số.
+        LAST_HOOK_TICK.store(unsafe { GetTickCount() }, Ordering::Relaxed);
+    }
+
+    /// Gỡ (nếu có) rồi cài lại hai hook; phải chạy trên luồng bơm thông điệp.
+    fn install_hooks() {
+        let pairs: [(
+            &AtomicUsize,
+            i32,
+            unsafe extern "system" fn(i32, usize, isize) -> isize,
+        ); 2] = [
+            (&KB_HOOK, WH_KEYBOARD_LL, ll_keyboard_proc),
+            (&MOUSE_HOOK, WH_MOUSE_LL, ll_mouse_proc),
+        ];
+        for (slot, id, callback) in pairs {
+            // SAFETY: handle trong slot do chính hàm này tạo; callback sống suốt chương trình.
+            unsafe {
+                let old = slot.swap(0, Ordering::Relaxed);
+                if old != 0 {
+                    let _ = UnhookWindowsHookEx(old as *mut c_void);
+                }
+                let new = SetWindowsHookExW(id, callback, ptr::null_mut(), 0);
+                slot.store(new as usize, Ordering::Relaxed);
+            }
+        }
+        hook_heartbeat();
+    }
+
+    unsafe extern "system" fn hook_watchdog(_: *mut c_void, _: u32, _: usize, _: u32) {
+        let mut info = LASTINPUTINFO {
+            cb_size: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dw_time: 0,
+        };
+        // SAFETY: info là con trỏ ra hợp lệ, cb_size đúng kích thước.
+        if unsafe { GetLastInputInfo(&mut info) } != 0
+            && ev_runtime::hook_looks_dead(info.dw_time, LAST_HOOK_TICK.load(Ordering::Relaxed))
+        {
+            let _ = catch_unwind(AssertUnwindSafe(install_hooks));
+        }
+    }
+
+    /// Đổi cửa sổ (kể cả bằng chuột) thì nạp trạng thái của app đó, để bật/tắt từ khay ghi đúng app.
+    unsafe extern "system" fn on_foreground_changed(
+        _: *mut c_void,
+        _: u32,
+        hwnd: *mut c_void,
+        _: i32,
+        _: i32,
+        _: u32,
+        _: u32,
+    ) {
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            // Thanh tác vụ / vùng khay không phải app người dùng đang gõ.
+            let class = foreground_class_name(hwnd);
+            if matches!(
+                class.as_str(),
+                "Shell_TrayWnd"
+                    | "Shell_SecondaryTrayWnd"
+                    | "NotifyIconOverflowWindow"
+                    | "TopLevelWindowForOverflowXamlIsland"
+            ) {
+                return;
+            }
+            HOST.with(|cell| {
+                if let Ok(mut guard) = cell.try_borrow_mut() {
+                    if let Some(st) = guard.as_mut() {
+                        let before = st.vietnamese_enabled;
+                        adopt_foreground_app(st);
+                        if st.vietnamese_enabled != before {
+                            update_tray_tip(st);
+                        }
+                    }
+                }
+            });
+        }));
+    }
+
     unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
+        hook_heartbeat();
         if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 HOST.with(|cell| {
@@ -2451,8 +2572,10 @@ mod win32_impl {
             TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
             spawn_update_checker();
 
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, ll_keyboard_proc, ptr::null_mut(), 0);
-            let mouse_hook = SetWindowsHookExW(WH_MOUSE_LL, ll_mouse_proc, ptr::null_mut(), 0);
+            install_hooks();
+            SetTimer(ptr::null_mut(), 0, 3_000, hook_watchdog);
+            // EVENT_SYSTEM_FOREGROUND = 3; cờ 2 = bỏ qua cửa sổ của chính mình.
+            let fg_hook = SetWinEventHook(3, 3, ptr::null_mut(), on_foreground_changed, 0, 0, 2);
 
             let mut msg = MSG {
                 hwnd: ptr::null_mut(),
@@ -2472,11 +2595,14 @@ mod win32_impl {
                 let _ = DispatchMessageW(&msg);
             }
 
-            if !hook.is_null() {
-                let _ = UnhookWindowsHookEx(hook);
+            for slot in [&KB_HOOK, &MOUSE_HOOK] {
+                let hook = slot.swap(0, Ordering::Relaxed);
+                if hook != 0 {
+                    let _ = UnhookWindowsHookEx(hook as *mut c_void);
+                }
             }
-            if !mouse_hook.is_null() {
-                let _ = UnhookWindowsHookEx(mouse_hook);
+            if !fg_hook.is_null() {
+                let _ = UnhookWinEvent(fg_hook);
             }
             let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
             if !raw_v.is_null() {
