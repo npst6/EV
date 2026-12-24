@@ -18,6 +18,7 @@ private struct EVMenuConfig: Codable {
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
     var remotePasteStyle: UInt8 = 0 // 0=Ctrl+V (Windows), 1=Ctrl+Shift+V (Linux/Terminal), 2=Cmd+V (macOS)
     var remoteModeByHost: [String: UInt8] = [:]
+    var knownRemoteHosts: [String] = []
     var autoUpdate: Bool = true
     var toggleHotkey: String = "opt+z"
     var uiLanguage: String = "auto" // "auto" | "vi" | "en"
@@ -28,7 +29,7 @@ private struct EVMenuConfig: Codable {
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
-        case badgeStyle, remoteMode, remotePasteStyle, remoteModeByHost, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
+        case badgeStyle, remoteMode, remotePasteStyle, remoteModeByHost, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
 
@@ -46,6 +47,7 @@ private struct EVMenuConfig: Codable {
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
         remotePasteStyle = try c.decodeIfPresent(UInt8.self, forKey: .remotePasteStyle) ?? 0
         remoteModeByHost = try c.decodeIfPresent([String: UInt8].self, forKey: .remoteModeByHost) ?? [:]
+        knownRemoteHosts = try c.decodeIfPresent([String].self, forKey: .knownRemoteHosts) ?? []
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
         uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
@@ -114,6 +116,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var activeBundleId: String = ""
     private let launchTime = Date()
     private var isRemoteBrowserCached: Bool = false
+    private var isNativeRemoteCached: Bool = false
     private var isBrowserCached: Bool = false
     private var isBypassAppCached: Bool = false
     private var isLowPowerCached: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -168,6 +171,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         EVL10n.applyAppearance(config.appearanceMode)
+        knownRemoteTitles = Set(config.knownRemoteHosts)
         setupStatusBar()
         if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
             setLaunchAtLogin(true)
@@ -376,6 +380,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let switchedApp = (bundleId != activeBundleId)
         activeBundleId = bundleId
         isBrowserCached = isBrowserBundle(bundleId)
+        isNativeRemoteCached = isNativeRemoteBundle(bundleId)
         isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
         pendingCtrlShiftToggle = false
         if switchedApp, !bundleId.isEmpty, let remembered = config.appInputStates[bundleId] {
@@ -681,9 +686,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self?.refreshRemoteBrowserAsync()
             }
         }
-        // Auto-detect browser-based Remote Desktop tabs (cached — zero IPC in CGEventTap!)
+        // Auto-yield on any Remote Desktop app (RustDesk/AnyDesk/RDP/VNC) or Remote browser tab (Chrome Remote Desktop)
+        // so local EV and remote Vietnamese IME NEVER fight each other (0us overhead).
         let curRemoteMode = effectiveRemoteMode()
-        if curRemoteMode == 0 && isRemoteBrowserCached {
+        if curRemoteMode == 0 && (isRemoteBrowserCached || isNativeRemoteCached) {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -776,10 +782,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         guard !trimmed.isEmpty, trimmed.count <= 80 else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            if self.knownRemoteTitles.count >= 64 {
-                self.knownRemoteTitles.removeAll()
+            if !self.knownRemoteTitles.contains(trimmed) {
+                if self.knownRemoteTitles.count >= 32 {
+                    self.knownRemoteTitles.removeAll()
+                }
+                self.knownRemoteTitles.insert(trimmed)
+                self.config.knownRemoteHosts = Array(self.knownRemoteTitles).sorted()
+                self.config.save()
             }
-            self.knownRemoteTitles.insert(trimmed)
         }
     }
 
