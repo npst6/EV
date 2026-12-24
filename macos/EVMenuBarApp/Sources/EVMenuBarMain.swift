@@ -1192,7 +1192,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.4"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.5"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
@@ -1428,13 +1428,15 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let url = launchAgentURL
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
+            let legacyUrl = url.deletingLastPathComponent().appendingPathComponent("io.github.npst6.EV.plist")
+            try? fm.removeItem(at: legacyUrl)
             if !enabled {
                 try? fm.removeItem(at: url)
             } else {
                 let dir = url.deletingLastPathComponent()
                 try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
                 let plist: [String: Any] = [
-                    "Label": "io.github.npst6.EV",
+                    "Label": "io.github.npst6.VnKey",
                     "ProgramArguments": ["/Applications/VnKey.app/Contents/MacOS/VnKey"],
                     "RunAtLoad": true,
                     "KeepAlive": false,

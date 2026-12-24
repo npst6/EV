@@ -15,6 +15,8 @@ using System;
 using System.Runtime.InteropServices;
 public static class VnKeyDpi {
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string lpClassName, string lpWindowName);
+    [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }
 "@ -ErrorAction SilentlyContinue
     [void][VnKeyDpi]::SetProcessDpiAwarenessContext([IntPtr](-4))
@@ -338,6 +340,89 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
             </Setter>
         </Style>
 
+        <!-- Modern Dark/Light ComboBox matching macOS NSPopUpButton -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="$cText"/>
+            <Setter Property="Background" Value="$cCard"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6" Margin="2,1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="$cAccent"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ComboBox">
+            <Setter Property="Foreground" Value="$cText"/>
+            <Setter Property="Background" Value="$cPillBg"/>
+            <Setter Property="BorderBrush" Value="$cBorder"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton"
+                                          Focusable="False"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Bd" Background="$cPillBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="8" Padding="10,0,8,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="1" Text="▾" Foreground="$cSub" FontSize="11" VerticalAlignment="Center" Margin="6,0,0,0"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="$cCardHover"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="10,0,26,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left"/>
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Slide">
+                                <Border Background="$cCard" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="10" Margin="0,4,0,0" Padding="2" MinWidth="{TemplateBinding ActualWidth}">
+                                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel IsItemsHost="True"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="InputBox" TargetType="TextBox">
             <Setter Property="Background" Value="$cInputBg"/>
             <Setter Property="Foreground" Value="$cText"/>
@@ -561,7 +646,7 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.4 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.5 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
@@ -777,7 +862,14 @@ $btnSave.Add_Click({
     if (Test-Path $cfgPath) { Copy-Item -Path $cfgPath -Destination $bakPath -Force -ErrorAction SilentlyContinue }
     $jsonOut = $cfg | ConvertTo-Json -Depth 4
     [System.IO.File]::WriteAllText($cfgPath, $jsonOut, [System.Text.UTF8Encoding]::new($false))
-    $lblStatus.Text = T "✓ Đã lưu & áp dụng ngay." "✓ Saved & applied."
+    # Instant hot-reload into live VnKey.exe tray process (WM_COMMAND = 0x0111, IDM_RELOAD = 1008)
+    try {
+        $trayHwnd = [VnKeyDpi]::FindWindowW("EVTrayWindowClass", $null)
+        if ($trayHwnd -ne [IntPtr]::Zero) {
+            [void][VnKeyDpi]::PostMessageW($trayHwnd, 0x0111, [IntPtr]1008, [IntPtr]::Zero)
+        }
+    } catch {}
+    $lblStatus.Text = T "✓ Đã lưu & áp dụng tức thì." "✓ Saved & applied instantly."
 })
 
 [void]$win.ShowDialog()
