@@ -338,6 +338,40 @@ mod win32_impl {
         bypass_apps: Vec<String>,
     }
 
+    fn parse_json_quoted_string(chars: &[char], mut idx: usize) -> Option<(String, usize)> {
+        while idx < chars.len() && chars[idx].is_whitespace() {
+            idx += 1;
+        }
+        if idx >= chars.len() || chars[idx] != '"' {
+            return None;
+        }
+        idx += 1;
+        let mut out = String::new();
+        while idx < chars.len() {
+            let ch = chars[idx];
+            idx += 1;
+            if ch == '"' {
+                return Some((out, idx));
+            }
+            if ch == '\\' && idx < chars.len() {
+                let esc = chars[idx];
+                idx += 1;
+                match esc {
+                    '"' => out.push('"'),
+                    '\\' => out.push('\\'),
+                    '/' => out.push('/'),
+                    'n' => out.push('\n'),
+                    'r' => out.push('\r'),
+                    't' => out.push('\t'),
+                    other => out.push(other),
+                }
+            } else {
+                out.push(ch);
+            }
+        }
+        None
+    }
+
     fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
         let needle = format!("\"{key}\"");
         let Some((_, after)) = src.split_once(&needle) else {
@@ -346,14 +380,23 @@ mod win32_impl {
         let Some((_, rest)) = after.split_once('[') else {
             return Vec::new();
         };
-        let Some((inside, _)) = rest.split_once(']') else {
-            return Vec::new();
-        };
+        let chars: Vec<char> = rest.chars().collect();
+        let mut idx = 0;
         let mut out = Vec::new();
-        for part in inside.split(',') {
-            let t = part.trim().trim_matches('"').trim();
-            if !t.is_empty() {
-                out.push(t.to_owned());
+        while idx < chars.len() {
+            while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
+                idx += 1;
+            }
+            if idx >= chars.len() || chars[idx] == ']' {
+                break;
+            }
+            if let Some((s, next_idx)) = parse_json_quoted_string(&chars, idx) {
+                if !s.is_empty() {
+                    out.push(s);
+                }
+                idx = next_idx;
+            } else {
+                break;
             }
         }
         out
@@ -367,23 +410,50 @@ mod win32_impl {
         let Some((_, rest)) = after.split_once('{') else {
             return BTreeMap::new();
         };
-        let Some((inside, _)) = rest.split_once('}') else {
-            return BTreeMap::new();
-        };
+        let chars: Vec<char> = rest.chars().collect();
+        let mut idx = 0;
         let mut map = BTreeMap::new();
-        for entry in inside.split(',') {
-            if let Some((k, v)) = entry.split_once(':') {
-                let kt = k.trim().trim_matches('"').trim();
-                let vt = v.trim().trim_matches('"').trim();
-                if !kt.is_empty() && !vt.is_empty() {
-                    map.insert(kt.to_owned(), vt.to_owned());
-                }
+        while idx < chars.len() {
+            while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
+                idx += 1;
+            }
+            if idx >= chars.len() || chars[idx] == '}' {
+                break;
+            }
+            let Some((k, next_idx)) = parse_json_quoted_string(&chars, idx) else {
+                break;
+            };
+            idx = next_idx;
+            while idx < chars.len() && chars[idx].is_whitespace() {
+                idx += 1;
+            }
+            if idx >= chars.len() || chars[idx] != ':' {
+                break;
+            }
+            idx += 1;
+            let Some((v, next_idx)) = parse_json_quoted_string(&chars, idx) else {
+                break;
+            };
+            idx = next_idx;
+            if !k.is_empty() && !v.is_empty() {
+                map.insert(k, v);
             }
         }
         map
     }
 
-    /// Zero-dependency loader for `%APPDATA%\EV\config.json` (with `config.json.bak` recovery).
+    fn read_non_empty_config(dir: &std::path::Path) -> Option<String> {
+        for name in ["config.json", "config.json.bak"] {
+            if let Ok(raw) = std::fs::read_to_string(dir.join(name)) {
+                if !raw.trim().is_empty() {
+                    return Some(raw);
+                }
+            }
+        }
+        None
+    }
+
+    /// Zero-dependency loader for `%APPDATA%\EV\config.json` (with 0-byte `config.json.bak` recovery).
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
         let mut enabled = true;
@@ -391,9 +461,7 @@ mod win32_impl {
         let mut bypass_apps = Vec::new();
         if let Ok(appdata) = std::env::var("APPDATA") {
             let dir = std::path::PathBuf::from(appdata).join("EV");
-            let raw = std::fs::read_to_string(dir.join("config.json"))
-                .or_else(|_| std::fs::read_to_string(dir.join("config.json.bak")));
-            if let Ok(raw) = raw {
+            if let Some(raw) = read_non_empty_config(&dir) {
                 if let Some(m) = parse_json_int(&raw, "method") {
                     cfg.method = match m {
                         1 => InputMethod::Vni,
@@ -668,8 +736,10 @@ mod win32_impl {
                 return true;
             }
 
-            // Global hotkey: Alt + Z toggles Vietnamese <-> English and remembers per-app state
-            if alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z {
+            // Global hotkey: Alt + Z or Ctrl + Shift + Z toggles Vietnamese <-> English and remembers per-app state
+            let toggle_hit = (alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z)
+                || (ctrl && shift && !alt && kb.vk_code as u16 == VK_Z);
+            if toggle_hit {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {

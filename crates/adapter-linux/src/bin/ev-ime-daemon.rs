@@ -48,6 +48,40 @@ struct LoadedLinuxConfig {
     bypass_apps: Vec<String>,
 }
 
+fn parse_json_quoted_string(chars: &[char], mut idx: usize) -> Option<(String, usize)> {
+    while idx < chars.len() && chars[idx].is_whitespace() {
+        idx += 1;
+    }
+    if idx >= chars.len() || chars[idx] != '"' {
+        return None;
+    }
+    idx += 1;
+    let mut out = String::new();
+    while idx < chars.len() {
+        let ch = chars[idx];
+        idx += 1;
+        if ch == '"' {
+            return Some((out, idx));
+        }
+        if ch == '\\' && idx < chars.len() {
+            let esc = chars[idx];
+            idx += 1;
+            match esc {
+                '"' => out.push('"'),
+                '\\' => out.push('\\'),
+                '/' => out.push('/'),
+                'n' => out.push('\n'),
+                'r' => out.push('\r'),
+                't' => out.push('\t'),
+                other => out.push(other),
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    None
+}
+
 fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
     let needle = format!("\"{key}\"");
     let Some((_, after)) = src.split_once(&needle) else {
@@ -56,15 +90,26 @@ fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
     let Some((_, rest)) = after.split_once('[') else {
         return Vec::new();
     };
-    let Some((inside, _)) = rest.split_once(']') else {
-        return Vec::new();
-    };
-    inside
-        .split(',')
-        .map(|p| p.trim().trim_matches('"').trim())
-        .filter(|s| !s.is_empty())
-        .map(ToOwned::to_owned)
-        .collect()
+    let chars: Vec<char> = rest.chars().collect();
+    let mut idx = 0;
+    let mut out = Vec::new();
+    while idx < chars.len() {
+        while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
+            idx += 1;
+        }
+        if idx >= chars.len() || chars[idx] == ']' {
+            break;
+        }
+        if let Some((s, next_idx)) = parse_json_quoted_string(&chars, idx) {
+            if !s.is_empty() {
+                out.push(s);
+            }
+            idx = next_idx;
+        } else {
+            break;
+        }
+    }
+    out
 }
 
 fn parse_json_string_map(src: &str, key: &str) -> BTreeMap<String, String> {
@@ -75,23 +120,50 @@ fn parse_json_string_map(src: &str, key: &str) -> BTreeMap<String, String> {
     let Some((_, rest)) = after.split_once('{') else {
         return BTreeMap::new();
     };
-    let Some((inside, _)) = rest.split_once('}') else {
-        return BTreeMap::new();
-    };
+    let chars: Vec<char> = rest.chars().collect();
+    let mut idx = 0;
     let mut map = BTreeMap::new();
-    for entry in inside.split(',') {
-        if let Some((k, v)) = entry.split_once(':') {
-            let kt = k.trim().trim_matches('"').trim();
-            let vt = v.trim().trim_matches('"').trim();
-            if !kt.is_empty() && !vt.is_empty() {
-                map.insert(kt.to_owned(), vt.to_owned());
-            }
+    while idx < chars.len() {
+        while idx < chars.len() && (chars[idx].is_whitespace() || chars[idx] == ',') {
+            idx += 1;
+        }
+        if idx >= chars.len() || chars[idx] == '}' {
+            break;
+        }
+        let Some((k, next_idx)) = parse_json_quoted_string(&chars, idx) else {
+            break;
+        };
+        idx = next_idx;
+        while idx < chars.len() && chars[idx].is_whitespace() {
+            idx += 1;
+        }
+        if idx >= chars.len() || chars[idx] != ':' {
+            break;
+        }
+        idx += 1;
+        let Some((v, next_idx)) = parse_json_quoted_string(&chars, idx) else {
+            break;
+        };
+        idx = next_idx;
+        if !k.is_empty() && !v.is_empty() {
+            map.insert(k, v);
         }
     }
     map
 }
 
-/// Zero-dependency loader for `~/.config/ev/config.json` (with `config.json.bak` recovery).
+fn read_non_empty_linux_config(dir: &std::path::Path) -> Option<String> {
+    for name in ["config.json", "config.json.bak"] {
+        if let Ok(raw) = std::fs::read_to_string(dir.join(name)) {
+            if !raw.trim().is_empty() {
+                return Some(raw);
+            }
+        }
+    }
+    None
+}
+
+/// Zero-dependency loader for `~/.config/ev/config.json` (with 0-byte `config.json.bak` recovery).
 fn load_linux_config() -> LoadedLinuxConfig {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
     let mut enabled = true;
@@ -99,9 +171,7 @@ fn load_linux_config() -> LoadedLinuxConfig {
     let mut bypass_apps = Vec::new();
     if let Ok(home) = std::env::var("HOME") {
         let dir = std::path::PathBuf::from(home).join(".config").join("ev");
-        let raw = std::fs::read_to_string(dir.join("config.json"))
-            .or_else(|_| std::fs::read_to_string(dir.join("config.json.bak")));
-        if let Ok(raw) = raw {
+        if let Some(raw) = read_non_empty_linux_config(&dir) {
             if let Some(m) = parse_json_int(&raw, "method") {
                 cfg.method = match m {
                     1 => InputMethod::Vni,

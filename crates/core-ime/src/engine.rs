@@ -405,8 +405,8 @@ impl VietImeEngine {
         // 2. Boundary-only English exception restore (prevents prefix collisions like `tree` vs `trên`, `soon` vs `sông`)
         // 3. Deterministic Vietnamese fast-typing auto-correction
         let mut final_text = self.rendered.clone();
-        if let Some(expanded) = self.dictionary.lookup(&self.raw_ascii) {
-            final_text = expanded.to_owned();
+        if let Some(expanded) = self.dictionary.lookup_smart_case(&self.raw_ascii) {
+            final_text = expanded;
         } else if self.config.smart_restore
             && !self.reverted_raw
             && is_english_exception_word(&self.raw_ascii, &self.rendered)

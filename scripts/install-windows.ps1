@@ -3,10 +3,17 @@
 
 $Repo = "npst6/EV"
 $Archive = "EV-windows-x64.zip"
-$InstallDir = Join-Path $env:LOCALAPPDATA "EV"
-$TmpZip = Join-Path $env:TEMP $Archive
-$TmpSums = Join-Path $env:TEMP "EV-SHA256SUMS.txt"
+$IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+# CWE-426 protection: Admin installs MUST live under Program Files (non-writable by standard users);
+# standard-user installs stay in LocalAppData and never register an Admin scheduled task.
+$InstallDir = if ($IsAdmin) { Join-Path $env:ProgramFiles "EV" } else { Join-Path $env:LOCALAPPDATA "EV" }
+# TOCTOU protection: use an isolated GUID temp directory instead of a predictable path in %TEMP%.
+$WorkTmp = Join-Path $env:TEMP ("ev-install-" + [guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Force -Path $WorkTmp | Out-Null
+$TmpZip = Join-Path $WorkTmp $Archive
+$TmpSums = Join-Path $WorkTmp "SHA256SUMS.txt"
 
+try {
 Write-Host "==> Downloading $Archive & SHA256SUMS.txt from GitHub Releases ($Repo)..."
 Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing -TimeoutSec 30
 Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing -TimeoutSec 15
@@ -59,9 +66,8 @@ if (Test-Path $ExePath) {
     }
     Write-Host "==> Created Start Menu & Desktop shortcuts with EV icon"
 
-    # Register auto-start with Windows: prefer Scheduled Task with RunLevel Highest (Admin, 0 UAC on reboot),
-    # falling back cleanly to HKCU Run if user declines UAC.
-    $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    # Register auto-start with Windows: ONLY register RunLevel Highest Scheduled Task when installed
+    # under admin-protected Program Files (`$IsAdmin`), preventing local privilege escalation (CWE-426).
     $TaskName = "EV-AutoStart-Admin"
     $AdminTaskRegistered = $false
     if ($IsAdmin) {
@@ -73,24 +79,9 @@ if (Test-Path $ExePath) {
             Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
             Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
             $AdminTaskRegistered = $true
-            Write-Host "==> Registered Admin Auto-Start Task ($TaskName, RunLevel Highest)"
+            Write-Host "==> Registered Admin Auto-Start Task ($TaskName, RunLevel Highest) in $InstallDir"
         } catch {
             Write-Warning "Could not register Scheduled Task; falling back to HKCU Run: $_"
-        }
-    } else {
-        try {
-            $SafeExe  = $ExePath -replace "'", "''"
-            $SafeDir  = $InstallDir -replace "'", "''"
-            $SafeUser = $env:USERNAME -replace "'", "''"
-            $RegCmd = "`$a=New-ScheduledTaskAction -Execute '$SafeExe' -WorkingDirectory '$SafeDir'; `$t=New-ScheduledTaskTrigger -AtLogOn -User '$SafeUser'; `$p=New-ScheduledTaskPrincipal -UserId '$SafeUser' -LogonType Interactive -RunLevel Highest; `$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0); Register-ScheduledTask -TaskName '$TaskName' -Action `$a -Trigger `$t -Principal `$p -Settings `$s -Force | Out-Null; Start-ScheduledTask -TaskName '$TaskName'"
-            $proc = Start-Process powershell -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -Command `"$RegCmd`"" -Wait -PassThru
-            if ($proc.ExitCode -eq 0) {
-                Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
-                $AdminTaskRegistered = $true
-                Write-Host "==> Registered & Started EV with Admin privileges (RunLevel Highest)"
-            }
-        } catch {
-            Write-Host "==> UAC declined; registering standard user auto-start (HKCU Run)"
         }
     }
 
@@ -107,3 +98,6 @@ if (Test-Path $ExePath) {
 
 Write-Host ""
 Write-Host "Installed & Running EV -> $InstallDir"
+} finally {
+    Remove-Item -Recurse -Force $WorkTmp -ErrorAction SilentlyContinue
+}

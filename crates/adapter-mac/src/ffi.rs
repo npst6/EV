@@ -146,11 +146,9 @@ pub extern "C" fn vietime_mac_new(method: u8, modern_tone: u8) -> *mut VietImeMa
         } else {
             TonePlacement::Modern
         };
-        let cfg = LayoutConfig {
-            method: input_method,
-            tone_placement,
-            ..LayoutConfig::default()
-        };
+        let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+        cfg.method = input_method;
+        cfg.tone_placement = tone_placement;
         Box::into_raw(Box::new(VietImeMacHandle {
             session: MacImkSession::new(cfg),
         }))

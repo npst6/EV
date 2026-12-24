@@ -7,10 +7,10 @@
 |---|---|---|
 | Phiên bản hiện tại | `v0.9.15` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/LESSONS.md`) | `33` bài học | Tăng dần, 0 tái diễn |
+| Số bài học chống tái diễn (`docs/LESSONS.md`) | `34` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
-| Dung lượng từ điển nhị phân (`en + vn`) | `252.6 KiB` | ≤ 300 KiB |
-| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `336.8 KiB` | ≤ 450 KiB |
+| Dung lượng từ điển nhị phân (`en + vn`) | `295.7 KiB` | ≤ 300 KiB |
+| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `386.1 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)

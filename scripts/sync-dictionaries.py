@@ -276,7 +276,7 @@ def sync_english_exceptions() -> int:
         encoding="utf-8",
     )
 
-    count, nbytes = write_bloom_filter(sorted_words, EN_BIN, bits_per_key=10, k=7)
+    count, nbytes = write_bloom_filter(sorted_words, EN_BIN, bits_per_key=12, k=8)
     EN_RS.write_text(
         "// SPDX-License-Identifier: MIT OR Apache-2.0\n"
         "// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>\n"
@@ -285,7 +285,7 @@ def sync_english_exceptions() -> int:
         "#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]\n\n"
         f"/// Ultra-compact zero-relocation Bloom filter ({count} English/tech words in {nbytes} bytes, O(1) lookup).\n"
         'const EN_BLOOM_BITS: &[u8] = include_bytes!("en_dict.bin");\n'
-        "const BLOOM_K: u64 = 7;\n\n"
+        "const BLOOM_K: u64 = 8;\n\n"
         "#[inline]\n"
         "fn fnv1a_64_ascii_lower(bytes: &[u8], seed: u64) -> u64 {\n"
         "    let mut h = seed;\n"

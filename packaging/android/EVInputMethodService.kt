@@ -33,13 +33,21 @@ data class TapAction(
 class EVInputMethodService : InputMethodService() {
     private var handle: Long = 0L
     private var shifted: Boolean = false
+    private var symbolMode: Boolean = false
+    private var vietnameseEnabled: Boolean = true
     private val letterButtons = mutableListOf<Button>()
 
-    private val rows = listOf(
+    private val alphaRows = listOf(
         listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
         listOf("a", "s", "d", "f", "g", "h", "j", "k", "l"),
         listOf("⇧", "z", "x", "c", "v", "b", "n", "m", "⌫"),
-        listOf("EV · Tiếng Việt", "⏎")
+        listOf("123", "V", "EV · Tiếng Việt", ".", "⏎")
+    )
+    private val symbolRows = listOf(
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+        listOf("-", "/", ":", ";", "(", ")", "@", "&", "\"", "?"),
+        listOf("ABC", ".", ",", "!", "'", "+", "=", "_", "⌫"),
+        listOf("ABC", "V", "EV · Tiếng Việt", ".", "⏎")
     )
 
     override fun onCreate() {
@@ -67,7 +75,8 @@ class EVInputMethodService : InputMethodService() {
             setBackgroundColor(bgColor)
             setPadding(8, 12, 8, 12)
         }
-        for (row in rows) {
+        val activeRows = if (symbolMode) symbolRows else alphaRows
+        for (row in activeRows) {
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
@@ -138,6 +147,21 @@ class EVInputMethodService : InputMethodService() {
             "⇧" -> {
                 shifted = !shifted
                 syncLetterCaps()
+            }
+            "123" -> {
+                symbolMode = true
+                setInputView(onCreateInputView())
+            }
+            "ABC" -> {
+                symbolMode = false
+                setInputView(onCreateInputView())
+            }
+            "V", "E" -> {
+                vietnameseEnabled = !vietnameseEnabled
+                if (handle != 0L) {
+                    EVNativeBridge.nativeFieldChanged(handle, !vietnameseEnabled)
+                }
+                setInputView(onCreateInputView())
             }
             "⌫" -> handleSoftKey(keyKind = 1, codePoint = 0)
             "EV · Tiếng Việt" -> handleSoftKey(keyKind = 2, codePoint = ' '.code)

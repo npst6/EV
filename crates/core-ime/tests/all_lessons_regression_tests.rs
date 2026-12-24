@@ -120,11 +120,23 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
         ("most ", "most "),
     ];
 
-    // BoundedDictionary clear() and remove() must immediately reclaim bytes & remove deleted macros
+    // BoundedDictionary clear(), remove(), control-char sanitization & smart-case lookup
     assert!(telex
         .dictionary_mut()
-        .insert("vn".to_owned(), "Việt Nam".to_owned())
+        .insert("vn".to_owned(), "việt nam".to_owned())
         .is_ok());
+    assert_eq!(
+        telex.dictionary_mut().lookup_smart_case("vn").as_deref(),
+        Some("việt nam")
+    );
+    assert_eq!(
+        telex.dictionary_mut().lookup_smart_case("Vn").as_deref(),
+        Some("Việt nam")
+    );
+    assert_eq!(
+        telex.dictionary_mut().lookup_smart_case("VN").as_deref(),
+        Some("VIỆT NAM")
+    );
     assert!(telex.dictionary_mut().used_bytes() > 0);
     assert!(telex.dictionary_mut().remove("vn"));
     assert_eq!(telex.dictionary_mut().used_bytes(), 0);
@@ -135,6 +147,20 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
     telex.dictionary_mut().clear();
     assert!(telex.dictionary_mut().is_empty());
     assert_eq!(telex.dictionary_mut().used_bytes(), 0);
+
+    // Charset regression: macOS NFD normalization + UPPERCASE TCVN3 + full toned VNI Windows
+    let nfd_viet = "Vie\u{0302}\u{0323}t"; // NFD "Việt"
+    assert_eq!(
+        core_ime::charset::normalize_vietnamese_nfd_to_nfc(nfd_viet),
+        "Việt"
+    );
+    let tcvn_upper = core_ime::unicode_to_tcvn3("VIỆT NAM");
+    assert!(
+        !tcvn_upper.contains('Ệ'),
+        "TCVN3 must convert uppercase Vietnamese vowels"
+    );
+    let vni_toned = core_ime::unicode_to_vni_windows("Tiếng Việt Ưu Tú");
+    assert!(!vni_toned.contains('ế') && !vni_toned.contains('ệ') && !vni_toned.contains('Ư'));
 
     for (raw, expected) in telex_cases {
         telex.reset_word();

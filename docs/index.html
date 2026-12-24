@@ -1177,6 +1177,11 @@
 
     demoInput.addEventListener("keydown", (e) => {
       if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey) return;
+      // Only intercept desktop end-of-text typing; mid-text edits or mobile virtual keyboards
+      // (`e.key === "Unidentified"`) fall through cleanly to the `input` handler below.
+      const atEnd = demoInput.selectionStart === demoInput.value.length
+        && demoInput.selectionEnd === demoInput.value.length;
+      if (!atEnd || e.key === "Unidentified" || e.key === "Process") return;
       if (e.key === "Backspace") {
         e.preventDefault();
         rawBuffer = rawBuffer.slice(0, -1);
@@ -1194,10 +1199,23 @@
 
     demoInput.addEventListener("input", () => {
       if (!wasmExports) return;
-      if (demoInput.value !== runRustEngine(rawBuffer)) {
-        rawBuffer = demoInput.value;
-        demoInput.value = runRustEngine(rawBuffer);
+      const cur = demoInput.value;
+      const pos = demoInput.selectionStart ?? cur.length;
+      // Mobile virtual keyboard or mid-text edit: transform the active word right before the caret
+      const before = cur.slice(0, pos);
+      const after = cur.slice(pos);
+      const m = before.match(/([A-Za-z0-9\u00C0-\u1EF9]+)$/);
+      if (m && m[1]) {
+        const word = m[1];
+        const prefix = before.slice(0, before.length - word.length);
+        const transformed = runRustEngine(word);
+        if (transformed !== word) {
+          demoInput.value = prefix + transformed + after;
+          const nextPos = prefix.length + transformed.length;
+          demoInput.setSelectionRange(nextPos, nextPos);
+        }
       }
+      rawBuffer = demoInput.value;
     });
 
     // Top reading progress bar (GPU scaleX only, passive scroll listener)
