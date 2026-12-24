@@ -85,9 +85,9 @@ echo "==> [10/10] Anti-Regression & Lessons Learned Guard (Rule #12)"
 python3 - <<'PY'
 import pathlib, sys
 
-lessons = pathlib.Path("docs/LESSONS.md")
+lessons = pathlib.Path("docs/guides/LESSONS.md")
 if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines()) < 15:
-    sys.exit("FAIL: docs/LESSONS.md missing or truncated")
+    sys.exit("FAIL: docs/guides/LESSONS.md missing or truncated")
 
 checks = [
     ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),

@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+"""EV Autopilot — Self-Healing, Adversarial Deep Audit & Roadmap Generator.
+
+Usage:
+  python3 scripts/autopilot.py --audit-only   # Deep 14-shield scan + regenerate OPTIMIZATION_PROPOSALS.md
+  python3 scripts/autopilot.py --fix          # Auto-heal (fmt, BOM, cache, README/proposals) + 14-shield scan + 10-gate verify.sh
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def run_cmd(cmd: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:
+    env = os.environ.copy()
+    cargo_bin = os.path.expanduser("~/.cargo/bin")
+    if cargo_bin not in env.get("PATH", ""):
+        env["PATH"] = f"{cargo_bin}:{env.get('PATH', '')}"
+    return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, env=env, check=check)
+
+
+def read_version() -> str:
+    txt = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    m = re.search(r'^version\s*=\s*"([^"]+)"', txt, re.M)
+    return m.group(1) if m else "0.0.0"
+
+
+def auto_heal() -> list[str]:
+    """Perform safe, deterministic self-healing fixes across the workspace."""
+    actions: list[str] = []
+
+    # 1. Enforce UTF-8 BOM on Windows PowerShell scripts containing Vietnamese
+    for rel in ("packaging/windows/ev-settings.ps1", "scripts/install-windows.ps1"):
+        p = ROOT / rel
+        if p.exists():
+            raw = p.read_bytes()
+            if not raw.startswith(b"\xef\xbb\xbf"):
+                p.write_bytes(b"\xef\xbb\xbf" + raw)
+                actions.append(f"Tự vá UTF-8 BOM cho `{rel}`")
+
+    # 2. Clean stray Python bytecode / macOS Finder clutter
+    cleaned = 0
+    for pattern in ("__pycache__", ".DS_Store"):
+        for hit in ROOT.rglob(pattern):
+            if ".git" in hit.parts or "target" in hit.parts:
+                continue
+            if hit.is_dir():
+                shutil.rmtree(hit, ignore_errors=True)
+            else:
+                hit.unlink(missing_ok=True)
+            cleaned += 1
+    if cleaned:
+        actions.append(f"Tự dọn {cleaned} mục rác (`__pycache__` / `.DS_Store`)")
+
+    # 3. Auto-format Rust workspace if cargo fmt is available
+    if shutil.which("cargo") or os.path.isfile(os.path.expanduser("~/.cargo/bin/cargo")):
+        res = run_cmd(["cargo", "fmt", "--all"])
+        if res.returncode == 0:
+            actions.append("Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)")
+
+    # 4. Sync README.md & CITATION.cff
+    sync_script = ROOT / "scripts/update-readme.py"
+    if sync_script.exists():
+        res = run_cmd([sys.executable, str(sync_script)])
+        if res.returncode == 0:
+            actions.append("Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`")
+
+    return actions
+
+
+def adversarial_shield_audit() -> tuple[list[tuple[str, bool, str]], list[str]]:
+    """Verify all 14 real-world worst-case shields and collect live weaknesses."""
+    shields: list[tuple[str, bool, str]] = []
+    findings: list[str] = []
+
+    def check_contains(name: str, rel: str, needle: str, fix_hint: str) -> None:
+        p = ROOT / rel
+        ok = p.exists() and needle in p.read_text(encoding="utf-8")
+        shields.append((name, ok, rel))
+        if not ok:
+            findings.append(f"**[THIẾU LÁ CHẮN]** {name} (`{rel}`): {fix_hint}")
+
+    def check_absent(name: str, rel: str, needle: str, fix_hint: str) -> None:
+        p = ROOT / rel
+        ok = p.exists() and needle not in p.read_text(encoding="utf-8")
+        shields.append((name, ok, rel))
+        if not ok:
+            findings.append(f"**[RỦI RO TÁI DIỄN]** {name} (`{rel}`): {fix_hint}")
+
+    # 14 Adversarial Shields across Security, Stability, Anti-Conflict, Performance & UX
+    check_contains("macOS AX 50ms Freeze Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "AXUIElementSetMessagingTimeout", "Thêm AXUIElementSetMessagingTimeout(0.05) chống treo khi app đích đứng.")
+    check_contains("macOS Chrome Remote Desktop URL Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "remotedesktop.google", "Khôi phục nhận diện URL Chrome Remote Desktop.")
+    check_contains("macOS RustDesk Bundle Shield", "crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "Thêm lại com.carriez.rustdesk.")
+    check_contains("macOS Game Auto-Repeat Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "keyboardEventAutorepeat", "Thêm lại bypass auto-repeat cho game/Press-and-Hold.")
+    check_contains("macOS Config Atomic Backup Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.json.bak", "Khôi phục sao lưu config.json.bak 0600.")
+    check_contains("macOS Clipboard Privacy Shield", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.TransientType", "Đánh dấu TransientType khi ghi Clipboard.")
+    check_absent("Chromium ConcealedType Anti-Regression", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.ConcealedType", "Xóa ConcealedType để tránh Chromium chặn đọc clipboard.")
+    check_contains("macOS Quiet Menu-Bar Startup", "macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "applicationShouldHandleReopen", "Giữ EV chạy gọn trên menu bar khi khởi động.")
+    check_contains("Windows Browser Remote Title Shield", "crates/adapter-win/src/win32_tray.rs", "GetWindowTextW", "Thêm lại GetWindowTextW để chặn đá nhau Chrome Remote trên Windows.")
+    check_contains("Windows Password Window Class Shield", "crates/adapter-win/src/win32_tray.rs", "GetClassNameW", "Thêm lại GetClassNameW để phát hiện ô mật khẩu trên Windows.")
+    check_absent("Windows Installer Zero Unverified Fallback", "scripts/install-windows.ps1", "raw.githubusercontent.com", "Xóa nhánh tải không kiểm tra SHA-256 trong install-windows.ps1.")
+    check_contains("Linux Remote Desktop Probe Shield", "packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Khôi phục detect_linux_remote_session trên Linux IBus.")
+    check_contains("Android Remote Desktop Anti-Conflict", "packaging/android/EVInputMethodService.kt", "isRemoteDesktopApp", "Khôi phục isRemoteDesktopApp trong EVInputMethodService.kt.")
+    check_contains("macOS Universal Binary Release", ".github/workflows/release.yml", "x86_64-apple-darwin", "Giữ target Universal arm64 + x86_64 trong release.yml.")
+
+    # Check source bloat (warn if any Swift/Rust source file exceeds 1400 lines)
+    for ext in ("*.rs", "*.swift"):
+        for p in ROOT.rglob(ext):
+            if "target" in p.parts or "generated" in p.name:
+                continue
+            lines = len(p.read_text(encoding="utf-8").splitlines())
+            if lines > 1400:
+                rel = p.relative_to(ROOT)
+                findings.append(f"**[TỆP DÀI]** `{rel}` có {lines} dòng (>1400) — nên tách nhỏ module để dễ bảo trì.")
+
+    return shields, findings
+
+
+def measure_metrics() -> dict[str, str]:
+    en_bin = ROOT / "crates/core-ime/src/en_dict.bin"
+    vn_bin = ROOT / "crates/core-ime/src/vn_dict.bin"
+    wasm_bin = ROOT / "docs/ev_wasm.wasm"
+    lessons_md = ROOT / "docs/guides/LESSONS.md"
+
+    dict_kb = ((en_bin.stat().st_size if en_bin.exists() else 0) + (vn_bin.stat().st_size if vn_bin.exists() else 0)) / 1024
+    wasm_kb = (wasm_bin.stat().st_size if wasm_bin.exists() else 0) / 1024
+    rust_files = sum(1 for _ in (ROOT / "crates").rglob("*.rs"))
+    lesson_rows = sum(1 for ln in lessons_md.read_text(encoding="utf-8").splitlines() if ln.startswith("| 202")) if lessons_md.exists() else 0
+    return {
+        "version": read_version(),
+        "rust_files": str(rust_files),
+        "dict_kb": f"{dict_kb:.1f} KiB",
+        "wasm_kb": f"{wasm_kb:.1f} KiB",
+        "lessons": str(lesson_rows),
+    }
+
+
+def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]], findings: list[str], heal_actions: list[str]) -> None:
+    today = datetime.date.today().isoformat()
+    passed = sum(1 for _, ok, _ in shields if ok)
+    total = len(shields)
+
+    shield_rows = "\n".join(
+        f"| {'PASS' if ok else 'FAIL'} | {name} | `{rel}` |"
+        for name, ok, rel in shields
+    )
+    findings_md = (
+        "\n".join(f"- {item}" for item in findings)
+        if findings
+        else "- **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH."
+    )
+    heal_md = (
+        "\n".join(f"- {act}" for act in heal_actions)
+        if heal_actions
+        else "- Chạy ở chế độ chỉ kiểm toán (`--audit-only`)."
+    )
+
+    content = f"""# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v{metrics['version']}`)
+
+*Tự động sinh ngày {today} bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
+
+## 1. Chỉ số Sức khỏe Hệ thống
+| Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
+|---|---|---|
+| Phiên bản hiện tại | `v{metrics['version']}` | Đồng bộ 11 tệp |
+| Lá chắn tình huống xấu (Adversarial Shields) | **{passed}/{total} PASS** | 14/14 (100%) |
+| Số bài học chống tái diễn (`docs/LESSONS.md`) | `{metrics['lessons']}` bài học | Tăng dần, 0 tái diễn |
+| Số tệp nguồn Rust (`crates/`) | `{metrics['rust_files']}` tệp | 0 `unwrap`/`panic` |
+| Dung lượng từ điển nhị phân (`en + vn`) | `{metrics['dict_kb']}` | ≤ 300 KiB |
+| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `{metrics['wasm_kb']}` | ≤ 450 KiB |
+
+## 2. Hành động Tự chữa lành vừa thực hiện
+{heal_md}
+
+## 3. Phát hiện Bất thường (Tự động rà soát)
+{findings_md}
+
+## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
+| Trạng thái | Lá chắn | Vị trí |
+|---|---|---|
+{shield_rows}
+
+## 5. Lộ trình Đề xuất Nâng cấp Tiếp theo (Ưu tiên theo Tác động)
+1. **[Bảo mật & Phân phối]** Bổ sung Apple Developer ID Notarization & Windows Authenticode vào `.github/workflows/release.yml` để bỏ cảnh báo Gatekeeper/SmartScreen và giữ quyền Accessibility bền vững khi cập nhật.
+2. **[Windows Native UX]** Nối trực tiếp `EvTsfDll.cpp` (TSF COM) vào `adapter-win` FFI để hỗ trợ gạch chân preedit gốc và tự vượt UIPI mà không cần chạy quyền Admin; nâng cấp `ev-settings.ps1` thêm giao diện quản lý Macro & Bypass Apps tương đương macOS.
+3. **[Linux Wayland & fcitx5]** Bổ sung bridge `fcitx5` dùng chung `ev-ime-daemon` và tối ưu probe cửa sổ X11 bằng thư viện nhẹ thay vì fork `xprop`.
+4. **[Đa kiến trúc ARM64]** Thêm target phát hành `aarch64-pc-windows-msvc` (Surface Snapdragon X) và `aarch64-unknown-linux-gnu` (Raspberry Pi / Linux ARM).
+5. **[Mobile Hoàn chỉnh]** Dựng bộ build CI xuất `.apk` (Android với tầng số/ký tự đặc biệt) và `.ipa` (iOS Keyboard Extension).
+"""
+    (ROOT / "docs/guides/OPTIMIZATION_PROPOSALS.md").write_text(content, encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="EV Autopilot self-healing & deep audit engine")
+    parser.add_argument("--fix", action="store_true", help="Auto-heal formatting, BOM, caches, docs, and run 10-gate verify.sh")
+    parser.add_argument("--audit-only", action="store_true", help="Run adversarial 14-shield audit and regenerate OPTIMIZATION_PROPOSALS.md")
+    args = parser.parse_args()
+
+    heal_actions = auto_heal() if args.fix else []
+    shields, findings = adversarial_shield_audit()
+    metrics = measure_metrics()
+    write_proposals(metrics, shields, findings, heal_actions)
+
+    passed = sum(1 for _, ok, _ in shields if ok)
+    print(f"EV Autopilot v{metrics['version']}: {passed}/{len(shields)} adversarial shields PASS, {len(findings)} findings.")
+    for act in heal_actions:
+        print(f"  [HEAL] {act}")
+    for f in findings:
+        print(f"  [FIND] {f}")
+
+    if passed < len(shields):
+        return 1
+
+    if args.fix and not args.audit_only:
+        print("==> Running 10-gate ./scripts/verify.sh ...")
+        v = run_cmd(["bash", "scripts/verify.sh"])
+        if v.stdout:
+            print(v.stdout.strip().splitlines()[-1])
+        if v.returncode != 0:
+            sys.stderr.write(v.stderr)
+            return v.returncode
+
+    print("AUTOPILOT_OK: All self-healing, adversarial shields, and proposals are green.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

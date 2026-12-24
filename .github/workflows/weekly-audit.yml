@@ -1,40 +1,32 @@
-name: Tự động kiểm toán & đề xuất tối ưu hàng tuần
+name: EV Autopilot Weekly Audit & Self-Heal
 
 on:
   schedule:
-    - cron: "0 3 * * 1"
+    - cron: "0 3 * * 1" # Every Monday 03:00 UTC (10:00 VN)
   workflow_dispatch:
 
 permissions:
   contents: write
 
-concurrency:
-  group: weekly-audit
-  cancel-in-progress: true
-
 jobs:
-  audit:
+  autopilot:
+    name: Self-Heal, 14-Shield Audit & 10-Gate Verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
         with:
-          fetch-depth: 0
-          ref: main
-
-      - name: Lấy tag mới nhất
-        run: git fetch --tags --force
-
-      - name: Sinh báo cáo sức khỏe & đề xuất tối ưu
-        run: python3 scripts/project-audit.py
-
-      - name: Tự động commit báo cáo bằng tiếng Việt nếu có thay đổi
+          components: rustfmt, clippy
+      - name: Run EV Autopilot (--fix + 14 shields + 10 gates)
         run: |
-          if ! git diff --quiet docs/OPTIMIZATION_PROPOSALS.md; then
-            git config user.name "Nguyen Phuc Son Tung"
-            git config user.email "npst66@gmail.com"
-            git add docs/OPTIMIZATION_PROPOSALS.md
-            git commit -m "docs: tự động cập nhật báo cáo kiểm toán và đề xuất tối ưu dự án [skip ci]"
-            git push origin main
-          else
-            echo "Báo cáo đề xuất tối ưu đã mới nhất."
+          chmod +x scripts/autopilot.py scripts/verify.sh scripts/mutate-core.sh
+          python3 scripts/autopilot.py --fix
+      - name: Commit updated proposals & self-heal fixes if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add docs/guides/OPTIMIZATION_PROPOSALS.md README.md docs/legal/CITATION.cff
+            git commit -m "chore(autopilot): cập nhật báo cáo tự kiểm toán 14 lá chắn và đề xuất tối ưu tuần"
+            git push
           fi

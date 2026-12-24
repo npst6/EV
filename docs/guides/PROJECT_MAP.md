@@ -13,7 +13,7 @@
 | `macos/EVMenuBarApp/` | Unified macOS Menu-Bar `EV.app` host (`CGEventTap`, Tahoe Liquid Glass `PreferencesWindow.swift`, entitlements, 50ms AX timeout, Universal `arm64+x86_64` build script) | Swift C-ABI caller |
 | `data/corpus/` | Offline Vietnamese/English dictionaries & literary regression corpus | Data |
 | `packaging/{windows,linux,macos,ios,android}/` | Platform installers, Store manifests, IBus bridge, Windows Settings GUI, TSF DLL, Android/iOS bridges | Packaging |
-| `docs/` | GitHub Pages site (`index.html`, `ev_wasm.wasm`, `favicon.png`) + `DEVELOPMENT_RULES.md`, `LESSONS.md`, `INVARIANTS.md`, `PROJECT_MAP.md` | Docs / Web |
-| `scripts/` | Public installers (`install-*.sh/.ps1`), `verify.sh` (10 gates), `mutate-core.sh`, `sync-dictionaries.py`, `update-readme.py`, `project-audit.py` | CI / Release |
+| `docs/` | GitHub Pages (`index.html`, `ev_wasm.wasm`, `favicon.png`) + `docs/guides/` (Autopilot, Rules, Lessons, Invariants, Map, Proposals) + `docs/legal/` (Authors, Copyright, Notice, Citation) | Docs / Web |
+| `scripts/` | Public installers (`install-*.sh/.ps1`), `autopilot.py` (self-heal + 14-shield audit), `verify.sh` (10 gates), `mutate-core.sh`, `sync-dictionaries.py`, `update-readme.py` | CI / Release |
 | `scripts/dev/` | Local developer & maintenance helpers (`install-hooks.sh`, `setup-macos-local-cert.sh`, `auto-update-*`, `test-windows-host.ps1`) | Dev Helpers |
 | `.github/workflows/` | `ci.yml` (3-OS matrix), `release.yml` (multi-OS artifacts + SHA256SUMS), `update-readme.yml`, `weekly-audit.yml` | CI/CD |
