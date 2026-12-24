@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # VnKey Settings UI for Windows — Native WPF (DirectX hardware-accelerated, Per-Monitor DPI,
 # unified design language matching macOS VnKey: floating pill tab bar, rounded grouped cards,
@@ -657,8 +657,8 @@ $win.Add_SourceInitialized({
 })
 
 # Set window icon if bundled EV.ico exists
-$icoPath = Join-Path $PSScriptRoot "EV.ico"
-if (Test-Path $icoPath) {
+$icoPath = if ($PSScriptRoot) { Join-Path $PSScriptRoot "EV.ico" } else { "" }
+if ($icoPath -and (Test-Path $icoPath)) {
     try { $win.Icon = [System.Windows.Media.Imaging.BitmapFrame]::Create([Uri]::new($icoPath)) } catch {}
 }
 
