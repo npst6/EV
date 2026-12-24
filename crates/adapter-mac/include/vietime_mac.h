@@ -81,6 +81,11 @@ void vietime_mac_set_auto_correct(
     uint8_t enabled
 );
 
+void vietime_mac_set_w_standalone_u_horn(
+    VietImeMacHandle *handle,
+    uint8_t enabled
+);
+
 #ifdef __cplusplus
 }
 #endif

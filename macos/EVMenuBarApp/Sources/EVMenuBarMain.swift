@@ -16,6 +16,8 @@ private struct EVMenuConfig: Codable {
     var vietnameseEnabled: Bool = true
     var smartRestore: Bool = true
     var autoCorrect: Bool = true
+    var wStandaloneUHorn: Bool = true
+    var fixAutocomplete: Bool = true
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -29,7 +31,7 @@ private struct EVMenuConfig: Codable {
     var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, wStandaloneUHorn, fixAutocomplete, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
@@ -43,6 +45,8 @@ private struct EVMenuConfig: Codable {
         vietnameseEnabled = try c.decodeIfPresent(Bool.self, forKey: .vietnameseEnabled) ?? true
         smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
+        wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
+        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? true
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -115,6 +119,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         var isNativeRemote: Bool = false
         var isLowPower: Bool = false
         var isMacBuiltinVnActive: Bool = false
+        var fixAutocomplete: Bool = true
     }
 
     private var statusItem: NSStatusItem?
@@ -154,6 +159,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
     private var isUpdating: Bool = false
     private var pendingUpdateTag: String = ""
     private var notifiedUpdateTag: String = ""
+    private var promptedUpdateTag: String = ""
     private static let updateNotificationId = "io.github.npst6.vnkey.update"
     private static let macDmgName = "VnKey-macos-arm64.dmg"
 
@@ -190,6 +196,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             vietime_mac_set_legacy_mode(h, 1)
             vietime_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
             vietime_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
+            vietime_mac_set_w_standalone_u_horn(h, config.wStandaloneUHorn ? 1 : 0)
             vietime_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
             if config.macroEnabled {
@@ -569,7 +576,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             isRemoteBrowser: isRemoteBrowserCached,
             isNativeRemote: isNativeRemoteCached,
             isLowPower: isLowPowerCached,
-            isMacBuiltinVnActive: isMacBuiltinVnCached
+            isMacBuiltinVnActive: isMacBuiltinVnCached,
+            fixAutocomplete: config.fixAutocomplete
         )
         tapStateLock.lock()
         tapState = snap
@@ -959,7 +967,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             return nil
         case VIETIME_MAC_INSERT_TEXT:
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower)
+            let cancelAc = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser && res.backspaces > 0
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, cancelAutocomplete: cancelAc)
             return nil
         default:
             return Unmanaged.passUnretained(event)
@@ -1151,13 +1160,28 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         return (false, "")
     }
 
-    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool) {
+    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool, cancelAutocomplete: Bool = false) {
         // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
         // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
         // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
         // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
         // Pace multi-backspace slightly so Chromium/Electron IPC never reorders synthetic backspaces.
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
+        if cancelAutocomplete {
+            // Lossless Space (`0x31`) + Delete (`0x33`) cancels Safari/Chrome/Edge/Arc address-bar
+            // autocomplete selection before the real backspaces run.
+            for vk: CGKeyCode in [0x31, 0x33] {
+                if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
+                   let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
+                    down.flags = []
+                    up.flags = []
+                    down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    down.tapPostEvent(proxy)
+                    up.tapPostEvent(proxy)
+                }
+            }
+        }
         for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
@@ -1318,6 +1342,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                             color: .systemBlue
                         )
                         self.postUpdateNotification(tagName: tagName)
+                        self.presentUpdatePromptOnce(tagName: tagName, currentVer: currentVer)
                     } else {
                         // User explicitly asked: install immediately (one click).
                         self.runAutoUpdateInstaller(tagName: tagName)
@@ -1348,6 +1373,28 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             return
         }
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
+    }
+
+    private func presentUpdatePromptOnce(tagName: String, currentVer: String) {
+        guard promptedUpdateTag != tagName else { return }
+        promptedUpdateTag = tagName
+        // Also show a clear 1-click alert once per version so updates are never hidden if macOS
+        // Notifications are disabled or in Focus mode.
+        let lang = config.uiLanguage
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = EVL10n.t(lang, vi: "VnKey \(tagName) đã sẵn sàng", en: "VnKey \(tagName) is available")
+        alert.informativeText = EVL10n.t(
+            lang,
+            vi: "Bạn đang dùng v\(currentVer). Bấm \"Cập nhật ngay\" để tự động tải, xác thực SHA-256, cài đặt và khởi động lại.",
+            en: "You are on v\(currentVer). Click \"Update Now\" to download, verify SHA-256, install, and relaunch automatically."
+        )
+        alert.addButton(withTitle: EVL10n.t(lang, vi: "Cập nhật ngay", en: "Update Now"))
+        alert.addButton(withTitle: EVL10n.t(lang, vi: "Để sau", en: "Later"))
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            runAutoUpdateInstaller(tagName: tagName)
+        }
     }
 
     private func postUpdateNotification(tagName: String) {
@@ -1487,6 +1534,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
             modernTone: config.modernTone != 0,
             smartRestore: config.smartRestore,
             autoCorrect: config.autoCorrect,
+            wStandaloneUHorn: config.wStandaloneUHorn,
+            fixAutocomplete: config.fixAutocomplete,
             macroEnabled: config.macroEnabled,
             badgeStyle: config.badgeStyle,
             remoteMode: config.remoteMode,
@@ -1516,6 +1565,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                 self.config.modernTone = st.modernTone ? 1 : 0
                 self.config.smartRestore = st.smartRestore
                 self.config.autoCorrect = st.autoCorrect
+                self.config.wStandaloneUHorn = st.wStandaloneUHorn
+                self.config.fixAutocomplete = st.fixAutocomplete
                 self.config.macroEnabled = st.macroEnabled
                 self.config.badgeStyle = st.badgeStyle
                 self.config.remoteMode = st.remoteMode
@@ -1539,6 +1590,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
                     vietime_mac_set_config(h, self.config.method, self.config.modernTone)
                     vietime_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
                     vietime_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
+                    vietime_mac_set_w_standalone_u_horn(h, st.wStandaloneUHorn ? 1 : 0)
                     vietime_mac_set_remote_policy(h, st.remoteMode)
                 }
                 self.engineLock.unlock()

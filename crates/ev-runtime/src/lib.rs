@@ -27,6 +27,8 @@ pub struct EvRuntimeConfig {
     pub macro_enabled: bool,
     /// Whether silent background auto-update is enabled.
     pub auto_update: bool,
+    /// Cancel Chromium/Edge/Safari address-bar autocomplete before synthetic backspaces.
+    pub fix_autocomplete: bool,
     /// Customizable global `V <-> E` toggle hotkey identifier.
     pub toggle_hotkey: ToggleHotkey,
     /// Macro trigger -> replacement pairs.
@@ -46,6 +48,7 @@ impl Default for EvRuntimeConfig {
             vietnamese_enabled: true,
             macro_enabled: true,
             auto_update: true,
+            fix_autocomplete: true,
             toggle_hotkey: ToggleHotkey::AltZ,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
@@ -288,6 +291,9 @@ pub fn parse_config_json(raw: &str) -> EvRuntimeConfig {
     if let Some(au) = parse_json_bool(raw, "autoUpdate") {
         out.auto_update = au;
     }
+    if let Some(fa) = parse_json_bool(raw, "fixAutocomplete") {
+        out.fix_autocomplete = fa;
+    }
     if let Some(hk) = parse_json_string(raw, "toggleHotkey") {
         out.toggle_hotkey = ToggleHotkey::from_config_str(&hk);
     }
@@ -309,6 +315,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "autoCorrect",
     "macroEnabled",
     "autoUpdate",
+    "fixAutocomplete",
     "remoteMode",
     "wStandaloneUHorn",
     "toggleHotkey",
@@ -457,6 +464,7 @@ pub fn serialize_config(cfg: &EvRuntimeConfig, existing_raw: Option<&str>) -> St
         ("autoCorrect".into(), cfg.engine.auto_correct.to_string()),
         ("macroEnabled".into(), cfg.macro_enabled.to_string()),
         ("autoUpdate".into(), cfg.auto_update.to_string()),
+        ("fixAutocomplete".into(), cfg.fix_autocomplete.to_string()),
         ("remoteMode".into(), remote_i.to_string()),
         (
             "wStandaloneUHorn".into(),

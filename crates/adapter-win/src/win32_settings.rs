@@ -91,6 +91,7 @@ mod win32_ui {
     const IDC_HOSTS: usize = 2015;
     const IDC_W_UHORN: usize = 2016;
     const IDC_UPDATE: usize = 2017;
+    const IDC_FIX_AUTO: usize = 2018;
 
     const COLOR_BTNFACE: isize = 15;
     const SW_SHOW: i32 = 5;
@@ -101,7 +102,7 @@ mod win32_ui {
     const FW_NORMAL: i32 = 400;
     const LOGPIXELSY: i32 = 90;
     const CLIENT_W: i32 = 770;
-    const CLIENT_H: i32 = 440;
+    const CLIENT_H: i32 = 468;
 
     static REGISTERED: AtomicBool = AtomicBool::new(false);
     pub(super) static SETTINGS_HWND: AtomicUsize = AtomicUsize::new(0);
@@ -496,6 +497,14 @@ mod win32_ui {
             IDC_W_UHORN,
             rt.engine.w_standalone_u_horn,
         );
+        checkbox(
+            hwnd,
+            font,
+            "Sửa lỗi gợi ý thanh địa chỉ trình duyệt (Chrome/Edge)",
+            308,
+            IDC_FIX_AUTO,
+            rt.fix_autocomplete,
+        );
         let rm_idx = match rt.engine.remote_policy {
             RemoteCommitPolicy::LocalSafeCommit => 1,
             RemoteCommitPolicy::PassThroughToRemote => 0,
@@ -504,7 +513,7 @@ mod win32_ui {
             hwnd,
             font,
             "Điều khiển từ xa:",
-            312,
+            342,
             IDC_REMOTE,
             &["Nhường máy từ xa gõ (Mặc định)", "Gõ dấu ngay tại máy này"],
             rm_idx,
@@ -521,7 +530,7 @@ mod win32_ui {
                 text: &ver_text,
                 style: SS_NOPREFIX,
                 ex: 0,
-                rect: (20, 356, 420, 34),
+                rect: (20, 384, 420, 32),
                 id: IDC_STATUS,
             },
         );
@@ -533,7 +542,7 @@ mod win32_ui {
                 text: "Kiểm tra && Cập nhật ngay",
                 style: BS_PUSHBUTTON | WS_TABSTOP,
                 ex: 0,
-                rect: (20, 394, 195, 32),
+                rect: (20, 422, 195, 32),
                 id: IDC_UPDATE,
             },
         );
@@ -574,7 +583,7 @@ mod win32_ui {
                 text: "Lưu && Áp dụng",
                 style: BS_DEFPUSHBUTTON | WS_TABSTOP,
                 ex: 0,
-                rect: (520, 394, 130, 32),
+                rect: (520, 422, 130, 32),
                 id: IDC_SAVE,
             },
         );
@@ -586,7 +595,7 @@ mod win32_ui {
                 text: "Đóng",
                 style: BS_PUSHBUTTON | WS_TABSTOP,
                 ex: 0,
-                rect: (660, 394, 90, 32),
+                rect: (660, 422, 90, 32),
                 id: IDC_CLOSE,
             },
         );
@@ -633,6 +642,7 @@ mod win32_ui {
         rt.macro_enabled = checked(IDC_MACRO_EN);
         rt.auto_update = checked(IDC_AUTOUPD);
         rt.engine.w_standalone_u_horn = checked(IDC_W_UHORN);
+        rt.fix_autocomplete = checked(IDC_FIX_AUTO);
         rt.engine.remote_policy = if sel(IDC_REMOTE) == 1 {
             RemoteCommitPolicy::LocalSafeCommit
         } else {

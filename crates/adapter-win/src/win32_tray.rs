@@ -307,6 +307,12 @@ mod win32_impl {
             lp_timer_func: *const c_void,
         ) -> usize;
         fn KillTimer(h_wnd: *mut c_void, id_event: usize) -> i32;
+        fn MessageBoxW(
+            h_wnd: *mut c_void,
+            lp_text: *const u16,
+            lp_caption: *const u16,
+            u_type: u32,
+        ) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -403,6 +409,7 @@ mod win32_impl {
         vietnamese_enabled: bool,
         method: InputMethod,
         toggle_hotkey: ToggleHotkey,
+        fix_autocomplete: bool,
         hwnd: *mut c_void,
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
@@ -437,6 +444,7 @@ mod win32_impl {
         cfg: LayoutConfig,
         enabled: bool,
         toggle_hotkey: ToggleHotkey,
+        fix_autocomplete: bool,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
         remote_hosts: Vec<String>,
@@ -464,6 +472,7 @@ mod win32_impl {
             cfg,
             enabled: rt.vietnamese_enabled,
             toggle_hotkey: rt.toggle_hotkey,
+            fix_autocomplete: rt.fix_autocomplete,
             // Macros stay saved in `config.json` when disabled; only the engine dictionary is cleared.
             macros: if rt.macro_enabled {
                 rt.macros
@@ -546,6 +555,7 @@ mod win32_impl {
 
     static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
+    static PROMPTED_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_MSG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
 
@@ -797,11 +807,56 @@ mod win32_impl {
     fn handle_update_event(hwnd: *mut c_void, kind: usize) {
         let msg = UPDATE_MSG.lock().map(|m| m.clone()).unwrap_or_default();
         match kind {
-            UPD_AVAILABLE => show_balloon(
-                hwnd,
-                &format!("VnKey {msg} đã sẵn sàng"),
-                "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).",
-            ),
+            UPD_AVAILABLE => {
+                show_balloon(
+                    hwnd,
+                    &format!("VnKey {msg} đã sẵn sàng"),
+                    "Bấm vào đây để cập nhật ngay (tự tải, tự xác thực, tự cài).",
+                );
+                // Windows 11 Focus Assist often hides tray balloons — show an unmistakable
+                // non-blocking native Yes/No dialog once per new version on a worker thread.
+                let should_prompt = PROMPTED_TAG
+                    .lock()
+                    .map(|mut p| {
+                        if *p == msg {
+                            false
+                        } else {
+                            *p = msg.clone();
+                            true
+                        }
+                    })
+                    .unwrap_or(false);
+                if should_prompt {
+                    let tag = msg.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("vnkey-update-prompt".to_owned())
+                        .spawn(move || {
+                            const MB_YESNO: u32 = 0x0000_0004;
+                            const MB_ICONINFORMATION: u32 = 0x0000_0040;
+                            const MB_SETFOREGROUND: u32 = 0x0001_0000;
+                            const MB_TOPMOST: u32 = 0x0004_0000;
+                            const IDYES: i32 = 6;
+                            let title = to_wide_null(&format!("Cập nhật VnKey {tag}"));
+                            let body = to_wide_null(&format!(
+                                "Đã có bản mới VnKey {tag} (đang dùng v{}).\r\n\r\n\
+                                Bấm Yes để tự động tải, xác thực SHA-256, tự cấp quyền quản trị và cài đặt ngay.",
+                                env!("CARGO_PKG_VERSION")
+                            ));
+                            // SAFETY: NUL-terminated UTF-16 buffers live across `MessageBoxW`.
+                            let ans = unsafe {
+                                MessageBoxW(
+                                    ptr::null_mut(),
+                                    body.as_ptr(),
+                                    title.as_ptr(),
+                                    MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | MB_TOPMOST,
+                                )
+                            };
+                            if ans == IDYES {
+                                start_update_install();
+                            }
+                        });
+                }
+            }
             UPD_UP_TO_DATE => show_balloon(
                 hwnd,
                 "VnKey",
@@ -1164,13 +1219,14 @@ mod win32_impl {
         String::new()
     }
 
-    fn send_backspaces_and_unicode(backspaces: usize, text: &str) {
+    fn send_backspaces_and_unicode(backspaces: usize, text: &str, fix_browser_autocomplete: bool) {
         let tag = synthetic_tag();
         // Release held Shift briefly around synthetic Backspaces so uppercase typing (`Tiếng`,
         // `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` to apps/terminals/Remote Desktop.
         let shift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
+        let cancel_ac = fix_browser_autocomplete && backspaces > 0;
         let mut inputs: Vec<INPUT> =
-            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 4);
+            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2 + 8);
         if shift_held {
             inputs.push(INPUT {
                 r#type: INPUT_KEYBOARD,
@@ -1184,6 +1240,31 @@ mod win32_impl {
                     },
                 },
             });
+        }
+        // Browser address-bar autocomplete fix (Chrome/Edge/Brave/Cốc Cốc):
+        // Sending a lossless `Space` + `Backspace` cancels any highlighted autocomplete tail
+        // before the real backspaces run, without touching text in normal inputs.
+        if cancel_ac {
+            const VK_SPACE: u16 = 0x20;
+            for (vk, flags) in [
+                (VK_SPACE, 0),
+                (VK_SPACE, KEYEVENTF_KEYUP),
+                (VK_BACK, 0),
+                (VK_BACK, KEYEVENTF_KEYUP),
+            ] {
+                inputs.push(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    u: INPUT_UNION {
+                        ki: KEYBDINPUT {
+                            w_vk: vk,
+                            w_scan: 0,
+                            dw_flags: flags,
+                            time: 0,
+                            dw_extra_info: tag,
+                        },
+                    },
+                });
+            }
         }
         for _ in 0..backspaces {
             inputs.push(INPUT {
@@ -1665,12 +1746,13 @@ mod win32_impl {
                     WinDirective::LegacySendInput {
                         backspaces, text, ..
                     } => {
-                        send_backspaces_and_unicode(backspaces, &text);
+                        let fix_ac = st.fix_autocomplete && st.last_fg_is_browser && !st.last_fg_remote;
+                        send_backspaces_and_unicode(backspaces, &text, fix_ac);
                         true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
                     | WinDirective::TsfCommitComposition { text, .. } => {
-                        send_backspaces_and_unicode(0, &text);
+                        send_backspaces_and_unicode(0, &text, false);
                         true
                     }
                 }
@@ -1786,6 +1868,7 @@ mod win32_impl {
                                 st.method = loaded.cfg.method;
                                 st.vietnamese_enabled = loaded.enabled;
                                 st.toggle_hotkey = loaded.toggle_hotkey;
+                                st.fix_autocomplete = loaded.fix_autocomplete;
                                 st.current_cfg = loaded.cfg.clone();
                                 st.bypass_apps = loaded.bypass_apps;
                                 st.remote_hosts = loaded.remote_hosts;
@@ -2152,6 +2235,7 @@ mod win32_impl {
                     vietnamese_enabled: loaded.enabled,
                     method: init_method,
                     toggle_hotkey: loaded.toggle_hotkey,
+                    fix_autocomplete: loaded.fix_autocomplete,
                     hwnd,
                     hicon_v,
                     hicon_e,

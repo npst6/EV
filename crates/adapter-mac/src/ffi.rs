@@ -495,3 +495,24 @@ pub unsafe extern "C" fn vietime_mac_clear_macros(handle: *mut VietImeMacHandle)
         h.session.engine_mut().dictionary_mut().clear();
     }));
 }
+
+/// Enable or disable Telex extended standalone `w` -> `ư`.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `vietime_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_set_w_standalone_u_horn(
+    handle: *mut VietImeMacHandle,
+    enabled: u8,
+) {
+    if handle.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: Non-null live handle with exclusive single-thread access.
+        let h = unsafe { &mut *handle };
+        let mut cfg = h.session.engine().config().clone();
+        cfg.w_standalone_u_horn = enabled != 0;
+        h.session.set_config(cfg);
+    }));
+}

@@ -11,6 +11,8 @@ struct EVPrefsState {
     var modernTone: Bool
     var smartRestore: Bool
     var autoCorrect: Bool
+    var wStandaloneUHorn: Bool
+    var fixAutocomplete: Bool
     var macroEnabled: Bool
     var badgeStyle: UInt8 // 0 = Minimal V/E glyph, 1 = Colored badge
     var remoteMode: UInt8 // 0 = PassThroughToRemote, 1 = LocalSafeCommit
@@ -357,6 +359,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private var modernToneSwitch: NSSwitch?
     private var smartRestoreSwitch: NSSwitch?
     private var autoCorrectSwitch: NSSwitch?
+    private var wStandaloneSwitch: NSSwitch?
+    private var fixAutocompleteSwitch: NSSwitch?
     private var macroEnabledSwitch: NSSwitch?
     private var launchAtLoginSwitch: NSSwitch?
     private var badgeStylePopUp: NSPopUpButton?
@@ -955,6 +959,10 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.smartRestoreSwitch = srSw
         let acSw = makeSwitch(state.autoCorrect)
         self.autoCorrectSwitch = acSw
+        let wSw = makeSwitch(state.wStandaloneUHorn)
+        self.wStandaloneSwitch = wSw
+        let faSw = makeSwitch(state.fixAutocomplete)
+        self.fixAutocompleteSwitch = faSw
 
         let rmPop = NSPopUpButton(frame: .zero, pullsDown: false)
         rmPop.addItems(withTitles: [
@@ -989,6 +997,20 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
                 symbol: "checkmark.seal.fill",
                 tint: .systemBlue,
                 control: acSw
+            ),
+            makeRow(
+                title: L("Gõ W đứng riêng ra chữ ư", "Standalone W → ư (Telex)"),
+                subtitle: L("Bật: gõ w hoặc tw ra ư/tư · Tắt: chỉ dùng uw", "On: w / tw → ư / tư · Off: require uw"),
+                symbol: "w.square.fill",
+                tint: .systemCyan,
+                control: wSw
+            ),
+            makeRow(
+                title: L("Sửa lỗi gợi ý trình duyệt", "Fix Browser Autocomplete"),
+                subtitle: L("Tránh mất dấu trên thanh địa chỉ Safari, Chrome, Edge, Arc", "Prevents swallowed tones in Safari, Chrome, Edge, Arc address bars"),
+                symbol: "safari.fill",
+                tint: .systemGreen,
+                control: faSw
             ),
             makeRow(
                 title: L("Điều khiển từ xa", "Remote Desktop"),
@@ -1319,6 +1341,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         state.modernTone = (modernToneSwitch?.state == .on)
         state.smartRestore = (smartRestoreSwitch?.state == .on)
         state.autoCorrect = (autoCorrectSwitch?.state == .on)
+        state.wStandaloneUHorn = (wStandaloneSwitch?.state == .on)
+        state.fixAutocomplete = (fixAutocompleteSwitch?.state == .on)
         state.macroEnabled = (macroEnabledSwitch?.state == .on)
         state.launchAtLogin = (launchAtLoginSwitch?.state == .on)
         state.badgeStyle = UInt8(max(0, badgeStylePopUp?.indexOfSelectedItem ?? 0))
