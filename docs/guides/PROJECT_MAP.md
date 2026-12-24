@@ -10,7 +10,7 @@
 | `crates/adapter-win/` | Windows TSF-first + `WH_KEYBOARD_LL` tray host (`EV.exe`) + `GetWindowTextW`/`GetClassNameW` + C-ABI (`include/vietime_win.h`) | Isolated in `win32_tray.rs`, `win_os.rs`, `ffi.rs` |
 | `crates/adapter-linux/` | Linux IBus & fcitx5 (X11/Wayland) controller + `ev-ime-daemon` IPC binary | `#![forbid(unsafe_code)]` |
 | `crates/adapter-mobile/` | Android `InputMethodService` & iOS Keyboard Extension (`256 KiB` cap, zero Full Access) | Isolated in `ffi.rs` |
-| `macos/EVMenuBarApp/` | Unified macOS Menu-Bar `EV.app` host (`CGEventTap`, Tahoe Liquid Glass `PreferencesWindow.swift`, entitlements, 50ms AX timeout, Universal `arm64+x86_64` build script) | Swift C-ABI caller |
+| `macos/EVMenuBarApp/` | Unified macOS Menu-Bar `EV.app` host (`CGEventTap`, `PreferencesWindow.swift`, entitlements, 50ms AX timeout, Universal `arm64+x86_64` build script) | Swift C-ABI caller |
 | `data/corpus/` | Offline Vietnamese/English dictionaries & literary regression corpus | Data |
 | `packaging/{windows,linux,macos,ios,android}/` | Platform installers, Store manifests, IBus bridge, Windows Settings GUI, TSF DLL, Android/iOS bridges | Packaging |
 | `docs/` | GitHub Pages (`index.html`, `ev_wasm.wasm`, `favicon.png`) + `docs/guides/` (Autopilot, Rules, Lessons, Invariants, Map, Proposals) + `docs/legal/` (Authors, Copyright, Notice, Citation) | Docs / Web |

@@ -57,6 +57,14 @@ if command -v ibus >/dev/null 2>&1; then
     ibus write-cache 2>/dev/null || true
     ibus restart 2>/dev/null || true
 fi
+# Auto-activate `ev-telex` input source on GNOME desktops so user needs zero manual Settings clicks
+if command -v gsettings >/dev/null 2>&1; then
+    CUR_SOURCES="$(gsettings get org.gnome.desktop.input-sources sources 2>/dev/null || true)"
+    if [ -n "$CUR_SOURCES" ] && ! echo "$CUR_SOURCES" | grep -q "ev-telex"; then
+        NEW_SOURCES="$(echo "$CUR_SOURCES" | sed "s/]$/, ('ibus', 'ev-telex')]/")"
+        gsettings set org.gnome.desktop.input-sources sources "$NEW_SOURCES" 2>/dev/null || true
+    fi
+fi
 
 echo ""
 echo "Installed EV -> $HOME/.local/bin/ev-ime-daemon + ibus-engine-ev (IBus component registered)."

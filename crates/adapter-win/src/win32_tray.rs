@@ -576,7 +576,8 @@ mod win32_impl {
     }
 
     fn send_backspaces_and_unicode(backspaces: usize, text: &str) {
-        let mut inputs: Vec<INPUT> = Vec::with_capacity((backspaces + text.len()) * 2);
+        let mut inputs: Vec<INPUT> =
+            Vec::with_capacity((backspaces + text.encode_utf16().count()) * 2);
         for _ in 0..backspaces {
             inputs.push(INPUT {
                 r#type: INPUT_KEYBOARD,
@@ -718,13 +719,14 @@ mod win32_impl {
                 if (GetKeyState(VK_CAPITAL) & 1) != 0 {
                     key_state[VK_CAPITAL as usize] |= 0x01;
                 }
+                // Flag `0x04` (Win10 1607+): do not modify kernel keyboard/dead-key state!
                 let n = ToUnicode(
                     kb.vk_code,
                     kb.scan_code,
                     key_state.as_ptr(),
                     uni_buf.as_mut_ptr(),
                     4,
-                    0,
+                    0x0000_0004,
                 );
                 if n == 1 {
                     char::from_u32(u32::from(uni_buf[0]))

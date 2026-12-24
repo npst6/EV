@@ -25,7 +25,7 @@ Trước mọi thay đổi, tự phản biện qua **12 tình huống xấu th�
 - **Tự chữa lành cơ học (`python3 scripts/autopilot.py --fix`):** tự format `cargo fmt`, tự vá UTF-8 BOM cho `.ps1`, tự dọn rác `__pycache__`/`.DS_Store`, tự đồng bộ `README.md` + `CITATION.cff` + `OPTIMIZATION_PROPOSALS.md`.
 - **Sửa bug nghiệp vụ (Red-Before-Fix):** Luôn viết bài test tái hiện lỗi (đỏ trước) trong `all_lessons_regression_tests.rs` hoặc adapter test → vá tận gốc → ghi 1 dòng vào `docs/LESSONS.md` → khóa chống tái diễn vào Gate 10 của `scripts/verify.sh`.
 
-### Vòng 3 — Tiêu chuẩn UI/UX Đỉnh cao (Apple Tahoe Liquid Glass × Zero Friction)
+### Vòng 3 — Tiêu chuẩn UI/UX Đỉnh cao (Tối giản × Zero Friction)
 - **Không gian kính thống nhất:** 1 nền `NSVisualEffectView(.hudWindow)` không đường kẻ dọc ngăn cách, thanh tab viên thuốc nổi phía trên, bảng cài đặt gọn không trống đáy.
 - **Chi tiết chuẩn Apple:** Icon SF Symbol squircle `26×26` đồng nhất từng dòng, `masksToBounds = true`, bảng `NSTableView` trong suốt (`headerView = nil`, `style = .plain`, `drawsBackground = false`), tự theo Light/Dark của OS, song ngữ Việt/Anh.
 - **0% ma sát người dùng:** Khởi động im lặng trên thanh menu (không tự bật cửa sổ Cài đặt), mở lại `<15ms`, mọi cơ chế bảo vệ (mật khẩu, Remote Desktop, auto-repeat) **chạy tự động ngầm** — không bày nút bật/tắt gây rối.

@@ -1,23 +1,23 @@
-# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.14`)
+# EV Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v0.9.15`)
 
 *Tự động sinh ngày 2026-12-24 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v0.9.14` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v0.9.15` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/LESSONS.md`) | `32` bài học | Tăng dần, 0 tái diễn |
+| Số bài học chống tái diễn (`docs/LESSONS.md`) | `33` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `37` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `251.1 KiB` | ≤ 300 KiB |
-| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `334.3 KiB` | ≤ 450 KiB |
+| Dung lượng lõi WebAssembly (`docs/ev_wasm.wasm`) | `335.3 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH.
+- **[TỆP DÀI]** `macos/EVMenuBarApp/Sources/EVMenuBarMain.swift` có 1404 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |

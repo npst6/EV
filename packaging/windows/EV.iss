@@ -15,7 +15,8 @@ AppPublisherURL=https://npst6.github.io/EV/
 AppSupportURL=https://github.com/npst6/EV/issues
 DefaultDirName={localappdata}\EV
 DefaultGroupName=EV
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=dialog
 DisableProgramGroupPage=yes
 OutputDir=..\..\dist
 OutputBaseFilename=EV-Setup
@@ -54,4 +55,5 @@ Name: "{autodesktop}\EV"; Filename: "{app}\EV.exe"; IconFilename: "{app}\EV.ico"
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "EV"; ValueData: """{app}\EV.exe"""; Flags: uninsdeletevalue; Tasks: autostart
 
 [Run]
+Filename: "schtasks.exe"; Parameters: "/create /tn ""EV-AutoStart"" /tr """"""{app}\EV.exe"""""" /sc onlogon /rl highest /f"; Flags: runhidden; Tasks: autostart; Check: IsAdminInstallMode
 Filename: "{app}\EV.exe"; Description: "Launch EV now (Alt+Z to toggle V/E)"; Flags: nowait postinstall skipifsilent

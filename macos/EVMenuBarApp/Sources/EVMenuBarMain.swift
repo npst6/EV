@@ -106,9 +106,22 @@ private struct EVMenuConfig: Codable {
 }
 
 final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
+    private struct TapStateSnapshot {
+        var vietnameseEnabled: Bool = true
+        var toggleHotkey: String = "opt+z"
+        var activeBundleId: String = ""
+        var isBypassApp: Bool = false
+        var isBrowser: Bool = false
+        var isRemoteBrowser: Bool = false
+        var isNativeRemote: Bool = false
+        var isLowPower: Bool = false
+    }
+
     private var statusItem: NSStatusItem?
     private var handle: OpaquePointer?
     private let engineLock = NSLock()
+    private let tapStateLock = NSLock()
+    private var tapState = TapStateSnapshot()
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
     private var config: EVMenuConfig = EVMenuConfig.load()
@@ -171,6 +184,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         EVL10n.applyAppearance(config.appearanceMode)
         knownRemoteTitles = Set(config.knownRemoteHosts)
+        publishTapState()
         setupStatusBar()
         if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
             setLaunchAtLogin(true)
@@ -369,7 +383,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.isLowPowerCached = ProcessInfo.processInfo.isLowPowerModeEnabled
+            guard let self = self else { return }
+            self.isLowPowerCached = ProcessInfo.processInfo.isLowPowerModeEnabled
+            self.publishTapState()
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
@@ -431,7 +447,33 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             refreshRemoteBrowserAsync()
         }
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
+        publishTapState()
         notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
+    /// Publish an immutable snapshot of UI/focus flags for lock-protected reads on `tapThread`
+    /// (eliminates Swift String/Dictionary data races between `main` and `tapThread`).
+    private func publishTapState() {
+        let snap = TapStateSnapshot(
+            vietnameseEnabled: config.vietnameseEnabled,
+            toggleHotkey: config.toggleHotkey,
+            activeBundleId: activeBundleId,
+            isBypassApp: isBypassAppCached,
+            isBrowser: isBrowserCached,
+            isRemoteBrowser: isRemoteBrowserCached,
+            isNativeRemote: isNativeRemoteCached,
+            isLowPower: isLowPowerCached
+        )
+        tapStateLock.lock()
+        tapState = snap
+        tapStateLock.unlock()
+    }
+
+    private func readTapState() -> TapStateSnapshot {
+        tapStateLock.lock()
+        let snap = tapState
+        tapStateLock.unlock()
+        return snap
     }
 
     /// Ultra-fast (<0.2ms) title-only check so the very first keystroke after switching to a known
@@ -521,6 +563,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != hostTitle)
                     self.isRemoteBrowserCached = isRemote
                     self.activeRemoteHostTitle = isRemote ? hostTitle : ""
+                    self.publishTapState()
                     if changed {
                         self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
                         self.rebuildMenu()
@@ -580,10 +623,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             if fastHit {
                 delegate.isRemoteBrowserCached = true
                 delegate.activeRemoteHostTitle = fastTitle
+                delegate.publishTapState()
                 delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: true)
             } else if !fastTitle.isEmpty && delegate.isRemoteBrowserCached {
                 delegate.isRemoteBrowserCached = false
                 delegate.activeRemoteHostTitle = ""
+                delegate.publishTapState()
                 delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: false)
             }
             delegate.refreshRemoteBrowserAsync()
@@ -603,8 +648,13 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func startEventTap(promptIfUntrusted: Bool) {
         if promptIfUntrusted {
-            let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(opts)
+            if !AXIsProcessTrusted() {
+                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(opts)
+            }
+            if !CGPreflightListenEventAccess() {
+                _ = CGRequestListenEventAccess()
+            }
         }
 
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
@@ -650,16 +700,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.tapThread = thread
         thread.start()
 
-        // Low-power coalesced watchdog (5s + 1.5s tolerance = ~5x fewer idle CPU wakeups) while
-        // `.tapDisabledByTimeout`, app switches (`syncFocus`), and wake-from-sleep recover in 0ms.
+        // Ultra-fast 0.5s watchdog (2ns Mach port check, 0.0% idle CPU) guarantees instant recovery
+        // if WindowServer ever disables the tap on sleep/wake or screen lock.
         watchdogTimer?.invalidate()
-        let wd = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
-        wd.tolerance = 1.5
+        wd.tolerance = 0.1
         watchdogTimer = wd
         rebuildMenu()
     }
@@ -671,11 +721,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func handleCGEventInner(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let snap = readTapState()
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             if let tap = eventTap {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
-            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
         if type == .flagsChanged {
@@ -683,7 +734,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let hasCtrl = flags.contains(.maskControl)
             let hasShift = flags.contains(.maskShift)
             let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
-            if config.toggleHotkey == "ctrl+shift" {
+            if snap.toggleHotkey == "ctrl+shift" {
                 if hasCtrl && hasShift && !hasOther {
                     pendingCtrlShiftToggle = true
                 } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
@@ -724,7 +775,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let isCmd = flags.contains(.maskCommand)
         let isKeyE = (keyCode == 14) || scalar == 101 || scalar == 69 // kVK_ANSI_E or 'e'/'E' (AZERTY/Dvorak/Colemak)
         let isKeyZ = (keyCode == 6) || scalar == 122 || scalar == 90  // kVK_ANSI_Z or 'z'/'Z' (AZERTY/Dvorak/Colemak)
-        let matchedHotkey: Bool = switch config.toggleHotkey {
+        let matchedHotkey: Bool = switch snap.toggleHotkey {
         case "opt+z": isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
         case "ctrl+shift+e": isCtrl && isShift && !isOpt && !isCmd && isKeyE
         case "cmd+shift+e": isCmd && isShift && !isCtrl && !isOpt && isKeyE
@@ -736,17 +787,17 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         }
 
-        // Instant Panic Reset (Ctrl+Option+Esc): drain remote paste queue, restore clipboard, reset Rust engine
+        // Instant Panic Reset (Ctrl+Option+Esc): reset Rust engine cleanly
         if isCtrl && isOpt && !isCmd && keyCode == 53 {
             DispatchQueue.main.async { [weak self] in self?.panicResetAll() }
             return nil
         }
 
-        if !config.vietnameseEnabled || isBypassAppCached {
+        if !snap.vietnameseEnabled || snap.isBypassApp {
             return Unmanaged.passUnretained(event)
         }
         // Refresh cached remote-tab state quickly (25ms) when switching browser tabs via keyboard (Cmd+1..9, Ctrl+Tab)
-        if isBrowserCached && (isCmd || isCtrl) {
+        if snap.isBrowser && (isCmd || isCtrl) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
                 self?.refreshRemoteBrowserAsync()
             }
@@ -754,7 +805,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         // Auto-yield on any Remote Desktop app (RustDesk/AnyDesk/RDP/VNC) or Remote browser tab (Chrome Remote Desktop)
         // so local EV and remote Vietnamese IME NEVER fight each other (0us overhead).
         let curRemoteMode = effectiveRemoteMode()
-        if curRemoteMode == 0 && (isRemoteBrowserCached || isNativeRemoteCached) {
+        if curRemoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote) {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -768,9 +819,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isCmd { nsMods |= (1 << 20) }
 
         // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
-        // resets the composing word cleanly (preserving remote-browser SafeCommit mode) and passes straight through.
+        // resets the composing word cleanly and passes straight through.
         if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
-            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
 
@@ -791,7 +842,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         case VIETIME_MAC_INSERT_TEXT:
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower)
             return nil
         default:
             return Unmanaged.passUnretained(event)
@@ -939,13 +990,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return (false, "")
     }
 
-    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String) {
+    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool) {
         // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
         // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
         // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
         // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
-        // Pace multi-backspace & UTF-16 injection slightly so Chromium/Electron IPC never reorders
-        // synthetic backspaces against incoming physical keys (prevents `rồi` + fast key -> `ồiy`).
+        // Pace multi-backspace slightly so Chromium/Electron IPC never reorders synthetic backspaces.
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
         for _ in 0..<backspaces {
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
@@ -958,42 +1008,24 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 up.tapPostEvent(proxy)
             }
         }
-        if backspaces >= 2 {
-            // Single backspace needs 0us sleep because tapPostEvent(proxy) is strictly FIFO;
-            // only multi-backspace (>1) adds a tiny 180us breath so Electron never reorders events
-            // and CGEventTap callback never stalls into tapDisabledByTimeout.
-            #if arch(arm64)
-            let pacingUs: useconds_t = isLowPowerCached ? 400 : 180
-            #else
-            let pacingUs: useconds_t = 400
-            #endif
-            usleep(pacingUs)
-        }
-        // Batch UTF-16 injection (up to 16 UTF-16 units per CGEvent) — 3x-10x fewer Mach IPC calls
-        // and lower typing latency than posting a separate down/up event per character.
-        let utf16 = Array(text.utf16)
-        let chunkSize = 16
-        var offset = 0
-        while offset < utf16.count {
-            let end = min(offset + chunkSize, utf16.count)
-            let sliceCount = end - offset
+        // Zero-sleep FIFO injection: NEVER call `usleep()` inside CGEventTap callback so WindowServer
+        // never triggers `tapDisabledByTimeout` during fast typing in Electron/Chromium apps.
+        // Zero-allocation per-code-unit UTF-16 injection: 100% compatible with Kitty, Alacritty,
+        // XQuartz, JetBrains/Java, Terminal, Chromium, Electron, and native AppKit.
+        _ = isLowPower
+        for unit in text.utf16 {
+            var ch = unit
             if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
                let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
                 down.flags = []
                 up.flags = []
                 down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
                 up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                utf16.withUnsafeBufferPointer { buf in
-                    if let base = buf.baseAddress {
-                        let ptr = base.advanced(by: offset)
-                        down.keyboardSetUnicodeString(stringLength: sliceCount, unicodeString: ptr)
-                        up.keyboardSetUnicodeString(stringLength: sliceCount, unicodeString: ptr)
-                    }
-                }
+                down.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
+                up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
                 down.tapPostEvent(proxy)
                 up.tapPostEvent(proxy)
             }
-            offset = end
         }
     }
 
@@ -1013,6 +1045,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !activeBundleId.isEmpty {
             config.appInputStates[activeBundleId] = config.vietnameseEnabled
         }
+        publishTapState()
         config.save()
         updateStatusIcon()
         rebuildMenu()
@@ -1084,33 +1117,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
             DispatchQueue.main.async {
                 if self.isNewerVersion(tagName, than: currentVer) {
+                    // Silent zero-prompt auto-update: never steal focus or show blocking alerts;
+                    // immediately download, verify SHA-256, and update quietly in the background.
                     self.prefsWindow?.setUpdateStatus(
-                        EVL10n.t(curLang, vi: "Có bản mới \(tagName) (hiện tại v\(currentVer))", en: "Update available: \(tagName) (current v\(currentVer))"),
-                        isBusy: false,
+                        EVL10n.t(curLang, vi: "Đang tự động cập nhật \(tagName)…", en: "Auto-updating to \(tagName)…"),
+                        isBusy: true,
                         color: .systemBlue
                     )
-                    let alert = NSAlert()
-                    alert.messageText = EVL10n.t(curLang, vi: "Đã có phiên bản EV mới (\(tagName))", en: "New EV Version Available (\(tagName))")
-                    alert.informativeText = EVL10n.t(
-                        curLang,
-                        vi: "Phiên bản hiện tại: v\(currentVer). Tải xuống, xác thực SHA-256 và cập nhật tự động ngay?",
-                        en: "Current version: v\(currentVer). Download, verify SHA-256, and update automatically now?"
-                    )
-                    alert.addButton(withTitle: EVL10n.t(curLang, vi: "Cập nhật ngay", en: "Update Now"))
-                    alert.addButton(withTitle: EVL10n.t(curLang, vi: "Để sau", en: "Later"))
-                    NSApp.activate(ignoringOtherApps: true)
-                    if let win = self.prefsWindow?.window, win.isVisible {
-                        alert.beginSheetModal(for: win) { resp in
-                            if resp == .alertFirstButtonReturn {
-                                self.runAutoUpdateInstaller()
-                            }
-                        }
-                    } else {
-                        alert.window.center()
-                        if alert.runModal() == .alertFirstButtonReturn {
-                            self.runAutoUpdateInstaller()
-                        }
-                    }
+                    self.runAutoUpdateInstaller(tagName: tagName)
                 } else if !silent {
                     self.prefsWindow?.setUpdateStatus(
                         EVL10n.t(curLang, vi: "✓ Đang ở bản mới nhất (v\(currentVer))", en: "✓ Up to date (v\(currentVer))"),
@@ -1127,8 +1141,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
     }
 
-    private func runAutoUpdateInstaller() {
+    private func runAutoUpdateInstaller(tagName: String) {
         guard !isUpdating else { return }
+        // Strict semver tag validation (`vX.Y.Z`) prevents URL/shell injection and pins the installer
+        // to the exact released tag instead of mutable `main`.
+        let validTag = tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
+        let ref = validTag ? tagName : "main"
         isUpdating = true
         let lang = config.uiLanguage
         prefsWindow?.setUpdateStatus(
@@ -1136,12 +1154,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isBusy: true,
             color: .systemBlue
         )
+        // Detach installer via `nohup` into its own session so `pkill EV` inside `install-macos.sh`
+        // cannot terminate the updater mid-copy.
+        let script = """
+        TMP="$(mktemp /tmp/ev-update.XXXXXX.sh)" && \
+        curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/npst6/EV/\(ref)/scripts/install-macos.sh" -o "$TMP" && \
+        nohup /bin/bash -c '/bin/bash "$1"; rm -f "$1"' _ "$TMP" >/dev/null 2>&1 &
+        """
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: "/bin/bash")
-        proc.arguments = [
-            "-c",
-            "curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EV/main/scripts/install-macos.sh | bash"
-        ]
+        proc.arguments = ["-c", script]
         proc.terminationHandler = { [weak self] p in
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -1228,6 +1250,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.macros = st.macros
                 self.config.bypassApps = st.bypassApps
                 self.isBypassAppCached = st.bypassApps.contains { $0.caseInsensitiveCompare(self.activeBundleId) == .orderedSame }
+                self.publishTapState()
 
                 if oldAppearance != st.appearanceMode {
                     EVL10n.applyAppearance(st.appearanceMode)

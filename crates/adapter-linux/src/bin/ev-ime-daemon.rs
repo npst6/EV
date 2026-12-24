@@ -225,6 +225,16 @@ fn main() {
                 timestamp_ms: ts,
                 rtt_ms: 1,
             })
+        } else if trimmed == "ENTER" {
+            session.process_key(&LinuxKeyEvent {
+                keysym: 0xff0d, // XKB_KEY_Return
+                keycode: 36,
+                unicode_char: None,
+                modifiers: KeyModifiers::default(),
+                is_release: false,
+                timestamp_ms: ts,
+                rtt_ms: 1,
+            })
         } else if trimmed == "BACKSPACE" {
             session.process_key(&LinuxKeyEvent {
                 keysym: XKB_KEY_BACKSPACE,

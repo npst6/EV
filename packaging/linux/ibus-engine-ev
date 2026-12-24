@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
@@ -119,10 +120,21 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                 text=True,
                 timeout=0.05,
             )
-            if res.returncode == 0 and '"focused": true' in res.stdout and any(
-                m in res.stdout.lower() for m in REMOTE_MARKERS
-            ):
-                result = ("linux-remote", True)
+            if res.returncode == 0:
+                def _find_focused(node: dict) -> str:
+                    if node.get("focused") is True:
+                        return " ".join(
+                            str(node.get(k) or "") for k in ("name", "app_id", "window_properties")
+                        ).lower()
+                    for child in node.get("nodes", ()) + node.get("floating_nodes", ()):
+                        found = _find_focused(child)
+                        if found:
+                            return found
+                    return ""
+
+                focused_info = _find_focused(json.loads(res.stdout))
+                if focused_info and any(m in focused_info for m in REMOTE_MARKERS):
+                    result = ("linux-remote", True)
         elif shutil.which("kdotool"):
             res = subprocess.run(
                 ["kdotool", "getactivewindow", "getwindowname"],
@@ -234,6 +246,17 @@ def run_ibus_engine() -> None:
             self._clear_preedit()
             self._send("RESET")
 
+        def do_destroy(self) -> None:
+            if self in active_engines:
+                active_engines.remove(self)
+            if self._proc is not None and self._proc.poll() is None:
+                try:
+                    self._proc.terminate()
+                except Exception:
+                    pass
+                self._proc = None
+            super().do_destroy()
+
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
             # Ignore key release and Ctrl/Alt/Super shortcuts
             if state & IBus.ModifierType.RELEASE_MASK:
@@ -255,9 +278,18 @@ def run_ibus_engine() -> None:
                 resp = self._send("SPACE")
             elif keyval in (IBus.KEY_Return, IBus.KEY_KP_Enter):
                 if self._preedit:
-                    self.commit_text(IBus.Text.new_from_string(self._preedit))
-                    self._clear_preedit()
-                self._send("RESET")
+                    resp = self._send("ENTER")
+                    if resp.startswith("COMMIT|"):
+                        final_word = resp.split("|", 1)[1]
+                        self._clear_preedit()
+                        if final_word:
+                            self.commit_text(IBus.Text.new_from_string(final_word))
+                    else:
+                        self.commit_text(IBus.Text.new_from_string(self._preedit))
+                        self._clear_preedit()
+                        self._send("RESET")
+                else:
+                    self._send("RESET")
                 return False
             else:
                 uni = IBus.keyval_to_unicode(keyval)
@@ -305,7 +337,7 @@ def run_ibus_engine() -> None:
         comp = IBus.Component.new(
             "io.github.npst6.EV",
             "EV Vietnamese Input Method (Rust)",
-            "0.9.10",
+            "0.9.15",
             "MIT OR Apache-2.0",
             "Nguyen Phuc Son Tung",
             "https://npst6.github.io/EV/",

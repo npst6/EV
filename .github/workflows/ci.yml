@@ -50,11 +50,11 @@ jobs:
         if: runner.os == 'macOS'
         run: ./macos/EVMenuBarApp/build_menubar_app.sh
 
-      - name: Run 10-gate verification & mutation invariants (Linux)
+      - name: Run 10-gate verification, 14 Autopilot shields & mutation invariants (Linux)
         if: runner.os == 'Linux'
         run: |
           chmod +x scripts/verify.sh scripts/mutate-core.sh
-          ./scripts/verify.sh
+          python3 scripts/autopilot.py
           ./scripts/mutate-core.sh
 
       - name: Smoke-test Linux ev-ime-daemon, ibus-engine-ev, and .deb package

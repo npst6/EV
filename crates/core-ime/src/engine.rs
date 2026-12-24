@@ -661,7 +661,7 @@ impl VietImeEngine {
         }
         let applied = match self.config.method {
             InputMethod::Telex => self.apply_telex(&mut chars, ch, skip_smart_restore),
-            InputMethod::Vni => self.apply_vni(&mut chars, ch),
+            InputMethod::Vni => self.apply_vni(&mut chars, ch, skip_smart_restore),
             InputMethod::Viqr => self.apply_viqr(&mut chars, ch),
         };
         if applied {
@@ -724,7 +724,12 @@ impl VietImeEngine {
         }
     }
 
-    fn apply_vni(&self, chars: &mut [char], ch: char) -> bool {
+    fn apply_vni(
+        &mut self,
+        chars: &mut Vec<char>,
+        ch: char,
+        skip_smart_restore: &mut bool,
+    ) -> bool {
         match ch {
             '1' => self.apply_tone(chars, Tone::Acute),
             '2' => self.apply_tone(chars, Tone::Grave),
@@ -733,12 +738,78 @@ impl VietImeEngine {
             '5' => self.apply_tone(chars, Tone::Dot),
             '0' => self.remove_tone(chars),
             '6' => {
-                self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
+                if self.apply_circumflex_no_undo(chars, VowelBase::A, VowelBase::ACirc)
                     || self.apply_circumflex_no_undo(chars, VowelBase::E, VowelBase::ECirc)
                     || self.apply_circumflex_no_undo(chars, VowelBase::O, VowelBase::OCirc)
+                {
+                    return true;
+                }
+                // Double-6 undo (`a66` -> `a6`, `e66` -> `e6`, `o66` -> `o6`)
+                for idx in (0..chars.len()).rev() {
+                    if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                        let plain = match base {
+                            VowelBase::ACirc => Some(VowelBase::A),
+                            VowelBase::ECirc => Some(VowelBase::E),
+                            VowelBase::OCirc => Some(VowelBase::O),
+                            _ => None,
+                        };
+                        if let Some(p) = plain {
+                            chars[idx] = compose_vowel(p, tone, upper);
+                            chars.push('6');
+                            self.reverted_raw = true;
+                            *skip_smart_restore = true;
+                            return true;
+                        }
+                    }
+                }
+                false
             }
-            '7' => self.apply_horn_only(chars),
-            '8' => self.apply_breve_only(chars),
+            '7' => {
+                if self.apply_horn_only(chars) {
+                    return true;
+                }
+                // Double-7 undo (`u77` -> `u7`, `o77` -> `o7`, `uo77` -> `uo7`)
+                for idx in (0..chars.len()).rev() {
+                    if let Some((base, tone, upper)) = decompose_vowel(chars[idx]) {
+                        let plain = match base {
+                            VowelBase::OHorn => Some(VowelBase::O),
+                            VowelBase::UHorn => Some(VowelBase::U),
+                            _ => None,
+                        };
+                        if let Some(p) = plain {
+                            chars[idx] = compose_vowel(p, tone, upper);
+                            if base == VowelBase::OHorn && idx > 0 {
+                                if let Some((VowelBase::UHorn, pt, pu)) =
+                                    decompose_vowel(chars[idx - 1])
+                                {
+                                    chars[idx - 1] = compose_vowel(VowelBase::U, pt, pu);
+                                }
+                            }
+                            chars.push('7');
+                            self.reverted_raw = true;
+                            *skip_smart_restore = true;
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
+            '8' => {
+                if self.apply_breve_only(chars) {
+                    return true;
+                }
+                // Double-8 undo (`a88` -> `a8`)
+                for idx in (0..chars.len()).rev() {
+                    if let Some((VowelBase::ABreve, tone, upper)) = decompose_vowel(chars[idx]) {
+                        chars[idx] = compose_vowel(VowelBase::A, tone, upper);
+                        chars.push('8');
+                        self.reverted_raw = true;
+                        *skip_smart_restore = true;
+                        return true;
+                    }
+                }
+                false
+            }
             '9' => self.apply_d_stroke_toggle(chars),
             _ => false,
         }
@@ -889,6 +960,14 @@ impl VietImeEngine {
                         chars[idx] = if upper { 'W' } else { 'w' };
                     } else {
                         chars[idx] = compose_vowel(plain, tone, upper);
+                        // Atomic `ươ` undo: undoing `ơ` also restores preceding `ư` -> `u` (`dduoww` -> `đuow`).
+                        if base == VowelBase::OHorn && idx > 0 {
+                            if let Some((VowelBase::UHorn, pt, pu)) =
+                                decompose_vowel(chars[idx - 1])
+                            {
+                                chars[idx - 1] = compose_vowel(VowelBase::U, pt, pu);
+                            }
+                        }
                         chars.push(ch);
                     }
                     self.reverted_raw = true;

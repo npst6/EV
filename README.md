@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EV/)
 
-[Tải bản mới nhất `v0.9.14`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v0.9.15`](https://github.com/npst6/EV/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EV/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -38,7 +38,7 @@
 | **Chống đá nhau 2 bộ gõ (4 OS)** | Tự động nhận diện & nhường (`PassThrough` 0ms) khi điều khiển máy khác qua **Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC, Guacamole, Parsec** trên macOS, Windows, Linux và Android. |
 | **Siêu nhẹ & độ trễ cực thấp** | Lõi Rust `p99 < 50 µs/phím`, thích ứng phần cứng (`HardwareTuning`), chống giật phím giữ trong game (`WASD`), trần 50ms AX IPC chống treo khi trình duyệt đứng. |
 | **Bảo mật & Riêng tư tuyệt đối** | **100% Offline** (0 thư viện mạng, 0 telemetry), tự động `PassThrough` ở ô mật khẩu trên mọi OS, sao lưu nguyên tử `config.json.bak` (`0600`), nhật ký chẩn đoán `RedactedRingBuffer` che toàn bộ ký tự. |
-| **Giao diện & Công cụ** | Giao diện **Apple Tahoe Liquid Glass** (Sáng/Tối tự theo OS, song ngữ Việt/Anh), Gõ tắt (Macro), loại trừ theo ứng dụng, chuyển mã Clipboard **Unicode ↔ TCVN3 ↔ VNI**. |
+| **Giao diện & Công cụ** | Giao diện tối giản, trong suốt hiện đại (Sáng/Tối tự theo hệ thống, song ngữ Việt/Anh), Gõ tắt (Macro), loại trừ theo ứng dụng, chuyển mã Clipboard **Unicode ↔ TCVN3 ↔ VNI**. |
 
 ---
 

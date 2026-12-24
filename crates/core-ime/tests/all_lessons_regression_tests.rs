@@ -199,6 +199,8 @@ fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
         ("luuwj ", "lựu "),
         ("cuuwj ", "cựu "),
         ("luuww ", "luuw "),
+        ("dduoww ", "đuow "),
+        ("huoww ", "huow "),
         // `ươ` / `ươu` / `ươi` free-order
         ("dduocwj ", "được "),
         ("dduwocj ", "được "),
@@ -306,6 +308,10 @@ fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
         ("tuu75 ", "tựu "),
         ("cuu72 ", "cừu "),
         ("huou7 ", "hươu "),
+        ("a66 ", "a6 "),
+        ("u77 ", "u7 "),
+        ("a88 ", "a8 "),
+        ("uo77 ", "uo7 "),
     ] {
         vni.reset_word();
         let got = type_sequence(&mut vni, raw, CommitMode::Composition);

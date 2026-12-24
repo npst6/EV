@@ -50,7 +50,7 @@ enum EVL10n {
     }
 }
 
-/// Authentic macOS Tahoe Liquid Glass grouped card: continuous squircle (14pt), frosted surface,
+/// EV grouped card: continuous squircle (14pt), frosted surface,
 /// crisp specular rim, and clean corner clipping (zero subview poke-out or double-border glitch).
 private final class AppleGroupedCardView: NSView {
     override var wantsUpdateLayer: Bool { true }
@@ -83,8 +83,8 @@ private final class AppleGroupedCardView: NSView {
     }
 }
 
-/// Subtle frosted glass capsule container for the top floating Liquid Glass tab bar.
-private final class AppleGlassPillView: NSView {
+/// Subtle frosted capsule container for the top floating tab bar.
+private final class EVGlassPillView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -114,7 +114,7 @@ private final class AppleGlassPillView: NSView {
     }
 }
 
-/// Interactive row container with subtle macOS Tahoe Liquid Glass hover feedback.
+/// Interactive row container with subtle hover feedback.
 private final class AppleInteractiveRowView: NSView {
     private var trackingArea: NSTrackingArea?
     private var isHovered = false {
@@ -158,7 +158,7 @@ private final class AppleInteractiveRowView: NSView {
     }
 }
 
-/// Pure native Apple Tahoe Liquid Glass backdrop (zero raw CALayer sublayer over NSVisualEffectView).
+/// Pure native translucent backdrop (zero raw CALayer sublayer over NSVisualEffectView).
 private final class AppleDetailCanvasView: NSVisualEffectView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -196,7 +196,7 @@ private final class HairlineDivider: NSView {
     }
 }
 
-/// Authentic macOS Tahoe Liquid Glass floating capsule tab button (top pill navigation, zero split lines).
+/// EV floating capsule tab button (top pill navigation, zero split lines).
 private final class AppleSidebarRow: NSControl {
     let indexTag: Int
     private let iconView = NSImageView()
@@ -282,7 +282,7 @@ private final class AppleSidebarRow: NSControl {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             if isSelectedItem {
-                // Elevated luminous Liquid Glass active pill
+                // Elevated luminous active pill
                 layer?.backgroundColor = (isDark
                     ? NSColor(calibratedWhite: 1.0, alpha: 0.20)
                     : NSColor(calibratedWhite: 1.0, alpha: 0.96)
@@ -337,7 +337,7 @@ private final class EVSettingsWindow: NSWindow {
     }
 }
 
-/// Authentic macOS Sequoia/Tahoe System Settings window for EV (Bilingual VI/EN + Light/Dark/System).
+/// EV Settings window (Bilingual VI/EN + Light/Dark/System).
 final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate, NSTableViewDataSource, NSTableViewDelegate {
     private var state: EVPrefsState
     private var onApply: ((EVPrefsState) -> Void)?
@@ -498,7 +498,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // Single unified seamless macOS Tahoe Liquid Glass canvas (ZERO vertical divider line!)
+        // Single unified seamless translucent canvas (ZERO vertical divider line!)
         let detail = AppleDetailCanvasView()
         detail.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(detail)
@@ -601,8 +601,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         brandStack.addArrangedSubview(brandText)
         refreshAccessibilityStatus(force: true)
 
-        // Right: Floating Liquid Glass Capsule Tab Bar
-        let pillBar = AppleGlassPillView()
+        // Right: Floating Capsule Tab Bar
+        let pillBar = EVGlassPillView()
         pillBar.translatesAutoresizingMaskIntoConstraints = false
         let tabStack = NSStackView()
         tabStack.orientation = .horizontal
