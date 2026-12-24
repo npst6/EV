@@ -6,4 +6,5 @@
 5. Red-Before-Fix: Every bug fix MUST add a failing regression test first (golden, replay, or FFI) before editing production code.
 6. Verify before commit/push: run `./scripts/verify.sh` (fmt + test + clippy `-D warnings` + invariant grep + Store XML check). Never claim "done" without real command output.
 7. Anti-Hallucination: Never invent OS APIs; explicitly tag untested host GUI/OS integrations as `UNVERIFIED_ON_HOST`.
-8. Reporting & Continuous Learning: Concise Vietnamese (≤ 10 lines), features at bottom; ALL commits in clear Vietnamese; append every new bug to `docs/LESSONS.md`; end every milestone with concrete, measured optimization proposals in `docs/OPTIMIZATION_PROPOSALS.md`.
+8. Reporting & Continuous Learning: Concise Vietnamese (≤ 10 lines), features at bottom; ALL commits in clear Vietnamese; append every new bug to `docs/guides/LESSONS.md`; end every milestone with concrete, measured optimization proposals in `docs/guides/OPTIMIZATION_PROPOSALS.md`.
+9. Zero Friction & Clean Hygiene: Zero third-party UI/app/project brand names anywhere (sole author `Nguyen Phuc Son Tung`); auto-update MUST be 100% silent (no blocking `NSAlert`, never steal focus); NEVER call `usleep` inside `CGEventTap`; NEVER leave hung background tasks running.
