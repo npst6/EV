@@ -757,7 +757,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     ) -> NSView {
         let container = AppleInteractiveRowView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 40 : 50
+        let fixedH: CGFloat = subtitle == nil ? 38 : 48
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -911,7 +911,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let seg = NSSegmentedControl(labels: ["Telex", "VNI", "VIQR"], trackingMode: .selectOne, target: self, action: #selector(generalChanged))
         seg.segmentStyle = .rounded
         seg.selectedSegment = Int(min(state.method, 2))
-        seg.widthAnchor.constraint(equalToConstant: 204).isActive = true
+        seg.widthAnchor.constraint(equalToConstant: 186).isActive = true
         self.methodSegment = seg
 
         let hkPop = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -919,7 +919,9 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         hkPop.addItems(withTitles: ["Option + Z", "Control + Shift", "Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
         if let idx = hotkeys.firstIndex(of: state.toggleHotkey) { hkPop.selectItem(at: idx) }
         hkPop.target = self; hkPop.action = #selector(generalChanged)
-        hkPop.widthAnchor.constraint(equalToConstant: 204).isActive = true
+        hkPop.setContentHuggingPriority(.required, for: .horizontal)
+        hkPop.setContentCompressionResistancePriority(.required, for: .horizontal)
+        hkPop.sizeToFit()
         self.hotkeyPopUp = hkPop
 
         let card1 = makeCard(rows: [
@@ -1068,7 +1070,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             headerBar: hdrBar,
             table: table,
             emptyText: L("Chưa có từ gõ tắt — Nhập ở khung trên rồi bấm Thêm.", "No macros yet — Add one above."),
-            minHeight: 190
+            minHeight: 230
         )
         self.macroEmptyLabel = emptyLbl
         emptyLbl.isHidden = !sortedMacroKeys.isEmpty
@@ -1125,7 +1127,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             headerBar: pickStack,
             table: table,
             emptyText: L("Chưa có ứng dụng nào bị loại trừ — Mật khẩu, Remote Desktop & Game tự động bảo vệ ngầm.", "No excluded apps — Passwords, Remote Desktop & Games are auto-protected."),
-            minHeight: 300
+            minHeight: 330
         )
         self.bypassEmptyLabel = emptyLbl
         emptyLbl.isHidden = !state.bypassApps.isEmpty
@@ -1149,7 +1151,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         )
         appSeg.segmentStyle = .rounded
         appSeg.selectedSegment = Int(min(state.appearanceMode, 2))
-        appSeg.widthAnchor.constraint(equalToConstant: 204).isActive = true
+        appSeg.widthAnchor.constraint(equalToConstant: 186).isActive = true
         self.appearanceSegment = appSeg
 
         let langPop = NSPopUpButton(frame: .zero, pullsDown: false)
