@@ -1,4 +1,4 @@
-﻿# SPDX-License-Identifier: MIT OR Apache-2.0
+# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # VnKey Settings UI for Windows — Native WPF (DirectX hardware-accelerated, Per-Monitor DPI,
 # unified design language matching macOS VnKey: floating pill tab bar, rounded grouped cards,
@@ -166,10 +166,12 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="$tTitle"
-        Width="632" Height="560"
-        ResizeMode="CanMinimize"
+        Width="660" Height="592"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="$cBg"
+        Background="Transparent"
         Foreground="$cText"
         FontFamily="Segoe UI Variable, Segoe UI, Arial"
         UseLayoutRounding="True"
@@ -312,6 +314,30 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
             </Setter>
         </Style>
 
+        <Style x:Key="WinCtrlBtn" TargetType="Button">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="$cSub"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="$cPillBg"/>
+                                <Setter Property="Foreground" Value="$cText"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="InputBox" TargetType="TextBox">
             <Setter Property="Background" Value="$cInputBg"/>
             <Setter Property="Foreground" Value="$cText"/>
@@ -323,15 +349,19 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         </Style>
     </Window.Resources>
 
-    <Grid Margin="20,16,20,14">
+    <Border Background="$cBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="16" Margin="14">
+        <Border.Effect>
+            <DropShadowEffect BlurRadius="22" ShadowDepth="4" Opacity="0.28" Color="#000000"/>
+        </Border.Effect>
+        <Grid Margin="20,14,20,14">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Unified Top Header (Brand + Live Status + Floating Capsule Tab Bar) -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <!-- Unified Draggable Top Header (Brand + Live Status + Floating Capsule Tab Bar + Window Controls) -->
+        <Grid x:Name="HeaderDrag" Grid.Row="0" Background="Transparent" Margin="0,0,0,14">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
                 <Border Width="36" Height="36" CornerRadius="10" Background="#EB3833" Margin="0,0,10,0">
                     <TextBlock Text="V" Foreground="#FFFFFF" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -345,14 +375,18 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
                 </StackPanel>
             </StackPanel>
 
-            <Border Background="$cPillBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="15" Padding="3" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <RadioButton x:Name="NavGen" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabGen" IsChecked="True"/>
-                    <RadioButton x:Name="NavMac" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabMac"/>
-                    <RadioButton x:Name="NavApp" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabApp"/>
-                    <RadioButton x:Name="NavSys" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabSys"/>
-                </StackPanel>
-            </Border>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Border Background="$cPillBg" BorderBrush="$cBorder" BorderThickness="1" CornerRadius="15" Padding="3" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="NavGen" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabGen" IsChecked="True"/>
+                        <RadioButton x:Name="NavMac" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabMac"/>
+                        <RadioButton x:Name="NavApp" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabApp"/>
+                        <RadioButton x:Name="NavSys" Style="{StaticResource NavPill}" GroupName="Nav" Content="$tTabSys"/>
+                    </StackPanel>
+                </Border>
+                <Button x:Name="BtnMin"   Style="{StaticResource WinCtrlBtn}" Content="—" Margin="0,0,2,0"/>
+                <Button x:Name="BtnClose" Style="{StaticResource WinCtrlBtn}" Content="✕"/>
+            </StackPanel>
         </Grid>
 
         <!-- Page Container -->
@@ -527,11 +561,12 @@ $tSave       = T "Lưu &amp; Áp dụng" "Save &amp; Apply"
         <Grid Grid.Row="2" Margin="0,8,0,0">
             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
                 <TextBlock x:Name="LblStatus" FontSize="12" Foreground="#30D158" FontWeight="SemiBold"/>
-                <TextBlock Text="VnKey v1.0.2 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
+                <TextBlock Text="VnKey v1.0.3 · 100% Offline · 198.261 từ · Copyright © 2026 Nguyen Phuc Son Tung" FontSize="10.5" Foreground="$cSub" Margin="0,2,0,0"/>
             </StackPanel>
             <Button x:Name="BtnSave" Style="{StaticResource PrimaryBtn}" Content="$tSave" HorizontalAlignment="Right" VerticalAlignment="Center"/>
         </Grid>
     </Grid>
+    </Border>
 </Window>
 "@
 
@@ -546,6 +581,12 @@ if (Test-Path $icoPath) {
 
 # Bind controls
 $navGen        = $win.FindName("NavGen")
+$headerDrag    = $win.FindName("HeaderDrag")
+$btnMin        = $win.FindName("BtnMin")
+$btnClose      = $win.FindName("BtnClose")
+$headerDrag.Add_MouseLeftButtonDown({ try { $win.DragMove() } catch {} })
+$btnMin.Add_Click({ $win.WindowState = "Minimized" })
+$btnClose.Add_Click({ $win.Close() })
 $navMac        = $win.FindName("NavMac")
 $navApp        = $win.FindName("NavApp")
 $navSys        = $win.FindName("NavSys")

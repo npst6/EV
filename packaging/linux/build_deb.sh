@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' "$ROOT_DIR/Cargo.toml" | head -n 1)"
-VERSION="${VERSION:-1.0.2}"
+VERSION="${VERSION:-1.0.3}"
 ARCH="amd64"
 PKG_DIR="$ROOT_DIR/dist/deb-staging"
 DEB_OUT="$ROOT_DIR/dist/ev-ime_${VERSION}_${ARCH}.deb"

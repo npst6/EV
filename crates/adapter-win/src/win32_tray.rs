@@ -71,6 +71,7 @@ mod win32_impl {
     const IDI_APPLICATION: *const u16 = 32512usize as *const u16;
 
     const MF_STRING: u32 = 0x0000_0000;
+    const MF_POPUP: u32 = 0x0000_0010;
     const MF_SEPARATOR: u32 = 0x0000_0800;
     const MF_CHECKED: u32 = 0x0000_0008;
     const TPM_RIGHTBUTTON: u32 = 0x0002;
@@ -1279,9 +1280,9 @@ mod win32_impl {
         });
 
         let lbl_toggle = to_wide_null(if enabled {
-            "Tiếng Việt [V] (Alt+Z)"
+            "Tiếng Việt [V]  (Alt+Z)"
         } else {
-            "Tiếng Anh [E] (Alt+Z)"
+            "Tiếng Anh [E]  (Alt+Z)"
         });
         let _ = AppendMenuW(
             menu,
@@ -1291,37 +1292,44 @@ mod win32_impl {
         );
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
 
-        for (id, name, m) in [
-            (IDM_TELEX, "Kiểu gõ: Telex", InputMethod::Telex),
-            (IDM_VNI, "Kiểu gõ: VNI", InputMethod::Vni),
-            (IDM_VIQR, "Kiểu gõ: VIQR", InputMethod::Viqr),
-        ] {
-            let w = to_wide_null(name);
-            let _ = AppendMenuW(
-                menu,
-                MF_STRING | if method == m { MF_CHECKED } else { 0 },
-                id,
-                w.as_ptr(),
-            );
+        // Compact "Kiểu gõ" submenu
+        let method_menu = CreatePopupMenu();
+        if !method_menu.is_null() {
+            for (id, name, m) in [
+                (IDM_TELEX, "Telex", InputMethod::Telex),
+                (IDM_VNI, "VNI", InputMethod::Vni),
+                (IDM_VIQR, "VIQR", InputMethod::Viqr),
+            ] {
+                let w = to_wide_null(name);
+                let _ = AppendMenuW(
+                    method_menu,
+                    MF_STRING | if method == m { MF_CHECKED } else { 0 },
+                    id,
+                    w.as_ptr(),
+                );
+            }
+            let lbl_method = to_wide_null("Kiểu gõ");
+            let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
         }
 
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_c1 = to_wide_null("Chuyển Clipboard: Unicode → TCVN3");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_TCVN3, lbl_c1.as_ptr());
-        let lbl_c2 = to_wide_null("Chuyển Clipboard: TCVN3 → Unicode");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_TO_UNI, lbl_c2.as_ptr());
-        let lbl_c3 = to_wide_null("Chuyển Clipboard: Unicode → VNI");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_CLIP_VNI, lbl_c3.as_ptr());
+        // Compact "Chuyển bảng mã" submenu
+        let clip_menu = CreatePopupMenu();
+        if !clip_menu.is_null() {
+            for (id, name) in [
+                (IDM_CLIP_TCVN3, "Unicode → TCVN3"),
+                (IDM_CLIP_TO_UNI, "TCVN3 → Unicode"),
+                (IDM_CLIP_VNI, "Unicode → VNI Windows"),
+            ] {
+                let w = to_wide_null(name);
+                let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
+            }
+            let lbl_clip = to_wide_null("Chuyển bảng mã Clipboard");
+            let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
+        }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_cfg = to_wide_null("Cài đặt VnKey…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
-        let lbl_reload = to_wide_null("Tải lại cấu hình");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, lbl_reload.as_ptr());
-        let lbl_diag = to_wide_null("Xuất file chẩn đoán (Desktop)");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_DIAG, lbl_diag.as_ptr());
-        let lbl_admin = to_wide_null("Khởi động lại quyền Admin");
-        let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
         let lbl_exit = to_wide_null("Thoát VnKey");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
