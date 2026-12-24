@@ -22,7 +22,7 @@ hdiutil create \
     -volname "EV" \
     -srcfolder "$STAGING" \
     -ov \
-    -format UDZO \
+    -format ULMO \
     "$DMG_PATH"
 
 echo "SUCCESS: Created $DMG_PATH"
