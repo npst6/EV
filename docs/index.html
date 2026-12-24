@@ -39,7 +39,7 @@
     "alternateName": ["VnKey", "VNKey", "VnKey IME", "Bộ gõ VnKey"],
     "url": "https://npst6.github.io/VnKey/",
     "downloadUrl": "https://github.com/npst6/VnKey/releases/latest",
-    "softwareVersion": "1.0.30",
+    "softwareVersion": "1.0.31",
     "operatingSystem": "macOS, Windows, Linux, Android, iOS",
     "applicationCategory": "UtilitiesApplication",
     "inLanguage": ["vi", "en"],
@@ -129,6 +129,72 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     #try, section[id] { scroll-margin-top: 84px; }
+    .adv-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .adv-table th, .adv-table td {
+      padding: 15px 20px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+    .adv-table thead th {
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--card) 82%, var(--line) 18%);
+      font-weight: 700;
+    }
+    .adv-table tbody tr:last-child td { border-bottom: none; }
+    .adv-yes { color: #16a34a; font-weight: 650; }
+    .adv-no { color: var(--muted); }
+    @media (max-width: 680px) {
+      .adv-table th, .adv-table td { padding: 12px 12px; font-size: 13px; }
+    }
+    #back-to-top {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 90;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--card) 82%, transparent);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.94);
+      transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
+    }
+    #back-to-top.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+    #back-to-top:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      transform: translateY(-2px) scale(1.04);
+    }
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after { transition-duration: 0.01ms !important; }
@@ -769,10 +835,142 @@
       opacity: 1;
       transform: translateY(0);
     }
+    .adv-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .adv-table th, .adv-table td {
+      padding: 15px 20px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+    .adv-table thead th {
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--card) 82%, var(--line) 18%);
+      font-weight: 700;
+    }
+    .adv-table tbody tr:last-child td { border-bottom: none; }
+    .adv-yes { color: #16a34a; font-weight: 650; }
+    .adv-no { color: var(--muted); }
+    @media (max-width: 680px) {
+      .adv-table th, .adv-table td { padding: 12px 12px; font-size: 13px; }
+    }
+    #back-to-top {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 90;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--card) 82%, transparent);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.94);
+      transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
+    }
+    #back-to-top.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+    #back-to-top:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      transform: translateY(-2px) scale(1.04);
+    }
     @media (prefers-reduced-motion: reduce) {
       .hero > *, .dot { animation: none !important; }
       .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
       .hero-icon, .btn, .dl-btn, .dl-card, .feat, .donate-box, .window { transition: none !important; }
+    }
+    .adv-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .adv-table th, .adv-table td {
+      padding: 15px 20px;
+      text-align: left;
+      border-bottom: 1px solid var(--line);
+      font-size: 14.5px;
+      line-height: 1.5;
+    }
+    .adv-table thead th {
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      background: color-mix(in srgb, var(--card) 82%, var(--line) 18%);
+      font-weight: 700;
+    }
+    .adv-table tbody tr:last-child td { border-bottom: none; }
+    .adv-yes { color: #16a34a; font-weight: 650; }
+    .adv-no { color: var(--muted); }
+    @media (max-width: 680px) {
+      .adv-table th, .adv-table td { padding: 12px 12px; font-size: 13px; }
+    }
+    #back-to-top {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 90;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--card) 82%, transparent);
+      backdrop-filter: blur(16px) saturate(180%);
+      -webkit-backdrop-filter: blur(16px) saturate(180%);
+      color: var(--ink);
+      font-size: 18px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px) scale(0.94);
+      transition: opacity 0.25s ease, transform 0.25s ease, background 0.2s ease;
+    }
+    #back-to-top.show {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+    #back-to-top:hover {
+      background: var(--accent);
+      color: #fff;
+      border-color: transparent;
+      transform: translateY(-2px) scale(1.04);
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after {
@@ -795,6 +993,7 @@
         <a href="#try" data-i18n="nav_try">Gõ thử</a>
         <a href="#download" data-i18n="nav_dl_nav">Tải về</a>
         <a href="#features" data-i18n="nav_feat">Tính năng</a>
+        <a href="#advantages">Ưu điểm</a>
         <a href="#donate" data-i18n="nav_donate">Ủng hộ</a>
         <a href="https://github.com/npst6/VnKey" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
@@ -810,7 +1009,7 @@
     <section class="hero">
       <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
       <div>
-        <span class="badge"><span class="dot"></span><span>EV v1.0.30 · Rust · 100% Offline</span></span>
+        <span class="badge"><span class="dot"></span><span>EV v1.0.31 · Rust · 100% Offline</span></span>
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
@@ -863,7 +1062,7 @@
 
     <section id="download">
       <div class="sec-head">
-        <div class="eyebrow" data-i18n="dl_eye">Phiên bản mới nhất: v1.0.30 · Đủ 3 hệ điều hành</div>
+        <div class="eyebrow" data-i18n="dl_eye">Phiên bản mới nhất: v1.0.31 · Đủ 3 hệ điều hành</div>
         <h2 data-i18n="dl_h2">Bấm đúp là cài xong.</h2>
         <p class="sec-sub" data-i18n="dl_sub">Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.</p>
       </div>
@@ -875,7 +1074,7 @@
             <p class="dl-desc" data-i18n="d_mac">Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.</p>
           </div>
           <div>
-            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg" rel="noopener noreferrer" data-i18n="b_mac">Tải VnKey-macos.dmg (v1.0.30)</a>
+            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-macos-arm64.dmg" rel="noopener noreferrer" data-i18n="b_mac">Tải VnKey-macos.dmg (v1.0.31)</a>
           </div>
         </div>
 
@@ -885,7 +1084,7 @@
             <p class="dl-desc" data-i18n="d_win">1 file duy nhất cho cả Windows 64-bit &amp; 32-bit (Win 10/11). Tự cài, tự tạo icon và khởi động cùng máy.</p>
           </div>
           <div>
-            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe" rel="noopener noreferrer" data-i18n="b_win">Tải VnKey-Setup.exe (v1.0.30)</a>
+            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-Setup.exe" rel="noopener noreferrer" data-i18n="b_win">Tải VnKey-Setup.exe (v1.0.31)</a>
           </div>
         </div>
 
@@ -895,7 +1094,7 @@
             <p class="dl-desc" data-i18n="d_lin">Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 &amp; Wayland), hỗ trợ đầy đủ 4 tab cài đặt.</p>
           </div>
           <div>
-            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb" rel="noopener noreferrer" data-i18n="b_lin">Tải VnKey-linux.deb (v1.0.30)</a>
+            <a class="dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/VnKey-linux-x86_64.deb" rel="noopener noreferrer" data-i18n="b_lin">Tải VnKey-linux.deb (v1.0.31)</a>
           </div>
         </div>
       </div>
@@ -950,6 +1149,64 @@
       </div>
     </section>
 
+    <section id="advantages">
+      <div class="sec-head">
+        <div class="eyebrow">Khác biệt thực chiến</div>
+        <h2>Những ưu điểm mà bộ gõ phổ thông chưa có.</h2>
+      </div>
+      <table class="adv-table" aria-label="So sánh VnKey với bộ gõ truyền thống">
+        <thead>
+          <tr>
+            <th>Khả năng thực chiến</th>
+            <th>VnKey (Rust)</th>
+            <th>Bộ gõ truyền thống</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Gõ xuyên Remote Desktop 2 chiều</strong> (cả 2 máy cùng bật tiếng Việt)</td>
+            <td class="adv-yes">✓ Tự nhận diện &amp; chống xung đột 0ms</td>
+            <td class="adv-no">✕ Dính dấu kép, phải tự tắt tay</td>
+          </tr>
+          <tr>
+            <td><strong>Chống mất dấu &amp; kẹt Shift khi gõ nhanh / app lag</strong></td>
+            <td class="adv-yes">✓ Batch nguyên tử + kiểm tra UIPI partial-send</td>
+            <td class="adv-no">✕ Hay mất dấu, kẹt chữ hoa, treo hook</td>
+          </tr>
+          <tr>
+            <td><strong>Bảo vệ mật khẩu &amp; bộ nhớ RAM</strong></td>
+            <td class="adv-yes">✓ Tự PassThrough + xóa sạch RAM (zeroize) + không lưu Win+V</td>
+            <td class="adv-no">✕ Không xóa buffer RAM, bẩn Clipboard History</td>
+          </tr>
+          <tr>
+            <td><strong>Tự bảo toàn tiếng Anh &amp; code</strong> (197.394 từ)</td>
+            <td class="adv-yes">✓ Giữ chuẩn <code>pass</code>, <code>buffer</code>, <code>error</code>, <code>localhost</code></td>
+            <td class="adv-no">✕ Thường biến dạng hoặc thiếu từ điển lớn</td>
+          </tr>
+          <tr>
+            <td><strong>Phím tắt quen thuộc + Chuyển mã nhanh toàn cục</strong></td>
+            <td class="adv-yes">✓ Mặc định <code>Ctrl+Shift</code> · <code>Ctrl+Shift+F5/F6/F9</code></td>
+            <td class="adv-no">✕ Thiếu tự động nhận diện TCVN3/VNI/NFD</td>
+          </tr>
+          <tr>
+            <td><strong>1 lõi Rust duy nhất cho Windows, macOS &amp; Linux</strong></td>
+            <td class="adv-yes">✓ Cảm giác gõ, từ điển &amp; Gõ tắt đồng nhất 100%</td>
+            <td class="adv-no">✕ Mỗi OS một app riêng, lệch quy tắc</td>
+          </tr>
+          <tr>
+            <td><strong>Cập nhật âm thầm 1 chạm + xác thực SHA-256</strong></td>
+            <td class="adv-yes">✓ Không popup, tự kiểm tra qua WinHTTP / TLS 1.2+</td>
+            <td class="adv-no">✕ Phải tải tay hoặc hiện popup làm phiền</td>
+          </tr>
+          <tr>
+            <td><strong>Tài nguyên siêu nhẹ, 0 tiến trình ngầm thừa</strong></td>
+            <td class="adv-yes">✓ App ~800 KB, không Electron, không spawn PowerShell</td>
+            <td class="adv-no">✕ Cũ kỹ hoặc ngốn RAM nền</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
     <section id="donate">
       <div class="sec-head">
         <div class="eyebrow" data-i18n="dn_eye">Ủng hộ dự án mã nguồn mở</div>
@@ -982,6 +1239,8 @@
       </div>
     </div>
   </footer>
+
+  <button id="back-to-top" type="button" aria-label="Lên đầu trang" title="Lên đầu trang">↑</button>
 
   <script>
     "use strict";
@@ -1036,12 +1295,12 @@
         cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
         demo_ph: "Gõ thử ngay: xin chaof, hoawjc, dduwocj, nguyeenx, uuw, useState…",
         t_new: "Dấu mới", t_old: "Dấu cũ", btn_clear: "Xóa", try_hint: "Thử nhanh:",
-        dl_eye: "Phiên bản mới nhất: v1.0.30 · Đủ 3 hệ điều hành", dl_h2: "Bấm đúp là cài xong.",
+        dl_eye: "Phiên bản mới nhất: v1.0.31 · Đủ 3 hệ điều hành", dl_h2: "Bấm đúp là cài xong.",
         dl_sub: "Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.",
         d_mac: "Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.",
         d_win: "1 tệp duy nhất cho cả Windows 64-bit & 32-bit (Win 10/11). Tự cài, tạo biểu tượng và khởi động cùng máy.",
         d_lin: "Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 & Wayland), hỗ trợ đầy đủ 4 tab cài đặt.",
-        b_mac: "Tải VnKey-macos.dmg (v1.0.30)", b_win: "Tải VnKey-Setup.exe (v1.0.30)", b_lin: "Tải VnKey-linux.deb (v1.0.30)",
+        b_mac: "Tải VnKey-macos.dmg (v1.0.31)", b_win: "Tải VnKey-Setup.exe (v1.0.31)", b_lin: "Tải VnKey-linux.deb (v1.0.31)",
         cli_sum: "Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾",
         f_eye: "Tính năng & Bảo mật", f_h2: "Thiết kế để không còn lỗi vặt.",
         c1_h: "Siêu nhẹ, siêu mượt trên mọi cấu hình",
@@ -1066,12 +1325,12 @@
         cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
         demo_ph: "Type to test: xin chaof, hoawjc, dduwocj, nguyeenx, uuw, useState…",
         t_new: "Modern Tone", t_old: "Classic Tone", btn_clear: "Clear", try_hint: "Quick try:",
-        dl_eye: "Latest release: v1.0.30 · All 3 Platforms", dl_h2: "Double-click and start typing.",
+        dl_eye: "Latest release: v1.0.31 · All 3 Platforms", dl_h2: "Double-click and start typing.",
         dl_sub: "100% feature parity across macOS, Windows, and Linux — zero setup friction.",
         d_mac: "Universal binary for Apple Silicon (M1–M4) & Intel Macs. Drag to Applications and start typing.",
         d_win: "Single Universal installer for 64-bit & 32-bit Windows 10/11. Auto-starts and runs quietly in the system tray.",
         d_lin: "Native .deb package for Ubuntu / Debian / Mint (IBus X11 & Wayland) with full 4-tab Settings.",
-        b_mac: "Download VnKey-macos.dmg (v1.0.30)", b_win: "Download VnKey-Setup.exe (v1.0.30)", b_lin: "Download VnKey-linux.deb (v1.0.30)",
+        b_mac: "Download VnKey-macos.dmg (v1.0.31)", b_win: "Download VnKey-Setup.exe (v1.0.31)", b_lin: "Download VnKey-linux.deb (v1.0.31)",
         cli_sum: "Install via Terminal / PowerShell (SHA-256 verified) ▾",
         f_eye: "Features & Security", f_h2: "Engineered for zero glitches.",
         c1_h: "Ultra-light, hardware-adaptive speed",
@@ -1213,7 +1472,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm?v=1.0.30")
+    fetch("ev_wasm.wasm?v=1.0.31")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {
@@ -1296,6 +1555,20 @@
         el.classList.add("reveal");
         el.style.transitionDelay = ((idx % 3) * 65) + "ms";
         io.observe(el);
+      });
+    }
+
+    // Back-to-top smooth button
+    const topBtn = document.getElementById("back-to-top");
+    if (topBtn) {
+      const syncTopBtn = () => {
+        if (window.scrollY > 360) topBtn.classList.add("show");
+        else topBtn.classList.remove("show");
+      };
+      window.addEventListener("scroll", syncTopBtn, { passive: true });
+      syncTopBtn();
+      topBtn.addEventListener("click", () => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
 

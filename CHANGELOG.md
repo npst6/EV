@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.30](https://github.com/npst6/VnKey/releases/tag/v1.0.30) — 2026-12-24
+
+- fix: deep OS input stack, security, concurrency & core-ime fixes (pass/buffer/error, dDi/aA, VNI undo, Win32 15ms hook timeout, Shift preserve, Clipboard History exclude, macOS data-race & updater lock) (v1.0.30) (`f41fd65`)
+
 ## [v1.0.29](https://github.com/npst6/VnKey/releases/tag/v1.0.29) — 2026-12-24
 
 - ui: add GDI+ vector icons, hover states & tactile depth on Win32 Settings + Sequoia material & breathing room on macOS Settings (v1.0.29) (`25519cb`)
@@ -80,9 +84,6 @@
 ## [v1.0.11](https://github.com/npst6/VnKey/releases/tag/v1.0.11) — 2026-12-24
 
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
-
-## [v1.0.10](https://github.com/npst6/VnKey/releases/tag/v1.0.10) — 2026-12-24
-
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
 - Bật kiểm tra biên dịch chéo Windows ngay tại macOS, tự động gộp PR Dependabot, cơ chế rollback cập nhật và gỡ cài đặt sạch macOS (`7c9ef74`)
 - Bổ sung tự động kiểm toán bảo mật offline (security-audit.yml), khóa ngân sách tốc độ/dung lượng (bench-guard.py) và tự gắn nhãn PR (`2756891`)
@@ -94,4 +95,3 @@
 - Bảo vệ đường dẫn PSScriptRoot khi chạy kiểm thử WPF live trên CI Windows (`3ca2f8c`)
 - Sửa lỗi cửa sổ WPF không mở được qua Remote Desktop (bỏ AllowsTransparency, thêm DWM Dark Titlebar & test WPF live trên CI Windows) v1.0.9 (`aaa670b`)
 - Tự động đồng bộ phiên bản v1.0.8 & link tải VnKey trên toàn bộ 15 manifest, website và app local (`59b46fc`)
-- Sửa lỗi biên dịch E0308 trên Windows ở win32_tray.rs (v1.0.8) (`f6aa22d`)

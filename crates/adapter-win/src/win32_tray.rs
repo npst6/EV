@@ -107,6 +107,7 @@ mod win32_impl {
     const IDM_CLIP_LOWER: usize = 1020;
     const IDM_CLIP_TITLE: usize = 1021;
     const IDM_CLIP_INVERT: usize = 1022;
+    const IDM_CLIP_AUTO_UNI: usize = 1023;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -134,6 +135,9 @@ mod win32_impl {
     const VK_ESCAPE: u16 = 0x1B;
     const VK_E: u16 = 0x45;
     const VK_Z: u16 = 0x5A;
+    const VK_F5: u16 = 0x74;
+    const VK_F6: u16 = 0x75;
+    const VK_F9: u16 = 0x78;
     const VK_LSHIFT: u32 = 0xA0;
     const VK_RSHIFT: u32 = 0xA1;
     const VK_LCONTROL: u32 = 0xA2;
@@ -235,7 +239,6 @@ mod win32_impl {
             lp_name: *const u16,
         ) -> *mut c_void;
         fn GetLastError() -> u32;
-        fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
         fn OpenProcess(
             dw_desired_access: u32,
@@ -253,6 +256,56 @@ mod win32_impl {
         fn GlobalLock(h_mem: *mut c_void) -> *mut c_void;
         fn GlobalUnlock(h_mem: *mut c_void) -> i32;
         fn GlobalFree(h_mem: *mut c_void) -> *mut c_void;
+    }
+
+    #[link(name = "winhttp")]
+    extern "system" {
+        fn WinHttpOpen(
+            psz_agent_w: *const u16,
+            dw_access_type: u32,
+            psz_proxy_w: *const u16,
+            psz_proxy_bypass_w: *const u16,
+            dw_flags: u32,
+        ) -> *mut c_void;
+        fn WinHttpConnect(
+            h_session: *mut c_void,
+            pswz_server_name: *const u16,
+            n_server_port: u16,
+            dw_reserved: u32,
+        ) -> *mut c_void;
+        fn WinHttpOpenRequest(
+            h_connect: *mut c_void,
+            pwsz_verb: *const u16,
+            pwsz_object_name: *const u16,
+            pwsz_version: *const u16,
+            pwsz_referrer: *const u16,
+            ppwsz_accept_types: *const *const u16,
+            dw_flags: u32,
+        ) -> *mut c_void;
+        fn WinHttpSetTimeouts(
+            h_internet: *mut c_void,
+            n_resolve_timeout: i32,
+            n_connect_timeout: i32,
+            n_send_timeout: i32,
+            n_receive_timeout: i32,
+        ) -> i32;
+        fn WinHttpSendRequest(
+            h_request: *mut c_void,
+            lpsz_headers: *const u16,
+            dw_headers_length: u32,
+            lp_optional: *const c_void,
+            dw_optional_length: u32,
+            dw_total_length: u32,
+            dw_context: usize,
+        ) -> i32;
+        fn WinHttpReceiveResponse(h_request: *mut c_void, lp_reserved: *mut c_void) -> i32;
+        fn WinHttpReadData(
+            h_request: *mut c_void,
+            lp_buffer: *mut c_void,
+            dw_number_of_bytes_to_read: u32,
+            lpdw_number_of_bytes_read: *mut u32,
+        ) -> i32;
+        fn WinHttpCloseHandle(h_internet: *mut c_void) -> i32;
     }
 
     #[link(name = "user32")]
@@ -566,14 +619,16 @@ mod win32_impl {
     static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
+    static URL_PROBE_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
     static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
     /// Session-only RAM cache of verified remote-desktop browser tab host titles (NEVER written
     /// to `config.json` so normal websites can never be permanently blacklisted).
     static AUTO_REMOTE_HOSTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
     fn is_auto_remote_title(title: &str) -> bool {
+        // Non-blocking `try_lock()` so `WH_KEYBOARD_LL` can never deadlock or stall on mutex contention.
         AUTO_REMOTE_HOSTS
-            .lock()
+            .try_lock()
             .map(|list| title_matches_remote_host(title, &list))
             .unwrap_or(false)
     }
@@ -587,12 +642,13 @@ mod win32_impl {
         if host.chars().count() < 2 || ev_runtime::is_generic_browser_title(&host) {
             return;
         }
-        // Re-probe at most once every 10s per negative title (so a page still loading is retried).
+        // Re-probe at most once every 120s per negative title and never run >1 probe concurrently
+        // (eliminates repeated PowerShell spawns while browsing normal websites).
         let should_probe = PROBED_TITLES
             .lock()
             .map(|mut map| {
                 if let Some(&prev) = map.get(&host) {
-                    if now_ms.wrapping_sub(prev) < 10_000 {
+                    if now_ms.wrapping_sub(prev) < 120_000 {
                         return false;
                     }
                 }
@@ -606,9 +662,22 @@ mod win32_impl {
         if !should_probe {
             return;
         }
-        let _ = std::thread::Builder::new()
+        if URL_PROBE_IN_FLIGHT
+            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+            .is_err()
+        {
+            return;
+        }
+        let spawned = std::thread::Builder::new()
             .name("vnkey-url-probe".to_owned())
             .spawn(move || {
+                struct ProbeGuard;
+                impl Drop for ProbeGuard {
+                    fn drop(&mut self) {
+                        URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
+                    }
+                }
+                let _guard = ProbeGuard;
                 let ps = format!(
                     "$ErrorActionPreference='SilentlyContinue';\
                     Add-Type -AssemblyName UIAutomationClient;\
@@ -645,6 +714,9 @@ mod win32_impl {
                     }
                 }
             });
+        if spawned.is_err() {
+            URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
+        }
     }
 
     #[repr(C)]
@@ -739,25 +811,110 @@ mod win32_impl {
         }
     }
 
-    /// Query GitHub for the latest release; only reports tags that actually ship `VnKey-Setup.exe`.
+    /// Lightweight native WinHTTP HTTPS GET (zero `powershell.exe` / .NET CLR overhead, <0.2 MB RAM).
+    fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String, String> {
+        const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
+        const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
+        const INTERNET_DEFAULT_HTTPS_PORT: u16 = 443;
+        let agent = to_wide_null("VnKey-Updater/1.0");
+        let w_host = to_wide_null(host);
+        let w_verb = to_wide_null("GET");
+        let w_path = to_wide_null(path);
+        // SAFETY: All WinHTTP handles are null-checked and closed deterministically before return.
+        unsafe {
+            let h_sess = WinHttpOpen(
+                agent.as_ptr(),
+                WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                ptr::null(),
+                ptr::null(),
+                0,
+            );
+            if h_sess.is_null() {
+                return Err("WinHttpOpen failed".to_owned());
+            }
+            let _ = WinHttpSetTimeouts(h_sess, 10_000, 10_000, 10_000, 15_000);
+            let h_conn = WinHttpConnect(h_sess, w_host.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0);
+            if h_conn.is_null() {
+                let _ = WinHttpCloseHandle(h_sess);
+                return Err("WinHttpConnect failed".to_owned());
+            }
+            let h_req = WinHttpOpenRequest(
+                h_conn,
+                w_verb.as_ptr(),
+                w_path.as_ptr(),
+                ptr::null(),
+                ptr::null(),
+                ptr::null(),
+                WINHTTP_FLAG_SECURE,
+            );
+            if h_req.is_null() {
+                let _ = WinHttpCloseHandle(h_conn);
+                let _ = WinHttpCloseHandle(h_sess);
+                return Err("WinHttpOpenRequest failed".to_owned());
+            }
+            let ok = WinHttpSendRequest(h_req, ptr::null(), 0, ptr::null(), 0, 0, 0) != 0
+                && WinHttpReceiveResponse(h_req, ptr::null_mut()) != 0;
+            let mut out = Vec::with_capacity(4096);
+            if ok {
+                let mut chunk = [0u8; 4096];
+                loop {
+                    let mut read: u32 = 0;
+                    if WinHttpReadData(
+                        h_req,
+                        chunk.as_mut_ptr().cast::<c_void>(),
+                        chunk.len() as u32,
+                        &mut read,
+                    ) == 0
+                        || read == 0
+                    {
+                        break;
+                    }
+                    let take = (read as usize).min(max_bytes.saturating_sub(out.len()));
+                    out.extend_from_slice(&chunk[..take]);
+                    if out.len() >= max_bytes {
+                        break;
+                    }
+                }
+            }
+            let _ = WinHttpCloseHandle(h_req);
+            let _ = WinHttpCloseHandle(h_conn);
+            let _ = WinHttpCloseHandle(h_sess);
+            if !ok {
+                return Err("WinHttp request failed".to_owned());
+            }
+            Ok(String::from_utf8_lossy(&out).into_owned())
+        }
+    }
+
+    fn extract_json_tag_name(body: &str) -> String {
+        let Some(pos) = body.find("\"tag_name\"") else {
+            return String::new();
+        };
+        let rest = &body[pos + "\"tag_name\"".len()..];
+        let Some(colon) = rest.find(':') else {
+            return String::new();
+        };
+        let after_colon = rest[colon + 1..].trim_start();
+        let Some(stripped) = after_colon.strip_prefix('"') else {
+            return String::new();
+        };
+        let Some(end) = stripped.find('"') else {
+            return String::new();
+        };
+        stripped[..end].trim().to_owned()
+    }
+
+    /// Query GitHub for the latest release via native `winhttp.dll` (zero `powershell.exe` spawn).
+    /// Only reports tags that actually ship `VnKey-Setup.exe`.
     fn check_for_update(manual: bool) {
-        let script = "$ProgressPreference='SilentlyContinue';\
-            [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-            $r=Invoke-RestMethod -Uri 'https://api.github.com/repos/npst6/VnKey/releases/latest' \
-            -Headers @{'User-Agent'='VnKey-Updater'} -TimeoutSec 20;\
-            $has=@($r.assets | Where-Object { $_.name -eq 'VnKey-Setup.exe' }).Count -gt 0;\
-            Write-Output ('TAG=' + $r.tag_name + ';SETUP=' + $has)";
-        match run_powershell(script) {
-            Ok(out) => {
-                let line = out.lines().find(|l| l.starts_with("TAG=")).unwrap_or("");
-                let tag = line
-                    .trim_start_matches("TAG=")
-                    .split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_owned();
-                let has_setup = line.contains("SETUP=True");
+        match winhttp_get_https(
+            "api.github.com",
+            "/repos/npst6/VnKey/releases/latest",
+            256 * 1024,
+        ) {
+            Ok(body) => {
+                let tag = extract_json_tag_name(&body);
+                let has_setup = body.contains("\"VnKey-Setup.exe\"");
                 if has_setup
                     && ev_runtime::parse_semver_tag(&tag).is_some()
                     && ev_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
@@ -910,8 +1067,9 @@ mod win32_impl {
     /// Declare System-DPI awareness so the Settings window and tray menu render crisp at
     /// 125–200% scaling. Resolved dynamically so `VnKey.exe` still starts on older Windows.
     unsafe fn enable_dpi_awareness() {
+        // Use already-loaded `user32.dll` handle (avoids DLL search path & HMODULE refcount leak).
         let user32 = to_wide_null("user32.dll");
-        let h = LoadLibraryW(user32.as_ptr());
+        let h = GetModuleHandleW(user32.as_ptr());
         if !h.is_null() {
             let p = GetProcAddress(h, b"SetProcessDpiAwarenessContext\0".as_ptr());
             if !p.is_null() {
@@ -1101,14 +1259,19 @@ mod win32_impl {
             let ok = QueryFullProcessImageNameW(hproc, 0, buf.as_mut_ptr(), &mut len);
             let _ = CloseHandle(hproc);
             if ok != 0 && len > 0 {
-                let full = String::from_utf16_lossy(&buf[..len as usize]);
+                let clamped = (len as usize).min(buf.len());
+                let full = String::from_utf16_lossy(&buf[..clamped]);
                 return full.rsplit(['\\', '/']).next().unwrap_or("").to_owned();
             }
         }
         String::new()
     }
 
-    fn send_backspaces_and_unicode(backspaces: usize, text: &str, fix_browser_autocomplete: bool) {
+    fn send_backspaces_and_unicode(
+        backspaces: usize,
+        text: &str,
+        fix_browser_autocomplete: bool,
+    ) -> bool {
         let tag = synthetic_tag();
         // Release whichever physical Shift key (Left/Right) is held around synthetic Backspaces
         // so uppercase typing (`Tiếng`, `Việt`, `ĐƯỢC`) never sends `Shift+Backspace` AND never
@@ -1299,15 +1462,14 @@ mod win32_impl {
             &heap_buf
         };
         if !slice.is_empty() {
+            let Ok(expected) = u32::try_from(slice.len()) else {
+                return false;
+            };
             // SAFETY: `slice` is a valid contiguous slice of `INPUT` structs.
-            unsafe {
-                let _ = SendInput(
-                    slice.len() as u32,
-                    slice.as_ptr(),
-                    size_of::<INPUT>() as i32,
-                );
-            }
+            let sent = unsafe { SendInput(expected, slice.as_ptr(), size_of::<INPUT>() as i32) };
+            return sent == expected;
         }
+        true
     }
 
     unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: isize) -> isize {
@@ -1397,6 +1559,29 @@ mod win32_impl {
                     }
                 });
                 return true;
+            }
+
+            // Familiar global utility shortcuts (dispatched asynchronously via PostMessageW
+            // so the WH_KEYBOARD_LL hook returns in <0.05ms):
+            // - Ctrl + Shift + F5: Open Settings window
+            // - Ctrl + Shift + F6: Quick-convert Clipboard (TCVN3/VNI/NFD -> Unicode NFC)
+            // - Ctrl + Shift + F9: Quick-strip Vietnamese diacritics in Clipboard
+            if ctrl && shift && !alt {
+                let util_cmd = match kb.vk_code as u16 {
+                    VK_F5 => Some(IDM_SETTINGS),
+                    VK_F6 => Some(IDM_CLIP_AUTO_UNI),
+                    VK_F9 => Some(IDM_CLIP_STRIP),
+                    _ => None,
+                };
+                if let Some(cmd) = util_cmd {
+                    let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+                    if !tray_hwnd.is_null() {
+                        unsafe {
+                            let _ = PostMessageW(tray_hwnd, WM_COMMAND, cmd, 0);
+                        }
+                    }
+                    return true;
+                }
             }
 
             // Customizable global toggle hotkey (`ev_runtime::ToggleHotkey`) with per-app memory
@@ -1667,12 +1852,18 @@ mod win32_impl {
                             && st.last_fg_is_browser
                             && !st.last_fg_remote
                             && backspaces > 0;
-                        send_backspaces_and_unicode(backspaces, &text, fix_ac);
+                        if !send_backspaces_and_unicode(backspaces, &text, fix_ac) {
+                            // UIPI or partial send blocked injection -> reset engine buffer cleanly
+                            // so subsequent keystrokes never emit destructive backspaces.
+                            st.session.reset_word();
+                        }
                         true
                     }
                     WinDirective::SafeCommitUnicode { text, .. }
                     | WinDirective::TsfCommitComposition { text, .. } => {
-                        send_backspaces_and_unicode(0, &text, false);
+                        if !send_backspaces_and_unicode(0, &text, false) {
+                            st.session.reset_word();
+                        }
                         true
                     }
                 }
@@ -1708,6 +1899,13 @@ mod win32_impl {
         w_param: usize,
         l_param: isize,
     ) -> isize {
+        catch_unwind(AssertUnwindSafe(|| {
+            wnd_proc_inner(hwnd, msg, w_param, l_param)
+        }))
+        .unwrap_or(0)
+    }
+
+    unsafe fn wnd_proc_inner(hwnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> isize {
         match msg {
             WM_TRAYICON => {
                 let ev = l_param as usize;
@@ -1814,6 +2012,7 @@ mod win32_impl {
                     IDM_CLIP_LOWER => convert_clipboard_charset(hwnd, 6),
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
+                    IDM_CLIP_AUTO_UNI => convert_clipboard_charset(hwnd, 9),
                     IDM_UPDATE_NOW => start_update_install(),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_DIAG => HOST.with(|cell| {
@@ -1904,7 +2103,7 @@ mod win32_impl {
             cell.borrow()
                 .as_ref()
                 .map(|s| (s.vietnamese_enabled, s.method, s.toggle_hotkey))
-                .unwrap_or((true, InputMethod::Telex, ToggleHotkey::AltZ))
+                .unwrap_or((true, InputMethod::Telex, ToggleHotkey::CtrlShift))
         });
 
         let upd_tag = pending_update_tag();

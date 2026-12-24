@@ -49,7 +49,7 @@ impl Default for EvRuntimeConfig {
             macro_enabled: true,
             auto_update: true,
             fix_autocomplete: false,
-            toggle_hotkey: ToggleHotkey::AltZ,
+            toggle_hotkey: ToggleHotkey::CtrlShift,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
             remote_hosts: Vec::new(),
@@ -60,7 +60,9 @@ impl Default for EvRuntimeConfig {
 /// Cross-platform `V <-> E` global toggle hotkey presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ToggleHotkey {
-    /// `Alt + Z` (Windows/Linux) / `Option + Z` (macOS) — default.
+    /// `Ctrl + Shift` (modifier-only tap) — familiar default on Windows/macOS.
+    CtrlShift,
+    /// `Alt + Z` (Windows/Linux) / `Option + Z` (macOS).
     AltZ,
     /// `Ctrl + Shift + Z`.
     CtrlShiftZ,
@@ -68,19 +70,18 @@ pub enum ToggleHotkey {
     CtrlShiftE,
     /// `Ctrl + Alt + E` / `Ctrl + Option + E`.
     CtrlAltE,
-    /// `Ctrl + Shift` (modifier-only tap).
-    CtrlShift,
 }
 
 impl ToggleHotkey {
     /// Parse a serialized hotkey string (case-insensitive) from `config.json`.
     pub fn from_config_str(raw: &str) -> Self {
         match raw.trim().to_ascii_lowercase().as_str() {
+            "alt+z" | "opt+z" => Self::AltZ,
             "ctrl+shift+z" => Self::CtrlShiftZ,
             "ctrl+shift+e" => Self::CtrlShiftE,
             "ctrl+opt+e" | "ctrl+alt+e" => Self::CtrlAltE,
             "ctrl+shift" => Self::CtrlShift,
-            _ => Self::AltZ,
+            _ => Self::CtrlShift,
         }
     }
 

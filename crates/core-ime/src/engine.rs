@@ -38,16 +38,33 @@ struct WordSnapshot {
     reverted_raw: bool,
 }
 
-/// Overwrite a `String`'s UTF-8 buffer with NUL bytes before clearing so sensitive input
-/// (e.g. passwords typed before focus detection) does not linger in heap memory.
+/// Overwrite a `String`'s UTF-8 buffer (up to full capacity) with NUL bytes using
+/// `black_box` + `compiler_fence` so LLVM Dead-Store Elimination cannot strip the wipe,
+/// preventing sensitive input (e.g. passwords) from lingering in heap memory.
 fn zeroize_string(s: &mut String) {
-    if !s.is_empty() {
-        let len = s.len();
-        s.clear();
-        for _ in 0..len {
-            s.push('\0');
-        }
-        s.clear();
+    let cap = s.capacity();
+    if cap == 0 {
+        return;
+    }
+    s.clear();
+    for _ in 0..cap {
+        s.push('\0');
+    }
+    std::hint::black_box(s.as_bytes());
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    s.clear();
+}
+
+impl Drop for WordSnapshot {
+    fn drop(&mut self) {
+        zeroize_string(&mut self.raw_ascii);
+        zeroize_string(&mut self.rendered);
+    }
+}
+
+impl Drop for VietImeEngine {
+    fn drop(&mut self) {
+        self.reset_word();
     }
 }
 
@@ -368,9 +385,9 @@ impl VietImeEngine {
     fn handle_backspace(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
         if self.rendered.is_empty() {
             // Recall previous Space-committed word so user can continue editing its tone/diacritics.
-            if let Some(prev_word) = self.last_committed.take() {
-                self.raw_ascii = prev_word.raw_ascii;
-                self.rendered = prev_word.rendered;
+            if let Some(mut prev_word) = self.last_committed.take() {
+                self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
+                self.rendered = std::mem::take(&mut prev_word.rendered);
                 self.reverted_raw = prev_word.reverted_raw;
                 self.push_snapshot();
             }
@@ -407,9 +424,9 @@ impl VietImeEngine {
 
         // Composition mode: pop current snapshot and restore exact prior snapshot (0 backspaces).
         let _ = self.history.pop();
-        if let Some(last) = self.history.last().cloned() {
-            self.raw_ascii = last.raw_ascii;
-            self.rendered = last.rendered;
+        if let Some(mut last) = self.history.last().cloned() {
+            self.raw_ascii = std::mem::take(&mut last.raw_ascii);
+            self.rendered = std::mem::take(&mut last.rendered);
             self.reverted_raw = last.reverted_raw;
         } else {
             self.reset_word();
@@ -657,14 +674,19 @@ impl VietImeEngine {
         prev_rendered: &str,
         next_text: String,
     ) -> ImeAction {
-        let prev_chars: Vec<char> = prev_rendered.chars().collect();
-        let next_chars: Vec<char> = next_text.chars().collect();
-        let common = prev_chars
-            .iter()
-            .zip(next_chars.iter())
-            .take_while(|(a, b)| a == b)
-            .count();
-        let backspaces = prev_chars.len().saturating_sub(common);
+        // Zero-allocation common-prefix diff between `prev_rendered` and `next_text`.
+        let mut common = 0usize;
+        let mut next_byte_offset = 0usize;
+        for (a, b) in prev_rendered.chars().zip(next_text.chars()) {
+            if a == b {
+                common += 1;
+                next_byte_offset += b.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let prev_char_count = prev_rendered.chars().count();
+        let backspaces = prev_char_count.saturating_sub(common);
 
         // Hard Backspace Cap Guard: never emit destructive cross-word/cross-line backspaces.
         if backspaces > self.config.max_backspaces_cap {
@@ -675,17 +697,15 @@ impl VietImeEngine {
             };
         }
 
-        let suffix: String = next_chars.into_iter().skip(common).collect();
-        if backspaces == 0 && suffix.chars().count() == 1 && prev_chars.len() + 1 == common + 1 {
-            // Pure single ASCII append with no transformation -> let OS type natively if ASCII.
-            if suffix.is_ascii() {
-                return ImeAction::PassThrough;
-            }
+        let suffix_slice = &next_text[next_byte_offset..];
+        if backspaces == 0 && suffix_slice.len() == 1 && suffix_slice.is_ascii() {
+            // Pure single ASCII append with no transformation -> let OS type natively.
+            return ImeAction::PassThrough;
         }
 
         ImeAction::LegacyReplace {
             backspaces,
-            text: suffix,
+            text: suffix_slice.to_owned(),
             epoch: event.epoch,
         }
     }
@@ -1009,13 +1029,17 @@ impl VietImeEngine {
                 if let Some(plain) = undo_plain {
                     let raw_chars: Vec<char> = self.raw_ascii.chars().collect();
                     let prev_was_w = raw_chars.len() >= 2
-                        && raw_chars[raw_chars.len() - 2].eq_ignore_ascii_case(&'w');
+                        && raw_chars
+                            .get(raw_chars.len().saturating_sub(2))
+                            .is_some_and(|c| c.eq_ignore_ascii_case(&'w'));
                     // Standalone `w` + `w` -> `w` (no preceding `u` in raw_ascii before that `w`).
                     if base == VowelBase::UHorn
                         && prev_was_w
-                        && idx == chars.len() - 1
+                        && idx + 1 == chars.len()
                         && (raw_chars.len() == 2
-                            || !raw_chars[raw_chars.len() - 3].eq_ignore_ascii_case(&'u'))
+                            || !raw_chars
+                                .get(raw_chars.len().saturating_sub(3))
+                                .is_some_and(|c| c.eq_ignore_ascii_case(&'u')))
                     {
                         chars[idx] = if upper { 'W' } else { 'w' };
                     } else {

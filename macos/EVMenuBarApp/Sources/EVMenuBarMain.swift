@@ -22,7 +22,7 @@ private struct EVMenuConfig: Codable {
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
     var knownRemoteHosts: [String] = []
     var autoUpdate: Bool = true
-    var toggleHotkey: String = "opt+z"
+    var toggleHotkey: String = "ctrl+shift"
     var uiLanguage: String = "auto" // "auto" | "vi" | "en"
     var appearanceMode: UInt8 = 0 // 0=System, 1=Light, 2=Dark
     var macros: [String: String] = [:]
@@ -51,7 +51,7 @@ private struct EVMenuConfig: Codable {
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
         knownRemoteHosts = try c.decodeIfPresent([String].self, forKey: .knownRemoteHosts) ?? []
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
-        toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
+        toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "ctrl+shift"
         uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
         appearanceMode = try c.decodeIfPresent(UInt8.self, forKey: .appearanceMode) ?? 0
         macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
@@ -107,9 +107,27 @@ private struct EVMenuConfig: Codable {
 }
 
 final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
+    private enum ToggleHotkeyKind: UInt8 {
+        case ctrlShift = 0
+        case optZ = 1
+        case ctrlShiftE = 2
+        case cmdShiftE = 3
+        case ctrlOptE = 4
+
+        static func from(_ raw: String) -> ToggleHotkeyKind {
+            switch raw {
+            case "opt+z": return .optZ
+            case "ctrl+shift+e": return .ctrlShiftE
+            case "cmd+shift+e": return .cmdShiftE
+            case "ctrl+opt+e": return .ctrlOptE
+            default: return .ctrlShift
+            }
+        }
+    }
+
     private struct TapStateSnapshot {
         var vietnameseEnabled: Bool = true
-        var toggleHotkey: String = "opt+z"
+        var toggleHotkeyKind: ToggleHotkeyKind = .ctrlShift
         var remoteMode: UInt8 = 0
         var activeBundleId: String = ""
         var isBypassApp: Bool = false
@@ -368,11 +386,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         btn.imagePosition = .imageOnly
         let hk: String
         switch config.toggleHotkey {
-        case "ctrl+shift": hk = "Ctrl+Shift"
+        case "opt+z": hk = "Option+Z"
         case "ctrl+shift+e": hk = "Ctrl+Shift+E"
         case "cmd+shift+e": hk = "Cmd+Shift+E"
         case "ctrl+opt+e": hk = "Ctrl+Option+E"
-        default: hk = "Option+Z"
+        default: hk = "Ctrl+Shift"
         }
         btn.toolTip = config.vietnameseEnabled
             ? EVL10n.t(lang, vi: "VnKey: Tiếng Việt (\(hk) để đổi)", en: "EV: Vietnamese (\(hk) to toggle)")
@@ -550,33 +568,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
-            // Fast path (<0.2ms): when clicking inside a browser (e.g. switching between Gmail and a known
-            // Chrome Remote Desktop tab like `B660M`), immediately sync `isRemoteBrowserCached` before async scan.
-            if self.isBrowserCached {
-                // Clear any stale negative AX BFS cache on mouse click (e.g. page finished loading).
-                self.remoteCheckQueue.async { [weak self] in
-                    guard let self = self else { return }
-                    if !self.lastAxBfsResult {
-                        self.lastAxBfsKey = ""
-                    }
-                }
-                if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
-                    let (fastHit, fastTitle) = self.quickCheckBrowserTitle(pid: pid)
-                    if fastHit {
-                        self.isRemoteBrowserCached = true
-                        self.activeRemoteHostTitle = fastTitle
-                        self.publishTapState()
-                    } else if !fastTitle.isEmpty {
-                        self.isRemoteBrowserCached = false
-                        self.activeRemoteHostTitle = ""
-                        self.publishTapState()
-                    }
-                }
-                self.refreshRemoteBrowserAsync()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
-                    self?.refreshRemoteBrowserAsync()
-                }
-            }
+            // Reset composing word cleanly on caret click with ZERO synchronous AX IPC overhead
+            // (`AXObserver` kAXTitleChangedNotification already updates remote-tab state on tab switch).
             self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
         }
     }
@@ -626,7 +619,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private func publishTapState() {
         let snap = TapStateSnapshot(
             vietnameseEnabled: config.vietnameseEnabled,
-            toggleHotkey: config.toggleHotkey,
+            toggleHotkeyKind: ToggleHotkeyKind.from(config.toggleHotkey),
             remoteMode: config.remoteMode == 1 ? 1 : 0,
             activeBundleId: activeBundleId,
             isBypassApp: isBypassAppCached,
@@ -882,16 +875,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.tapThread = thread
         thread.start()
 
-        // Balanced coalesced watchdog (2.0s + 0.5s tolerance = 4x fewer idle wakeups, 0.0% CPU)
+        // Low-power coalesced watchdog (30s + 10s tolerance = 15x fewer idle CPU wakeups)
         // while `.tapDisabledByTimeout`, `syncFocus`, and `didWakeNotification` recover in 0ms.
         watchdogTimer?.invalidate()
-        let wd = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
-        wd.tolerance = 0.5
+        wd.tolerance = 10.0
         watchdogTimer = wd
         updateStatusIcon()
         rebuildMenu()
@@ -921,7 +914,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let hasCtrl = flags.contains(.maskControl)
             let hasShift = flags.contains(.maskShift)
             let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
-            if snap.toggleHotkey == "ctrl+shift" {
+            if snap.toggleHotkeyKind == .ctrlShift {
                 if hasCtrl && hasShift && !hasOther {
                     pendingCtrlShiftToggle = true
                 } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
@@ -967,14 +960,34 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let isOpt = flags.contains(.maskAlternate)
         let isShift = flags.contains(.maskShift)
         let isCmd = flags.contains(.maskCommand)
+        // Familiar global utility shortcuts:
+        // - Ctrl+Shift+F5 (96): Open Settings
+        // - Ctrl+Shift+F6 (97): Quick-convert Clipboard -> Unicode NFC
+        // - Ctrl+Shift+F9 (101): Quick-strip Vietnamese diacritics in Clipboard
+        if isCtrl && isShift && !isOpt && !isCmd {
+            if keyCode == 96 {
+                DispatchQueue.main.async { [weak self] in self?.openPreferences() }
+                return nil
+            }
+            if keyCode == 97 {
+                DispatchQueue.main.async { [weak self] in self?.convertClipboardCharset(mode: 9) }
+                return nil
+            }
+            if keyCode == 101 {
+                DispatchQueue.main.async { [weak self] in self?.convertClipboardCharset(mode: 4) }
+                return nil
+            }
+        }
+
+        // Check customizable global toggle hotkey (zero String compare on hot path)
         let isKeyE = (keyCode == 14) || scalar == 101 || scalar == 69 // kVK_ANSI_E or 'e'/'E' (AZERTY/Dvorak/Colemak)
         let isKeyZ = (keyCode == 6) || scalar == 122 || scalar == 90  // kVK_ANSI_Z or 'z'/'Z' (AZERTY/Dvorak/Colemak)
-        let matchedHotkey: Bool = switch snap.toggleHotkey {
-        case "opt+z": isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
-        case "ctrl+shift+e": isCtrl && isShift && !isOpt && !isCmd && isKeyE
-        case "cmd+shift+e": isCmd && isShift && !isCtrl && !isOpt && isKeyE
-        case "ctrl+opt+e": isCtrl && isOpt && !isShift && !isCmd && isKeyE
-        default: false
+        let matchedHotkey: Bool = switch snap.toggleHotkeyKind {
+        case .optZ: isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
+        case .ctrlShiftE: isCtrl && isShift && !isOpt && !isCmd && isKeyE
+        case .cmdShiftE: isCmd && isShift && !isCtrl && !isOpt && isKeyE
+        case .ctrlOptE: isCtrl && isOpt && !isShift && !isCmd && isKeyE
+        case .ctrlShift: false
         }
         if matchedHotkey {
             DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
@@ -990,10 +1003,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !snap.vietnameseEnabled || snap.isBypassApp || snap.isMacBuiltinVnActive {
             return Unmanaged.passUnretained(event)
         }
-        // Refresh cached remote-tab state quickly (25ms) when switching browser tabs via keyboard (Cmd+1..9, Ctrl+Tab)
+        // Refresh cached remote-tab state ONLY on actual browser tab-switch shortcuts
+        // (Ctrl+Tab, Cmd+1..9, Cmd+T/W/L, Cmd+Opt+Left/Right) — never on Cmd+C/V/A/Z.
         if snap.isBrowser && (isCmd || isCtrl) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
-                self?.refreshRemoteBrowserAsync()
+            let isTabNav = (isCtrl && keyCode == 48)
+                || (isCmd && (keyCode == 17 || keyCode == 13 || keyCode == 37 || (keyCode >= 18 && keyCode <= 29)))
+                || (isCmd && isOpt && (keyCode == 123 || keyCode == 124))
+            if isTabNav {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    self?.refreshRemoteBrowserAsync()
+                }
             }
         }
         // Remote Desktop handling:

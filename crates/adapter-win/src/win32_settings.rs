@@ -162,8 +162,8 @@ mod win32_ui {
     ];
 
     const HOTKEY_LABELS: [&str; 5] = [
-        "Alt + Z (Mặc định)",
-        "Ctrl + Shift",
+        "Ctrl + Shift (Mặc định)",
+        "Alt + Z",
         "Ctrl + Shift + Z",
         "Ctrl + Shift + E",
         "Ctrl + Alt + E",
@@ -427,12 +427,24 @@ mod win32_ui {
         ) -> i32;
     }
 
+    const LOAD_LIBRARY_SEARCH_SYSTEM32: u32 = 0x0000_0800;
+
     #[link(name = "kernel32")]
     extern "system" {
         fn GetModuleHandleW(lp_module_name: *const u16) -> *mut c_void;
-        fn LoadLibraryW(lp_lib_file_name: *const u16) -> *mut c_void;
+        fn LoadLibraryExW(
+            lp_lib_file_name: *const u16,
+            h_file: *mut c_void,
+            dw_flags: u32,
+        ) -> *mut c_void;
         fn FreeLibrary(h_lib_module: *mut c_void) -> i32;
         fn GetProcAddress(h_module: *mut c_void, lp_proc_name: *const u8) -> *const c_void;
+        fn GetCurrentProcess() -> *mut c_void;
+        fn SetProcessWorkingSetSize(
+            h_process: *mut c_void,
+            dw_minimum_working_set_size: usize,
+            dw_maximum_working_set_size: usize,
+        ) -> i32;
     }
 
     #[link(name = "advapi32")]
@@ -1002,7 +1014,7 @@ mod win32_ui {
 
     unsafe fn apply_dwm_style(hwnd: *mut c_void, dark: bool) {
         let dll = to_wide("dwmapi.dll");
-        let h = LoadLibraryW(dll.as_ptr());
+        let h = LoadLibraryExW(dll.as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if h.is_null() {
             return;
         }
@@ -1025,7 +1037,7 @@ mod win32_ui {
             return;
         }
         let dll = to_wide("uxtheme.dll");
-        let h = LoadLibraryW(dll.as_ptr());
+        let h = LoadLibraryExW(dll.as_ptr(), ptr::null_mut(), LOAD_LIBRARY_SEARCH_SYSTEM32);
         if h.is_null() {
             return;
         }
@@ -1267,11 +1279,11 @@ mod win32_ui {
             _ => InputMethod::Telex,
         };
         rt.toggle_hotkey = match ST_HOTKEY.load(Ordering::Relaxed) {
-            1 => ToggleHotkey::CtrlShift,
+            1 => ToggleHotkey::AltZ,
             2 => ToggleHotkey::CtrlShiftZ,
             3 => ToggleHotkey::CtrlShiftE,
             4 => ToggleHotkey::CtrlAltE,
-            _ => ToggleHotkey::AltZ,
+            _ => ToggleHotkey::CtrlShift,
         };
         rt.engine.tone_placement = if ST_MODERN.load(Ordering::Relaxed) {
             TonePlacement::Modern
@@ -1370,11 +1382,11 @@ mod win32_ui {
         );
         ST_HOTKEY.store(
             match rt.toggle_hotkey {
-                ToggleHotkey::CtrlShift => 1,
+                ToggleHotkey::CtrlShift => 0,
+                ToggleHotkey::AltZ => 1,
                 ToggleHotkey::CtrlShiftZ => 2,
                 ToggleHotkey::CtrlShiftE => 3,
                 ToggleHotkey::CtrlAltE => 4,
-                ToggleHotkey::AltZ => 0,
             },
             Ordering::Relaxed,
         );
@@ -2229,6 +2241,18 @@ mod win32_ui {
         w_param: usize,
         l_param: isize,
     ) -> isize {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            settings_wnd_proc_inner(hwnd, msg, w_param, l_param)
+        }))
+        .unwrap_or(0)
+    }
+
+    unsafe fn settings_wnd_proc_inner(
+        hwnd: *mut c_void,
+        msg: u32,
+        w_param: usize,
+        l_param: isize,
+    ) -> isize {
         match msg {
             WM_CREATE => {
                 let dark = detect_windows_dark_mode();
@@ -2419,6 +2443,8 @@ mod win32_ui {
             WM_DESTROY => {
                 HOVER_ID.store(0, Ordering::Relaxed);
                 SETTINGS_HWND.store(0, Ordering::Relaxed);
+                // Reclaim UI working-set pages immediately back to Windows when Settings closes.
+                let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
                 0
             }
             _ => DefWindowProcW(hwnd, msg, w_param, l_param),

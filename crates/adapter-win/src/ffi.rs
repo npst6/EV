@@ -12,11 +12,13 @@ use std::ptr;
 
 use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig, TonePlacement};
 
+use std::sync::Mutex;
+
 use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
 #[derive(Debug)]
 pub struct VietImeWinHandle {
-    session: WinSession,
+    session: Mutex<WinSession>,
 }
 
 #[repr(C)]
@@ -82,7 +84,7 @@ pub extern "C" fn vietime_win_new(method: u8, modern_tone: u8) -> *mut VietImeWi
             ..LayoutConfig::default()
         };
         Box::into_raw(Box::new(VietImeWinHandle {
-            session: WinSession::new(cfg),
+            session: Mutex::new(WinSession::new(cfg)),
         }))
     });
     res.unwrap_or(ptr::null_mut())
@@ -128,8 +130,9 @@ pub unsafe extern "C" fn vietime_win_focus_changed(
         return 0;
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread TSF/UI access.
-        let h = unsafe { &mut *handle };
+        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        let h = unsafe { &*handle };
+        let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
         let process_name = if process_utf8.is_null() {
             String::new()
         } else {
@@ -146,7 +149,7 @@ pub unsafe extern "C" fn vietime_win_focus_changed(
                 .to_string_lossy()
                 .into_owned()
         };
-        h.session.on_focus_changed(&WinFocusInfo {
+        session.on_focus_changed(&WinFocusInfo {
             hwnd,
             process_name,
             class_name,
@@ -173,8 +176,9 @@ pub unsafe extern "C" fn vietime_win_handle_key(
         return VietImeWinResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread access.
-        let h = unsafe { &mut *handle };
+        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        let h = unsafe { &*handle };
+        let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
         let ev = WinKeyEvent {
             scan_code,
             virtual_key,
@@ -193,7 +197,7 @@ pub unsafe extern "C" fn vietime_win_handle_key(
             rtt_ms,
             is_synthetic: is_synthetic != 0,
         };
-        match h.session.handle_key(&ev) {
+        match session.handle_key(&ev) {
             WinDirective::PassThrough => VietImeWinResult::pass_through(),
             WinDirective::HandledNoOp => VietImeWinResult {
                 kind: VietImeWinActionKind::HandledNoOp,

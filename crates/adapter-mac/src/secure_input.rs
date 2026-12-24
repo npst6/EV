@@ -32,33 +32,56 @@ extern "C" {
     fn IsSecureEventInputEnabled() -> u8;
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod mac_cache {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::OnceLock;
+    use std::time::Instant;
+
+    static START: OnceLock<Instant> = OnceLock::new();
+    /// Single-word atomic packing `(timestamp_ms << 1) | active_bit` with Acquire/Release
+    /// ordering so Apple Silicon (ARM64) can never observe a torn/reordered `(ts, val)` pair.
+    /// Value `0` means invalidated / uninitialized.
+    static PACKED_STATE: AtomicU64 = AtomicU64::new(0);
+
+    pub fn invalidate() {
+        PACKED_STATE.store(0, Ordering::Release);
+    }
+
+    pub fn is_enabled() -> bool {
+        let now_ms = START.get_or_init(Instant::now).elapsed().as_millis() as u64;
+        let packed = PACKED_STATE.load(Ordering::Acquire);
+        if packed != 0 {
+            let prev_ms = packed >> 1;
+            if now_ms.saturating_sub(prev_ms) < 100 {
+                return (packed & 1) != 0;
+            }
+        }
+        // SAFETY: `IsSecureEventInputEnabled` is a thread-safe, side-effect-free Carbon HIToolbox
+        // C function taking no arguments and returning a `Boolean` (`u8`: 0 = false, non-zero = true).
+        let active = unsafe { super::IsSecureEventInputEnabled() != 0 };
+        let ts = now_ms.max(1) & ((1u64 << 63) - 1);
+        PACKED_STATE.store((ts << 1) | u64::from(active), Ordering::Release);
+        active
+    }
+}
+
+/// Immediately invalidate the cached Secure Event Input state (call on focus change, `Tab`,
+/// `Enter`, or mouse click so password fields never experience a 100ms stale-cache window).
+pub fn invalidate_secure_input_cache() {
+    #[cfg(target_os = "macos")]
+    mac_cache::invalidate();
+}
+
 /// Returns `true` when macOS Secure Event Input is active (password fields, Terminal Secure Keyboard Entry,
-/// sudo prompts, Keychain/1Password dialogs). Cached for 100ms via lock-free atomics so rapid typing inside
-/// `CGEventTap` avoids per-keystroke WindowServer Mach IPC stalls. On non-macOS targets, returns `false`.
+/// sudo prompts, Keychain/1Password dialogs). Uses a single-word Acquire/Release atomic cache.
 #[must_use]
 #[allow(unsafe_code)]
 pub fn is_secure_event_input_enabled() -> bool {
     #[cfg(target_os = "macos")]
     {
-        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-        use std::sync::OnceLock;
-        use std::time::Instant;
-
-        static START: OnceLock<Instant> = OnceLock::new();
-        static LAST_MS: AtomicU64 = AtomicU64::new(0);
-        static CACHED_VAL: AtomicBool = AtomicBool::new(false);
-
-        let now_ms = START.get_or_init(Instant::now).elapsed().as_millis() as u64;
-        let prev_ms = LAST_MS.load(Ordering::Relaxed);
-        if prev_ms != 0 && now_ms.saturating_sub(prev_ms) < 100 {
-            return CACHED_VAL.load(Ordering::Relaxed);
-        }
-        // SAFETY: `IsSecureEventInputEnabled` is a thread-safe, side-effect-free Carbon HIToolbox
-        // C function taking no arguments and returning a `Boolean` (`u8`: 0 = false, non-zero = true).
-        let active = unsafe { IsSecureEventInputEnabled() != 0 };
-        CACHED_VAL.store(active, Ordering::Relaxed);
-        LAST_MS.store(now_ms.max(1), Ordering::Relaxed);
-        active
+        mac_cache::is_enabled()
     }
     #[cfg(not(target_os = "macos"))]
     {

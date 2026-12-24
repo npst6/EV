@@ -324,6 +324,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     /// Called on `IMKInputController::activateServer(_:)` / client switch / mouse caret move.
     /// Monotonically bumps `focus_epoch` and resets any uncommitted syllable cleanly.
     pub fn on_focus_changed(&mut self, bundle_id: &str, client_class: &str) -> u64 {
+        crate::secure_input::invalidate_secure_input_cache();
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
         self.focus.app_id = bundle_id.to_owned();
         self.focus.class_name = if client_class.is_empty() {
@@ -369,14 +370,16 @@ impl<D: SecureInputDetector> MacImkSession<D> {
 
     /// Handle a single macOS key-down event from `IMKInputController::handleEvent(_:client:)`.
     pub fn handle_key(&mut self, event: &MacKeyEvent) -> MacImkDirective {
+        let modifiers = translate_mac_modifiers(event.modifier_flags);
+        let key = translate_mac_key(event.key_code, modifiers, event.unicode_char);
+        if matches!(key, KeyCode::Tab | KeyCode::Enter | KeyCode::Escape) {
+            crate::secure_input::invalidate_secure_input_cache();
+        }
         // Re-check macOS Secure Event Input on every keystroke (password field may activate mid-app).
         self.focus.is_secure_input = self.secure_detector.is_secure_input_enabled();
 
         let seq = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);
-
-        let modifiers = translate_mac_modifiers(event.modifier_flags);
-        let key = translate_mac_key(event.key_code, modifiers, event.unicode_char);
 
         let input_event = InputEvent {
             epoch: EpochToken::new(self.focus.focus_epoch, seq),

@@ -919,8 +919,14 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         self.methodSegment = seg
 
         let hkPop = NSPopUpButton(frame: .zero, pullsDown: false)
-        let hotkeys = ["opt+z", "ctrl+shift", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
-        hkPop.addItems(withTitles: ["Option + Z", "Control + Shift", "Control + Option + E", "Control + Shift + E", "Command + Shift + E"])
+        let hotkeys = ["ctrl+shift", "opt+z", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
+        hkPop.addItems(withTitles: [
+            L("Control + Shift (Mặc định)", "Control + Shift (Default)"),
+            "Option + Z",
+            "Control + Option + E",
+            "Control + Shift + E",
+            "Command + Shift + E",
+        ])
         if let idx = hotkeys.firstIndex(of: state.toggleHotkey) { hkPop.selectItem(at: idx) }
         hkPop.target = self; hkPop.action = #selector(generalChanged)
         hkPop.setContentHuggingPriority(.required, for: .horizontal)
@@ -945,6 +951,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
             ),
             makeRow(
                 title: L("Phím tắt chuyển V ↔ E", "Toggle Shortcut (V ↔ E)"),
+                subtitle: L("Tiện ích nhanh: Ctrl+Shift+F5 (Cài đặt) · F6 (Chuyển mã) · F9 (Xóa dấu)", "Quick shortcuts: Ctrl+Shift+F5 (Settings) · F6 (Unicode) · F9 (Strip tones)"),
                 symbol: "command",
                 tint: .systemIndigo,
                 control: hkPop
@@ -1342,7 +1349,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     }
 
     @objc private func generalChanged() {
-        let hotkeys = ["opt+z", "ctrl+shift", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
+        let hotkeys = ["ctrl+shift", "opt+z", "ctrl+opt+e", "ctrl+shift+e", "cmd+shift+e"]
         state.enabled = (enabledSwitch?.state == .on)
         state.method = UInt8(max(0, methodSegment?.selectedSegment ?? 0))
         state.modernTone = (modernToneSwitch?.state == .on)

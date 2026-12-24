@@ -16,15 +16,25 @@
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr;
+use std::sync::Mutex;
 
 use ime_protocol::{ConflictSignal, InputMethod, LayoutConfig, TonePlacement};
 
 use crate::imk_controller::{MacImkDirective, MacImkSession, MacKeyEvent};
 
 /// Opaque session handle owned by Swift/ObjC `IMKInputController`.
+/// Interior `Mutex` guarantees zero `&mut` aliasing UB even if host threads call concurrently.
 #[derive(Debug)]
 pub struct VietImeMacHandle {
-    session: MacImkSession,
+    session: Mutex<MacImkSession>,
+}
+
+impl VietImeMacHandle {
+    #[inline]
+    fn with_session<R>(&self, f: impl FnOnce(&mut MacImkSession) -> R) -> R {
+        let mut guard = self.session.lock().unwrap_or_else(|e| e.into_inner());
+        f(&mut guard)
+    }
 }
 
 /// C-ABI directive kind returned by `vietime_mac_handle_key`.
@@ -150,7 +160,7 @@ pub extern "C" fn vietime_mac_new(method: u8, modern_tone: u8) -> *mut VietImeMa
         cfg.method = input_method;
         cfg.tone_placement = tone_placement;
         Box::into_raw(Box::new(VietImeMacHandle {
-            session: MacImkSession::new(cfg),
+            session: Mutex::new(MacImkSession::new(cfg)),
         }))
     });
     res.unwrap_or(ptr::null_mut())
@@ -186,8 +196,8 @@ pub unsafe extern "C" fn vietime_mac_set_legacy_mode(handle: *mut VietImeMacHand
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle with exclusive single-thread access.
-        let h = unsafe { &mut *handle };
-        h.session.set_legacy_inject_mode(enabled != 0);
+        let h = unsafe { &*handle };
+        h.with_session(|s| s.set_legacy_inject_mode(enabled != 0));
     }));
 }
 
@@ -203,10 +213,12 @@ pub unsafe extern "C" fn vietime_mac_set_smart_restore(handle: *mut VietImeMacHa
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle with exclusive single-thread access.
-        let h = unsafe { &mut *handle };
-        let mut cfg = h.session.engine().config().clone();
-        cfg.smart_restore = enabled != 0;
-        h.session.set_config(cfg);
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.smart_restore = enabled != 0;
+            s.set_config(cfg);
+        });
     }));
 }
 
@@ -247,7 +259,7 @@ pub unsafe extern "C" fn vietime_mac_set_config(
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
-        let h = unsafe { &mut *handle };
+        let h = unsafe { &*handle };
         let input_method = match method {
             1 => InputMethod::Vni,
             2 => InputMethod::Viqr,
@@ -258,10 +270,12 @@ pub unsafe extern "C" fn vietime_mac_set_config(
         } else {
             TonePlacement::Modern
         };
-        let mut cfg = h.session.engine().config().clone();
-        cfg.method = input_method;
-        cfg.tone_placement = tone_placement;
-        h.session.set_config(cfg);
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.method = input_method;
+            cfg.tone_placement = tone_placement;
+            s.set_config(cfg);
+        });
     }));
 }
 
@@ -276,14 +290,16 @@ pub unsafe extern "C" fn vietime_mac_set_remote_policy(handle: *mut VietImeMacHa
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
-        let h = unsafe { &mut *handle };
-        let mut cfg = h.session.engine().config().clone();
-        cfg.remote_policy = if policy == 1 {
-            ime_protocol::RemoteCommitPolicy::LocalSafeCommit
-        } else {
-            ime_protocol::RemoteCommitPolicy::PassThroughToRemote
-        };
-        h.session.set_config(cfg);
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.remote_policy = if policy == 1 {
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit
+            } else {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote
+            };
+            s.set_config(cfg);
+        });
     }));
 }
 
@@ -298,10 +314,12 @@ pub unsafe extern "C" fn vietime_mac_set_auto_correct(handle: *mut VietImeMacHan
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
-        let h = unsafe { &mut *handle };
-        let mut cfg = h.session.engine().config().clone();
-        cfg.auto_correct = enabled != 0;
-        h.session.set_config(cfg);
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.auto_correct = enabled != 0;
+            s.set_config(cfg);
+        });
     }));
 }
 
@@ -339,7 +357,7 @@ pub unsafe extern "C" fn vietime_mac_focus_changed(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
-        let h = unsafe { &mut *handle };
+        let h = unsafe { &*handle };
         let bundle = if bundle_id_utf8.is_null() {
             ""
         } else {
@@ -356,7 +374,7 @@ pub unsafe extern "C" fn vietime_mac_focus_changed(
                 .to_str()
                 .unwrap_or("")
         };
-        h.session.on_focus_changed(bundle, class_name)
+        h.with_session(|s| s.on_focus_changed(bundle, class_name))
     }));
     res.unwrap_or(0)
 }
@@ -381,7 +399,7 @@ pub unsafe extern "C" fn vietime_mac_handle_key(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
-        let h = unsafe { &mut *handle };
+        let h = unsafe { &*handle };
         let unicode_char = if unicode_scalar == 0 {
             None
         } else {
@@ -395,7 +413,7 @@ pub unsafe extern "C" fn vietime_mac_handle_key(
             rtt_ms,
             is_synthetic: is_synthetic != 0,
         };
-        directive_to_ffi(h.session.handle_key(&ev))
+        directive_to_ffi(h.with_session(|s| s.handle_key(&ev)))
     }));
     res.unwrap_or_else(|_| VietImeMacResult::pass_through())
 }
@@ -414,14 +432,14 @@ pub unsafe extern "C" fn vietime_mac_report_conflict(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
-        let h = unsafe { &mut *handle };
+        let h = unsafe { &*handle };
         let signal = match conflict_code {
             1 => ConflictSignal::PreeditOverlap,
             2 => ConflictSignal::DuplicateChar,
             3 => ConflictSignal::SwallowedTone,
             _ => ConflictSignal::None,
         };
-        directive_to_ffi(h.session.report_conflict(signal))
+        directive_to_ffi(h.with_session(|s| s.report_conflict(signal)))
     }));
     res.unwrap_or_else(|_| VietImeMacResult::pass_through())
 }
@@ -440,8 +458,8 @@ pub unsafe extern "C" fn vietime_mac_export_diagnostics_json(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: `handle` is non-null with exclusive single-thread IMK access.
-        let h = unsafe { &mut *handle };
-        to_c_string_ptr(&h.session.export_diagnostics_json())
+        let h = unsafe { &*handle };
+        to_c_string_ptr(&h.with_session(|s| s.export_diagnostics_json()))
     }));
     res.unwrap_or(ptr::null_mut())
 }
@@ -462,7 +480,7 @@ pub unsafe extern "C" fn vietime_mac_add_macro(
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle and NUL-terminated C strings.
-        let h = unsafe { &mut *handle };
+        let h = unsafe { &*handle };
         let trigger = unsafe { CStr::from_ptr(trigger_utf8) }
             .to_string_lossy()
             .into_owned();
@@ -470,10 +488,7 @@ pub unsafe extern "C" fn vietime_mac_add_macro(
             .to_string_lossy()
             .into_owned();
         u8::from(
-            h.session
-                .engine_mut()
-                .dictionary_mut()
-                .insert(trigger, replacement)
+            h.with_session(|s| s.engine_mut().dictionary_mut().insert(trigger, replacement))
                 .is_ok(),
         )
     }));
@@ -491,8 +506,8 @@ pub unsafe extern "C" fn vietime_mac_clear_macros(handle: *mut VietImeMacHandle)
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle with exclusive single-thread access.
-        let h = unsafe { &mut *handle };
-        h.session.engine_mut().dictionary_mut().clear();
+        let h = unsafe { &*handle };
+        h.with_session(|s| s.engine_mut().dictionary_mut().clear());
     }));
 }
 
@@ -510,9 +525,11 @@ pub unsafe extern "C" fn vietime_mac_set_w_standalone_u_horn(
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle with exclusive single-thread access.
-        let h = unsafe { &mut *handle };
-        let mut cfg = h.session.engine().config().clone();
-        cfg.w_standalone_u_horn = enabled != 0;
-        h.session.set_config(cfg);
+        let h = unsafe { &*handle };
+        h.with_session(|s| {
+            let mut cfg = s.engine().config().clone();
+            cfg.w_standalone_u_horn = enabled != 0;
+            s.set_config(cfg);
+        });
     }));
 }

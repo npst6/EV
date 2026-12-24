@@ -611,6 +611,67 @@ pub fn invert_case_vietnamese(input: &str) -> String {
     out
 }
 
+/// Automatically detect legacy Vietnamese encodings (VNI Windows / TCVN3) or decomposed NFD
+/// and convert to precomposed Unicode NFC. Leaves already-valid Unicode NFC & ASCII untouched.
+#[must_use]
+pub fn auto_to_unicode(input: &str) -> String {
+    let nfc = normalize_vietnamese_nfd_to_nfc(input);
+    // Genuine Unicode Vietnamese text uses extended codepoints (`đ/Đ/ă/ơ/ư` or U+1EA0..U+1EF9)
+    // that never appear in TCVN3 or VNI-Windows byte streams.
+    if nfc.chars().any(is_strict_vietnamese_unicode) {
+        return nfc;
+    }
+    let from_vni = vni_windows_to_unicode(&nfc);
+    let from_tcvn3 = tcvn3_to_unicode(&nfc);
+    let vni_score = if from_vni != nfc {
+        score_vietnamese_unicode(&from_vni)
+    } else {
+        0
+    };
+    let tcvn3_score = if from_tcvn3 != nfc {
+        score_vietnamese_unicode(&from_tcvn3)
+    } else {
+        0
+    };
+    if vni_score > tcvn3_score && vni_score > 0 {
+        from_vni
+    } else if tcvn3_score > 0 {
+        from_tcvn3
+    } else {
+        nfc
+    }
+}
+
+#[inline]
+fn is_strict_vietnamese_unicode(ch: char) -> bool {
+    ('\u{1EA0}'..='\u{1EF9}').contains(&ch)
+        || matches!(ch, 'đ' | 'Đ' | 'ă' | 'Ă' | 'ơ' | 'Ơ' | 'ư' | 'Ư')
+}
+
+#[inline]
+fn score_vietnamese_unicode(s: &str) -> usize {
+    let mut score = 0usize;
+    for ch in s.chars() {
+        if is_strict_vietnamese_unicode(ch) {
+            score += 4;
+        } else if decompose_vowel(ch).is_some_and(|(b, t, _)| {
+            t != Tone::None
+                || !matches!(
+                    b,
+                    VowelBase::A
+                        | VowelBase::E
+                        | VowelBase::I
+                        | VowelBase::O
+                        | VowelBase::U
+                        | VowelBase::Y
+                )
+        }) {
+            score += 1;
+        }
+    }
+    score
+}
+
 /// Unified clipboard text transformation dispatcher shared across Windows, macOS, and Linux:
 /// - `0`: Unicode -> TCVN3 (ABC)
 /// - `1`: TCVN3 (ABC) -> Unicode
@@ -621,6 +682,7 @@ pub fn invert_case_vietnamese(input: &str) -> String {
 /// - `6`: lowercase (chữ thường)
 /// - `7`: Title Case (Viết Hoa Đầu Từ)
 /// - `8`: Invert case (Đảo HOA ↔ thường)
+/// - `9`: Auto-detect (TCVN3 / VNI Windows / NFD) -> Unicode NFC
 #[must_use]
 pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
     match mode {
@@ -633,6 +695,7 @@ pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
         6 => to_lowercase_vietnamese(input),
         7 => to_title_case_vietnamese(input),
         8 => invert_case_vietnamese(input),
+        9 => auto_to_unicode(input),
         _ => input.to_owned(),
     }
 }
@@ -640,6 +703,18 @@ pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auto_to_unicode_detects_tcvn3_vni_nfd_and_preserves_unicode() {
+        let sample = "Tiếng Việt đẹp lắm";
+        assert_eq!(auto_to_unicode(sample), sample);
+        let tcvn3 = unicode_to_tcvn3(sample);
+        assert_eq!(auto_to_unicode(&tcvn3), sample);
+        let vni = unicode_to_vni_windows(sample);
+        assert_eq!(auto_to_unicode(&vni), sample);
+        assert_eq!(auto_to_unicode("hello world 123"), "hello world 123");
+        assert_eq!(transform_vietnamese_text(&vni, 9), sample);
+    }
 
     #[test]
     fn vni_windows_round_trips_full_vietnamese_pangram() {

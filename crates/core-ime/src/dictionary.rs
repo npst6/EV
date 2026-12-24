@@ -52,7 +52,8 @@ impl BoundedDictionary {
         if clean_key.is_empty() {
             return Err(DictError::EmptyKey);
         }
-        let clean_val: String = value
+        let normalized_val = crate::charset::normalize_vietnamese_nfd_to_nfc(&value);
+        let clean_val: String = normalized_val
             .chars()
             .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
             .take(Self::MAX_VALUE_CHARS)

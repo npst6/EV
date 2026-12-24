@@ -12,11 +12,13 @@ use std::ptr;
 
 use ime_protocol::{InputMethod, LayoutConfig, TonePlacement};
 
+use std::sync::Mutex;
+
 use crate::{MobileDirective, MobileKey, MobilePlatform, MobileSession};
 
 #[derive(Debug)]
 pub struct VietImeMobileHandle {
-    session: MobileSession,
+    session: Mutex<MobileSession>,
 }
 
 #[repr(C)]
@@ -87,7 +89,7 @@ pub extern "C" fn vietime_mobile_new(
             ..LayoutConfig::default()
         };
         Box::into_raw(Box::new(VietImeMobileHandle {
-            session: MobileSession::new(cfg, plat),
+            session: Mutex::new(MobileSession::new(cfg, plat)),
         }))
     });
     res.unwrap_or(ptr::null_mut())
@@ -130,9 +132,10 @@ pub unsafe extern "C" fn vietime_mobile_field_changed(
         return 0;
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive UI-thread access.
-        let h = unsafe { &mut *handle };
-        h.session.on_input_field_changed(is_password_field != 0)
+        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        let h = unsafe { &*handle };
+        let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
+        session.on_input_field_changed(is_password_field != 0)
     }));
     res.unwrap_or(0)
 }
@@ -152,8 +155,9 @@ pub unsafe extern "C" fn vietime_mobile_on_tap(
         return VietImeMobileResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive UI-thread access.
-        let h = unsafe { &mut *handle };
+        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        let h = unsafe { &*handle };
+        let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
         let key = match key_kind {
             1 => MobileKey::Backspace,
             2 => MobileKey::Space,
@@ -164,7 +168,7 @@ pub unsafe extern "C" fn vietime_mobile_on_tap(
                 None => return VietImeMobileResult::pass_through(),
             },
         };
-        match h.session.on_tap(key, timestamp_ms) {
+        match session.on_tap(key, timestamp_ms) {
             MobileDirective::NoOp => VietImeMobileResult {
                 kind: VietImeMobileActionKind::NoOp,
                 ..VietImeMobileResult::pass_through()

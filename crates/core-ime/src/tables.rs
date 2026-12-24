@@ -282,7 +282,7 @@ pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<us
     // Rule 3: Diphthong (2 plain vowels):
     // If there is a final consonant after the 2nd vowel (closed syllable, e.g., `hoàn`, `toán`, `tiến`, `tuấn`),
     // tone ALWAYS goes on the 2nd vowel.
-    let last_vowel_idx = vowels[vowels.len() - 1];
+    let &last_vowel_idx = vowels.last()?;
     let has_coda = last_vowel_idx + 1 < chars.len();
     if has_coda {
         return Some(vowels[1]);
