@@ -54,6 +54,9 @@ def auto_heal() -> list[str]:
     ver_targets = [
         ("docs/index.html", r'"softwareVersion":\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'"softwareVersion": "{ver}"'),
         ("docs/index.html", r'ev_wasm\.wasm\?v=[0-9]+\.[0-9]+\.[0-9]+', f'ev_wasm.wasm?v={ver}'),
+        ("docs/index.html", r'\(v[0-9]+\.[0-9]+\.[0-9]+\)', f'(v{ver})'),
+        ("docs/index.html", r'Phiên bản mới nhất: v[0-9]+\.[0-9]+\.[0-9]+', f'Phiên bản mới nhất: v{ver}'),
+        ("docs/index.html", r'Latest release: v[0-9]+\.[0-9]+\.[0-9]+', f'Latest release: v{ver}'),
         ("macos/EVMenuBarApp/Info.plist", r'<key>CFBundleShortVersionString</key>\s*<string>[0-9]+\.[0-9]+\.[0-9]+</string>', f'<key>CFBundleShortVersionString</key>\n    <string>{ver}</string>'),
         ("packaging/macos/ev.rb", r'version\s+"[0-9]+\.[0-9]+\.[0-9]+"', f'version "{ver}"'),
         ("packaging/windows/EV.iss", r'#define EV_VERSION "[0-9]+\.[0-9]+\.[0-9]+"', f'#define EV_VERSION "{ver}"'),
