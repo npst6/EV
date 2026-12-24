@@ -52,7 +52,7 @@ enum EVL10n {
 
 /// EV grouped card: continuous squircle (14pt), frosted surface,
 /// crisp specular rim, and clean corner clipping (zero subview poke-out or double-border glitch).
-private final class AppleGroupedCardView: NSView {
+private final class EVGroupedCardView: NSView {
     override var wantsUpdateLayer: Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -683,7 +683,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func makeCard(rows: [NSView]) -> NSView {
-        let card = AppleGroupedCardView()
+        let card = EVGroupedCardView()
         card.translatesAutoresizingMaskIntoConstraints = false
         card.setContentHuggingPriority(.required, for: .vertical)
         card.setContentCompressionResistancePriority(.required, for: .vertical)
@@ -805,7 +805,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func wrapTable(_ table: NSTableView, emptyText: String, minHeight: CGFloat) -> (NSView, NSTextField) {
-        let holder = AppleGroupedCardView()
+        let holder = EVGroupedCardView()
         holder.layer?.masksToBounds = true
         holder.translatesAutoresizingMaskIntoConstraints = false
         holder.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight).isActive = true
@@ -845,7 +845,7 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func makeTableCard(headerBar: NSView, table: NSTableView, emptyText: String, minHeight: CGFloat) -> (NSView, NSTextField) {
-        let holder = AppleGroupedCardView()
+        let holder = EVGroupedCardView()
         holder.translatesAutoresizingMaskIntoConstraints = false
         holder.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight).isActive = true
         holder.setContentHuggingPriority(.defaultLow, for: .vertical)

@@ -17,8 +17,6 @@ private struct EVMenuConfig: Codable {
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
-    var remotePasteStyle: UInt8 = 0 // 0=Ctrl+V (Windows), 1=Ctrl+Shift+V (Linux/Terminal), 2=Cmd+V (macOS)
-    var remoteModeByHost: [String: UInt8] = [:]
     var knownRemoteHosts: [String] = []
     var autoUpdate: Bool = true
     var toggleHotkey: String = "opt+z"
@@ -30,7 +28,7 @@ private struct EVMenuConfig: Codable {
 
     enum CodingKeys: String, CodingKey {
         case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, macroEnabled
-        case badgeStyle, remoteMode, remotePasteStyle, remoteModeByHost, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
+        case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
 
@@ -46,8 +44,6 @@ private struct EVMenuConfig: Codable {
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
-        remotePasteStyle = try c.decodeIfPresent(UInt8.self, forKey: .remotePasteStyle) ?? 0
-        remoteModeByHost = try c.decodeIfPresent([String: UInt8].self, forKey: .remoteModeByHost) ?? [:]
         knownRemoteHosts = try c.decodeIfPresent([String].self, forKey: .knownRemoteHosts) ?? []
         autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "opt+z"
@@ -494,17 +490,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return (true, title)
         }
         return (false, title)
-    }
-
-    private func currentRemoteHostKey() -> String? {
-        if isRemoteBrowserCached {
-            let trimmed = activeRemoteHostTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? "ChromeRemote" : trimmed
-        }
-        if isNativeRemoteBundle(activeBundleId) {
-            return activeBundleId
-        }
-        return nil
     }
 
     private func effectiveRemoteMode() -> UInt8 {
@@ -1054,7 +1039,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func selectTelex() { config.method = 0; applyAndSave() }
     @objc private func selectVni() { config.method = 1; applyAndSave() }
     @objc private func selectViqr() { config.method = 2; applyAndSave() }
-    @objc private func toggleTone() { config.modernTone = config.modernTone == 0 ? 1 : 0; applyAndSave() }
 
     @objc private func openAccessibilitySettings() {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
@@ -1097,7 +1081,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.7"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.15"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,
