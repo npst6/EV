@@ -2,6 +2,12 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.17](https://github.com/npst6/VnKey/releases/tag/v1.0.17) — 2026-12-24
+
+- fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
+- docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
+- fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
+
 ## [v1.0.16](https://github.com/npst6/VnKey/releases/tag/v1.0.16) — 2026-12-24
 
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
@@ -94,9 +100,6 @@
 ## [v0.9.23](https://github.com/npst6/VnKey/releases/tag/v0.9.23) — 2026-12-24
 
 - Gom lõi đa nền tảng ev-runtime và xử lý toàn bộ nhược điểm v0.9.23 (`85d0689`)
-
-## [v0.9.22](https://github.com/npst6/VnKey/releases/tag/v0.9.22) — 2026-12-24
-
 - Thêm tùy chọn gõ trực tiếp vào máy từ xa (macOS, Windows, Linux) ở v0.9.22 (`6f15210`)
 - Sửa lỗi biên dịch Windows v0.9.21 và tối ưu gõ tiếng Việt qua điều khiển từ xa đa nền tảng (`e793f69`)
 - Phát hành EV v0.9.20: giải mã VK_PACKET (0xE7) & fallback ANSI trên Windows để gõ tiếng Việt 100% trên máy Windows bị điều khiển từ xa (`2f26e65`)
@@ -108,4 +111,3 @@
 - Tối ưu độ nặng & tài nguyên EV (E-core không ép P-core, cache icon menu bar, trả trang RAM khởi động, gọn từ điển/WASM) (`485470b`)
 - Sửa lỗi tràn 64 ký tự giữa URL dài, chống App Nap macOS, thêm postrm .deb, zap Homebrew & tối ưu WASM O(1) (`9697b68`)
 - chore(ci): bump softprops/action-gh-release from 2 to 3 (#1) (`61b920b`)
-- Tạo 3 skill chuyên biệt cho dự án EV (ev-autopilot, ev-release, ev-ime-qa) (`4bd8568`)

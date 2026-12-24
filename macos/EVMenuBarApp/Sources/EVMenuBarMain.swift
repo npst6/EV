@@ -825,8 +825,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate, UNUserNotific
         let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
             | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
+        // Use `.cgAnnotatedSessionEventTap` so we capture BOTH physical Mac keyboard events AND
+        // synthetic keystrokes injected at `kCGSessionEventTap` by Chrome Remote Desktop
+        // (`remoting_me2me_host`), RustDesk, AnyDesk, TeamViewer, and VNC.
         guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
+            tap: .cgAnnotatedSessionEventTap,
             place: .headInsertEventTap,
             options: .defaultTap,
             eventsOfInterest: mask,

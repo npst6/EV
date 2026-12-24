@@ -401,6 +401,10 @@ pub fn translate_win_key(vk: u16, modifiers: KeyModifiers, unicode_char: Option<
         VK_PRIOR | VK_NEXT | VK_END | VK_HOME | VK_LEFT | VK_UP | VK_RIGHT | VK_DOWN
         | VK_DELETE => KeyCode::Navigation,
         _ => match unicode_char {
+            Some(' ') => KeyCode::Space,
+            Some('\r' | '\n') => KeyCode::Enter,
+            Some('\t') => KeyCode::Tab,
+            Some('\u{0008}') => KeyCode::Backspace,
             Some(ch) if !ch.is_control() => KeyCode::Char(ch),
             _ => KeyCode::Other,
         },
