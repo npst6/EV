@@ -423,9 +423,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     if fastHit {
                         self.isRemoteBrowserCached = true
                         self.activeRemoteHostTitle = fastTitle
+                        self.publishTapState()
                     } else if !fastTitle.isEmpty {
                         self.isRemoteBrowserCached = false
                         self.activeRemoteHostTitle = ""
+                        self.publishTapState()
                     }
                 }
                 self.refreshRemoteBrowserAsync()
@@ -801,8 +803,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         let isShiftFlag = flags.contains(.maskShift)
         let isCapsFlag = flags.contains(.maskAlphaShift)
-        let scalar: UInt32 = actualLen > 0
-            ? UInt32(stackBuf.0)
+        let rawScalar: UInt32 = actualLen > 0 ? UInt32(stackBuf.0) : 0
+        let scalar: UInt32 = rawScalar != 0
+            ? rawScalar
             : Self.fallbackAsciiScalar(keyCode: keyCode, upper: isShiftFlag != isCapsFlag)
 
         // Check customizable global toggle hotkey (Option+Z, Ctrl+Option+E, Ctrl+Shift+E, Cmd+Shift+E)
@@ -1166,7 +1169,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         session.dataTask(with: req) { [weak self] data, _, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
-            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.20"
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.9.21"
             let curLang = self.config.uiLanguage
             guard err == nil,
                   let data = data,

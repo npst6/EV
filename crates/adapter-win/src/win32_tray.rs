@@ -1229,53 +1229,6 @@ mod win32_impl {
                                     });
                             }
                         }
-                        if let Ok(pf) = std::env::var("ProgramFiles") {
-                            candidates.push(
-                                std::path::PathBuf::from(pf)
-                                    .join("EV")
-                                    .join("ev-settings.ps1"),
-                            );
-                        }
-                        if let Ok(la) = std::env::var("LOCALAPPDATA") {
-                            candidates.push(
-                                std::path::PathBuf::from(la)
-                                    .join("EV")
-                                    .join("ev-settings.ps1"),
-                            );
-                        }
-                        if let Some(gui) = candidates.into_iter().find(|p| p.exists()) {
-                            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-                            if let Ok(mut child) = std::process::Command::new("powershell.exe")
-                                .args([
-                                    "-STA",
-                                    "-NoProfile",
-                                    "-WindowStyle",
-                                    "Hidden",
-                                    "-ExecutionPolicy",
-                                    "Bypass",
-                                    "-File",
-                                ])
-                                .arg(gui)
-                                .creation_flags(CREATE_NO_WINDOW)
-                                .spawn()
-                            {
-                                let hwnd_raw = hwnd as usize;
-                                let _ = std::thread::Builder::new()
-                                    .name("ev-settings-wait".to_owned())
-                                    .spawn(move || {
-                                        let _ = child.wait();
-                                        // SAFETY: `PostMessageW` is thread-safe and ignored if window closed.
-                                        unsafe {
-                                            let _ = PostMessageW(
-                                                hwnd_raw as *mut c_void,
-                                                WM_COMMAND,
-                                                IDM_RELOAD,
-                                                0,
-                                            );
-                                        }
-                                    });
-                            }
-                        }
                     }
                     IDM_ELEVATE => {
                         if let Ok(exe) = std::env::current_exe() {
@@ -1475,18 +1428,6 @@ mod win32_impl {
             if fallback_icon.is_null() {
                 fallback_icon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
             }
-            let raw_v = create_letter_tray_icon(true);
-            let raw_e = create_letter_tray_icon(false);
-            let hicon_v = if raw_v.is_null() {
-                fallback_icon
-            } else {
-                raw_v
-            };
-            let hicon_e = if raw_e.is_null() {
-                fallback_icon
-            } else {
-                raw_e
-            };
             let raw_v = create_letter_tray_icon(true);
             let raw_e = create_letter_tray_icon(false);
             let hicon_v = if raw_v.is_null() {
