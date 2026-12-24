@@ -1018,26 +1018,6 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         page.alignment = .leading
         page.spacing = 12
 
-        let remotePop = NSPopUpButton(frame: .zero, pullsDown: false)
-        remotePop.addItems(withTitles: [
-            L("Nhường máy kia (PassThrough)", "Yield to Remote (PassThrough)"),
-            L("Gõ từ máy này (SafeCommit)", "Type Locally (SafeCommit)"),
-        ])
-        remotePop.selectItem(at: Int(min(state.remoteMode, 1)))
-        remotePop.target = self; remotePop.action = #selector(generalChanged)
-        remotePop.widthAnchor.constraint(equalToConstant: 218).isActive = true
-        self.remoteModePopUp = remotePop
-
-        let card = makeCard(rows: [
-            makeRow(
-                title: L("Điều khiển từ xa (Remote / VM)", "Remote Desktop & VMs"),
-                subtitle: L("Chống đụng 2 bộ gõ trên Chrome Remote, RustDesk, AnyDesk", "Prevents double-IME conflicts on Chrome Remote & RustDesk"),
-                control: remotePop
-            ),
-        ])
-        page.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
-
         let appPop = NSPopUpButton(frame: .zero, pullsDown: false)
         let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }
@@ -1076,8 +1056,8 @@ final class EVPreferencesWindowController: NSWindowController, NSWindowDelegate,
         let (tblWrap, emptyLbl) = makeTableCard(
             headerBar: pickStack,
             table: table,
-            emptyText: L("Chưa có ứng dụng nào bị loại trừ.", "No excluded applications."),
-            minHeight: 190
+            emptyText: L("Chưa có ứng dụng nào bị loại trừ — Mật khẩu, Remote Desktop & Game tự động bảo vệ ngầm.", "No excluded apps — Passwords, Remote Desktop & Games are auto-protected."),
+            minHeight: 300
         )
         self.bypassEmptyLabel = emptyLbl
         emptyLbl.isHidden = !state.bypassApps.isEmpty

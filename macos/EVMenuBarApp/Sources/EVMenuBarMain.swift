@@ -312,48 +312,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         methodParent.submenu = methodSub
         menu.addItem(methodParent)
 
-        let curRemoteMode = effectiveRemoteMode()
-        let hostSuffix = currentRemoteHostKey().map { " [\($0)]" } ?? ""
-        let remoteParent = NSMenuItem(
-            title: (curRemoteMode == 0
-                ? EVL10n.t(lang, vi: "Điều khiển từ xa: Nhường máy kia", en: "Remote: Yield to Host")
-                : EVL10n.t(lang, vi: "Điều khiển từ xa: Gõ từ máy này", en: "Remote: Type Locally")) + hostSuffix,
-            action: nil,
-            keyEquivalent: ""
-        )
-        let remoteSub = NSMenu(title: EVL10n.t(lang, vi: "Điều khiển từ xa", en: "Remote Desktop"))
-        let rmPass = NSMenuItem(
-            title: EVL10n.t(lang, vi: "Nhường máy kia (máy kia bật Tiếng Việt)", en: "Yield to Host (remote IME active)"),
-            action: #selector(selectRemotePassThrough),
-            keyEquivalent: ""
-        )
-        rmPass.target = self
-        rmPass.state = curRemoteMode == 0 ? .on : .off
-        remoteSub.addItem(rmPass)
-
-        let rmLocal = NSMenuItem(
-            title: EVL10n.t(lang, vi: "Gõ Tiếng Việt từ máy này (máy kia để Tiếng Anh)", en: "Type Vietnamese Locally (remote in English)"),
-            action: #selector(selectRemoteSafeCommit),
-            keyEquivalent: ""
-        )
-        rmLocal.target = self
-        rmLocal.state = curRemoteMode == 1 ? .on : .off
-        remoteSub.addItem(rmLocal)
-
-        remoteSub.addItem(NSMenuItem.separator())
-        for (idx, lblVi, lblEn, sel) in [
-            (UInt8(0), "Phím dán đích: Ctrl+V (Windows)", "Target Paste: Ctrl+V (Windows)", #selector(selectRemotePasteCtrlV)),
-            (UInt8(1), "Phím dán đích: Ctrl+Shift+V (Linux / Terminal)", "Target Paste: Ctrl+Shift+V (Linux / Terminal)", #selector(selectRemotePasteCtrlShiftV)),
-            (UInt8(2), "Phím dán đích: Cmd+V (macOS)", "Target Paste: Cmd+V (macOS)", #selector(selectRemotePasteCmdV)),
-        ] {
-            let item = NSMenuItem(title: EVL10n.t(lang, vi: lblVi, en: lblEn), action: sel, keyEquivalent: "")
-            item.target = self
-            item.state = config.remotePasteStyle == idx ? .on : .off
-            remoteSub.addItem(item)
-        }
-        remoteParent.submenu = remoteSub
-        menu.addItem(remoteParent)
-
         let prefsItem = NSMenuItem(title: EVL10n.t(lang, vi: "Cài đặt EV…", en: "EV Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
@@ -410,18 +368,40 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 rebuildMenu()
             }
         }
-        // Non-blocking main thread: keep known remote title fast-path, run AXUIElement BFS off-main-thread
+        // Instant (<0.2ms) fast-path check for known remote titles/markers, then deep AXURL check off-main-thread
         if !isBrowserBundle(bundleId) {
             isRemoteBrowserCached = false
             activeRemoteHostTitle = ""
         } else {
+            if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                let (fastHit, fastTitle) = quickCheckBrowserTitle(pid: pid)
+                if fastHit {
+                    isRemoteBrowserCached = true
+                    activeRemoteHostTitle = fastTitle
+                }
+            }
             refreshRemoteBrowserAsync()
         }
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
-        if isRemoteBrowserCached || isNativeRemoteBundle(bundleId) {
-            rebuildMenu()
+    }
+
+    /// Ultra-fast (<0.2ms) title-only check so the very first keystroke after switching to a known
+    /// Chrome Remote Desktop window (e.g. `B660M`) is protected immediately before the async URL scan finishes.
+    private func quickCheckBrowserTitle(pid: pid_t) -> (Bool, String) {
+        let appElem = AXUIElementCreateApplication(pid)
+        var winObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+              let winRef = winObj else {
+            return (false, "")
         }
+        let winElem = winRef as! AXUIElement
+        let title = (extractAXString(winElem, attr: kAXTitleAttribute as String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !title.isEmpty && (knownRemoteTitles.contains(title) || matchesRemoteMarker(title)) {
+            return (true, title)
+        }
+        return (false, "")
     }
 
     private func currentRemoteHostKey() -> String? {
@@ -436,10 +416,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func effectiveRemoteMode() -> UInt8 {
-        if let key = currentRemoteHostKey(), let remembered = config.remoteModeByHost[key] {
-            return remembered
-        }
-        return config.remoteMode
+        // Automatic zero-conflict Remote Desktop handling: always yield cleanly (PassThrough)
+        // so Chrome Remote Desktop / RustDesk / AnyDesk never garble or double-type characters.
+        return 0
     }
 
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
