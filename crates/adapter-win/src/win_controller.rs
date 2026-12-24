@@ -312,6 +312,28 @@ impl<P: WinOsProbe> WinSession<P> {
         self.map_action(action)
     }
 
+    #[must_use]
+    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+        &mut self.engine
+    }
+
+    #[must_use]
+    pub fn export_diagnostics_json(&self) -> String {
+        let entries = self.engine.diagnostic_snapshot();
+        let mut out = String::from("[");
+        for (i, e) in entries.iter().enumerate() {
+            if i > 0 {
+                out.push(',');
+            }
+            out.push_str(&format!(
+                "{{\"epoch\":{},\"seq\":{},\"vk\":{},\"rtt_ms\":{},\"mode\":\"{:?}\",\"conflict\":\"{:?}\"}}",
+                e.epoch.focus_epoch, e.epoch.seq, e.virtual_key, e.rtt_ms, e.commit_mode, e.conflict
+            ));
+        }
+        out.push(']');
+        out
+    }
+
     fn map_action(&self, action: ImeAction) -> WinDirective {
         match action {
             ImeAction::NoOp => WinDirective::HandledNoOp,

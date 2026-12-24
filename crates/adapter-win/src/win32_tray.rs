@@ -73,6 +73,7 @@ mod win32_impl {
     const IDM_EXIT: usize = 1006;
     const IDM_ELEVATE: usize = 1007;
     const IDM_RELOAD: usize = 1008;
+    const IDM_DIAG: usize = 1009;
     const SW_SHOWNORMAL: i32 = 1;
 
     const INPUT_KEYBOARD: u32 = 1;
@@ -93,6 +94,7 @@ mod win32_impl {
     const VK_RIGHT: u16 = 0x27;
     const VK_DOWN: u16 = 0x28;
     const VK_DELETE: u16 = 0x2E;
+    const VK_ESCAPE: u16 = 0x1B;
     const VK_Z: u16 = 0x5A;
     const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
@@ -241,6 +243,7 @@ mod win32_impl {
         ) -> i32;
         fn GetForegroundWindow() -> *mut c_void;
         fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
+        fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
         fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
         fn GetCursorPos(lp_point: *mut POINT) -> i32;
         fn SetForegroundWindow(h_wnd: *mut c_void) -> i32;
@@ -296,6 +299,10 @@ mod win32_impl {
         last_proc_name: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
+        last_fg_bypassed: bool,
+        bypass_apps: Vec<String>,
+        last_vk: u32,
+        last_key_time: u32,
         per_app_enabled: BTreeMap<String, bool>,
     }
 
@@ -324,15 +331,69 @@ mod win32_impl {
         }
     }
 
-    /// Zero-dependency loader for `%APPDATA%\EV\config.json` written by `ev-settings.ps1`.
-    fn load_windows_config() -> (LayoutConfig, bool) {
+    struct LoadedWinConfig {
+        cfg: LayoutConfig,
+        enabled: bool,
+        macros: BTreeMap<String, String>,
+        bypass_apps: Vec<String>,
+    }
+
+    fn parse_json_string_array(src: &str, key: &str) -> Vec<String> {
+        let needle = format!("\"{key}\"");
+        let Some((_, after)) = src.split_once(&needle) else {
+            return Vec::new();
+        };
+        let Some((_, rest)) = after.split_once('[') else {
+            return Vec::new();
+        };
+        let Some((inside, _)) = rest.split_once(']') else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for part in inside.split(',') {
+            let t = part.trim().trim_matches('"').trim();
+            if !t.is_empty() {
+                out.push(t.to_owned());
+            }
+        }
+        out
+    }
+
+    fn parse_json_string_map(src: &str, key: &str) -> BTreeMap<String, String> {
+        let needle = format!("\"{key}\"");
+        let Some((_, after)) = src.split_once(&needle) else {
+            return BTreeMap::new();
+        };
+        let Some((_, rest)) = after.split_once('{') else {
+            return BTreeMap::new();
+        };
+        let Some((inside, _)) = rest.split_once('}') else {
+            return BTreeMap::new();
+        };
+        let mut map = BTreeMap::new();
+        for entry in inside.split(',') {
+            if let Some((k, v)) = entry.split_once(':') {
+                let kt = k.trim().trim_matches('"').trim();
+                let vt = v.trim().trim_matches('"').trim();
+                if !kt.is_empty() && !vt.is_empty() {
+                    map.insert(kt.to_owned(), vt.to_owned());
+                }
+            }
+        }
+        map
+    }
+
+    /// Zero-dependency loader for `%APPDATA%\EV\config.json` (with `config.json.bak` recovery).
+    fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
         let mut enabled = true;
+        let mut macros = BTreeMap::new();
+        let mut bypass_apps = Vec::new();
         if let Ok(appdata) = std::env::var("APPDATA") {
-            let path = std::path::PathBuf::from(appdata)
-                .join("EV")
-                .join("config.json");
-            if let Ok(raw) = std::fs::read_to_string(path) {
+            let dir = std::path::PathBuf::from(appdata).join("EV");
+            let raw = std::fs::read_to_string(dir.join("config.json"))
+                .or_else(|_| std::fs::read_to_string(dir.join("config.json.bak")));
+            if let Ok(raw) = raw {
                 if let Some(m) = parse_json_int(&raw, "method") {
                     cfg.method = match m {
                         1 => InputMethod::Vni,
@@ -363,9 +424,40 @@ mod win32_impl {
                         RemoteCommitPolicy::PassThroughToRemote
                     };
                 }
+                if parse_json_bool(&raw, "macroEnabled").unwrap_or(true) {
+                    macros = parse_json_string_map(&raw, "macros");
+                }
+                bypass_apps = parse_json_string_array(&raw, "bypassApps");
             }
         }
-        (cfg, enabled)
+        LoadedWinConfig {
+            cfg,
+            enabled,
+            macros,
+            bypass_apps,
+        }
+    }
+
+    fn apply_macros(session: &mut WinSession, macros: &BTreeMap<String, String>) {
+        let dict = session.engine_mut().dictionary_mut();
+        dict.clear();
+        for (k, v) in macros {
+            let _ = dict.insert(k.clone(), v.clone());
+        }
+    }
+
+    fn foreground_class_name(hwnd: *mut c_void) -> String {
+        if hwnd.is_null() {
+            return String::new();
+        }
+        let mut buf = [0u16; 128];
+        // SAFETY: `hwnd` is non-null and `buf` is a valid writable UTF-16 buffer.
+        let len = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+        if len > 0 {
+            String::from_utf16_lossy(&buf[..len as usize])
+        } else {
+            String::new()
+        }
     }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -563,6 +655,18 @@ mod win32_impl {
             let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
             let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
 
+            // Instant Panic Reset: Ctrl + Alt + Esc clears any stuck composing buffer
+            if ctrl && alt && !shift && kb.vk_code as u16 == VK_ESCAPE {
+                HOST.with(|cell| {
+                    if let Ok(mut guard) = cell.try_borrow_mut() {
+                        if let Some(st) = guard.as_mut() {
+                            st.session.reset_word();
+                        }
+                    }
+                });
+                return true;
+            }
+
             // Global hotkey: Alt + Z toggles Vietnamese <-> English and remembers per-app state
             if alt && !ctrl && !shift && kb.vk_code as u16 == VK_Z {
                 HOST.with(|cell| {
@@ -652,6 +756,10 @@ mod win32_impl {
                         }
                     }
                     st.last_fg_is_browser = is_browser_process(&proc_name);
+                    st.last_fg_bypassed = st
+                        .bypass_apps
+                        .iter()
+                        .any(|b| b.eq_ignore_ascii_case(&proc_name));
                     st.last_proc_name = proc_name;
                     st.last_fg_title.clear();
                 }
@@ -673,15 +781,27 @@ mod win32_impl {
                         } else {
                             st.last_proc_name.clone()
                         };
+                        let class_name = foreground_class_name(fg);
                         let _ = st.session.on_focus_changed(&WinFocusInfo {
                             hwnd: fg_id,
                             process_name: effective_proc,
-                            class_name: String::new(),
+                            class_name,
                             tsf_available: false,
                         });
                     }
                 }
-                if !st.vietnamese_enabled {
+                if !st.vietnamese_enabled || st.last_fg_bypassed {
+                    return false;
+                }
+
+                // Auto-repeat held-key guard (games WASD / held Backspace): rapid identical key
+                // repeats within 45ms reset word cleanly and pass straight through.
+                let is_fast_repeat =
+                    kb.vk_code == st.last_vk && kb.time.wrapping_sub(st.last_key_time) <= 45;
+                st.last_vk = kb.vk_code;
+                st.last_key_time = kb.time;
+                if is_fast_repeat {
+                    st.session.reset_word();
                     return false;
                 }
 
@@ -847,12 +967,33 @@ mod win32_impl {
                     IDM_RELOAD => HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
-                                let (cfg, enabled) = load_windows_config();
-                                st.method = cfg.method;
-                                st.vietnamese_enabled = enabled;
-                                st.current_cfg = cfg.clone();
-                                st.session.set_config(cfg);
+                                let loaded = load_windows_config();
+                                st.method = loaded.cfg.method;
+                                st.vietnamese_enabled = loaded.enabled;
+                                st.current_cfg = loaded.cfg.clone();
+                                st.bypass_apps = loaded.bypass_apps;
+                                st.last_fg_bypassed = st
+                                    .bypass_apps
+                                    .iter()
+                                    .any(|b| b.eq_ignore_ascii_case(&st.last_proc_name));
+                                st.session.set_config(loaded.cfg);
+                                apply_macros(&mut st.session, &loaded.macros);
                                 update_tray_tip(st);
+                            }
+                        }
+                    }),
+                    IDM_DIAG => HOST.with(|cell| {
+                        if let Ok(guard) = cell.try_borrow() {
+                            if let Some(st) = guard.as_ref() {
+                                if let Ok(profile) = std::env::var("USERPROFILE") {
+                                    let out_path = std::path::PathBuf::from(profile)
+                                        .join("Desktop")
+                                        .join("ev-diagnostics.json");
+                                    let _ = std::fs::write(
+                                        out_path,
+                                        st.session.export_diagnostics_json(),
+                                    );
+                                }
                             }
                         }
                     }),
@@ -915,6 +1056,8 @@ mod win32_impl {
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_reload = to_wide_null("Tải lại cấu hình");
         let _ = AppendMenuW(menu, MF_STRING, IDM_RELOAD, lbl_reload.as_ptr());
+        let lbl_diag = to_wide_null("Xuất file chẩn đoán (Desktop)");
+        let _ = AppendMenuW(menu, MF_STRING, IDM_DIAG, lbl_diag.as_ptr());
         let lbl_admin = to_wide_null("Chạy quyền Admin (vượt UIPI)");
         let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_admin.as_ptr());
         let lbl_exit = to_wide_null("Thoát EV");
@@ -1005,13 +1148,15 @@ mod win32_impl {
             fill_tip(&mut nid.sz_tip, "EV: Tiếng Việt [V] (Alt+Z đổi)");
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
-            let (hw_cfg, init_enabled) = load_windows_config();
-            let init_method = hw_cfg.method;
+            let loaded = load_windows_config();
+            let init_method = loaded.cfg.method;
+            let mut init_session = WinSession::new(loaded.cfg.clone());
+            apply_macros(&mut init_session, &loaded.macros);
             HOST.with(|cell| {
                 *cell.borrow_mut() = Some(HostState {
-                    session: WinSession::new(hw_cfg.clone()),
-                    current_cfg: hw_cfg,
-                    vietnamese_enabled: init_enabled,
+                    session: init_session,
+                    current_cfg: loaded.cfg,
+                    vietnamese_enabled: loaded.enabled,
                     method: init_method,
                     hwnd,
                     hicon,
@@ -1019,6 +1164,10 @@ mod win32_impl {
                     last_proc_name: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
+                    last_fg_bypassed: false,
+                    bypass_apps: loaded.bypass_apps,
+                    last_vk: 0,
+                    last_key_time: 0,
                     per_app_enabled: BTreeMap::new(),
                 });
             });

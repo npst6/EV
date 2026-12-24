@@ -10,6 +10,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 
 def resolve_daemon_bin() -> str:
@@ -69,9 +70,18 @@ REMOTE_MARKERS = (
 )
 
 
+_REMOTE_CACHE_TS = 0.0
+_REMOTE_CACHE_VAL: tuple[str, bool] = ("ibus", False)
+
+
 def detect_linux_remote_session() -> tuple[str, bool]:
-    """Best-effort, fast (<5ms) active window probe for X11/XWayland & Hyprland/Sway.
-    Returns `(app_token, is_remote)` so EV yields cleanly to remote PCs' Vietnamese IME."""
+    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for X11/XWayland,
+    Hyprland, Sway, and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
+    global _REMOTE_CACHE_TS, _REMOTE_CACHE_VAL
+    now = time.monotonic()
+    if now - _REMOTE_CACHE_TS < 0.05:
+        return _REMOTE_CACHE_VAL
+    result: tuple[str, bool] = ("ibus", False)
     try:
         if shutil.which("xprop") and os.environ.get("DISPLAY"):
             root = subprocess.run(
@@ -92,7 +102,7 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                     if info.returncode == 0:
                         low = info.stdout.lower()
                         if any(m in low for m in REMOTE_MARKERS):
-                            return ("linux-remote", True)
+                            result = ("linux-remote", True)
         elif shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
             res = subprocess.run(
                 ["hyprctl", "activewindow"],
@@ -101,10 +111,32 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                 timeout=0.05,
             )
             if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
-                return ("linux-remote", True)
+                result = ("linux-remote", True)
+        elif shutil.which("swaymsg") and os.environ.get("SWAYSOCK"):
+            res = subprocess.run(
+                ["swaymsg", "-t", "get_tree"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0 and '"focused": true' in res.stdout and any(
+                m in res.stdout.lower() for m in REMOTE_MARKERS
+            ):
+                result = ("linux-remote", True)
+        elif shutil.which("kdotool"):
+            res = subprocess.run(
+                ["kdotool", "getactivewindow", "getwindowname"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
+                result = ("linux-remote", True)
     except Exception:
         pass
-    return ("ibus", False)
+    _REMOTE_CACHE_TS = now
+    _REMOTE_CACHE_VAL = result
+    return result
 
 
 def run_self_test() -> None:

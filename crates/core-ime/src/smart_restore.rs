@@ -11,8 +11,10 @@ use crate::en_dict_generated::is_common_english_exception;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, VowelBase};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
-/// Exact high-frequency English/tech words that take priority on word boundary even if
-/// their Telex rendering happens to resemble a rare Vietnamese syllable (e.g., `host`/`hót`).
+/// Exact high-frequency English/tech words that take priority on word boundary when typed
+/// with inline `s`/`r` (`last`, `rest`, `test`, `best`, `most`, `host`, `list`).
+/// Vietnamese equivalents remain 100% reachable with standard end-of-word tone (`lats`->`lát`,
+/// `rets`->`rét`, `tets`->`tét`, `bets`->`bét`, `mots`->`mót`, `hots`->`hót`, `lits`->`lít`).
 const EXACT_EN_PRIORITY: &[&str] = &[
     "aws", "best", "core", "cost", "css", "for", "git", "host", "jsx", "jwt", "last", "list",
     "more", "most", "port", "post", "raw", "rest", "rust", "soon", "sort", "sql", "ssh", "test",

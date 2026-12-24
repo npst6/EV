@@ -104,7 +104,37 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
         ("post ", "post "),
         ("--release ", "--release "),
         ("$HOME ", "$HOME "),
+        // Dual-mode Telex: end-of-word tone yields Vietnamese (`lát/rét/tét/bét/mót/sót`),
+        // while inline English spelling preserves English (`last/rest/test/best/most/sort`)
+        ("lats ", "lát "),
+        ("last ", "last "),
+        ("sots ", "sót "),
+        ("sort ", "sort "),
+        ("rets ", "rét "),
+        ("rest ", "rest "),
+        ("tets ", "tét "),
+        ("test ", "test "),
+        ("bets ", "bét "),
+        ("best ", "best "),
+        ("mots ", "mót "),
+        ("most ", "most "),
     ];
+
+    // BoundedDictionary clear() and remove() must immediately reclaim bytes & remove deleted macros
+    assert!(telex
+        .dictionary_mut()
+        .insert("vn".to_owned(), "Việt Nam".to_owned())
+        .is_ok());
+    assert!(telex.dictionary_mut().used_bytes() > 0);
+    assert!(telex.dictionary_mut().remove("vn"));
+    assert_eq!(telex.dictionary_mut().used_bytes(), 0);
+    assert!(telex
+        .dictionary_mut()
+        .insert("ev".to_owned(), "EV IME".to_owned())
+        .is_ok());
+    telex.dictionary_mut().clear();
+    assert!(telex.dictionary_mut().is_empty());
+    assert_eq!(telex.dictionary_mut().used_bytes(), 0);
 
     for (raw, expected) in telex_cases {
         telex.reset_word();

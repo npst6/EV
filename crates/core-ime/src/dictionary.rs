@@ -69,6 +69,26 @@ impl BoundedDictionary {
         self.entries.get(key).map(String::as_str)
     }
 
+    /// Remove a single macro entry and reclaim its accounted bytes.
+    pub fn remove(&mut self, key: &str) -> bool {
+        if let Some(old_val) = self.entries.remove(key) {
+            let cost = key
+                .len()
+                .saturating_add(old_val.len())
+                .saturating_add(Self::ENTRY_OVERHEAD);
+            self.used_bytes = self.used_bytes.saturating_sub(cost);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Clear all macro entries and reset byte usage to zero.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.used_bytes = 0;
+    }
+
     #[must_use]
     pub const fn used_bytes(&self) -> usize {
         self.used_bytes

@@ -69,6 +69,8 @@ uint8_t vietime_mac_add_macro(
     const char *replacement_utf8
 );
 
+void vietime_mac_clear_macros(VietImeMacHandle *handle);
+
 void vietime_mac_set_remote_policy(
     VietImeMacHandle *handle,
     uint8_t policy

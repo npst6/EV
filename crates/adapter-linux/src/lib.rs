@@ -146,6 +146,11 @@ impl LinuxSession {
         self.display
     }
 
+    #[must_use]
+    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+        &mut self.engine
+    }
+
     /// Called on IBus `focus_in` / `set_content_type` or fcitx5 `FocusInEvent`.
     /// `is_password`: true when `IBUS_INPUT_PURPOSE_PASSWORD` / `CapabilityFlag::Password` is set.
     /// `is_remote`: true when host detects a remote desktop window or browser tab (also auto-detected from `app_id`).

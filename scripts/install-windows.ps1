@@ -35,14 +35,11 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
 
-# Ensure Windows Settings GUI & App Icon are present
+# Verify bundled Windows Settings GUI & App Icon (both verified via SHA-256 inside EV-windows-x64.zip)
 $GuiPath = Join-Path $InstallDir "ev-settings.ps1"
-if (-not (Test-Path $GuiPath)) {
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/$Repo/main/packaging/windows/ev-settings.ps1" -OutFile $GuiPath -UseBasicParsing
-}
 $IcoPath = Join-Path $InstallDir "EV.ico"
-if (-not (Test-Path $IcoPath)) {
-    Invoke-WebRequest -Uri "https://raw.githubusercontent.com/$Repo/main/packaging/windows/EV.ico" -OutFile $IcoPath -UseBasicParsing
+if (-not (Test-Path $GuiPath) -or -not (Test-Path $IcoPath)) {
+    throw "Incomplete archive: missing ev-settings.ps1 or EV.ico inside verified $Archive."
 }
 
 # Create Start Menu & Desktop shortcuts with real EV.ico icon so EV shows in Windows Search

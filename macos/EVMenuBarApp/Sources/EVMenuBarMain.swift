@@ -128,12 +128,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var mouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
     private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
-    // Serial Remote Paste Queue state (zero race conditions + full multi-type clipboard preservation)
-    private var remotePasteQueue: [String] = []
-    private var remoteTrailingKeys: [UInt16] = []
-    private var isDrainingRemotePaste: Bool = false
-    private var savedClipboardSnapshot: [[NSPasteboard.PasteboardType: Data]]?
-    private var remotePasteExpectedChangeCount: Int = -1
     private var isUpdating: Bool = false
 
     private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
@@ -428,6 +422,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Chrome Remote Desktop window (e.g. `B660M`) is protected immediately before the async URL scan finishes.
     private func quickCheckBrowserTitle(pid: pid_t) -> (Bool, String) {
         let appElem = AXUIElementCreateApplication(pid)
+        // Strict 50ms IPC cap: a frozen/beachballing Chrome can NEVER hang EV's main thread or CGEventTap.
+        AXUIElementSetMessagingTimeout(appElem, 0.05)
         var winObj: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
               let winRef = winObj else {
@@ -684,8 +680,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let isOpt = flags.contains(.maskAlternate)
         let isShift = flags.contains(.maskShift)
         let isCmd = flags.contains(.maskCommand)
-        let isKeyE = (keyCode == 14) // kVK_ANSI_E
-        let isKeyZ = (keyCode == 6)  // kVK_ANSI_Z
+        let isKeyE = (keyCode == 14) || scalar == 101 || scalar == 69 // kVK_ANSI_E or 'e'/'E' (AZERTY/Dvorak/Colemak)
+        let isKeyZ = (keyCode == 6) || scalar == 122 || scalar == 90  // kVK_ANSI_Z or 'z'/'Z' (AZERTY/Dvorak/Colemak)
         let matchedHotkey: Bool = switch config.toggleHotkey {
         case "opt+z": isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
         case "ctrl+shift+e": isCtrl && isShift && !isOpt && !isCmd && isKeyE
@@ -751,11 +747,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return nil
         case VIETIME_MAC_INSERT_TEXT:
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            if curRemoteMode == 1 && (isRemoteBrowserCached || isNativeRemoteBundle(activeBundleId)) {
-                injectRemoteSafeCommit(proxy: proxy, text: text)
-            } else {
-                injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
-            }
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text)
             return nil
         default:
             return Unmanaged.passUnretained(event)
@@ -828,6 +820,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func queryBrowserRemoteTab(pid: pid_t) -> (Bool, String) {
         let appElem = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElem, 0.05)
 
         // 1. Check focused window title, Fullscreen session title memory, & AXDocument
         var winObj: CFTypeRef?
@@ -952,264 +945,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return kws.contains { lower.contains($0) }
     }
 
-    private func ansiKeyCodeForAscii(_ ch: Character) -> (UInt16, Bool)? {
-        let map: [Character: (UInt16, Bool)] = [
-            "a": (0x00, false), "s": (0x01, false), "d": (0x02, false), "f": (0x03, false),
-            "h": (0x04, false), "g": (0x05, false), "z": (0x06, false), "x": (0x07, false),
-            "c": (0x08, false), "v": (0x09, false), "b": (0x0B, false), "q": (0x0C, false),
-            "w": (0x0D, false), "e": (0x0E, false), "r": (0x0F, false), "y": (0x10, false),
-            "t": (0x11, false), "1": (0x12, false), "2": (0x13, false), "3": (0x14, false),
-            "4": (0x15, false), "6": (0x16, false), "5": (0x17, false), "=": (0x18, false),
-            "9": (0x19, false), "7": (0x1A, false), "-": (0x1B, false), "8": (0x1C, false),
-            "0": (0x1D, false), "]": (0x1E, false), "o": (0x1F, false), "u": (0x20, false),
-            "[": (0x21, false), "i": (0x22, false), "p": (0x23, false), "l": (0x25, false),
-            "j": (0x26, false), "'": (0x27, false), "k": (0x28, false), ";": (0x29, false),
-            "\\": (0x2A, false), ",": (0x2B, false), "/": (0x2C, false), "n": (0x2D, false),
-            "m": (0x2E, false), ".": (0x2F, false), "`": (0x32, false), " ": (0x31, false),
-            "\n": (0x24, false), "\t": (0x30, false),
-        ]
-        if let hit = map[ch] { return hit }
-        let lower = Character(ch.lowercased())
-        if lower != ch, let hit = map[lower] { return (hit.0, true) }
-        return nil
-    }
-
-    /// Snapshot all NSPasteboard items (images, files, RTF, plain text) up to 10 MB total.
-    private func snapshotPasteboard(_ pb: NSPasteboard) -> [[NSPasteboard.PasteboardType: Data]] {
-        var result: [[NSPasteboard.PasteboardType: Data]] = []
-        var totalBytes = 0
-        let maxBytes = 10 * 1024 * 1024
-        for item in pb.pasteboardItems ?? [] {
-            var map: [NSPasteboard.PasteboardType: Data] = [:]
-            for t in item.types {
-                if let d = item.data(forType: t), totalBytes + d.count <= maxBytes {
-                    map[t] = d
-                    totalBytes += d.count
-                }
-            }
-            if !map.isEmpty {
-                result.append(map)
-            }
-        }
-        return result
-    }
-
-    private func restorePasteboard(_ pb: NSPasteboard, snapshot: [[NSPasteboard.PasteboardType: Data]]) {
-        pb.clearContents()
-        guard !snapshot.isEmpty else { return }
-        var items: [NSPasteboardItem] = []
-        for map in snapshot {
-            let item = NSPasteboardItem()
-            for (t, d) in map {
-                item.setData(d, forType: t)
-            }
-            items.append(item)
-        }
-        pb.writeObjects(items)
-    }
-
-    private func postSyntheticKey(vk: UInt16, flags: CGEventFlags) {
-        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
-           let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
-            down.flags = flags
-            up.flags = flags
-            down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-            up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-            down.post(tap: .cghidEventTap)
-            up.post(tap: .cghidEventTap)
-        }
-    }
-
-    /// Sends completed Vietnamese words into Chrome Remote Desktop / VNC / RustDesk when the remote host
-    /// has NO Vietnamese IME (remoteMode == 1):
-    /// - Pure ASCII words (when paste queue is idle) use true ANSI virtual keycodes (never 0x2A `\`).
-    /// - Words containing Vietnamese Unicode diacritics (or arriving while queue is draining) enter a
-    ///   strict Serial FIFO Paste Queue with coalescing, full multi-type clipboard preservation,
-    ///   Transient/Concealed privacy markers, and causal Enter/Tab ordering.
-    private func injectRemoteSafeCommit(proxy: CGEventTapProxy, text: String) {
-        guard !text.isEmpty else { return }
-        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        let isPureAscii = text.unicodeScalars.allSatisfy { $0.value < 128 }
-        if isPureAscii && !isDrainingRemotePaste && remotePasteQueue.isEmpty {
-            var allMapped = true
-            for ch in text {
-                guard let (vk, needShift) = ansiKeyCodeForAscii(ch) else {
-                    allMapped = false
-                    break
-                }
-                if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
-                   let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
-                    let f: CGEventFlags = needShift ? .maskShift : []
-                    down.flags = f
-                    up.flags = f
-                    down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                    up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                    down.tapPostEvent(proxy)
-                    up.tapPostEvent(proxy)
-                }
-            }
-            if allMapped { return }
-        }
-
-        // Preserve causal ordering when a word ends with Enter (\n) or Tab (\t)
-        var body = text
-        var trailingKey: UInt16? = nil
-        if body.hasSuffix("\n") {
-            body.removeLast()
-            trailingKey = 0x24 // kVK_Return
-        } else if body.hasSuffix("\t") {
-            body.removeLast()
-            trailingKey = 0x30 // kVK_Tab
-        }
-
-        DispatchQueue.main.async { [weak self] in
-            guard let self = self else { return }
-            if !body.isEmpty {
-                self.remotePasteQueue.append(body)
-            }
-            if let tk = trailingKey {
-                self.remoteTrailingKeys.append(tk)
-            }
-            if !self.isDrainingRemotePaste {
-                self.isDrainingRemotePaste = true
-                self.savedClipboardSnapshot = self.snapshotPasteboard(NSPasteboard.general)
-                self.drainRemotePasteQueue()
-            }
-        }
-    }
-
-    /// Posts a physical modifier-down -> V down/up -> modifier-up sequence so Chrome Remote Desktop
-    /// and VNC/RDP HID handlers see a real Ctrl+V / Ctrl+Shift+V / Cmd+V chord (not bare 'v').
-    private func postPhysicalPasteChord(style: UInt8) {
-        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        let modKeys: [(UInt16, CGEventFlags)]
-        let combinedFlags: CGEventFlags
-        switch style {
-        case 1: // Linux / Terminal Ctrl+Shift+V
-            modKeys = [(0x3B, .maskControl), (0x38, [.maskControl, .maskShift])]
-            combinedFlags = [.maskControl, .maskShift]
-        case 2: // macOS Cmd+V
-            modKeys = [(0x37, .maskCommand)]
-            combinedFlags = .maskCommand
-        default: // Windows Ctrl+V
-            modKeys = [(0x3B, .maskControl)]
-            combinedFlags = .maskControl
-        }
-
-        // 1. Physical modifier key(s) down
-        for (mk, fl) in modKeys {
-            if let ev = CGEvent(keyboardEventSource: src, virtualKey: mk, keyDown: true) {
-                ev.flags = fl
-                ev.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                ev.post(tap: .cghidEventTap)
-            }
-        }
-        usleep(8_000)
-
-        // 2. Physical V down & up with combined flags
-        if let vDown = CGEvent(keyboardEventSource: src, virtualKey: 0x09, keyDown: true),
-           let vUp = CGEvent(keyboardEventSource: src, virtualKey: 0x09, keyDown: false) {
-            vDown.flags = combinedFlags
-            vUp.flags = combinedFlags
-            vDown.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-            vUp.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-            vDown.post(tap: .cghidEventTap)
-            usleep(6_000)
-            vUp.post(tap: .cghidEventTap)
-        }
-        usleep(8_000)
-
-        // 3. Physical modifier key(s) up in reverse order
-        for (mk, _) in modKeys.reversed() {
-            if let ev = CGEvent(keyboardEventSource: src, virtualKey: mk, keyDown: false) {
-                ev.flags = []
-                ev.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                ev.post(tap: .cghidEventTap)
-            }
-        }
-    }
-
-    private func drainRemotePasteQueue() {
-        let pb = NSPasteboard.general
-        if !remotePasteQueue.isEmpty {
-            // Coalesce all pending chunks into one atomic paste (eliminates fast-typing race conditions)
-            let batch = remotePasteQueue.joined()
-            remotePasteQueue.removeAll()
-
-            let item = NSPasteboardItem()
-            item.setString(batch, forType: .string)
-            // Use TransientType + AutoGeneratedType (NOT ConcealedType — Chromium blocks web apps like
-            // Chrome Remote Desktop from reading ConcealedType clipboards!).
-            let emptyData = Data()
-            item.setData(emptyData, forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
-            item.setData(emptyData, forType: NSPasteboard.PasteboardType("org.nspasteboard.AutoGeneratedType"))
-            pb.clearContents()
-            pb.writeObjects([item])
-            remotePasteExpectedChangeCount = pb.changeCount
-
-            let style = config.remotePasteStyle
-            // Allow ~65ms for Chrome Remote Desktop WebRTC clipboard sync before sending physical Ctrl+V
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.065) { [weak self] in
-                guard let self = self else { return }
-                self.postPhysicalPasteChord(style: style)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.095) { [weak self] in
-                    self?.drainRemotePasteQueue()
-                }
-            }
-            return
-        }
-
-        // Flush any trailing Enter/Tab strictly AFTER all text chunks finished pasting
-        if !remoteTrailingKeys.isEmpty {
-            let keys = remoteTrailingKeys
-            remoteTrailingKeys.removeAll()
-            for vk in keys {
-                postSyntheticKey(vk: vk, flags: [])
-            }
-        }
-
-        // Restore original multi-type clipboard once WebRTC paste has settled (~300ms)
-        let expectedCount = remotePasteExpectedChangeCount
-        let snapshot = savedClipboardSnapshot
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) { [weak self] in
-            guard let self = self else { return }
-            if !self.remotePasteQueue.isEmpty || !self.remoteTrailingKeys.isEmpty {
-                self.drainRemotePasteQueue()
-                return
-            }
-            if let snap = snapshot, pb.changeCount == expectedCount {
-                self.restorePasteboard(pb, snapshot: snap)
-            }
-            self.savedClipboardSnapshot = nil
-            self.isDrainingRemotePaste = false
-        }
-    }
-
-    @objc private func selectRemotePassThrough() {
-        config.remoteMode = 0
-        if let key = currentRemoteHostKey() {
-            config.remoteModeByHost[key] = 0
-        }
-        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
-        config.save()
-        rebuildMenu()
-    }
-
-    @objc private func selectRemoteSafeCommit() {
-        config.remoteMode = 1
-        if let key = currentRemoteHostKey() {
-            config.remoteModeByHost[key] = 1
-        }
-        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
-        config.save()
-        rebuildMenu()
-    }
-
-    @objc private func selectRemotePasteCtrlV() { config.remotePasteStyle = 0; config.save(); rebuildMenu() }
-    @objc private func selectRemotePasteCtrlShiftV() { config.remotePasteStyle = 1; config.save(); rebuildMenu() }
-    @objc private func selectRemotePasteCmdV() { config.remotePasteStyle = 2; config.save(); rebuildMenu() }
-
     @objc private func toggleVietnamese() {
         config.vietnameseEnabled.toggle()
         if !activeBundleId.isEmpty {
@@ -1326,16 +1061,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func panicResetAll() {
         pendingCtrlShiftToggle = false
-        remotePasteQueue.removeAll()
-        remoteTrailingKeys.removeAll()
-        if let snap = savedClipboardSnapshot {
-            let pb = NSPasteboard.general
-            if pb.changeCount == remotePasteExpectedChangeCount {
-                restorePasteboard(pb, snapshot: snap)
-            }
-            savedClipboardSnapshot = nil
-        }
-        isDrainingRemotePaste = false
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
     }
 
@@ -1423,6 +1148,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 let oldHotkey = self.config.toggleHotkey
                 let oldLaunch = self.isLaunchAtLoginEnabled()
                 let oldMacros = self.config.macros
+                let oldMacroEnabled = self.config.macroEnabled
 
                 self.config.vietnameseEnabled = st.enabled
                 self.config.method = st.method
@@ -1459,7 +1185,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 if oldEnabled != st.enabled || oldMethod != st.method || oldLang != st.uiLanguage {
                     self.rebuildMenu()
                 }
-                if st.macroEnabled && oldMacros != st.macros {
+                if oldMacros != st.macros || oldMacroEnabled != st.macroEnabled {
                     self.loadMacrosIntoEngine()
                 }
             },
@@ -1480,8 +1206,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             if let outPtr = vietime_mac_convert_charset(ptr, mode) {
                 defer { vietime_mac_free_string(outPtr) }
                 let converted = String(cString: outPtr)
+                let item = NSPasteboardItem()
+                item.setString(converted, forType: .string)
+                item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
                 pb.clearContents()
-                pb.setString(converted, forType: .string)
+                pb.writeObjects([item])
             }
         }
     }
@@ -1546,6 +1275,8 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     private func loadMacrosIntoEngine() {
         guard let h = handle else { return }
+        vietime_mac_clear_macros(h)
+        guard config.macroEnabled else { return }
         for (k, v) in config.macros {
             k.withCString { kPtr in
                 v.withCString { vPtr in

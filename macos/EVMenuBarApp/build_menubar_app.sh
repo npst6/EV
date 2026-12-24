@@ -8,7 +8,13 @@ CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 
 echo "==> [1/4] Building Rust static library (adapter-mac --release)..."
-(cd "$ROOT_DIR" && cargo build --release -p adapter-mac)
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+    (cd "$ROOT_DIR" && cargo build --release --target aarch64-apple-darwin -p adapter-mac && cargo build --release --target x86_64-apple-darwin -p adapter-mac)
+    LIB_ARM64="$ROOT_DIR/target/aarch64-apple-darwin/release/libadapter_mac.a"
+    LIB_X64="$ROOT_DIR/target/x86_64-apple-darwin/release/libadapter_mac.a"
+else
+    (cd "$ROOT_DIR" && cargo build --release -p adapter-mac)
+fi
 
 echo "==> [2/4] Preparing Menu-Bar bundle & generating AppIcon.icns at $APP_DIR..."
 rm -rf "$APP_DIR"
@@ -22,20 +28,45 @@ rm -rf "$(dirname "$ICONSET_TMP")"
 
 echo "==> [3/4] Compiling Swift Menu-Bar EV.app & linking libadapter_mac.a..."
 SDK_PATH="$(xcrun --show-sdk-path)"
-swiftc \
-    -Osize \
-    -whole-module-optimization \
-    -Xlinker -dead_strip \
-    -Xlinker -dead_strip_dylibs \
-    -sdk "$SDK_PATH" \
-    -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
-    "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
-    "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
-    "$ROOT_DIR/target/release/libadapter_mac.a" \
-    -framework Cocoa \
-    -framework Carbon \
-    -framework ApplicationServices \
-    -o "$MACOS_DIR/EV"
+if [ "${UNIVERSAL:-0}" = "1" ]; then
+    swiftc \
+        -target arm64-apple-macos13.0 \
+        -Osize -whole-module-optimization -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
+        -sdk "$SDK_PATH" \
+        -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
+        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
+        "$LIB_ARM64" \
+        -framework Cocoa -framework Carbon -framework ApplicationServices \
+        -o "$MACOS_DIR/EV-arm64"
+    swiftc \
+        -target x86_64-apple-macos13.0 \
+        -Osize -whole-module-optimization -Xlinker -dead_strip -Xlinker -dead_strip_dylibs \
+        -sdk "$SDK_PATH" \
+        -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
+        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
+        "$LIB_X64" \
+        -framework Cocoa -framework Carbon -framework ApplicationServices \
+        -o "$MACOS_DIR/EV-x86_64"
+    lipo -create "$MACOS_DIR/EV-arm64" "$MACOS_DIR/EV-x86_64" -output "$MACOS_DIR/EV"
+    rm -f "$MACOS_DIR/EV-arm64" "$MACOS_DIR/EV-x86_64"
+else
+    swiftc \
+        -Osize \
+        -whole-module-optimization \
+        -Xlinker -dead_strip \
+        -Xlinker -dead_strip_dylibs \
+        -sdk "$SDK_PATH" \
+        -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
+        "$ROOT_DIR/macos/VietImeApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
+        "$ROOT_DIR/target/release/libadapter_mac.a" \
+        -framework Cocoa \
+        -framework Carbon \
+        -framework ApplicationServices \
+        -o "$MACOS_DIR/EV"
+fi
 strip "$MACOS_DIR/EV"
 
 echo "==> [4/4] Code signing & validating plist..."

@@ -17,9 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build Menu-Bar EV.app and DMG
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Build Universal Menu-Bar EV.app (arm64 + x86_64) and DMG
         env:
-          RUSTFLAGS: "-C target-cpu=apple-m1"
+          UNIVERSAL: "1"
         run: |
           chmod +x macos/EVMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
           ./macos/EVMenuBarApp/build_menubar_app.sh
