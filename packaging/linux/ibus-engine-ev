@@ -36,6 +36,77 @@ def spawn_daemon() -> subprocess.Popen[str]:
     )
 
 
+REMOTE_MARKERS = (
+    "rustdesk",
+    "anydesk",
+    "remmina",
+    "xfreerdp",
+    "wlfreerdp",
+    "freerdp",
+    "vncviewer",
+    "tigervnc",
+    "realvnc",
+    "vinagre",
+    "krdc",
+    "teamviewer",
+    "parsec",
+    "moonlight",
+    "nomachine",
+    "todesk",
+    "sunlogin",
+    "virt-viewer",
+    "chrome remote desktop",
+    "máy tính từ xa",
+    "remote desktop",
+    "remotedesktop",
+    "novnc",
+    "guacamole",
+    "citrix",
+    "splashtop",
+    "meshcentral",
+    "kasm",
+    "pikvm",
+)
+
+
+def detect_linux_remote_session() -> tuple[str, bool]:
+    """Best-effort, fast (<5ms) active window probe for X11/XWayland & Hyprland/Sway.
+    Returns `(app_token, is_remote)` so EV yields cleanly to remote PCs' Vietnamese IME."""
+    try:
+        if shutil.which("xprop") and os.environ.get("DISPLAY"):
+            root = subprocess.run(
+                ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if root.returncode == 0 and "0x" in root.stdout:
+                wid = root.stdout.rsplit(" ", 1)[-1].strip()
+                if wid and wid != "0x0":
+                    info = subprocess.run(
+                        ["xprop", "-id", wid, "WM_CLASS", "_NET_WM_NAME", "WM_NAME"],
+                        capture_output=True,
+                        text=True,
+                        timeout=0.05,
+                    )
+                    if info.returncode == 0:
+                        low = info.stdout.lower()
+                        if any(m in low for m in REMOTE_MARKERS):
+                            return ("linux-remote", True)
+        elif shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            res = subprocess.run(
+                ["hyprctl", "activewindow"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
+                return ("linux-remote", True)
+    except Exception:
+        pass
+    return ("ibus", False)
+
+
 def run_self_test() -> None:
     proc = spawn_daemon()
     assert proc.stdin and proc.stdout
@@ -48,6 +119,8 @@ def run_self_test() -> None:
         "CHAR t",
         "CHAR j",
         "SPACE",
+        "FOCUS rustdesk 0 1",
+        "CHAR v",
         "QUIT",
     ]:
         proc.stdin.write(cmd + "\n")
@@ -55,6 +128,7 @@ def run_self_test() -> None:
     out = proc.stdout.read()
     proc.wait()
     assert "COMMIT|việt " in out, f"Unexpected daemon output: {out}"
+    assert "\nPASS\n" in out or out.endswith("PASS\n"), f"Expected remote PassThrough in daemon output: {out}"
     print("ibus-engine-ev self-test: PASS")
 
 
@@ -77,6 +151,8 @@ def run_ibus_engine() -> None:
             super().__init__()
             self._proc: subprocess.Popen[str] | None = None
             self._preedit = ""
+            self._app_token = "ibus"
+            self._is_remote = False
             self._ensure_daemon()
             active_engines.append(self)
 
@@ -106,12 +182,13 @@ def run_ibus_engine() -> None:
 
         def do_focus_in(self) -> None:
             self._clear_preedit()
-            self._send("FOCUS ibus 0 0")
+            self._app_token, self._is_remote = detect_linux_remote_session()
+            self._send(f"FOCUS {self._app_token} 0 {1 if self._is_remote else 0}")
 
         def do_set_content_type(self, purpose: int, _hints: int) -> None:
             is_pw = purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
             self._clear_preedit()
-            self._send(f"FOCUS ibus {1 if is_pw else 0} 0")
+            self._send(f"FOCUS {self._app_token} {1 if is_pw else 0} {1 if self._is_remote else 0}")
 
         def do_focus_out(self) -> None:
             self._clear_preedit()

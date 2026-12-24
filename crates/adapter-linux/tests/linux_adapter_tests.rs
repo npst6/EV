@@ -74,4 +74,28 @@ fn linux_ibus_wayland_composes_and_respects_password_purpose() {
         rtt_ms: 2,
     });
     assert_eq!(pw, LinuxDirective::ForwardKeyEvent);
+
+    // Remote Desktop client (RustDesk / Remmina / Chrome Remote Desktop) -> auto PassThrough (anti-conflict)
+    for remote_app in [
+        "rustdesk",
+        "org.remmina.Remmina",
+        "xfreerdp",
+        "chrome-remotedesktop",
+    ] {
+        let _ = session.on_focus_in(remote_app, false, false);
+        let r = session.process_key(&LinuxKeyEvent {
+            keysym: 'a' as u32,
+            keycode: 38,
+            unicode_char: Some('a'),
+            modifiers: KeyModifiers::default(),
+            is_release: false,
+            timestamp_ms: 130,
+            rtt_ms: 2,
+        });
+        assert_eq!(
+            r,
+            LinuxDirective::ForwardKeyEvent,
+            "Linux remote client `{remote_app}` must auto-yield to prevent 2-IME conflict"
+        );
+    }
 }

@@ -96,6 +96,9 @@ checks = [
     ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
     ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
     ("packaging/android/EVInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
+    ("packaging/android/EVInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
+    ("crates/adapter-win/src/win32_tray.rs", "GetWindowTextW", "Windows browser Remote Desktop title guard"),
+    ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
     (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
 ]
 for rel, needle, label in checks:

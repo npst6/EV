@@ -82,6 +82,35 @@ pub enum LinuxDirective {
     },
 }
 
+/// Known Linux remote desktop / VM client app IDs and substring markers.
+const REMOTE_LINUX_MARKERS: [&str; 19] = [
+    "rustdesk",
+    "anydesk",
+    "remmina",
+    "xfreerdp",
+    "wlfreerdp",
+    "freerdp",
+    "vncviewer",
+    "tigervnc",
+    "realvnc",
+    "vinagre",
+    "krdc",
+    "teamviewer",
+    "parsec",
+    "moonlight",
+    "nomachine",
+    "remotedesktop",
+    "todesk",
+    "sunlogin",
+    "virt-viewer",
+];
+
+#[must_use]
+pub fn is_remote_linux_app(app_id: &str) -> bool {
+    let lower = app_id.to_ascii_lowercase();
+    REMOTE_LINUX_MARKERS.iter().any(|kw| lower.contains(kw))
+}
+
 #[derive(Debug)]
 pub struct LinuxSession {
     engine: VietImeEngine,
@@ -119,15 +148,17 @@ impl LinuxSession {
 
     /// Called on IBus `focus_in` / `set_content_type` or fcitx5 `FocusInEvent`.
     /// `is_password`: true when `IBUS_INPUT_PURPOSE_PASSWORD` / `CapabilityFlag::Password` is set.
+    /// `is_remote`: true when host detects a remote desktop window or browser tab (also auto-detected from `app_id`).
     pub fn on_focus_in(&mut self, app_id: &str, is_password: bool, is_remote: bool) -> u64 {
+        let effective_remote = is_remote || is_remote_linux_app(app_id);
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
         self.focus.app_id = app_id.to_owned();
         self.focus.class_name = format!("{:?}:{:?}", self.frontend, self.display);
         self.focus.is_secure_input = is_password;
-        self.focus.is_remote_session = is_remote;
+        self.focus.is_remote_session = effective_remote;
         self.focus.commit_mode = if is_password {
             CommitMode::PassThrough
-        } else if is_remote {
+        } else if effective_remote {
             match self.engine.config().remote_policy {
                 ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
                 ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,

@@ -115,7 +115,22 @@ class EVInputMethodService : InputMethodService() {
             InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
             else -> false
         }
-        EVNativeBridge.nativeFieldChanged(handle, isPassword)
+        val pkg = attribute?.packageName?.lowercase().orEmpty()
+        val isRemoteDesktopApp = listOf(
+            "remotedesktop",
+            "rustdesk",
+            "flutter_hbb",
+            "anydesk",
+            "teamviewer",
+            "microsoft.rdc",
+            "realvnc",
+            "parsec",
+            "limelight",
+            "splashtop",
+            "todesk",
+            "sunlogin",
+        ).any { pkg.contains(it) }
+        EVNativeBridge.nativeFieldChanged(handle, isPassword || isRemoteDesktopApp)
     }
 
     private fun onKeyLabelClicked(label: String) {
