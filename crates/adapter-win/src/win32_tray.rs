@@ -1676,6 +1676,7 @@ mod win32_impl {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
+                            st.pending_ctrl_shift = false;
                             st.session.reset_word();
                             st.last_title_check_ms = 0;
                         }
@@ -1746,11 +1747,12 @@ mod win32_impl {
                     st.key_down_streak = 0;
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
-                        if let Some(&remembered) = st.per_app_enabled.get(&proc_name) {
-                            if st.vietnamese_enabled != remembered {
-                                st.vietnamese_enabled = remembered;
-                                update_tray_tip(st);
-                            }
+                        let enabled = ev_runtime::vietnamese_for_app(
+                            st.per_app_enabled.get(&proc_name).copied(),
+                        );
+                        if st.vietnamese_enabled != enabled {
+                            st.vietnamese_enabled = enabled;
+                            update_tray_tip(st);
                         }
                     }
                     st.last_fg_is_browser = is_browser_process(&proc_name);
@@ -1972,6 +1974,10 @@ mod win32_impl {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 st.vietnamese_enabled = !st.vietnamese_enabled;
+                                if !st.last_proc_name.is_empty() {
+                                    st.per_app_enabled
+                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                                }
                                 update_tray_tip(st);
                             }
                         }
@@ -1988,6 +1994,10 @@ mod win32_impl {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 st.vietnamese_enabled = !st.vietnamese_enabled;
+                                if !st.last_proc_name.is_empty() {
+                                    st.per_app_enabled
+                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                                }
                                 update_tray_tip(st);
                             }
                         }

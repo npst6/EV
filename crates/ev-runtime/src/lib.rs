@@ -273,6 +273,12 @@ impl RemoteTabMemory {
 
 /// Load `EvRuntimeConfig` from `config_path`, automatically falling back to `config.json.bak`
 /// if the primary file is missing, empty, or corrupted.
+/// Trạng thái gõ khi chuyển sang một app. App chưa được nhớ luôn về tiếng Việt (24/12):
+/// giữ trạng thái của app trước làm tiếng Anh "lây" sang app khác.
+pub fn vietnamese_for_app(remembered: Option<bool>) -> bool {
+    remembered.unwrap_or(true)
+}
+
 pub fn load_config_with_backup(config_path: &Path) -> EvRuntimeConfig {
     let mut candidates = vec![config_path.to_path_buf()];
     let mut bak = config_path.as_os_str().to_os_string();
@@ -1031,6 +1037,14 @@ mod tests {
             top_level_entries("{\"a\":1}"),
             vec![("a".into(), "1".into())]
         );
+    }
+
+    #[test]
+    fn unknown_app_never_inherits_english_from_previous_app() {
+        // App trước đang tắt tiếng Việt, app mới chưa được nhớ -> phải là tiếng Việt.
+        assert!(vietnamese_for_app(None));
+        assert!(!vietnamese_for_app(Some(false)));
+        assert!(vietnamese_for_app(Some(true)));
     }
 
     #[test]

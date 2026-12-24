@@ -570,8 +570,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
             guard let self = self else { return }
-            // Reset composing word cleanly on caret click with ZERO synchronous AX IPC overhead
-            // (`AXObserver` kAXTitleChangedNotification already updates remote-tab state on tab switch).
+            // Cancel any pending Ctrl+Shift tap (prevents Ctrl+Shift+Click from toggling V/E)
+            // and reset composing word cleanly on caret click with ZERO synchronous AX IPC overhead.
+            self.ctrlShiftResetGen &+= 1
+            self.publishTapState()
             self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
         }
     }
@@ -587,9 +589,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         isNativeRemoteCached = isNativeRemoteBundle(bundleId)
         isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
         ctrlShiftResetGen &+= 1
-        if switchedApp, !bundleId.isEmpty, let remembered = config.appInputStates[bundleId] {
-            if config.vietnameseEnabled != remembered {
-                config.vietnameseEnabled = remembered
+        if switchedApp, !bundleId.isEmpty {
+            // App chưa được nhớ về tiếng Việt, không giữ trạng thái của app trước (24/12).
+            let enabled = config.appInputStates[bundleId] ?? true
+            if config.vietnameseEnabled != enabled {
+                config.vietnameseEnabled = enabled
                 updateStatusIcon()
                 rebuildMenu()
             }
@@ -619,6 +623,7 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Publish an immutable snapshot of UI/focus flags for lock-protected reads on `tapThread`
     /// (eliminates Swift String/Dictionary data races between `main` and `tapThread`).
     private func publishTapState() {
+        tapStateLock.lock()
         let snap = TapStateSnapshot(
             vietnameseEnabled: config.vietnameseEnabled,
             toggleHotkeyKind: ToggleHotkeyKind.from(config.toggleHotkey),
@@ -634,7 +639,6 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             ctrlShiftResetGen: ctrlShiftResetGen,
             focusEpoch: currentFocusEpoch
         )
-        tapStateLock.lock()
         tapState = snap
         tapStateLock.unlock()
     }
@@ -886,16 +890,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         self.tapThread = thread
         thread.start()
 
-        // Low-power coalesced watchdog (30s + 10s tolerance = 15x fewer idle CPU wakeups)
-        // while `.tapDisabledByTimeout`, `syncFocus`, and `didWakeNotification` recover in 0ms.
+        // Fast-recovery coalesced watchdog (3s + 1s tolerance = 0.0% idle CPU, max 3s recovery
+        // even if macOS silently disables the tap without sending `.tapDisabledByTimeout`).
         watchdogTimer?.invalidate()
-        let wd = Timer.scheduledTimer(withTimeInterval: 30.0, repeats: true) { [weak self] _ in
+        let wd = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
             if !CGEvent.tapIsEnabled(tap: tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
             }
         }
-        wd.tolerance = 10.0
+        wd.tolerance = 1.0
         watchdogTimer = wd
         updateStatusIcon()
         rebuildMenu()
@@ -1065,11 +1069,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         case VIETIME_MAC_HANDLED_NO_OP:
             return nil
         case VIETIME_MAC_INSERT_TEXT:
-            // Cross-window focus-epoch guard: if focus switched between Rust processing and
-            // CGEvent injection (e.g. Cmd+Tab / mouse click), drop stale backspaces completely
-            // so we NEVER delete characters in the newly focused app or text field.
+            // Cross-window focus-epoch guard: ONLY drop if `res.focus_epoch` is strictly OLDER
+            // than `latestEpoch` (focus moved forward while keystroke was in flight). Never drop
+            // when `res.focus_epoch >= latestEpoch`.
             let latestEpoch = readTapState().focusEpoch
-            if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch != latestEpoch {
+            if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch < latestEpoch {
                 return Unmanaged.passUnretained(event)
             }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""

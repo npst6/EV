@@ -120,6 +120,8 @@ checks = [
     ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
     ("crates/adapter-win/src/win32_settings.rs", "save_config_atomic", "Windows Settings atomic config save"),
     ("crates/ev-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
+    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
+    ("crates/adapter-win/src/win32_tray.rs", "ev_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
     ("docs/index.html", "ev_wasm.wasm?v=", "Website WASM cache-busting query string"),
     (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
 ]
