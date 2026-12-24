@@ -14,6 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - name: Run narrow mutation test on core-ime
         run: |
           chmod +x scripts/mutate-core.sh
