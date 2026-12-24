@@ -417,7 +417,12 @@ impl VietImeEngine {
             // RevertRaw, and Macros keep working after pressing Backspace mid-word.
             // Phím vừa xóa chính là phím gõ nhầm làm cả từ bị trả về chữ thô: lấy lại chữ Việt
             // trước đó, nếu không từ này kẹt ở "tiếng Anh" tới hết (25/12).
-            if let Some(before) = self.snapshot_before_auto_restore() {
+            // Trừ vài từ mượn: ở đó người dùng chỉ muốn xóa một chữ.
+            if let Some(before) = self.snapshot_before_auto_restore().filter(|_| {
+                let seen = self.rendered.to_lowercase();
+                // Đang xóa dở một từ trong danh sách (`vonfr`) cũng tính.
+                seen.len() < 4 || !DELETES_LITERALLY.iter().any(|w| w.starts_with(&seen))
+            }) {
                 self.history.pop();
                 let on_screen = std::mem::replace(&mut self.rendered, before.rendered.clone());
                 self.raw_ascii = before.raw_ascii.clone();
@@ -441,17 +446,11 @@ impl VietImeEngine {
                     self.reverted_raw = seen.reverted_raw;
                 }
             } else {
-                let target_len = self.rendered.chars().count();
-                let restored_raw = self
-                    .history
-                    .iter()
-                    .rev()
-                    .find(|s| s.rendered.chars().count() == target_len && s.raw_ascii.is_ascii())
-                    .map(|s| s.raw_ascii.clone());
-                self.raw_ascii = restored_raw
-                    .unwrap_or_else(|| crate::charset::strip_vietnamese_diacritics(&self.rendered));
-                self.history
-                    .retain(|s| s.rendered.chars().count() < target_len);
+                // Không có mốc nào đúng chữ đang hiện: suy chuỗi phím từ chính chữ đó. Trước đây
+                // đoán theo độ dài nên phím kế tiếp mất dấu / dư chữ / nhảy tiếng Anh (25/12).
+                self.raw_ascii = keys_for(&self.rendered, self.config.method);
+                self.reverted_raw = self.reverted_raw && self.rendered.is_ascii();
+                self.history.clear();
                 self.push_snapshot();
             }
             // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
@@ -1355,4 +1354,56 @@ fn is_recallable_separator(key: KeyCode) -> bool {
         key,
         KeyCode::Space | KeyCode::Char(',' | '.' | ';' | '!' | '?')
     )
+}
+
+/// Từ mượn bị trả về chữ thô ngay giữa chừng (`canx` = "cãn" rồi `i` → "canxi"): xóa chữ cuối chỉ
+/// được mất đúng chữ đó, không dựng lại tiếng Việt.
+const DELETES_LITERALLY: [&str; 6] = ["canxi", "natri", "urani", "mangan", "vonfram", "pascan"];
+
+/// Chuỗi phím gõ lại được đúng chữ đang hiện (dấu thanh gõ sau cùng).
+fn keys_for(text: &str, method: InputMethod) -> String {
+    let pick = |telex: &'static str, vni: &'static str, viqr: &'static str| match method {
+        InputMethod::Telex => telex,
+        InputMethod::Vni => vni,
+        InputMethod::Viqr => viqr,
+    };
+    let mut keys = String::with_capacity(text.len());
+    let mut tone_key = "";
+    for ch in text.chars() {
+        if ch == 'đ' || ch == 'Đ' {
+            keys.push(if ch == 'đ' { 'd' } else { 'D' });
+            keys.push_str(pick("d", "9", "d"));
+            continue;
+        }
+        let Some((base, tone, upper)) = decompose_vowel(ch) else {
+            keys.push(ch);
+            continue;
+        };
+        let plain = compose_vowel(base, Tone::None, false);
+        let (letter, mark) = match plain {
+            'ă' => ('a', pick("w", "8", "(")),
+            'â' => ('a', pick("a", "6", "^")),
+            'ê' => ('e', pick("e", "6", "^")),
+            'ô' => ('o', pick("o", "6", "^")),
+            'ơ' => ('o', pick("w", "7", "+")),
+            'ư' => ('u', pick("w", "7", "+")),
+            other => (other, ""),
+        };
+        keys.push(if upper {
+            letter.to_ascii_uppercase()
+        } else {
+            letter
+        });
+        keys.push_str(mark);
+        match tone {
+            Tone::None => {}
+            Tone::Acute => tone_key = pick("s", "1", "'"),
+            Tone::Grave => tone_key = pick("f", "2", "`"),
+            Tone::Hook => tone_key = pick("r", "3", "?"),
+            Tone::Tilde => tone_key = pick("x", "4", "~"),
+            Tone::Dot => tone_key = pick("j", "5", "."),
+        }
+    }
+    keys.push_str(tone_key);
+    keys
 }

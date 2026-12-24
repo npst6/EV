@@ -62,6 +62,7 @@ VietImeMacResult vietime_mac_report_conflict(
 );
 
 char *vietime_mac_export_diagnostics_json(VietImeMacHandle *handle);
+char *vietime_mac_take_typing_report(VietImeMacHandle *handle);
 
 uint8_t vietime_mac_add_macro(
     VietImeMacHandle *handle,

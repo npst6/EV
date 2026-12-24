@@ -498,6 +498,35 @@ pub unsafe extern "C" fn vietime_mac_export_diagnostics_json(
     res.unwrap_or(ptr::null_mut())
 }
 
+/// Lấy đoạn gõ gần nhất (rồi xóa khỏi RAM) để ghi ra tệp khi người dùng bấm lưu; NULL nếu trống.
+/// Bên gọi phải trả chuỗi qua `vietime_mac_free_string`.
+///
+/// # Safety
+/// `handle` phải NULL hoặc còn sống và không bị gọi song song.
+#[no_mangle]
+pub unsafe extern "C" fn vietime_mac_take_typing_report(
+    handle: *mut VietImeMacHandle,
+) -> *mut c_char {
+    if handle.is_null() {
+        return ptr::null_mut();
+    }
+    let res = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` đã kiểm khác NULL.
+        let h = unsafe { &*handle };
+        let report = h.with_session(|s| {
+            let report = s.typing_report();
+            s.clear_typing_log();
+            report
+        });
+        if report.is_empty() {
+            ptr::null_mut()
+        } else {
+            to_c_string_ptr(&report)
+        }
+    }));
+    res.unwrap_or(ptr::null_mut())
+}
+
 /// Add an offline macro (`trigger` -> `replacement`) bounded by `max_dict_bytes`.
 /// Returns `1` on success, `0` on failure / RAM limit exceeded.
 ///

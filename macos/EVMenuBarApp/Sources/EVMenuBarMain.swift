@@ -532,6 +532,14 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         chkItem.target = self
         menu.addItem(chkItem)
 
+        let saveLogItem = NSMenuItem(
+            title: EVL10n.t(lang, vi: "Lưu đoạn gõ bị lỗi (Ctrl+Option+L)", en: "Save last typing for bug report (Ctrl+Option+L)"),
+            action: #selector(saveTypingReport),
+            keyEquivalent: ""
+        )
+        saveLogItem.target = self
+        menu.addItem(saveLogItem)
+
         menu.addItem(NSMenuItem.separator())
 
         let quitItem = NSMenuItem(title: EVL10n.t(lang, vi: "Thoát EnVi", en: "Quit EnVi"), action: #selector(quitApp), keyEquivalent: "q")
@@ -1051,6 +1059,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         if matchedHotkey {
             DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+            return nil
+        }
+
+        // Ctrl+Option+L ("lỗi"): lưu đoạn vừa gõ để tra lỗi bộ gõ.
+        if isCtrl && isOpt && !isCmd && !isShift && keyCode == 37 {
+            DispatchQueue.main.async { [weak self] in self?.saveTypingReport() }
             return nil
         }
 
@@ -1879,6 +1893,33 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 pb.clearContents()
                 pb.writeObjects([item])
             }
+        }
+    }
+
+    /// Đoạn gõ chỉ nằm trong RAM; đây là chỗ DUY NHẤT ghi nó ra đĩa, khi người dùng chủ động bấm.
+    /// Tệp chỉ chủ máy đọc được, không gửi đi đâu.
+    @objc private func saveTypingReport() {
+        var report = ""
+        engineLock.lock()
+        if let h = handle, let ptr = vietime_mac_take_typing_report(h) {
+            report = String(cString: ptr)
+            vietime_mac_free_string(ptr)
+        }
+        engineLock.unlock()
+        var saved = false
+        if !report.isEmpty {
+            let dir = EVMenuConfig.fileURL.deletingLastPathComponent().appendingPathComponent("loi-go")
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
+            let body = "EnVi \(version) | \(activeBundleId) | telex=\(config.method == 0) smartRestore=\(config.smartRestore) autoCorrect=\(config.autoCorrect)\n\(report)"
+            let url = dir.appendingPathComponent("loi-\(Int(Date().timeIntervalSince1970)).txt")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            saved = FileManager.default.createFile(atPath: url.path, contents: Data(body.utf8), attributes: [.posixPermissions: 0o600])
+        }
+        // Báo ngay trên thanh menu, không cướp con trỏ.
+        statusItem?.button?.title = saved ? " ✓ đã lưu" : " ✗ chưa có gì"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.statusItem?.button?.title = ""
+            self?.updateStatusIcon()
         }
     }
 

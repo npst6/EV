@@ -213,6 +213,8 @@ pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
     focus: FocusContext,
     prefer_legacy_inject: bool,
     next_seq: u64,
+    /// Đoạn gõ gần nhất, chỉ trong RAM cho tới khi người dùng bấm lưu.
+    typing_log: ev_runtime::TypingRecorder,
 }
 
 impl MacImkSession<MacCarbonSecureInput> {
@@ -238,6 +240,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
             },
             prefer_legacy_inject: false,
             next_seq: 1,
+            typing_log: ev_runtime::TypingRecorder::default(),
         }
     }
 
@@ -352,6 +355,11 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         };
         self.focus.is_secure_input = self.secure_detector.is_secure_input_enabled();
         self.engine.reset_word();
+        if self.focus.is_secure_input {
+            self.typing_log.clear();
+        } else {
+            self.typing_log.record('◎', 0, "");
+        }
         self.focus.focus_epoch
     }
 
@@ -393,7 +401,56 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         };
 
         let action = self.engine.process_event(&self.focus, &input_event);
-        Self::map_action(action)
+        let directive = Self::map_action(action);
+        self.log_stroke(key, modifiers, &directive);
+        directive
+    }
+
+    fn log_stroke(&mut self, key: KeyCode, modifiers: KeyModifiers, directive: &MacImkDirective) {
+        if self.focus.is_secure_input {
+            self.typing_log.clear();
+            return;
+        }
+        // Ký hiệu phím và chữ mà phím đó tự gõ ra khi được cho đi thẳng.
+        let (token, typed) = match key {
+            _ if modifiers.has_command_modifier() => ('⌘', None),
+            KeyCode::Char(c) => (c, Some(c)),
+            KeyCode::Space => (' ', Some(' ')),
+            KeyCode::Enter => ('⏎', Some('\n')),
+            KeyCode::Tab => ('⇥', Some('\t')),
+            KeyCode::Backspace => ('<', None),
+            _ => ('←', None),
+        };
+        match directive {
+            MacImkDirective::InsertText {
+                backspaces, text, ..
+            } => {
+                // Enter / Tab được phát lại sau chữ chèn (xem EVMenuBarMain).
+                let mut shown = text.clone();
+                if matches!(key, KeyCode::Enter | KeyCode::Tab) {
+                    shown.extend(typed);
+                }
+                self.typing_log.record(token, *backspaces, &shown);
+            }
+            MacImkDirective::HandledNoOp | MacImkDirective::SetMarkedText { .. } => {
+                self.typing_log.record(token, 0, "");
+            }
+            _ => {
+                let deleted = usize::from(token == '<');
+                let shown = typed.map(String::from).unwrap_or_default();
+                self.typing_log.record(token, deleted, &shown);
+            }
+        }
+    }
+
+    /// Đoạn gõ gần nhất để người dùng lưu lại khi gặp lỗi; rỗng nếu chưa có.
+    #[must_use]
+    pub fn typing_report(&self) -> String {
+        self.typing_log.report()
+    }
+
+    pub fn clear_typing_log(&mut self) {
+        self.typing_log.clear();
     }
 
     /// Report an IMK client conflict (e.g. Electron/Chrome canvas preedit overlap or duplicate char).

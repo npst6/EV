@@ -294,3 +294,19 @@ fn typing_on_after_deleting_a_stray_space_is_like_never_pressing_it() {
     assert_eq!(typed("law < "), "law ");
     assert_eq!(typed("thuowr < "), "thuở ");
 }
+
+/// Xóa một chữ của từ mượn thì chỉ mất đúng chữ đó, không tự biến thành tiếng Việt.
+#[test]
+fn deleting_from_an_english_or_loan_word_removes_exactly_one_letter() {
+    assert_eq!(typed("canxi<<xi "), "canxi ");
+    assert_eq!(typed("natri<<ri "), "natri ");
+    assert_eq!(typed("mangan<<an "), "mangan ");
+}
+
+/// Sau khi xóa, phím kế tiếp phải ghép từ đúng chữ đang thấy trên màn hình.
+#[test]
+fn typing_after_backspace_builds_on_what_is_visible() {
+    assert_eq!(typed("tieengs<<<eengs "), "tiếng ");
+    assert_eq!(typed("giowis<<owis "), "giới ");
+    assert_eq!(typed("thuyr<y "), "thuy ");
+}

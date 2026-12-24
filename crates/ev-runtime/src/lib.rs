@@ -14,6 +14,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ime_protocol::{InputMethod, LayoutConfig, RemoteCommitPolicy, TonePlacement};
 
+mod recorder;
+pub use recorder::TypingRecorder;
+
 mod update;
 pub use update::{verify_update, UPDATE_PUBLIC_KEY};
 
