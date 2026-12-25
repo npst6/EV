@@ -9,8 +9,8 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ROOT_FILES = {
-    ".gitignore", "AGENTS.md", "CHANGELOG.md", "CONTRIBUTING.md", "Cargo.lock",
-    "Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "README.md",
+    ".gitignore", ".markdownlint.json", "AGENTS.md", "CHANGELOG.md", "CONTRIBUTING.md",
+    "Cargo.lock", "Cargo.toml", "LICENSE-APACHE", "LICENSE-MIT", "README.md",
 }
 ROOT_DIRS = {".agents", ".github", "assets", "crates", "data", "docs", "macos", "packaging", "scripts"}
 JUNK = (".bak", ".orig", ".rej", ".tmp", ".log", ".swp", ".pyc", ".DS_Store")
