@@ -216,19 +216,35 @@ if ($Exe) {
         Chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
         Edge   = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
     }
+    $server = Start-Process python -ArgumentList "-m", "http.server", "8391", "--bind", "127.0.0.1", "--directory", $Work -PassThru -WindowStyle Hidden
     foreach ($name in $browsers.Keys) {
         if (-not (Test-Path $browsers[$name])) { Write-Host "BO    $name chưa cài"; continue }
-        foreach ($type in "text", "password") {
-            Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$type autofocus oninput=""document.title='THU['+this.value+']'"">"
+        foreach ($type in "text", "password", "remote") {
+            $kind = if ($type -eq "password") { "password" } else { "text" }
+            Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$kind autofocus oninput=""document.title='THU['+this.value+']'"">"
             $url = "file:///" + ($page -replace '\\', '/')
-            Open-Target $browsers[$name] @("--no-first-run", "--no-default-browser-check", "--user-data-dir=$Work\$name-$type", "--app=$url")
+            # Tên miền điều khiển từ xa trỏ về máy này; tên tab không có gì gợi ý là phiên từ xa.
+            if ($type -eq "remote") { $url = "http://thu.kasmweb.com:8391/thu.html" }
+            Open-Target $browsers[$name] @("--host-resolver-rules=""MAP *.kasmweb.com 127.0.0.1""", "--no-first-run", "--no-default-browser-check", "--user-data-dir=$Work\$name-$type", "--app=$url")
             Start-Sleep -Seconds 2
-            if ($type -eq "text") { Test-Typing $name } else {
-                Expect "$name, ô mật khẩu ra phím thô" "vieetj" "vieetj"
+            switch ($type) {
+                "text" { Test-Typing $name }
+                "password" { Expect "$name, ô mật khẩu ra phím thô" "vieetj" "vieetj" }
+                "remote" {
+                    Expect "$name, điều khiển máy khác thì nhường" "vieetj" "vieetj"
+                    Chord @(0x11, 0x10) 0
+                    Close-Target
+                    Open-Target $browsers[$name] @("--no-first-run", "--no-default-browser-check", "--user-data-dir=$Work\$name-sau", "--app=file:///$($page -replace '\\', '/')")
+                    Start-Sleep -Seconds 2
+                    Expect "$name, phím chuyển trong phiên từ xa không đổi máy này" "vieetj" "việt"
+                }
             }
             Close-Target
         }
     }
+    $server.Kill()
+    $envi = Get-Process EnVi
+    Write-Host ("SO    RAM {0:N1} MB, CPU {1:N2} giây cho cả bài" -f ($envi.PrivateMemorySize64 / 1MB), $envi.CPU)
     Stop-EnVi
 }
 
