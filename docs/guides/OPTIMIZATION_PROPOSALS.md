@@ -18,7 +18,7 @@
 - Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1468 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1466 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2861 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2417 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 

@@ -4,28 +4,27 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Zero-dependency runtime hardware profiler & adaptive resource tuner for EnVi.
+//! Bộ tự nhận diện phần cứng và tinh chỉnh tài nguyên thích ứng (không phụ thuộc ngoài) cho EnVi.
 //!
-//! Automatically detects CPU architecture, core count, and OS class at startup to tune
-//! memory ceilings, keystroke pacing, and background work for macOS (Apple Silicon / Intel),
-//! Windows (x64 / ARM64), Linux, iOS, Android, and WebAssembly.
+//! Tự động phát hiện kiến trúc CPU, số nhân và loại hệ điều hành lúc khởi động để chọn
+//! trần RAM, nhịp bơm phím và tác vụ nền phù hợp cho macOS, Windows, Linux, iOS, Android và WASM.
 
 use ime_protocol::LayoutConfig;
 
-/// Broad hardware class detected at runtime without OS-specific unsafe calls.
+/// Phân hạng phần cứng tổng quát nhận diện lúc chạy (không cần gọi FFI/unsafe).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HardwareTier {
-    /// Multi-core desktop/workstation (Apple Silicon, modern x86_64 with >= 4 logical cores).
+    /// Máy tính đa nhân hiệu năng cao (Apple Silicon, x86_64 hiện đại từ 4 luồng trở lên).
     DesktopHighPerf,
-    /// Low-core or battery-constrained laptop / older desktop (1-3 cores).
+    /// Máy tính ít nhân hoặc ưu tiên tiết kiệm pin (1–3 luồng).
     DesktopLowPower,
-    /// iOS / Android mobile extension (strict 256 KiB RAM ceiling, zero background wakeups).
+    /// Tiện ích bàn phím di động iOS / Android (trần RAM chặt, không chạy nền).
     MobileConstrained,
-    /// Browser WebAssembly sandbox (minimal linear memory).
+    /// Môi trường WebAssembly trên trình duyệt (bộ nhớ tuyến tính tối giản).
     WebAssembly,
 }
 
-/// Hardware-tuned runtime parameters derived from `HardwareTier`.
+/// Bộ tham số chạy đã tinh chỉnh tương ứng với từng hạng phần cứng `HardwareTier`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HardwareTuning {
     pub tier: HardwareTier,
@@ -37,7 +36,7 @@ pub struct HardwareTuning {
 }
 
 impl HardwareTuning {
-    /// Detect current host hardware safely and return tuned parameters.
+    /// Nhận diện an toàn phần cứng máy hiện tại và trả về cấu hình tinh chỉnh phù hợp.
     #[must_use]
     pub fn detect() -> Self {
         let cores = std::thread::available_parallelism()
@@ -57,7 +56,7 @@ impl HardwareTuning {
         Self::for_tier(tier, cores)
     }
 
-    /// Deterministic tuning table for a given `HardwareTier` and logical core count.
+    /// Bảng thông số cố định cho từng hạng phần cứng và số luồng xử lý.
     #[must_use]
     pub const fn for_tier(tier: HardwareTier, logical_cores: usize) -> Self {
         match tier {
@@ -100,7 +99,7 @@ impl HardwareTuning {
         }
     }
 
-    /// Apply this hardware profile onto a `LayoutConfig`.
+    /// Áp dụng hồ sơ phần cứng này lên cấu hình bộ gõ `LayoutConfig`.
     #[must_use]
     pub fn apply_to_config(self, mut cfg: LayoutConfig) -> LayoutConfig {
         cfg.max_dict_bytes = self.max_dict_bytes;

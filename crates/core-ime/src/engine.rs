@@ -4,13 +4,13 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Core Vietnamese IME state machine (`EnViEngine`).
+//! Máy trạng thái bộ lõi gõ tiếng Việt (`EnViEngine`).
 //!
-//! Guarantees:
-//! - Zero `unsafe`, zero `unwrap`/`expect`/`panic`.
-//! - Snapshot history stack for exact Backspace/Undo (never guesses backspace counts).
-//! - Two-way `focus_epoch` + `seq` guard and `max_backspaces_cap`.
-//! - Smart Restore + `RevertRaw` + per-app conflict auto-yield + `RedactedRingBuffer`.
+//! Đảm bảo:
+//! - Không `unsafe`, không `unwrap`/`expect`/`panic`.
+//! - Ngăn xếp lịch sử từng phím để Backspace/Hoàn tác chính xác tuyệt đối (không đoán số phím xóa).
+//! - Khóa hai chiều `focus_epoch` + `seq` và trần cứng `max_backspaces_cap`.
+//! - Smart Restore + `RevertRaw` + tự nhường theo ứng dụng khi xung đột + vòng đệm chẩn đoán che ký tự.
 
 use std::collections::BTreeSet;
 
@@ -35,12 +35,12 @@ mod rush;
 
 use recall::{has_horn_before_breve, keys_for};
 
-/// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
+/// Giới hạn cứng độ dài từ đang theo dõi để chặn phình RAM / xóa lùi quá dài.
 pub const MAX_WORD_CHARS: usize = 64;
 /// Số ký tự ngăn cách tối đa còn xóa lùi qua mà vẫn nhớ lại được từ.
 const MAX_RECALL_WORDS: usize = 32;
 
-/// Immutable snapshot of word composition state after each keystroke.
+/// Ảnh chụp bất biến trạng thái từ đang ghép sau mỗi phím bấm.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct WordSnapshot {
     raw_ascii: String,
@@ -50,9 +50,8 @@ struct WordSnapshot {
     unfinished: Option<(String, bool)>,
 }
 
-/// Overwrite a `String`'s UTF-8 buffer (up to full capacity) with NUL bytes using
-/// `black_box` + `compiler_fence` so LLVM Dead-Store Elimination cannot strip the wipe,
-/// preventing sensitive input (e.g. passwords) from lingering in heap memory.
+/// Ghi đè toàn bộ vùng đệm UTF-8 của `String` (tới hết dung lượng cấp phát) bằng byte NUL kèm
+/// `black_box` + `compiler_fence` để trình biên dịch không tối ưu bỏ, tránh dữ liệu nhạy cảm còn lưu trên heap.
 fn zeroize_string(s: &mut String) {
     let cap = s.capacity();
     if cap == 0 {
@@ -103,7 +102,7 @@ impl Sentence {
     }
 }
 
-/// Pure, zero-dependency Vietnamese IME engine.
+/// Bộ lõi gõ tiếng Việt thuần Rust, không phụ thuộc ngoài.
 #[derive(Debug, Clone)]
 pub struct EnViEngine {
     config: LayoutConfig,
@@ -202,8 +201,8 @@ impl EnViEngine {
         self.bypassed_apps.contains(&Self::app_profile_key(focus))
     }
 
-    /// Record an external OS/editor conflict signal; automatically yields per `app_id + class_name`
-    /// on preedit overlap, duplicate characters, or swallowed tones.
+    /// Ghi nhận tín hiệu xung đột từ OS/trình soạn thảo; tự động nhường theo cặp `app_id + class_name`
+    /// khi bị chồng gạch chân, lặp chữ hoặc nuốt dấu.
     pub fn report_conflict(
         &mut self,
         focus: &FocusContext,
@@ -257,7 +256,7 @@ impl EnViEngine {
         }
     }
 
-    /// Clear current word buffer, snapshot history, and post-space recall state (zeroizes RAM).
+    /// Xóa bộ đệm từ hiện tại, lịch sử ảnh chụp và danh sách từ nhớ lại (xóa trắng RAM).
     pub fn reset_word(&mut self) {
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
@@ -293,14 +292,14 @@ impl EnViEngine {
         self.reverted_raw = false;
     }
 
-    /// Core pure transition: `(state_epoch, focus_epoch, event) -> ImeAction`.
+    /// Hàm chuyển trạng thái lõi: `(state_epoch, focus_epoch, event) -> ImeAction`.
     pub fn process_event(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
-        // 1. Ignore our own synthetic injected keystrokes to prevent infinite hook loops.
+        // 1. Bỏ qua phím giả do chính EnVi phát ra để chống vòng lặp hook vô hạn.
         if event.is_synthetic {
             return ImeAction::NoOp;
         }
 
-        // 2. Always record redacted diagnostic telemetry (never stores raw text).
+        // 2. Luôn ghi chẩn đoán đã che ký tự (không bao giờ lưu chữ thật người dùng gõ).
         let lag_exceeded = event.rtt_ms > self.config.max_lag_ms;
         let epoch_mismatch = self.state_epoch != 0
             && (event.epoch.focus_epoch != self.state_epoch
@@ -713,9 +712,8 @@ impl EnViEngine {
         self.emit_delta(focus, event, &prev_rendered)
     }
 
-    /// Allow Vietnamese tone marks after double-`o` undo specifically for valid Vietnamese
-    /// `ooc` (`soóc`, `moóc`, `boóc`) and `oong` (`goòng`, `boóng`, `xoóng`) syllables,
-    /// without ever affecting English `oo` words (`roof`, `poor`, `books`, `cool`, `soon`).
+    /// Cho phép đặt dấu thanh sau khi hoàn tác `oo` riêng cho các âm tiết Việt hợp lệ `ooc`
+    /// (`soóc`, `moóc`, `boóc`) và `oong` (`goòng`, `boóng`), không ảnh hưởng từ Anh (`roof`, `cool`, `soon`).
     fn try_apply_double_o_vietnamese_tone(&mut self, ch: char) -> bool {
         if self.config.method != InputMethod::Telex {
             return false;
@@ -791,7 +789,7 @@ impl EnViEngine {
         prev_rendered: &str,
         next_text: String,
     ) -> ImeAction {
-        // Zero-allocation common-prefix diff between `prev_rendered` and `next_text`.
+        // So tiền tố chung không cấp phát bộ nhớ giữa `prev_rendered` và `next_text`.
         let mut common = 0usize;
         let mut next_byte_offset = 0usize;
         for (a, b) in prev_rendered.chars().zip(next_text.chars()) {
@@ -805,7 +803,7 @@ impl EnViEngine {
         let prev_char_count = prev_rendered.chars().count();
         let backspaces = prev_char_count.saturating_sub(common);
 
-        // Hard Backspace Cap Guard: never emit destructive cross-word/cross-line backspaces.
+        // Chốt chặn trần Backspace: tuyệt đối không phát xóa lùi vượt quá giới hạn an toàn.
         if backspaces > self.config.max_backspaces_cap {
             self.reset_word();
             return ImeAction::ResetWord {
@@ -819,7 +817,7 @@ impl EnViEngine {
         let is_typed_key =
             matches!(event.key, KeyCode::Char(c) if c.is_ascii() && suffix_slice.chars().eq([c]));
         if backspaces == 0 && is_typed_key {
-            // Pure single ASCII append with no transformation -> let OS type natively.
+            // Chỉ nối thêm đúng 1 ký tự ASCII không biến đổi → để OS tự gõ thẳng.
             return ImeAction::PassThrough;
         }
 
@@ -830,12 +828,12 @@ impl EnViEngine {
         }
     }
 
-    /// Apply Vietnamese Telex / VNI / VIQR transformation rule for `ch` onto `self.rendered`.
-    /// Returns `true` if `ch` was consumed as a diacritic/tone modifier.
+    /// Áp dụng quy tắc biến đổi Telex / VNI / VIQR của phím `ch` lên `self.rendered`.
+    /// Trả về `true` nếu `ch` đã được tiêu thụ làm phím dấu mũ/móc hoặc thanh điệu.
     fn apply_key_to_rendered(&mut self, ch: char, skip_smart_restore: &mut bool) -> bool {
         let mut chars: Vec<char> = self.rendered.chars().collect();
         if chars.is_empty() {
-            // Telex extended: standalone leading `w` -> `ư` (when enabled), `[` -> `ơ`, `]` -> `ư`.
+            // Telex mở rộng: `w` đứng đầu thành `ư` (khi bật), `[` → `ơ`, `]` → `ư`.
             if self.config.method == InputMethod::Telex {
                 let mapped = match ch {
                     'w' if self.config.w_standalone_u_horn => Some('ư'),
@@ -1318,8 +1316,8 @@ impl EnViEngine {
         false
     }
 
-    /// Auto-complete `ưo` + trailing vowel/coda (`c, n, m, p, t, i, u`) -> `ươ`
-    /// so single-`w` typing (`dduwocj` -> `được`, `nguwoif` -> `người`, `truwongf` -> `trường`) works seamlessly.
+    /// Tự hoàn thiện `ưo` + nguyên âm/âm cuối (`c, n, m, p, t, i, u`) → `ươ`
+    /// để gõ 1 phím `w` (`dduwocj` → `được`, `nguwoif` → `người`, `truwongf` → `trường`) luôn mượt.
     fn auto_upgrade_uo_with_coda(&self, chars: &mut [char]) {
         if chars.len() < 3 {
             return;

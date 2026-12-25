@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `core-ime`: Zero-dependency Vietnamese Input Method Engine.
+//! `core-ime`: Bộ lõi gõ tiếng Việt thuần Rust, không phụ thuộc thư viện ngoài.
 
 pub mod autocorrect;
 pub mod charset;

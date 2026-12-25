@@ -4,13 +4,13 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Zero-dependency Vietnamese legacy charset converter (Unicode NFC/NFD <-> TCVN3 / VNI Windows)
-//! for legacy documents, CAD, Photoshop, and Corel workflows.
+//! Bộ chuyển đổi bảng mã tiếng Việt cổ điển (Unicode NFC/NFD ↔ TCVN3 / VNI Windows) không phụ thuộc ngoài,
+//! phục vụ tài liệu cũ, CAD, Photoshop và Corel.
 
 use crate::tables::{compose_vowel, decompose_vowel, Tone, VowelBase};
 
-/// Normalize macOS/PDF Unicode NFD Vietnamese combining sequences (e.g. `a` + `\u{0301}` -> `á`)
-/// into precomposed NFC so clipboard conversion never drops decomposed diacritics.
+/// Chuẩn hóa chuỗi Unicode NFD tiếng Việt (macOS/PDF, vd `a` + `\u{0301}` → `á`)
+/// sang NFC dựng sẵn để chuyển mã Clipboard không bị rớt dấu rời.
 #[must_use]
 pub fn normalize_vietnamese_nfd_to_nfc(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -23,9 +23,9 @@ pub fn normalize_vietnamese_nfd_to_nfc(input: &str) -> String {
             '\u{0303}' => Some((None, Some(Tone::Tilde))),
             '\u{0309}' => Some((None, Some(Tone::Hook))),
             '\u{0323}' => Some((None, Some(Tone::Dot))),
-            '\u{0302}' => Some((Some('c'), None)), // circumflex ^
-            '\u{0306}' => Some((Some('b'), None)), // breve ˘
-            '\u{031B}' => Some((Some('h'), None)), // horn ̛
+            '\u{0302}' => Some((Some('c'), None)), // dấu mũ ^
+            '\u{0306}' => Some((Some('b'), None)), // dấu trăng ˘
+            '\u{031B}' => Some((Some('h'), None)), // dấu móc ̛
             _ => None,
         };
         if let (Some(prev), Some((shape, tone_opt))) = (pending, combining) {
@@ -54,10 +54,8 @@ pub fn normalize_vietnamese_nfd_to_nfc(input: &str) -> String {
     out
 }
 
-/// Mapping pairs `(unicode_char, tcvn3_codepoint)` for Vietnamese vowels & `đ`/`Đ`.
-/// Note: TCVN3 (ABC) encodes uppercase diacritic letters using its standard uppercase codepoints
-/// (`Ă=0xA1, Â=0xA2, Ê=0xA3, Ô=0xA4, Ơ=0xA5, Ư=0xA6, Đ=0xA7`) and maps toned uppercase vowels
-/// cleanly onto their TCVN3 equivalents so uppercase headings never leave raw Unicode artifacts.
+/// Bảng ánh xạ `(unicode_char, tcvn3_codepoint)` cho nguyên âm tiếng Việt & `đ`/`Đ`.
+/// TCVN3 (ABC) dùng mã chữ hoa riêng (`Ă=0xA1..Đ=0xA7`) và quy nguyên âm hoa có dấu sang mã tương ứng.
 const TCVN3_TABLE: [(char, char); 73] = [
     ('Ă', '\u{00A1}'),
     ('Â', '\u{00A2}'),
@@ -134,8 +132,7 @@ const TCVN3_TABLE: [(char, char); 73] = [
     ('ý', '\u{00FD}'),
 ];
 
-/// Convert Unicode (NFC or NFD) Vietnamese text into TCVN3 (ABC) codepoints,
-/// including uppercase Vietnamese headings.
+/// Chuyển văn bản Unicode (NFC hoặc NFD) tiếng Việt sang mã TCVN3 (ABC), gồm cả tiêu đề in hoa.
 #[must_use]
 pub fn unicode_to_tcvn3(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -157,7 +154,7 @@ pub fn unicode_to_tcvn3(input: &str) -> String {
     out
 }
 
-/// Convert TCVN3 (ABC) codepoints back into standard Unicode UTF-8 Vietnamese text.
+/// Chuyển mã TCVN3 (ABC) ngược lại sang Unicode UTF-8 tiếng Việt chuẩn.
 #[must_use]
 pub fn tcvn3_to_unicode(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -171,7 +168,7 @@ pub fn tcvn3_to_unicode(input: &str) -> String {
     out
 }
 
-/// Full VNI Windows encoding for all 12 Vietnamese vowels x 6 tones x upper/lower + `đ`/`Đ`.
+/// Bảng mã VNI Windows đầy đủ cho 12 nguyên âm × 6 thanh điệu × hoa/thường + `đ`/`Đ`.
 fn vni_windows_for_char(ch: char) -> Option<&'static str> {
     if ch == 'đ' {
         return Some("\u{00F1}");
@@ -181,7 +178,7 @@ fn vni_windows_for_char(ch: char) -> Option<&'static str> {
     }
     let (base, tone, upper) = decompose_vowel(ch)?;
     let s = match (upper, base, tone) {
-        // Plain vowels with tone
+        // Nguyên âm thường mang thanh điệu
         (false, VowelBase::A, Tone::Acute) => "a\u{00F9}",
         (false, VowelBase::A, Tone::Grave) => "a\u{00F8}",
         (false, VowelBase::A, Tone::Hook) => "a\u{00FB}",
@@ -330,7 +327,7 @@ fn vni_windows_for_char(ch: char) -> Option<&'static str> {
     Some(s)
 }
 
-/// Convert Unicode (NFC or NFD) Vietnamese text into full VNI Windows encoding.
+/// Chuyển văn bản Unicode (NFC hoặc NFD) tiếng Việt sang bảng mã VNI Windows đầy đủ.
 #[must_use]
 pub fn unicode_to_vni_windows(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -345,7 +342,7 @@ pub fn unicode_to_vni_windows(input: &str) -> String {
     out
 }
 
-/// Decode a 2-character VNI Windows sequence (base + modifier/tone code) into a single Unicode char.
+/// Giải mã chuỗi 2 ký tự VNI Windows (chữ gốc + mã dấu/thanh) thành một ký tự Unicode.
 fn vni_windows_pair_to_unicode(c0: char, c1: char) -> Option<char> {
     let ch = match (c0, c1) {
         // a
@@ -480,7 +477,7 @@ fn vni_windows_pair_to_unicode(c0: char, c1: char) -> Option<char> {
     Some(ch)
 }
 
-/// Convert VNI Windows encoded Vietnamese text back into Unicode NFC.
+/// Chuyển văn bản bảng mã VNI Windows ngược lại sang Unicode NFC.
 #[must_use]
 pub fn vni_windows_to_unicode(input: &str) -> String {
     let chars: Vec<char> = input.chars().collect();
@@ -521,7 +518,7 @@ pub fn vni_windows_to_unicode(input: &str) -> String {
     out
 }
 
-/// Remove all Vietnamese tone marks, diacritics, and `đ/Đ` strokes while preserving case.
+/// Xóa toàn bộ dấu thanh, dấu mũ/móc và nét ngang `đ/Đ` trong khi vẫn giữ kiểu chữ hoa/thường.
 #[must_use]
 pub fn strip_vietnamese_diacritics(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -552,19 +549,19 @@ pub fn strip_vietnamese_diacritics(input: &str) -> String {
     out
 }
 
-/// Convert Vietnamese Unicode text to ALL UPPERCASE (`Tiếng Việt` -> `TIẾNG VIỆT`).
+/// Đổi văn bản tiếng Việt sang CHỮ HOA toàn bộ (`Tiếng Việt` → `TIẾNG VIỆT`).
 #[must_use]
 pub fn to_uppercase_vietnamese(input: &str) -> String {
     normalize_vietnamese_nfd_to_nfc(input).to_uppercase()
 }
 
-/// Convert Vietnamese Unicode text to all lowercase (`TIẾNG VIỆT` -> `tiếng việt`).
+/// Đổi văn bản tiếng Việt sang chữ thường toàn bộ (`TIẾNG VIỆT` → `tiếng việt`).
 #[must_use]
 pub fn to_lowercase_vietnamese(input: &str) -> String {
     normalize_vietnamese_nfd_to_nfc(input).to_lowercase()
 }
 
-/// Capitalize the first letter of each word (`tiếng việt nam` -> `Tiếng Việt Nam`).
+/// Viết Hoa Chữ Cái Đầu Mỗi Từ (`tiếng việt nam` → `Tiếng Việt Nam`).
 #[must_use]
 pub fn to_title_case_vietnamese(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -590,7 +587,7 @@ pub fn to_title_case_vietnamese(input: &str) -> String {
     out
 }
 
-/// Invert uppercase and lowercase letters (`Tiếng Việt` -> `tIẾNG vIỆT`).
+/// Đảo chữ hoa ↔ chữ thường (`Tiếng Việt` → `tIẾNG vIỆT`).
 #[must_use]
 pub fn invert_case_vietnamese(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -611,13 +608,13 @@ pub fn invert_case_vietnamese(input: &str) -> String {
     out
 }
 
-/// Automatically detect legacy Vietnamese encodings (VNI Windows / TCVN3) or decomposed NFD
-/// and convert to precomposed Unicode NFC. Leaves already-valid Unicode NFC & ASCII untouched.
+/// Tự nhận diện bảng mã cũ (VNI Windows / TCVN3) hoặc NFD tổ hợp rồi đổi về Unicode NFC.
+/// Giữ nguyên nếu chuỗi đã là Unicode NFC chuẩn hoặc ASCII thuần.
 #[must_use]
 pub fn auto_to_unicode(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
-    // Genuine Unicode Vietnamese text uses extended codepoints (`đ/Đ/ă/ơ/ư` or U+1EA0..U+1EF9)
-    // that never appear in TCVN3 or VNI-Windows byte streams.
+    // Văn bản Unicode tiếng Việt thật dùng điểm mã mở rộng (`đ/Đ/ă/ơ/ư` hoặc U+1EA0..U+1EF9)
+    // không bao giờ xuất hiện trong luồng byte TCVN3 hoặc VNI Windows.
     if nfc.chars().any(is_strict_vietnamese_unicode) {
         return nfc;
     }
@@ -672,14 +669,14 @@ fn score_vietnamese_unicode(s: &str) -> usize {
     score
 }
 
-/// Unified clipboard text transformation dispatcher shared across Windows, macOS, and Linux:
-/// - `0`: Unicode -> TCVN3 (ABC)
-/// - `1`: TCVN3 (ABC) -> Unicode
-/// - `2`: Unicode -> VNI Windows
-/// - `3`: VNI Windows -> Unicode
-/// - `4`: Strip Vietnamese diacritics (Bỏ dấu)
-/// - `5`: UPPERCASE (CHỮ HOA)
-/// - `6`: lowercase (chữ thường)
+/// Bộ điều phối chuyển mã Clipboard dùng chung cho Windows, macOS và Linux:
+/// - `0`: Unicode → TCVN3 (ABC)
+/// - `1`: TCVN3 (ABC) → Unicode
+/// - `2`: Unicode → VNI Windows
+/// - `3`: VNI Windows → Unicode
+/// - `4`: Bỏ dấu tiếng Việt
+/// - `5`: CHỮ HOA toàn bộ
+/// - `6`: chữ thường toàn bộ
 /// - `7`: Title Case (Viết Hoa Đầu Từ)
 /// - `8`: Invert case (Đảo HOA ↔ thường)
 /// - `9`: Auto-detect (TCVN3 / VNI Windows / NFD) -> Unicode NFC

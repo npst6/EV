@@ -4,43 +4,46 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `ime-protocol`: Shared zero-dependency protocol types for `EnVi`.
+//! `ime-protocol`: Các kiểu dữ liệu giao thức dùng chung (0 phụ thuộc ngoài) cho `EnVi`.
 //!
-//! Defines the strict boundary between OS adapters (`adapter-win`, `adapter-mac`,
-//! `adapter-linux`, `adapter-mobile`) and the pure Vietnamese engine (`core-ime`).
+//! Quy định ranh giới chặt giữa tầng kết nối hệ điều hành (`adapter-win`, `adapter-mac`,
+//! `adapter-linux`, `adapter-mobile`) và bộ lõi tiếng Việt thuần (`core-ime`).
 
-/// Monotonic focus + sequence token synchronized two-way between OS adapter and engine.
+/// Thẻ phiên tập trung + số thứ tự đơn điệu, đồng bộ hai chiều giữa tầng OS và bộ lõi.
 ///
-/// The OS adapter MUST increment `focus_epoch` on every HWND/view/caret/layout change
-/// and increment `seq` on every dispatched keystroke.
+/// Tầng OS bắt buộc tăng `focus_epoch` mỗi khi đổi cửa sổ/ô nhập/con trỏ/bố cục,
+/// và tăng `seq` cho từng phím gửi vào bộ lõi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct EpochToken {
+    /// Số thứ tự ngữ cảnh ô nhập hiện tại; đổi ô nhập hoặc click chuột phải tăng.
     pub focus_epoch: u64,
+    /// Số thứ tự phím tăng dần trong phiên để phát hiện sự kiện đến trễ.
     pub seq: u64,
 }
 
 impl EpochToken {
+    /// Tạo nhanh thẻ `EpochToken` từ mã ngữ cảnh và số thứ tự phím.
     #[must_use]
     pub const fn new(focus_epoch: u64, seq: u64) -> Self {
         Self { focus_epoch, seq }
     }
 }
 
-/// Active output strategy negotiated per-app / per-session.
+/// Chiến lược xuất chữ đang dùng cho từng ứng dụng / phiên gõ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CommitMode {
-    /// Native OS composition (TSF / IMK / IBus / Android InputConnection).
-    /// Zero synthetic backspaces; preedit is replaced in place.
+    /// Chế độ gõ gạch chân gốc của hệ điều hành (TSF / IMK / IBus / Android InputConnection).
+    /// Không gửi phím Backspace giả; thay chuỗi gạch chân trực tiếp tại chỗ.
     Composition,
-    /// Controlled legacy backspace + Unicode injection (guarded by epoch + cap).
+    /// Chế độ xóa lùi có kiểm soát + chèn Unicode (được bảo vệ bởi `epoch` và trần số lần xóa).
     LegacyInject,
-    /// Remote/RDP/VM safe mode: commits buffered syllable on boundary or avoids aggressive backspaces.
+    /// Chế độ an toàn cho điều khiển từ xa / RDP / máy ảo: chốt âm tiết gọn, tránh xóa lùi mạnh.
     SafeCommit,
-    /// Pass-through: engine yields completely (passwords, secure input, or conflict auto-yield).
+    /// Nhường hoàn toàn: bộ lõi không can thiệp (ô mật khẩu, khóa bàn phím, hoặc tự nhường khi xung đột).
     PassThrough,
 }
 
-/// Supported Vietnamese input methods.
+/// Các kiểu gõ tiếng Việt được hỗ trợ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InputMethod {
     Telex,
@@ -48,46 +51,45 @@ pub enum InputMethod {
     Viqr,
 }
 
-/// Vietnamese tone placement style for open diphthongs (`oa`, `oe`, `uy`).
+/// Quy tắc đặt dấu thanh cho các vần mở (`oa`, `oe`, `uy`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TonePlacement {
-    /// Modern / new orthography (kiểu mới): `hoà`, `khoẻ`, `thuý` (tone on 2nd vowel).
+    /// Kiểu mới: `hoà`, `khoẻ`, `thuý` (đặt dấu lên nguyên âm thứ hai).
     Modern,
-    /// Classic / old orthography (kiểu cũ): `hòa`, `khỏe`, `thúy` (tone on 1st vowel).
+    /// Kiểu cũ: `hòa`, `khỏe`, `thúy` (đặt dấu lên nguyên âm thứ nhất).
     Classic,
 }
 
-/// How EnVi behaves when the active foreground window is a Remote Desktop / VM / screen-share client.
+/// Cách EnVi ứng xử khi cửa sổ đang mở là ứng dụng điều khiển từ xa / máy ảo / chia sẻ màn hình.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteCommitPolicy {
-    /// Yield to the remote host's IME (`PassThrough` raw keys) so local and remote IMEs never collide.
+    /// Nhường cho bộ gõ ở máy đích (`PassThrough` phím thô) để tránh hai bộ gõ đụng nhau.
     #[default]
     PassThroughToRemote,
-    /// Compose locally and emit full syllable chunks (`SafeCommit`) for clean remote hosts without a Vietnamese IME.
+    /// Tự ghép tiếng Việt tại máy này rồi chốt từng âm tiết (`SafeCommit`) khi máy đích chưa có bộ gõ.
     LocalSafeCommit,
 }
 
-/// Engine runtime configuration.
+/// Cấu hình chạy của bộ lõi gõ tiếng Việt.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutConfig {
     pub method: InputMethod,
     pub tone_placement: TonePlacement,
-    /// Hard upper bound on synthetic backspaces allowed in a single `LegacyInject` action.
-    /// Prevents runaway deletion across words or lines.
+    /// Trần cứng số phím Backspace giả trong một lần `LegacyInject` để không xóa lan sang từ/dòng khác.
     pub max_backspaces_cap: usize,
-    /// Enable automatic raw-ASCII restore for English/code/URL tokens.
+    /// Tự khôi phục chuỗi ASCII gốc cho từ tiếng Anh, mã lệnh, địa chỉ web.
     pub smart_restore: bool,
-    /// Enable deterministic Vietnamese fast-typing auto-correction (transposed codas/onsets, doubled chars, g/gh, ng/ngh).
+    /// Tự sửa lỗi gõ nhanh tiếng Việt (đảo phụ âm đầu/cuối, lặp chữ, nhầm g/gh, ng/ngh).
     pub auto_correct: bool,
-    /// Hard RAM ceiling in bytes for offline dictionary/macro store (critical for iOS 30–50MB extension cap).
+    /// Trần RAM tối đa (byte) cho từ điển/gõ tắt offline (quan trọng với giới hạn 30–50 MB trên iOS).
     pub max_dict_bytes: usize,
-    /// Explicit user opt-in for clipboard fallback (never used in secure input).
+    /// Người dùng chủ động cho phép dự phòng bằng Clipboard (không bao giờ dùng trong ô mật khẩu).
     pub clipboard_fallback_allowed: bool,
-    /// Maximum tolerated OS round-trip latency (ms) before resetting composition in legacy/remote mode.
+    /// Ngưỡng độ trễ khứ hồi tối đa của OS (ms) trước khi đặt lại bộ đệm ở chế độ cũ/từ xa.
     pub max_lag_ms: u32,
-    /// Behavior when typing into Remote Desktop / VM / screen-share windows.
+    /// Chính sách khi gõ vào cửa sổ điều khiển từ xa / máy ảo.
     pub remote_policy: RemoteCommitPolicy,
-    /// Telex extended: allow standalone `w` -> `ư` (leading `w` or consonant+`w` like `tw` -> `tư`).
+    /// Telex mở rộng: cho phép `w` đứng riêng ra `ư` (đầu từ hoặc phụ âm + `w` như `tw` → `tư`).
     pub w_standalone_u_horn: bool,
     /// Viết hoa chữ đầu câu (sau `. ! ?` + cách, hoặc sau Enter). Mặc định tắt: sai chỗ trong
     /// ô mã lệnh, tin nhắn viết thường.
@@ -106,7 +108,7 @@ impl Default for LayoutConfig {
             max_backspaces_cap: 16,
             smart_restore: true,
             auto_correct: true,
-            max_dict_bytes: 512 * 1024, // 512 KiB safe default for iOS Keyboard Extension
+            max_dict_bytes: 512 * 1024, // Trần mặc định 512 KiB an toàn cho Keyboard Extension trên iOS
             clipboard_fallback_allowed: false,
             max_lag_ms: 250,
             remote_policy: RemoteCommitPolicy::PassThroughToRemote,
@@ -118,7 +120,7 @@ impl Default for LayoutConfig {
     }
 }
 
-/// Modifier key bitflags.
+/// Cờ trạng thái các phím bổ trợ đang giữ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct KeyModifiers {
     pub shift: bool,
@@ -128,13 +130,14 @@ pub struct KeyModifiers {
 }
 
 impl KeyModifiers {
+    /// Trả về `true` nếu có ít nhất một phím lệnh (`Ctrl`, `Alt` hoặc `Cmd/Win`) đang giữ.
     #[must_use]
     pub const fn has_command_modifier(self) -> bool {
         self.ctrl || self.alt || self.meta
     }
 }
 
-/// Logical key classification independent of OS virtual key codes.
+/// Phân loại phím logic, độc lập với mã phím vật lý của từng hệ điều hành.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyCode {
     Char(char),
@@ -144,22 +147,22 @@ pub enum KeyCode {
     Escape,
     Space,
     Navigation,
-    /// Instant hotkey: restore raw ASCII and block re-transform for current word.
+    /// Phím tắt tức thì: khôi phục chữ thô gốc và chặn biến đổi lại cho từ hiện tại.
     HotkeyRevertRaw,
-    /// Instant hotkey: hard reset engine + clear pending buffers.
+    /// Phím tắt tức thì: đặt lại toàn bộ bộ lõi và xóa sạch bộ đệm đang chờ.
     HotkeyPanicReset,
     Other,
 }
 
-/// Focus metadata owned by the OS adapter and passed alongside every input event.
+/// Thông tin ngữ cảnh ô nhập do tầng OS quản lý và gửi kèm theo mỗi phím.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FocusContext {
     pub focus_epoch: u64,
     pub app_id: String,
     pub class_name: String,
-    /// True for password fields, macOS Secure Event Input, Windows UAC/password edits.
+    /// `true` ở ô mật khẩu, Secure Event Input trên macOS, hoặc hộp thoại UAC trên Windows.
     pub is_secure_input: bool,
-    /// True when host detects RDP / RustDesk / AnyDesk / TeamViewer / VNC / browser remote.
+    /// `true` khi nhận diện phiên điều khiển từ xa (RDP / RustDesk / AnyDesk / TeamViewer / VNC / web).
     pub is_remote_session: bool,
     pub commit_mode: CommitMode,
 }
@@ -177,7 +180,7 @@ impl Default for FocusContext {
     }
 }
 
-/// Normalized input event delivered from an OS adapter to `core-ime`.
+/// Sự kiện phím đã chuẩn hóa, gửi từ tầng OS vào `core-ime`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputEvent {
     pub epoch: EpochToken,
@@ -187,11 +190,11 @@ pub struct InputEvent {
     pub virtual_key: u16,
     pub key: KeyCode,
     pub modifiers: KeyModifiers,
-    /// True if the event originated from our own synthetic injection (must be ignored to prevent loops).
+    /// `true` nếu phím do chính EnVi phát ra (bắt buộc bỏ qua để chống lặp vô hạn).
     pub is_synthetic: bool,
 }
 
-/// Conflict signals detected by OS adapter or editor telemetry.
+/// Các tín hiệu xung đột do tầng OS hoặc bộ theo dõi phát hiện.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ConflictSignal {
     None,
@@ -203,7 +206,7 @@ pub enum ConflictSignal {
     ClipboardSequenceMismatch,
 }
 
-/// Reason why the engine reset or yielded control.
+/// Lý do khiến bộ lõi xóa bộ đệm hoặc nhường quyền gõ cho ứng dụng.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResetReason {
     WordBoundary,
@@ -216,36 +219,36 @@ pub enum ResetReason {
     SyntheticLoopGuard,
 }
 
-/// Deterministic output action returned by `core-ime` to the OS adapter.
+/// Hành động đầu ra xác định do `core-ime` trả về cho tầng OS thực thi.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImeAction {
-    /// Consume event without emitting text (e.g., synthetic echo ignored).
+    /// Nuốt phím, không xuất chữ (ví dụ bỏ qua phím phản hồi do chính mình gửi).
     NoOp,
-    /// Do not intercept; let the OS / target app handle the raw keystroke.
+    /// Không chặn; để hệ điều hành và ứng dụng đích tự xử lý phím thô.
     PassThrough,
-    /// Native composition mode: update active preedit string in place (0 backspaces).
+    /// Chế độ gạch chân gốc: cập nhật chuỗi gạch chân tại chỗ (0 phím Backspace).
     UpdatePreedit {
         text: String,
         cursor_chars: usize,
         epoch: EpochToken,
     },
-    /// Native composition mode: commit finalized text and clear preedit.
+    /// Chế độ gạch chân gốc: chốt chuỗi đã hoàn chỉnh và tắt gạch chân.
     CommitComposition { text: String, epoch: EpochToken },
-    /// Controlled legacy injection: send bounded `backspaces` then Unicode `text`.
-    /// Adapter MUST re-verify `epoch.focus_epoch == current_focus_epoch` before injecting.
+    /// Chế độ xóa lùi có kiểm soát: gửi tối đa `backspaces` phím xóa rồi chèn `text` Unicode.
+    /// Tầng OS bắt buộc kiểm lại `epoch.focus_epoch == current_focus_epoch` trước khi bơm chữ.
     LegacyReplace {
         backspaces: usize,
         text: String,
         epoch: EpochToken,
     },
-    /// Remote/RDP safe commit: emit text chunk without destructive cross-word backspaces.
+    /// Chốt an toàn cho phiên điều khiển từ xa / RDP: xuất gọn cụm chữ, tránh xóa lùi xuyên từ.
     SafeCommitText { text: String, epoch: EpochToken },
-    /// Engine cleared its buffer; adapter must cancel any queued backspaces for older epochs.
+    /// Bộ lõi đã xóa bộ đệm; tầng OS cần hủy mọi lệnh xóa đang chờ của `epoch` cũ.
     ResetWord {
         reason: ResetReason,
         epoch: EpochToken,
     },
-    /// Engine yielded to host app/IME due to conflict or user bypass hotkey.
+    /// Bộ lõi nhường cho ứng dụng / bộ gõ khác do xung đột hoặc phím tắt của người dùng.
     YieldToApp {
         app_id: String,
         class_name: String,
@@ -254,8 +257,8 @@ pub enum ImeAction {
     },
 }
 
-/// Single diagnostic entry stored in the fixed-size `RedactedRingBuffer`.
-/// Characters are redacted by default (privacy-first, offline-only).
+/// Một bản ghi chẩn đoán lưu trong vòng đệm cố định `RedactedRingBuffer`.
+/// Mặc định mọi ký tự đều được che (`*`) để bảo vệ riêng tư tuyệt đối, chỉ giữ offline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DiagnosticEntry {
     pub epoch: EpochToken,
@@ -264,11 +267,11 @@ pub struct DiagnosticEntry {
     pub commit_mode: CommitMode,
     pub rtt_ms: u32,
     pub conflict: ConflictSignal,
-    /// Redacted placeholder (`'*'`) unless explicit local debug opt-in is enabled.
+    /// Ký tự thay thế che nội dung (`'*'`) trừ khi người dùng chủ động bật gỡ lỗi cục bộ.
     pub redacted_key: char,
 }
 
-/// Fixed-capacity ring buffer with zero dynamic growth for privacy-safe diagnostics.
+/// Vòng đệm dung lượng cố định, không cấp phát thêm bộ nhớ, phục vụ chẩn đoán an toàn riêng tư.
 #[derive(Debug, Clone)]
 pub struct RedactedRingBuffer<const N: usize> {
     entries: [Option<DiagnosticEntry>; N],
@@ -283,6 +286,7 @@ impl<const N: usize> Default for RedactedRingBuffer<N> {
 }
 
 impl<const N: usize> RedactedRingBuffer<N> {
+    /// Khởi tạo vòng đệm rỗng có sức chứa cố định `N` bản ghi.
     #[must_use]
     pub const fn new() -> Self {
         Self {
@@ -292,8 +296,8 @@ impl<const N: usize> RedactedRingBuffer<N> {
         }
     }
 
-    /// Push a diagnostic entry, overwriting the oldest when full.
-    /// Always redacts character content when `redact == true`.
+    /// Đẩy thêm một bản ghi chẩn đoán, tự ghi đè mục cũ nhất khi đầy.
+    /// Luôn che nội dung ký tự thành `'*'` khi `redact == true`.
     pub fn push(&mut self, mut entry: DiagnosticEntry, redact: bool) {
         if N == 0 {
             return;
@@ -311,17 +315,19 @@ impl<const N: usize> RedactedRingBuffer<N> {
         }
     }
 
+    /// Số lượng bản ghi hiện có trong vòng đệm.
     #[must_use]
     pub const fn len(&self) -> usize {
         self.len
     }
 
+    /// Trả về `true` nếu vòng đệm chưa có bản ghi nào.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
-    /// Snapshot entries in chronological order (oldest -> newest).
+    /// Chụp nhanh danh sách bản ghi theo đúng thứ tự thời gian (cũ nhất → mới nhất).
     #[must_use]
     pub fn snapshot(&self) -> Vec<DiagnosticEntry> {
         let mut out = Vec::with_capacity(self.len);
@@ -337,6 +343,7 @@ impl<const N: usize> RedactedRingBuffer<N> {
         out
     }
 
+    /// Xóa trắng toàn bộ bản ghi trong vòng đệm.
     pub fn clear(&mut self) {
         self.entries = [None; N];
         self.head = 0;
