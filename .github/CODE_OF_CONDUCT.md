@@ -12,4 +12,4 @@ We pledge to make participation in the `EnVi` project a harassment-free experien
 
 ## Enforcement
 
-Instances of unacceptable behavior may be reported to **npst66@gmail.com**. All reports will be reviewed fairly and confidentially.
+Instances of unacceptable behavior may be reported to **<npst66@gmail.com>**. All reports will be reviewed fairly and confidentially.
