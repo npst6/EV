@@ -545,12 +545,15 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         NSRunningApplication(processIdentifier: pid)?.activate(options: [])
     }
 
-    private func checkKeyboardLock() {
-        switch deliveryWatch.noteLock(isOn: IsSecureEventInputEnabled(), front: frontPid) {
+    @discardableResult
+    private func checkKeyboardLock() -> KeyDeliveryWatch.LockChange {
+        let change = deliveryWatch.noteLock(isOn: IsSecureEventInputEnabled(), front: frontPid)
+        switch change {
         case .none: break
         case .began: logEvent("khoa-ban-phim-bat-\(KeyDeliveryWatch.appName(frontPid))")
         case .ended: logEvent("khoa-ban-phim-nha")
         }
+        return change
     }
 
     /// Chạy mỗi nhịp canh 3 giây trên luồng chính.
@@ -558,8 +561,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         tapStateLock.lock()
         let seen = keysDelivered
         tapStateLock.unlock()
-        checkKeyboardLock()
-        let starter = deliveryWatch.lockStarter
+        // Khóa vừa nhả thì phím hụt là của lúc còn khóa; nối lại bộ bắt phím chỉ cắt ngang chữ đang gõ.
+        let wasReleased = checkKeyboardLock() == .ended
+        let starter = deliveryWatch.lockStarter ?? (wasReleased ? frontPid : nil)
         let isLeaked = starter != nil && starter != frontPid && !KeyDeliveryWatch.isPasswordFocused(in: frontPid)
         let verdict = deliveryWatch.check(
             system: KeyDeliveryWatch.systemKeyCount(), seen: seen, secureOwner: starter, isLeaked: isLeaked
@@ -573,9 +577,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             note = rebuild ? "phim-khong-toi-dung-lai" : "phim-khong-toi-bat-lai"
             reconnectTap(rebuild: rebuild)
         case .heldBy(let pid, let warn):
-            let name = KeyDeliveryWatch.appName(pid)
-            note = "nhap-bao-mat-boi-\(name)"
-            if warn { holder = name }
+            if warn { holder = KeyDeliveryWatch.appName(pid) }
         }
         if !note.isEmpty, note != lastDeliveryNote { logEvent(note) }
         lastDeliveryNote = note
