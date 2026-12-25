@@ -444,7 +444,15 @@ impl EnViEngine {
                 self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
                 self.rendered = std::mem::take(&mut prev_word.rendered);
                 self.reverted_raw = prev_word.reverted_raw;
-                self.resume = prev_word.unfinished.take();
+                self.resume = prev_word.unfinished.take().filter(|(composed, _)| {
+                    self.rendered == self.raw_ascii
+                        || unhorn_open_uo(composed.clone()) == self.rendered
+                });
+                // Dấu cách đã sửa chữ gõ thừa / đảo (`thuwownn` → "thươn"): gõ tiếp từ chữ đang thấy,
+                // không quay lại chuỗi phím sai, nếu không cả từ thành chữ thô (25/12).
+                if self.resume.is_none() && self.rendered != self.raw_ascii && !self.reverted_raw {
+                    self.raw_ascii = keys_for(&self.rendered, self.config.method);
+                }
                 self.push_snapshot();
             }
             return ImeAction::PassThrough;
@@ -470,11 +478,18 @@ impl EnViEngine {
                 self.reverted_raw = false;
                 return self.emit_legacy_replace_text(event, &on_screen, before.rendered.clone());
             }
+            let on_screen = self.rendered.clone();
             let _ = self.rendered.pop();
             if self.rendered.is_empty() {
                 self.clear_active_word();
                 return ImeAction::PassThrough;
             }
+            // Bớt một chữ thì chỗ đặt dấu đổi theo: "laóp" còn "láo", không phải "laó" (25/12).
+            let mut chars: Vec<char> = self.rendered.chars().collect();
+            self.relocate_existing_tone(&mut chars);
+            let settled: String = chars.into_iter().collect();
+            let tone_moved = settled != self.rendered;
+            self.rendered = settled;
             if let Some(pos) = self
                 .history
                 .iter()
@@ -497,6 +512,9 @@ impl EnViEngine {
             // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
             if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
                 self.reverted_raw = false;
+            }
+            if tone_moved {
+                return self.emit_legacy_replace_text(event, &on_screen, self.rendered.clone());
             }
             return ImeAction::PassThrough;
         }
