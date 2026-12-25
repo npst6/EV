@@ -244,6 +244,8 @@ impl EnViEngine {
 
     /// Xóa bộ đệm từ hiện tại, lịch sử ảnh chụp và danh sách từ nhớ lại (xóa trắng RAM).
     pub fn reset_word(&mut self) {
+        // Đặt lại trạng thái viết hoa đầu câu để không rò qua đổi app, phím tắt hay ô mật khẩu.
+        self.sentence = Sentence::Inside;
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
             zeroize_string(&mut snap.rendered);

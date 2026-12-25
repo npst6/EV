@@ -615,7 +615,7 @@ pub fn invert_case_vietnamese(input: &str) -> String {
 }
 
 /// Tự nhận diện bảng mã cũ (VNI Windows / TCVN3) hoặc NFD tổ hợp rồi đổi về Unicode NFC.
-/// Giữ nguyên nếu chuỗi đã là Unicode NFC chuẩn hoặc ASCII thuần.
+/// Giữ nguyên nếu chuỗi đã là Unicode NFC chuẩn (kể cả tiếng Việt chỉ có dấu Latin-1 như `bà có cá, cô bé`).
 #[must_use]
 pub fn auto_to_unicode(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -624,8 +624,16 @@ pub fn auto_to_unicode(input: &str) -> String {
     if nfc.chars().any(is_strict_vietnamese_unicode) {
         return nfc;
     }
-    let from_vni = vni_windows_to_unicode(&nfc);
-    let from_tcvn3 = tcvn3_to_unicode(&nfc);
+    let from_vni = if looks_like_vni_windows(&nfc) {
+        vni_windows_to_unicode(&nfc)
+    } else {
+        nfc.clone()
+    };
+    let from_tcvn3 = if looks_like_tcvn3(&nfc) {
+        tcvn3_to_unicode(&nfc)
+    } else {
+        nfc.clone()
+    };
     let vni_score = if from_vni != nfc {
         score_vietnamese_unicode(&from_vni)
     } else {
@@ -643,6 +651,27 @@ pub fn auto_to_unicode(input: &str) -> String {
     } else {
         nfc
     }
+}
+
+/// Kiểm tra chuỗi có dấu hiệu VNI Windows (nguyên âm ASCII ghép dấu hoặc `ö`/`ñ`).
+fn looks_like_vni_windows(s: &str) -> bool {
+    let mut prev_ascii_vowel = false;
+    for ch in s.chars() {
+        if matches!(ch, 'ö' | 'Ö' | 'ñ' | 'Ñ')
+            || (prev_ascii_vowel && ('\u{00C0}'..='\u{00FF}').contains(&ch))
+        {
+            return true;
+        }
+        prev_ascii_vowel = matches!(ch.to_ascii_lowercase(), 'a' | 'e' | 'i' | 'o' | 'u' | 'y');
+    }
+    false
+}
+
+/// Kiểm tra nhanh chuỗi có byte thuộc vùng mã riêng của TCVN3 (`0xA1..=0xAE`, `0xB5..=0xBE`).
+fn looks_like_tcvn3(s: &str) -> bool {
+    s.chars().any(|ch| {
+        ('\u{00A1}'..='\u{00AE}').contains(&ch) || ('\u{00B5}'..='\u{00BE}').contains(&ch)
+    })
 }
 
 #[inline]
@@ -762,5 +791,8 @@ mod tests {
         // `i` + U+0302 (`î`) không phải nguyên âm tiếng Việt nên phải giữ nguyên dấu tổ hợp.
         let foreign = "i\u{0302} u\u{0302}";
         assert_eq!(normalize_vietnamese_nfd_to_nfc(foreign), foreign);
+        // Tiếng Việt chỉ dùng dấu Latin-1 (`à/á/ó/ô/é`) và tiếng Pháp không được biến thành VNI Windows.
+        assert_eq!(auto_to_unicode("bà có cá, cô bé"), "bà có cá, cô bé");
+        assert_eq!(auto_to_unicode("hôtel"), "hôtel");
     }
 }
