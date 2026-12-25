@@ -60,11 +60,12 @@ def auto_heal() -> list[str]:
         ("macos/EnViMenuBarApp/Info.plist", r'<key>CFBundleShortVersionString</key>\s*<string>[0-9]+\.[0-9]+\.[0-9]+</string>', f'<key>CFBundleShortVersionString</key>\n    <string>{ver}</string>'),
         ("packaging/macos/ev.rb", r'version\s+"[0-9]+\.[0-9]+\.[0-9]+"', f'version "{ver}"'),
         ("packaging/windows/EnVi.iss", r'#define ENVI_VERSION "[0-9]+\.[0-9]+\.[0-9]+"', f'#define ENVI_VERSION "{ver}"'),
-        ("packaging/windows/AppxManifest.xml", r'Version="[0-9]+\.[0-9]+\.[0-9]+\.0"', f'Version="{ver}.0"'),
+        ("packaging/windows/AppxManifest.xml", r'(?<!\w)Version="[0-9]+\.[0-9]+\.[0-9]+\.0"', f'Version="{ver}.0"'),
         ("packaging/linux/build_deb.sh", r'VERSION="[0-9]+\.[0-9]+\.[0-9]+"', f'VERSION="{ver}"'),
         ("packaging/linux/ev.xml", r'<version>[0-9]+\.[0-9]+\.[0-9]+</version>', f'<version>{ver}</version>'),
         ("packaging/linux/ev.xml", r'https://npst6\.github\.io/VnKey/', 'https://npst6.github.io/EnVi/'),
         ("packaging/linux/ibus-engine-ev", r'"[0-9]+\.[0-9]+\.[0-9]+",\s*\n(\s*"MIT)', f'"{ver}",\n\\1'),
+        ("packaging/linux/ev_settings_data.py", r'^VERSION = "[0-9]+\.[0-9]+\.[0-9]+"', f'VERSION = "{ver}"'),
         ("packaging/linux/io.github.npst6.EV.metainfo.xml", r'release version="[0-9]+\.[0-9]+\.[0-9]+"', f'release version="{ver}"'),
         ("packaging/linux/snapcraft.yaml", r'version:\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'version: "{ver}"'),
         ("packaging/android/build.gradle.kts", r'versionName\s*=\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'versionName = "{ver}"'),
@@ -78,7 +79,7 @@ def auto_heal() -> list[str]:
         raw = p.read_bytes()
         has_bom = raw.startswith(b"\xef\xbb\xbf") or rel.endswith(".ps1")
         txt = raw[3:].decode("utf-8") if raw.startswith(b"\xef\xbb\xbf") else raw.decode("utf-8")
-        new_txt = re.sub(pat, repl, txt)
+        new_txt = re.sub(pat, repl, txt, flags=re.M)
         if new_txt != txt:
             p.write_bytes((b"\xef\xbb\xbf" if has_bom else b"") + new_txt.encode("utf-8"))
             synced += 1

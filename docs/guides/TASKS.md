@@ -7,7 +7,7 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 |---|---|---|
 | Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
 | Thanh địa chỉ tự gợi ý | Mac đã tự nhận, Windows còn phải bật tay | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome, Edge |
-| Xem cửa sổ Cài đặt mới bằng mắt | Viết trên Mac, mới qua ca kiểm bố cục, chưa ai thấy nó chạy | Đã xem từng ảnh trong artifact `cai-dat-windows`; thử bàn phím, Narrator, kéo sang màn hình 150% |
+| Thử cửa sổ Cài đặt mới bằng Narrator và kéo sang màn hình 150% | Mới xem một phần ảnh chụp trên máy CI | Narrator đọc đúng tên mục, kéo sang màn hình khác không vỡ bố cục |
 
 ## Dễ đọc, dễ bảo trì
 | Việc | Vì sao | Coi là xong khi |
@@ -28,14 +28,17 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
-
 | Bộ gõ đăng ký chính thức với macOS (InputMethodKit) làm đường thứ hai | Khóa bàn phím chặn mọi cách bắt phím hiện tại | Thử thật: app khác giữ khóa mà vẫn gõ được dấu; đổi cách cài nên cần anh Tùng duyệt |
+
+## Phát hành
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Thử trọn vòng tự cập nhật từ 1.0.36 lên bản kế tiếp | Chưa có bản mới hơn để thử | Mac và Windows tự lên bản mới khi máy rảnh, không hiện hộp thoại |
 
 ## Bản Linux
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Mã hóa gõ tắt trên đĩa | Mới chỉ khóa quyền tệp (0600), chưa mã hóa như Mac, Windows | Tệp không lộ chữ, không hiện hộp thoại |
-| Cửa sổ Cài đặt cùng kiểu với Mac, Windows | Còn giao diện cũ | Có ảnh sáng, tối đã xem |
 
 ## Để sau
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
