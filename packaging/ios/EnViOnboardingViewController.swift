@@ -55,7 +55,7 @@ final class EnViOnboardingViewController: UIViewController {
     }
 
     @objc private func checkUpdates() {
-        guard let url = URL(string: "https://api.github.com/repos/npst6/VnKey/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/npst6/EnVi/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.setValue("EnVi-iOS-Updater", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in

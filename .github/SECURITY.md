@@ -7,8 +7,8 @@
 - **Cross-Platform Secure Input / Password Guard:** Automatically switches to `PassThrough` on password/PIN fields across all 5 platforms (`IsSecureEventInputEnabled` on macOS, `ES_PASSWORD` on Windows, `IBus.InputPurpose.PASSWORD`/`PIN` on Linux, `isSecureTextEntry` on iOS with `RequestsOpenAccess = false`, and `TYPE_MASK_CLASS` + password variation on Android).
 - **Redacted Diagnostics:** `RedactedRingBuffer` masks keystrokes (`'*'`) by default.
 - **Memory & FFI Safety:** Core crates enforce `#![forbid(unsafe_code)]` and zero `unwrap`/`expect`/`panic!`; OS FFI boundaries wrap every entry point in `std::panic::catch_unwind` with null-pointer guards.
-- **Website Hardening:** `https://npst6.github.io/VnKey/` enforces a strict `Content-Security-Policy` (`object-src 'none'`, local WASM only) and `referrer: no-referrer`.
+- **Website Hardening:** `https://npst6.github.io/EnVi/` enforces a strict `Content-Security-Policy` (`object-src 'none'`, local WASM only) and `referrer: no-referrer`.
 
 ## Reporting a Vulnerability
-Please report security issues privately via email to **npst66@gmail.com** or through GitHub Security Advisories on `https://github.com/npst6/VnKey/security/advisories/new`.
+Please report security issues privately via email to **npst66@gmail.com** or through GitHub Security Advisories on `https://github.com/npst6/EnVi/security/advisories/new`.
 Do not open public issues for unpatched vulnerabilities.

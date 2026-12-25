@@ -120,7 +120,7 @@ def main() -> int:
         try:
             for _ in range(50):
                 probe = subprocess.run(
-                    [gh, "release", "view", tag, "--repo", "npst6/VnKey", "--json", "assets", "--jq", ".assets[].name"],
+                    [gh, "release", "view", tag, "--repo", "npst6/EnVi", "--json", "assets", "--jq", ".assets[].name"],
                     cwd=ROOT,
                     text=True,
                     capture_output=True,
@@ -129,7 +129,7 @@ def main() -> int:
                 if probe.returncode == 0 and "SHA256SUMS.txt" in probe.stdout.splitlines():
                     sums_path = tmp_dmg_dir / "SHA256SUMS.txt"
                     run(
-                        [gh, "release", "download", tag, "--repo", "npst6/VnKey", "-p", "SHA256SUMS.txt", "-D", str(tmp_dmg_dir), "--clobber"],
+                        [gh, "release", "download", tag, "--repo", "npst6/EnVi", "-p", "SHA256SUMS.txt", "-D", str(tmp_dmg_dir), "--clobber"],
                         check=False,
                     )
                     lines = [
@@ -140,7 +140,7 @@ def main() -> int:
                     lines.append(f"{digest}  {staged_dmg.name}")
                     sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
                     run(
-                        [gh, "release", "upload", tag, "--repo", "npst6/VnKey", str(staged_dmg), str(sums_path), "--clobber"],
+                        [gh, "release", "upload", tag, "--repo", "npst6/EnVi", str(staged_dmg), str(sums_path), "--clobber"],
                         check=True,
                     )
                     print(f"==> Auto-attached {staged_dmg.name} + SHA256SUMS.txt to {tag}.")

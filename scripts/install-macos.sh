@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="npst6/VnKey"
+REPO="npst6/EnVi"
 DMG_NAME="EnVi-macos-arm64.dmg"
 echo "==> Detected macOS $(uname -m) (Universal EnVi.app binary supports both Apple Silicon & Intel)"
 LOCK_DIR="/tmp/vnkey-update.lock"

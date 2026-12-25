@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="npst6/VnKey"
+REPO="npst6/EnVi"
 ARCHIVE="EnVi-linux-x86_64.tar.gz"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT

@@ -6,12 +6,12 @@
 
 **Bộ gõ Tiếng Việt đa nền tảng viết bằng Rust — Siêu nhẹ, siêu nhanh, 100% Offline.**
 
-[![CI](https://github.com/npst6/VnKey/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/VnKey/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/npst6/VnKey?display_name=tag&color=007AFF)](https://github.com/npst6/VnKey/releases/latest)
+[![CI](https://github.com/npst6/EnVi/actions/workflows/ci.yml/badge.svg)](https://github.com/npst6/EnVi/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/npst6/EnVi?display_name=tag&color=007AFF)](https://github.com/npst6/EnVi/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
-[![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/VnKey/)
+[![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EnVi/)
 
-[Tải bản mới nhất `v1.0.34`](https://github.com/npst6/VnKey/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/VnKey/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v1.0.34`](https://github.com/npst6/EnVi/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EnVi/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -21,9 +21,9 @@
 
 | Nền tảng | Lệnh cài đặt tự động | Tải trực tiếp |
 |---|---|---|
-| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-macos.sh \| bash` | [EnVi-macos-arm64.dmg](https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg) |
-| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1 \| iex` | [EnVi-Setup.exe](https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe) |
-| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-linux.sh \| bash` | [EnVi-linux-x86_64.deb](https://github.com/npst6/VnKey/releases/latest/download/EnVi-linux-x86_64.deb) |
+| **macOS** *(Universal Apple Silicon + Intel)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-macos.sh \| bash` | [EnVi-macos-arm64.dmg](https://github.com/npst6/EnVi/releases/latest/download/EnVi-macos-arm64.dmg) |
+| **Windows** *(Universal 64-bit + 32-bit)* | `irm https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-windows.ps1 \| iex` | [EnVi-Setup.exe](https://github.com/npst6/EnVi/releases/latest/download/EnVi-Setup.exe) |
+| **Linux** *(x86_64 · IBus X11/Wayland)* | `curl -fsSL https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-linux.sh \| bash` | [EnVi-linux-x86_64.deb](https://github.com/npst6/EnVi/releases/latest/download/EnVi-linux-x86_64.deb) |
 
 > **macOS:** Tự cài vào `/Applications/EnVi.app`, chạy im lặng trên thanh menu (`V / E`) và tự khởi động lại cùng máy.  
 > **Windows:** Cài đặt 1 chạm (0 nút Next), tự tạo lối tắt Start Menu/Desktop, tự chạy quyền Admin & khởi động cùng Windows dưới System Tray.
@@ -82,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
-- [`v1.0.33`](https://github.com/npst6/VnKey/releases/tag/v1.0.33) (2026-12-24)
-- [`v1.0.32`](https://github.com/npst6/VnKey/releases/tag/v1.0.32) (2026-12-24)
-- [`v1.0.31`](https://github.com/npst6/VnKey/releases/tag/v1.0.31) (2026-12-24)
-- [`v1.0.30`](https://github.com/npst6/VnKey/releases/tag/v1.0.30) (2026-12-24)
-- [`v1.0.29`](https://github.com/npst6/VnKey/releases/tag/v1.0.29) (2026-12-24)
+- [`v1.0.33`](https://github.com/npst6/EnVi/releases/tag/v1.0.33) (2026-12-24)
+- [`v1.0.32`](https://github.com/npst6/EnVi/releases/tag/v1.0.32) (2026-12-24)
+- [`v1.0.31`](https://github.com/npst6/EnVi/releases/tag/v1.0.31) (2026-12-24)
+- [`v1.0.30`](https://github.com/npst6/EnVi/releases/tag/v1.0.30) (2026-12-24)
+- [`v1.0.29`](https://github.com/npst6/EnVi/releases/tag/v1.0.29) (2026-12-24)
 
 ---
 

@@ -5,7 +5,7 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 Write-Host "==> [1/3] Installing latest EnVi release on Windows..."
-irm "https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1" | iex
+irm "https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-windows.ps1" | iex
 
 $installDir = Join-Path $env:LOCALAPPDATA "EnVi"
 $evExe = Join-Path $installDir "EnVi.exe"

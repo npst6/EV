@@ -63,7 +63,7 @@ def auto_heal() -> list[str]:
         ("packaging/windows/AppxManifest.xml", r'Version="[0-9]+\.[0-9]+\.[0-9]+\.0"', f'Version="{ver}.0"'),
         ("packaging/linux/build_deb.sh", r'VERSION="[0-9]+\.[0-9]+\.[0-9]+"', f'VERSION="{ver}"'),
         ("packaging/linux/ev.xml", r'<version>[0-9]+\.[0-9]+\.[0-9]+</version>', f'<version>{ver}</version>'),
-        ("packaging/linux/ev.xml", r'https://npst6\.github\.io/EnVi/', 'https://npst6.github.io/VnKey/'),
+        ("packaging/linux/ev.xml", r'https://npst6\.github\.io/VnKey/', 'https://npst6.github.io/EnVi/'),
         ("packaging/linux/ibus-engine-ev", r'"[0-9]+\.[0-9]+\.[0-9]+",\s*\n(\s*"MIT)', f'"{ver}",\n\\1'),
         ("packaging/linux/io.github.npst6.EV.metainfo.xml", r'release version="[0-9]+\.[0-9]+\.[0-9]+"', f'release version="{ver}"'),
         ("packaging/linux/snapcraft.yaml", r'version:\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'version: "{ver}"'),

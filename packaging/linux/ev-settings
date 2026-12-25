@@ -225,7 +225,7 @@ def main() -> None:
         root.update_idletasks()
         try:
             req = urllib.request.Request(
-                "https://api.github.com/repos/npst6/VnKey/releases/latest",
+                "https://api.github.com/repos/npst6/EnVi/releases/latest",
                 headers={"User-Agent": "EnVi-AutoUpdater"},
             )
             tls_ctx = ssl.create_default_context()
@@ -236,13 +236,13 @@ def main() -> None:
             if re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+$", tag):
                 status_var.set(t(f"Đang cập nhật im lặng lên {tag}…", f"Silently updating to {tag}…"))
                 subprocess.Popen(
-                    ["/bin/bash", "-c", f"curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/VnKey/{tag}/scripts/install-linux.sh | bash"]
+                    ["/bin/bash", "-c", f"curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EnVi/{tag}/scripts/install-linux.sh | bash"]
                 )
             else:
                 status_var.set(t("Không xác định được phiên bản mới.", "Could not verify latest release tag."))
         except Exception:
             status_var.set(t("Không kết nối được GitHub.", "Could not reach GitHub."))
-            webbrowser.open("https://github.com/npst6/VnKey/releases/latest")
+            webbrowser.open("https://github.com/npst6/EnVi/releases/latest")
 
     ttk.Button(tab_sys, text=t("Kiểm tra cập nhật (TLS 1.2 + SHA-256)…", "Check for Updates (TLS 1.2 + SHA-256)…"), command=check_update).grid(
         row=1, column=0, columnspan=2, sticky="ew", pady=(14, 6)

@@ -24,8 +24,8 @@ else
     echo "Config    : default (no config.json yet)"
 fi
 
-LATEST="$(curl -fsSL -H 'User-Agent: EnVi-Doctor' https://api.github.com/repos/npst6/VnKey/releases/latest 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || echo "offline")"
-WEB_CODE="$(curl -sI -o /dev/null -w '%{http_code}' https://npst6.github.io/VnKey/ || echo "000")"
-WIN_CODE="$(curl -sI -L -o /dev/null -w '%{http_code}' https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe || echo "000")"
+LATEST="$(curl -fsSL -H 'User-Agent: EnVi-Doctor' https://api.github.com/repos/npst6/EnVi/releases/latest 2>/dev/null | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1 || echo "offline")"
+WEB_CODE="$(curl -sI -o /dev/null -w '%{http_code}' https://npst6.github.io/EnVi/ || echo "000")"
+WIN_CODE="$(curl -sI -L -o /dev/null -w '%{http_code}' https://github.com/npst6/EnVi/releases/latest/download/EnVi-Setup.exe || echo "000")"
 echo "GitHub    : latest=${LATEST} | website=HTTP ${WEB_CODE} | EnVi-Setup.exe=HTTP ${WIN_CODE}"
 echo "=== Doctor OK ==="

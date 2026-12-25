@@ -18,7 +18,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEY = pathlib.Path.home() / ".vnkey-signing" / "update.key"
-REPO = "npst6/VnKey"
+REPO = "npst6/EnVi"
 REQUIRED = ("EnVi-Setup.exe", "EnVi-macos-arm64.dmg")
 
 

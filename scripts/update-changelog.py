@@ -31,7 +31,7 @@ def main() -> int:
         commits = [
             c for c in git(["log", rev_range, "--no-merges", "--format=- %s (`%h`)", "-n", "12"]).splitlines() if c
         ]
-        lines.append(f"## [{tag}](https://github.com/npst6/VnKey/releases/tag/{tag}) — {date}")
+        lines.append(f"## [{tag}](https://github.com/npst6/EnVi/releases/tag/{tag}) — {date}")
         lines.append("")
         if commits:
             lines.extend(commits)

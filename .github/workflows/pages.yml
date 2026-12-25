@@ -46,4 +46,4 @@ jobs:
         run: |
           curl -fsSL -X POST "https://api.indexnow.org/indexnow" \
             -H "Content-Type: application/json; charset=utf-8" \
-            -d '{"host":"npst6.github.io","key":"f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e","keyLocation":"https://npst6.github.io/VnKey/f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e.txt","urlList":["https://npst6.github.io/VnKey/","https://npst6.github.io/VnKey/sitemap.xml"]}' || true
+            -d '{"host":"npst6.github.io","key":"f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e","keyLocation":"https://npst6.github.io/EnVi/f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e.txt","urlList":["https://npst6.github.io/EnVi/","https://npst6.github.io/EnVi/sitemap.xml"]}' || true

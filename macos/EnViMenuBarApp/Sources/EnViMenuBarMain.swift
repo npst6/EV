@@ -1784,7 +1784,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 color: .secondaryLabelColor
             )
         }
-        guard let url = URL(string: "https://api.github.com/repos/npst6/VnKey/releases/latest") else { return }
+        guard let url = URL(string: "https://api.github.com/repos/npst6/EnVi/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         req.setValue("EnVi-AutoUpdater", forHTTPHeaderField: "User-Agent")
@@ -1968,7 +1968,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     /// Không tải script từ GitHub về chạy nữa: chỉ cài DMG đã kiểm chữ ký bằng script đóng sẵn trong app.
     private func downloadVerifyInstall(tagName: String) {
-        let base = "https://github.com/npst6/VnKey/releases/download/\(tagName)"
+        let base = "https://github.com/npst6/EnVi/releases/download/\(tagName)"
         guard let sums = download("\(base)/SHA256SUMS.txt"),
               let sig = download("\(base)/SHA256SUMS.sig"),
               let dmg = download("\(base)/\(Self.macDmgName)") else {

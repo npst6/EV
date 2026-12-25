@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$Repo = "npst6/VnKey"
+$Repo = "npst6/EnVi"
 $Archive = "EnVi-windows-x64.zip"
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # CWE-426 protection: Admin installs MUST live under Program Files (non-writable by standard users);

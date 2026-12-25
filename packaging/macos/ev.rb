@@ -2,10 +2,10 @@ cask "ev" do
   version "1.0.34"
   sha256 :no_check
 
-  url "https://github.com/npst6/VnKey/releases/download/v#{version}/EnVi-macos-arm64.dmg"
+  url "https://github.com/npst6/EnVi/releases/download/v#{version}/EnVi-macos-arm64.dmg"
   name "EnVi"
   desc "100% offline Vietnamese Input Method Engine written in Rust (198,261 words)"
-  homepage "https://npst6.github.io/VnKey/"
+  homepage "https://npst6.github.io/EnVi/"
 
   app "EnVi.app"
 

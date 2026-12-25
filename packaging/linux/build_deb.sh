@@ -26,7 +26,7 @@ Priority: optional
 Architecture: ${ARCH}
 Depends: ibus, python3, python3-gi, gir1.2-ibus-1.0, python3-tk
 Maintainer: Nguyen Phuc Son Tung <npst66@gmail.com>
-Homepage: https://npst6.github.io/VnKey/
+Homepage: https://npst6.github.io/EnVi/
 Description: EnVi — 100% offline Vietnamese Input Method Engine written in Rust
  Zero-dependency core, 198,261-word O(1) dictionary, Snapshot Undo,
  Smart Restore, focus_epoch backspace guard, and bilingual Settings GUI.

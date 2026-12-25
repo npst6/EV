@@ -191,8 +191,7 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
 
     // MAX_WORD_CHARS (>64 chars) long URL/token regression: char 65+ MUST stay PassThrough
     telex.reset_word();
-    let long_url =
-        "https://github.com/npst6/VnKey/releases/download/v0.9.16/very-long-vieetj-path ";
+    let long_url = "https://github.com/npst6/EnVi/releases/download/v0.9.16/very-long-vieetj-path ";
     let url_out = type_sequence(&mut telex, long_url, CommitMode::LegacyInject);
     assert!(
         !url_out.contains("việt"),

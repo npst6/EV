@@ -19,12 +19,12 @@ jobs:
       - name: Check live website, robots.txt, sitemap.xml & all 3 download links (HTTP 200)
         run: |
           for url in \
-            "https://npst6.github.io/VnKey/" \
-            "https://npst6.github.io/VnKey/robots.txt" \
-            "https://npst6.github.io/VnKey/sitemap.xml" \
-            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe" \
-            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg" \
-            "https://github.com/npst6/VnKey/releases/latest/download/EnVi-linux-x86_64.deb"; do
+            "https://npst6.github.io/EnVi/" \
+            "https://npst6.github.io/EnVi/robots.txt" \
+            "https://npst6.github.io/EnVi/sitemap.xml" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-Setup.exe" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-macos-arm64.dmg" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-linux-x86_64.deb"; do
             code="$(curl -sI -L -o /dev/null -w '%{http_code}' "$url")"
             echo "$code  $url"
             if [ "$code" != "200" ]; then
@@ -42,4 +42,4 @@ jobs:
         run: |
           curl -fsSL -X POST "https://api.indexnow.org/indexnow" \
             -H "Content-Type: application/json; charset=utf-8" \
-            -d '{"host":"npst6.github.io","key":"f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e","keyLocation":"https://npst6.github.io/VnKey/f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e.txt","urlList":["https://npst6.github.io/VnKey/","https://npst6.github.io/VnKey/sitemap.xml"]}' || true
+            -d '{"host":"npst6.github.io","key":"f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e","keyLocation":"https://npst6.github.io/EnVi/f4b9a8c7d2e1490a8c5e3b1f7a6d2c9e.txt","urlList":["https://npst6.github.io/EnVi/","https://npst6.github.io/EnVi/sitemap.xml"]}' || true

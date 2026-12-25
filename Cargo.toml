@@ -17,8 +17,8 @@ version = "1.0.34"
 edition = "2021"
 authors = ["Nguyen Phuc Son Tung <npst66@gmail.com>"]
 license = "MIT OR Apache-2.0"
-repository = "https://github.com/npst6/VnKey"
-homepage = "https://npst6.github.io/VnKey/"
+repository = "https://github.com/npst6/EnVi"
+homepage = "https://npst6.github.io/EnVi/"
 rust-version = "1.75"
 
 [workspace.lints.rust]

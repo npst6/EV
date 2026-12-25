@@ -11,7 +11,7 @@ body:
         - macOS (Apple Silicon / Intel)
         - Windows 10 / 11 (64-bit / 32-bit)
         - Linux (Ubuntu / Debian / Arch / Fedora)
-        - WebAssembly Demo (npst6.github.io/VnKey)
+        - WebAssembly Demo (npst6.github.io/EnVi)
     validations:
       required: true
   - type: input

@@ -335,7 +335,7 @@ def run_ibus_engine() -> None:
             "1.0.34",
             "MIT OR Apache-2.0",
             "Nguyen Phuc Son Tung",
-            "https://npst6.github.io/VnKey/",
+            "https://npst6.github.io/EnVi/",
             "",
             "ev-ime",
         )

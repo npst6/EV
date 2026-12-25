@@ -999,7 +999,7 @@ mod win32_impl {
     fn check_for_update(manual: bool) {
         match winhttp_get_https(
             "api.github.com",
-            "/repos/npst6/VnKey/releases/latest",
+            "/repos/npst6/EnVi/releases/latest",
             256 * 1024,
         ) {
             Ok(body) => {
@@ -1110,7 +1110,7 @@ mod win32_impl {
                 let script = format!(
                     "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
                     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-                    $b='https://github.com/npst6/VnKey/releases/download/{tag}';\
+                    $b='https://github.com/npst6/EnVi/releases/download/{tag}';\
                     $g=[guid]::NewGuid().ToString('N');\
                     $d=Join-Path $env:ProgramFiles \"EnVi\\updates\\$g\";\
                     try {{ New-Item -ItemType Directory -Force -Path $d | Out-Null }} catch {{\
