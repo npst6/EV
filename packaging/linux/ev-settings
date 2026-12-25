@@ -18,7 +18,7 @@ _HERE = pathlib.Path(__file__).resolve().parent
 # Chạy từ kho mã: mô-đun nằm cạnh. Đã cài: nằm ở ../lib/ev-ime (cả /usr lẫn ~/.local).
 sys.path[:0] = [str(_HERE), str(_HERE.parent / "lib" / "ev-ime")]
 
-import ev_settings_data as data  # noqa: E402
+import ev_settings_data as data  # noqa: E402  # type: ignore[import-not-found]
 
 GTK_HELP = (
     "EnVi: cần GTK 3 cho Python để mở Cài đặt / GTK 3 for Python is required.\n"
@@ -162,11 +162,11 @@ def main(argv: list[str]) -> int:
         self_test()
         return 0
     try:
-        import gi
+        import gi  # type: ignore[import-not-found]
 
         gi.require_version("Gtk", "3.0")
         gi.require_version("Gdk", "3.0")
-        import ev_settings_gtk
+        import ev_settings_gtk  # type: ignore[import-not-found]
     except (ImportError, ValueError) as exc:
         message = f"{GTK_HELP}\n({exc})"
         sys.stderr.write(message + "\n")
