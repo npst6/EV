@@ -8,7 +8,7 @@ export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT_DIR"
 
-T_START="$(python3 -c 'import time; print(time.monotonic())')"
+T_START="$(python3 -c 'import time; print(time.time())')"
 FAST_MODE=0
 COV_MODE=0
 ONLY_TARGET=""
@@ -66,7 +66,7 @@ if [ -n "$ONLY_TARGET" ]; then
         cov)    ./scripts/coverage.sh ;;
         *)      cargo test --workspace "$ONLY_TARGET" --quiet ;;
     esac
-    ELAPSED="$(python3 -c "import time; print(f'{time.monotonic() - float(${T_START}):.1f}s')")"
+    ELAPSED="$(python3 -c "import time; print(f'{time.time() - float(${T_START}):.1f}s')")"
     echo "PASS: --only ${ONLY_TARGET} (${ELAPSED})."
     exit 0
 fi
@@ -195,5 +195,5 @@ if [ "$COV_MODE" = "1" ]; then
     ./scripts/coverage.sh
 fi
 
-ELAPSED="$(python3 -c "import time; print(f'{time.monotonic() - float(${T_START}):.1f}s')")"
+ELAPSED="$(python3 -c "import time; print(f'{time.time() - float(${T_START}):.1f}s')")"
 echo "PASS: All 10 EnVi verification gates green (${ELAPSED})."

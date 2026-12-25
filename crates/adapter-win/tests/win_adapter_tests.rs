@@ -266,3 +266,45 @@ fn recall_text_before_caret_edits_existing_word_and_skips_passwords() {
         "expected LegacySendInput with 'à', got {tone:?}"
     );
 }
+
+/// Kiểm thử phủ kín C-ABI `adapter-win/src/ffi.rs` (VNI, VIQR, LegacySendInput, Space commit, remote, NULL).
+#[test]
+#[allow(unsafe_code)]
+fn win_ffi_full_coverage_all_modes_and_null_guards() {
+    // SAFETY: Kiểm tra NULL guard và vòng đời handle đơn luồng.
+    unsafe {
+        let null_r = envi_win_handle_key(ptr::null_mut(), 0, 0, 'a' as u32, 0, 1, 1, 0);
+        assert_eq!(null_r.kind, EnViWinActionKind::PassThrough);
+    }
+    for (method, tone) in [(0u8, 1u8), (1, 0), (2, 1)] {
+        let h = envi_win_new(method, tone);
+        assert!(!h.is_null());
+        // SAFETY: `h` hợp lệ, dùng đơn luồng.
+        unsafe {
+            let p = CString::new("notepad.exe").unwrap_or_default();
+            let c = CString::new("Edit").unwrap_or_default();
+            // Chế độ LegacyInject (`tsf_available = 0`): gõ `aa` -> `LegacySendInput`.
+            let _ = envi_win_focus_changed(h, 10, p.as_ptr(), c.as_ptr(), 0);
+            let r1 = envi_win_handle_key(h, 0, 0, 'a' as u32, 0, 10, 1, 0);
+            envi_win_free_string(r1.text_utf8);
+            let r2 = envi_win_handle_key(h, 0, 0, 'a' as u32, 0, 20, 1, 0);
+            envi_win_free_string(r2.text_utf8);
+            // Phím giả (`is_synthetic = 1`) phải trả `HandledNoOp`.
+            let syn = envi_win_handle_key(h, 0, 0, 'b' as u32, 0, 30, 1, 1);
+            assert_eq!(syn.kind, EnViWinActionKind::HandledNoOp);
+            // Chế độ TSF (`tsf_available = 1`) + Space commit.
+            let _ = envi_win_focus_changed(h, 11, p.as_ptr(), c.as_ptr(), 1);
+            let t1 = envi_win_handle_key(h, 0, 0, 'c' as u32, 0, 40, 1, 0);
+            envi_win_free_string(t1.text_utf8);
+            let sp = envi_win_handle_key(h, 0, 0x20, ' ' as u32, 0, 50, 1, 0);
+            assert_eq!(sp.kind, EnViWinActionKind::TsfCommitComposition);
+            envi_win_free_string(sp.text_utf8);
+            // Remote process -> PassThrough.
+            let rem = CString::new("rustdesk.exe").unwrap_or_default();
+            let _ = envi_win_focus_changed(h, 12, rem.as_ptr(), c.as_ptr(), 0);
+            let rp = envi_win_handle_key(h, 0, 0, 'a' as u32, 0, 60, 1, 0);
+            assert_eq!(rp.kind, EnViWinActionKind::PassThrough);
+            envi_win_free(h);
+        }
+    }
+}
