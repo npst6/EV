@@ -59,13 +59,19 @@ def main() -> int:
     # Thiếu khóa ký thì dừng ngay: bản không có chữ ký sẽ không được mời cập nhật.
     run(["python3", "scripts/sign-release.py", "--check-key"])
 
-    # 1. Bump Cargo.toml (single source of truth)
+    # 1. Cập nhật phiên bản nguồn gốc trong Cargo.toml
     cargo.write_text(
         re.sub(r'^(version\s*=\s*")\d+\.\d+\.\d+(")', rf"\g<1>{new_ver}\g<2>", txt, count=1, flags=re.M),
         encoding="utf-8",
     )
 
-    # 2. Run Autopilot (syncs all 15 manifests, UTF-8 BOM, fmt, README, 14 shields, 10-gate verify.sh)
+    # 1b. Dựng lại WebAssembly cho trang gõ thử để web luôn khớp 100% bộ lõi vừa phát hành.
+    run(["cargo", "build", "--release", "--target", "wasm32-unknown-unknown", "-p", "envi-wasm"])
+    wasm_src = ROOT / "target" / "wasm32-unknown-unknown" / "release" / "envi_wasm.wasm"
+    if wasm_src.exists():
+        shutil.copy2(wasm_src, ROOT / "docs" / "envi_wasm.wasm")
+
+    # 2. Chạy Autopilot (đồng bộ 16 manifest, UTF-8 BOM, fmt, README, 14 lá chắn, 10 cổng verify.sh)
     run(["python3", "scripts/autopilot.py", "--fix"])
 
     # 3. Run 7-mutant core invariant suite

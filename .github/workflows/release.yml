@@ -14,6 +14,8 @@ jobs:
     name: macOS EnVi.app & DMG
     runs-on: macos-15
     timeout-minutes: 30
+    # Máy Mac cục bộ qua release.py đã dựng, tải lên và ký DMG; không để nghẽn runner macOS miễn phí làm đỏ giả Release.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
