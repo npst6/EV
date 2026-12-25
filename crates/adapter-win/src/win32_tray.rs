@@ -321,8 +321,6 @@ mod win32_impl {
     #[link(name = "user32")]
     extern "system" {
         fn RegisterClassW(lp_wnd_class: *const WNDCLASSW) -> u16;
-        fn MessageBoxW(h_wnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32)
-            -> i32;
         fn CreateWindowExW(
             dw_ex_style: u32,
             lp_class_name: *const u16,
@@ -506,6 +504,7 @@ mod win32_impl {
         bypass_apps: Vec<String>,
         last_key_time: u32,
         key_is_down: [bool; 256],
+        held_key: core_ime::HeldKey,
         pending_ctrl_shift: bool,
         per_app_enabled: BTreeMap<String, bool>,
     }
@@ -881,7 +880,7 @@ mod win32_impl {
                     }
                     write_update_log(&format!("có bản mới {tag}"));
                     if manual {
-                        start_update_install();
+                        start_update_install(false);
                     }
                 } else {
                     write_update_log("đang ở bản mới nhất");
@@ -918,6 +917,14 @@ mod win32_impl {
                     if pending_update_tag().is_empty() {
                         check_for_update(false);
                     }
+                    // Tự cài, không hỏi (anh Tùng chốt 25/12/2026). Chưa có quyền quản trị thì Windows sẽ bật
+                    // hộp hỏi, nên để người dùng tự bấm trong menu.
+                    if !pending_update_tag().is_empty() && settings::is_admin() {
+                        while idle_ms() < 60_000 {
+                            std::thread::sleep(std::time::Duration::from_secs(15));
+                        }
+                        start_update_install(true);
+                    }
                     std::thread::sleep(std::time::Duration::from_secs(21_600));
                 }
             });
@@ -944,21 +951,6 @@ mod win32_impl {
             .spawn(|| check_for_update(true));
     }
 
-    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Không" để đang gõ mà bấm Enter không cài nhầm.
-    fn confirm_update(tag: &str) -> bool {
-        // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
-        const FLAGS: u32 = 0x0004 | 0x0020 | 0x0100 | 0x0001_0000;
-        const IDYES: i32 = 6;
-        let text = to_wide_null(&if english() {
-            format!("Install EnVi {tag}? The download is signature-checked before installing.")
-        } else {
-            format!("Cài EnVi {tag}? Bản tải về được kiểm chữ ký trước khi cài.")
-        });
-        let title = to_wide_null("EnVi");
-        // SAFETY: Hai chuỗi NUL-terminated còn sống suốt lời gọi.
-        unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), FLAGS) == IDYES }
-    }
-
     /// Đọc SHA256SUMS và chữ ký vừa tải, đối chiếu với mã băm bộ cài.
     fn installer_is_signed(tag: &str, exe: &str, sha: &str) -> bool {
         let Some(dir) = std::path::Path::new(exe).parent() else {
@@ -980,8 +972,23 @@ mod win32_impl {
         )
     }
 
-    /// One click: ask, download, verify signature, launch the installer silently with admin rights.
-    fn start_update_install() {
+    /// Thời gian từ lần bấm phím hay chuột gần nhất.
+    fn idle_ms() -> u32 {
+        let mut info = LASTINPUTINFO {
+            cb_size: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dw_time: 0,
+        };
+        // SAFETY: info là con trỏ ra hợp lệ, cb_size đúng kích thước; GetTickCount không nhận tham số.
+        unsafe {
+            if GetLastInputInfo(&mut info) == 0 {
+                return 0;
+            }
+            GetTickCount().wrapping_sub(info.dw_time)
+        }
+    }
+
+    /// Tải, kiểm chữ ký rồi chạy bộ cài. `quiet`: máy tự làm nên hỏng thì chỉ ghi nhật ký.
+    fn start_update_install(quiet: bool) {
         let tag = pending_update_tag();
         if envi_runtime::parse_semver_tag(&tag).is_none() {
             spawn_manual_check();
@@ -993,10 +1000,11 @@ mod win32_impl {
         let _ = std::thread::Builder::new()
             .name("envi-update-install".to_owned())
             .spawn(move || {
-                if !confirm_update(&tag) {
-                    UPDATE_BUSY.store(0, Ordering::Relaxed);
-                    return;
-                }
+                let notify = |text: &str| {
+                    if !quiet {
+                        notify(text);
+                    }
+                };
                 // `tag` is validated by `parse_semver_tag` (digits + dots only) before embedding.
                 let script = format!(
                     "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
@@ -1903,6 +1911,18 @@ mod win32_impl {
                     && vk < 256
                     && std::mem::replace(&mut st.key_is_down[vk], true);
                 st.last_key_time = kb.time;
+                let press = st
+                    .held_key
+                    .press(kb.vk_code, u64::from(kb.time), is_held_repeat);
+                if press == core_ime::KeyPress::Slip
+                    && st.vietnamese_enabled
+                    && !st.last_fg_remote
+                    && !ctrl
+                    && !alt
+                    && uni_char.is_some_and(char::is_alphanumeric)
+                {
+                    return true;
+                }
                 // Giữ Backspace: mỗi nhịp xóa đúng một ký tự, bộ lõi vẫn theo được.
                 if is_held_repeat && kb.vk_code != u32::from(VK_BACK) {
                     st.session.reset_word();
@@ -2408,7 +2428,7 @@ mod win32_impl {
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
                     IDM_CLIP_AUTO_UNI => convert_clipboard_charset(hwnd, 9),
-                    IDM_UPDATE_NOW => start_update_install(),
+                    IDM_UPDATE_NOW => start_update_install(false),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_DIAG => HOST.with(|cell| {
                         if let Ok(guard) = cell.try_borrow() {
@@ -2778,6 +2798,7 @@ mod win32_impl {
                     bypass_apps: loaded.bypass_apps,
                     last_key_time: 0,
                     key_is_down: [false; 256],
+                    held_key: core_ime::HeldKey::default(),
                     pending_ctrl_shift: false,
                     per_app_enabled: BTreeMap::new(),
                 });

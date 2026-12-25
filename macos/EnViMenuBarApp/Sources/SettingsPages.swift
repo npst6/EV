@@ -409,7 +409,7 @@ private struct SystemPage: View {
                 } label: {
                     Text(model.L("Cập nhật", "Updates"))
                     if model.updateText.isEmpty {
-                        Text(model.L("Tự kiểm tra, luôn hỏi trước khi cài", "Checks automatically, always asks before installing"))
+                        Text(model.L("Tự cài khi máy rảnh, luôn kiểm chữ ký", "Installs when idle, always signature-checked"))
                     } else {
                         Text(model.updateText).foregroundStyle(model.updateColor)
                     }

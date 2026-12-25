@@ -406,8 +406,8 @@ fn system(view: &View, lang: Lang) -> Vec<Block> {
                     lang,
                     text("Cập nhật", "Updates"),
                     Some(text(
-                        "Tự kiểm tra, luôn hỏi trước khi cài",
-                        "Checks automatically, always asks before installing",
+                        "Tự cài khi máy rảnh, luôn kiểm chữ ký",
+                        "Installs when idle, always signature-checked",
                     )),
                     Control::Buttons(&[Action::CheckUpdates]),
                 ),

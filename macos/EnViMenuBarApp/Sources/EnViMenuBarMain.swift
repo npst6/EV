@@ -228,7 +228,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// App đang giữ bàn phím quá lâu; rỗng là không có.
     private var keyboardHolder = ""
     private var lastDeliveryNote = ""
-    private let keyHeldPanel = KeyHeldPanel()
     /// App vừa ở trước mặt; khóa bàn phím phát hiện lúc chuyển app là do app này.
     private var frontPid: pid_t = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
     private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
@@ -254,6 +253,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var wasTrusted = true
     /// Người dùng vừa tự bấm kiểm tra / cài: kết quả phải hiện ra kể cả khi cửa sổ cài đặt đóng.
     private var updateNeedsAnswer = false
+    /// Bản đã tự cài thử trong lượt chạy này; hỏng thì chờ lần mở sau, không tải lại liên tục.
+    private var autoTriedTag = ""
     private var autoUpdateTimer: Timer?
     private var prefsWindow: EnViPreferencesWindowController?
     private var activeBundleId: String = ""
@@ -365,7 +366,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
-        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, chỉ kiểm tra ngầm; cài đặt thì hỏi và kiểm chữ ký).
+        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
         config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.checkForUpdates(silent: true)
@@ -580,11 +581,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         lastDeliveryNote = note
         if holder != keyboardHolder {
             keyboardHolder = holder
-            if holder.isEmpty {
-                keyHeldPanel.hide()
-            } else {
-                keyHeldPanel.show(title: keyboardHeldText, note: keyboardHeldHint) { [weak self] in self?.openKeyboardHolder() }
-            }
             updateStatusIcon()
             rebuildMenu()
         }
@@ -1224,6 +1220,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             // Bộ gõ khác có thể mở sẵn rồi mới được cấp quyền, nên thỉnh thoảng phải nhìn lại.
             if self.watchdogTicks % 10 == 1 { self.checkRivals() }
             self.checkKeyDelivery()
+            self.installUpdateWhenIdle()
             let trusted = AXIsProcessTrusted()
             if trusted != self.wasTrusted {
                 // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
@@ -1538,12 +1535,21 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if isOpt { nsMods |= (1 << 19) }
         if isCmd { nsMods |= (1 << 20) }
 
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        if snap.vietnameseEnabled, !isCmd, !isCtrl, !isOpt,
+           UnicodeScalar(scalar).map({ CharacterSet.alphanumerics.contains($0) }) ?? false {
+            engineLock.lock()
+            let isSlip = envi_mac_is_key_slip(h, keyCode, UInt64(event.timestamp / 1_000_000), isRepeat ? 1 : 0) == 1
+            engineLock.unlock()
+            if isSlip { return nil }
+        }
+
         // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
         // resets the composing word cleanly and passes straight through.
         // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
         // Giữ Delete để xóa thì mỗi nhịp vẫn đúng một ký tự: đưa cho bộ lõi để còn nhớ từ phía trước.
         let heldDelete = keyCode == 51 && !isCmd && !isOpt && !isCtrl
-        if (event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !heldDelete) || actualLen > 1 {
+        if (isRepeat && !heldDelete) || actualLen > 1 {
             if actualLen > 1 { logEvent("phim-nhieu-ky-tu") }
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
@@ -1944,9 +1950,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     self.pendingUpdateTag = tagName
                     self.rebuildMenu()
                     if silent {
-                        // 100% quiet: no banner, no alert — only surface the menu row & Settings status.
                         self.reportUpdate(
-                            EnViL10n.t(curLang, vi: "Có bản mới \(tagName) — bấm Cập nhật trong menu", en: "\(tagName) available — click Update in the menu"),
+                            EnViL10n.t(curLang, vi: "Có bản mới \(tagName), sẽ tự cài khi máy rảnh", en: "\(tagName) will install when the Mac is idle"),
                             isBusy: false,
                             color: .systemBlue
                         )
@@ -1980,7 +1985,27 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             checkForUpdates(silent: false)
             return
         }
+        updateNeedsAnswer = true
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
+    }
+
+    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay một phút để không cắt
+    /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị.
+    private func installUpdateWhenIdle() {
+        guard !pendingUpdateTag.isEmpty, autoTriedTag != pendingUpdateTag, !isUpdating, prefsWindow == nil,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 60,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 60,
+              isAppWritable else { return }
+        autoTriedTag = pendingUpdateTag
+        updateNeedsAnswer = false
+        runAutoUpdateInstaller(tagName: pendingUpdateTag)
+    }
+
+    private var isAppWritable: Bool {
+        let fm = FileManager.default
+        let appPath = "/Applications/EnVi.app"
+        return fm.isWritableFile(atPath: "/Applications")
+            && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
     }
 
     /// If `/Applications/EnVi.app` (or `/Applications`) is not writable by this user (e.g. it was
@@ -1989,28 +2014,13 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private func ensureAppIsUpdatable() -> Bool {
         let fm = FileManager.default
         let appPath = "/Applications/EnVi.app"
-        let appOk = !fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath)
-        if fm.isWritableFile(atPath: "/Applications") && appOk {
-            return true
-        }
+        if isAppWritable { return true }
         let user = NSUserName()
         guard user.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return false }
         let src = "do shell script \"chown -R \(user) \(appPath) 2>/dev/null; chmod u+w /Applications \(appPath) 2>/dev/null; true\" with administrator privileges"
         var errInfo: NSDictionary?
         _ = NSAppleScript(source: src)?.executeAndReturnError(&errInfo)
         return errInfo == nil && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
-    }
-
-    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Để sau" để đang gõ mà bấm Return không cài nhầm.
-    private func confirmUpdate(tagName: String) -> Bool {
-        let lang = config.uiLanguage
-        let alert = NSAlert()
-        alert.messageText = EnViL10n.t(lang, vi: "Cài EnVi \(tagName)?", en: "Install EnVi \(tagName)?")
-        alert.informativeText = EnViL10n.t(lang, vi: "Bản tải về được kiểm chữ ký trước khi cài. EnVi sẽ tự khởi động lại.", en: "The download is signature-checked before installing. EnVi will relaunch.")
-        alert.addButton(withTitle: EnViL10n.t(lang, vi: "Để sau", en: "Later"))
-        alert.addButton(withTitle: EnViL10n.t(lang, vi: "Cài đặt", en: "Install"))
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertSecondButtonReturn
     }
 
     private func setUpdateFailed(_ vi: String, _ en: String) {
@@ -2025,14 +2035,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         guard !isUpdating else { return }
         // Strict semver tag validation (`vX.Y.Z`) prevents URL injection.
         guard tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else { return }
-        // Đặt cờ trước khi hỏi: hộp thoại chạy vòng lặp riêng, bộ hẹn giờ vẫn có thể gọi lại hàm này.
+        // Đặt cờ trước: hộp thoại xin quyền chạy vòng lặp riêng, bộ hẹn giờ vẫn có thể gọi lại hàm này.
         isUpdating = true
-        guard confirmUpdate(tagName: tagName) else {
-            isUpdating = false
-            prefsWindow?.setUpdateStatus("", isBusy: false, color: .secondaryLabelColor)
-            return
-        }
-        updateNeedsAnswer = true
         guard ensureAppIsUpdatable() else {
             setUpdateFailed("⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", "⚠ Admin rights needed to update /Applications/EnVi.app")
             return

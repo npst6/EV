@@ -20,7 +20,7 @@ use std::sync::Mutex;
 
 use ffi::*;
 use state::with;
-pub use system::use_language;
+pub use system::{is_admin, use_language};
 
 use super::layout::{WINDOW_H, WINDOW_W};
 use super::model::{Field, Page};

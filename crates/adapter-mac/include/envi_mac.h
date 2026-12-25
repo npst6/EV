@@ -66,6 +66,7 @@ char *envi_mac_take_typing_report(EnViMacHandle *handle);
 void envi_mac_set_auto_capitalize(EnViMacHandle *handle, uint8_t enabled);
 void envi_mac_set_quick_typing(EnViMacHandle *handle, uint8_t enabled);
 void envi_mac_set_macros_only(EnViMacHandle *handle, uint8_t enabled);
+uint8_t envi_mac_is_key_slip(EnViMacHandle *handle, uint16_t key_code, uint64_t timestamp_ms, uint8_t is_repeat);
 void envi_mac_recall_text(EnViMacHandle *handle, const char *text_utf8);
 
 uint8_t envi_mac_add_macro(

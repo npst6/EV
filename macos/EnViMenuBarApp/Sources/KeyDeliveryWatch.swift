@@ -2,8 +2,6 @@
 // Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 
 import AppKit
-import Carbon
-import SwiftUI
 
 /// So số phím hệ thống đếm được với số phím EnVi nhận được. 25/12/2026 người dùng gõ ra chữ thô nửa phút
 /// trong khi bộ bắt phím báo vẫn bật và nhật ký trống: không có phép so này thì không ai biết phím đi đâu.
@@ -79,64 +77,5 @@ struct KeyDeliveryWatch {
         if let name = NSRunningApplication(processIdentifier: pid)?.localizedName { return name }
         var buffer = [CChar](repeating: 0, count: 1024)
         return proc_name(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : "?"
-    }
-}
-
-/// Bảng nhỏ dưới thanh menu, không cướp con trỏ. Người gõ nhìn vào chữ chứ không nhìn biểu tượng, nên chỉ đổi
-/// biểu tượng thì họ tưởng bộ gõ hỏng.
-final class KeyHeldPanel {
-    private var panel: NSPanel?
-
-    func show(title: String, note: String, action: @escaping () -> Void) {
-        hide()
-        let host = NSHostingView(rootView: KeyHeldView(title: title, note: note) { [weak self] in
-            self?.hide()
-            action()
-        })
-        let size = host.fittingSize
-        let panel = NSPanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
-                            backing: .buffered, defer: false)
-        panel.contentView = host
-        panel.level = .statusBar
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        if let area = NSScreen.main?.visibleFrame {
-            panel.setFrameOrigin(NSPoint(x: area.midX - size.width / 2, y: area.maxY - size.height - 12))
-        }
-        panel.orderFrontRegardless()
-        self.panel = panel
-        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self, weak panel] in
-            if let panel, self?.panel === panel { self?.hide() }
-        }
-    }
-
-    func hide() {
-        panel?.orderOut(nil)
-        panel = nil
-    }
-}
-
-private struct KeyHeldView: View {
-    let title: String
-    let note: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 12) {
-                Image(systemName: "lock.fill").font(.title2).foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
-                    Text(note).font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .fixedSize()
     }
 }

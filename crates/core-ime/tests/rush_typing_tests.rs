@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use core_ime::EnViEngine;
+use core_ime::{EnViEngine, HeldKey, KeyPress};
 use ime_protocol::*;
 
 /// `fast`: mọi phím cách nhau 25 ms, dễ nhận nhầm là lật phím nhất.
@@ -168,4 +168,46 @@ fn science_loanwords_are_not_split() {
         }
     }
     assert!(wrong.is_empty(), "{} sai: {wrong:?}", wrong.len());
+}
+
+/// Gõ với phím bị giữ: `+` là một nhịp lặp của phím ngay trước, cách 30 ms sau lần chờ đầu 225 ms.
+fn typed_holding(keys: &str) -> String {
+    let mut held = HeldKey::default();
+    let (mut now, mut last, mut kept) = (0_u64, ' ', String::new());
+    for c in keys.chars() {
+        let is_repeat = c == '+';
+        now += if is_repeat { 225 } else { 160 };
+        if !is_repeat {
+            last = c;
+        }
+        if held.press(u32::from(last), now, is_repeat) != KeyPress::Slip {
+            kept.push(last);
+        }
+    }
+    typed(&kept, false)
+}
+
+#[test]
+fn holding_a_key_a_little_too_long_never_breaks_the_word() {
+    for (keys, want) in [
+        ("tuwj ddoongj+ ", "tự động "),
+        ("chay+j ", "chạy "),
+        ("cha+yj ", "chạy "),
+        ("d+da neenf ", "đa nền "),
+        ("dd+a neenf ", "đa nền "),
+        ("nhes+ ", "nhé "),
+        ("bas+o+ cas++o ", "báo cáo "),
+    ] {
+        assert_eq!(typed_holding(keys), want, "{keys}");
+    }
+}
+
+#[test]
+fn holding_on_purpose_still_repeats() {
+    let mut held = HeldKey::default();
+    assert_eq!(held.press(1, 1_000, false), KeyPress::Fresh);
+    assert_eq!(held.press(1, 1_225, true), KeyPress::Slip);
+    assert_eq!(held.press(1, 1_700, true), KeyPress::Held);
+    // Nhịp lặp của phím chưa thấy bấm (vừa đổi cửa sổ) không phải lỡ tay trong từ này.
+    assert_eq!(held.press(2, 1_710, true), KeyPress::Held);
 }
