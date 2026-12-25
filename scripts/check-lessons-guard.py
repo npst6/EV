@@ -51,6 +51,7 @@ def main() -> int:
         ("macos/EnViMenuBarApp/Sources/SuggestionField.swift", "CGDisplayBounds", "macOS launcher uses Quartz display bounds"),
         (".markdownlint.json", '"MD060": false', "Markdownlint config suppresses compact table spam"),
         ("scripts/autopilot.py", "## 1. Chỉ số Sức khỏe Hệ thống\n\n| Chỉ số", "Autopilot generates markdownlint-clean proposals"),
+        (".github/workflows/ci.yml", "$PSNativeCommandUseErrorActionPreference = $true", "Windows pwsh CI never swallows native command failures"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

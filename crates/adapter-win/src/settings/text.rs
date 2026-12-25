@@ -52,3 +52,26 @@ pub fn current() -> Lang {
 pub fn tr(vi: &'static str, en: &'static str) -> &'static str {
     text(vi, en).get(current())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_between_vietnamese_and_english_text() {
+        let prev = english();
+        set_english(false);
+        assert!(!english());
+        assert_eq!(current(), Lang::Vi);
+        assert_eq!(text("Tiếng Việt", "English").get(Lang::Vi), "Tiếng Việt");
+        assert_eq!(tr("Bật", "On"), "Bật");
+
+        set_english(true);
+        assert!(english());
+        assert_eq!(current(), Lang::En);
+        assert_eq!(text("Tiếng Việt", "English").get(Lang::En), "English");
+        assert_eq!(tr("Bật", "On"), "On");
+
+        set_english(prev);
+    }
+}

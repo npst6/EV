@@ -333,7 +333,7 @@ fn mouse_position() -> Option<(f32, f32)> {
         let _ = GetClientRect(root, &mut area);
     }
     let inside = (0..area.right).contains(&point.x) && (0..area.bottom).contains(&point.y);
-    inside.then(|| (point.x as f32 / scale, point.y as f32 / scale))
+    inside.then_some((point.x as f32 / scale, point.y as f32 / scale))
 }
 
 fn track_mouse() {
