@@ -195,14 +195,14 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         host.sizingOptions = []
         if #available(macOS 14.0, *) { host.sceneBridgingOptions = [.title, .toolbars] }
         let window = EnViSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 760, height: 580),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false
         )
         window.contentViewController = host
         window.title = "EnVi"
         window.toolbarStyle = .unified
-        window.setContentSize(NSSize(width: 760, height: 580))
+        window.setContentSize(NSSize(width: 820, height: 580))
         window.contentMinSize = NSSize(width: 700, height: 460)
         window.center()
         super.init(window: window)

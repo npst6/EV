@@ -143,7 +143,7 @@ TEXT = {
         "applies to apps running through X11.",
     ),
     "updates": ("Cập nhật", "Updates"),
-    "updates_sub": ("Mở trang tải bản mới trong trình duyệt", "Opens the download page in your browser"),
+    "updates_sub": ("Tự cài khi máy rảnh, luôn kiểm chữ ký", "Installs when idle, always signature-checked"),
     "check": ("Mở trang tải", "Open Page"),
     "version": ("Phiên bản", "Version"),
     "privacy": ("Mọi phím gõ chỉ xử lý trên máy này, không gửi đi đâu",
