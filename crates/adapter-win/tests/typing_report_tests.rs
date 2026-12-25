@@ -5,7 +5,7 @@
 
 #![forbid(unsafe_code)]
 
-use adapter_win::{WinFocusInfo, WinKeyEvent, WinSession};
+use adapter_win::{WinElevationState, WinFocusInfo, WinKeyEvent, WinOsProbe, WinSession};
 use ime_protocol::{KeyModifiers, LayoutConfig};
 
 fn session(class: &str) -> WinSession {
@@ -19,7 +19,7 @@ fn session(class: &str) -> WinSession {
     session
 }
 
-fn type_keys(session: &mut WinSession, keys: &str) {
+fn type_keys<P: WinOsProbe>(session: &mut WinSession<P>, keys: &str) {
     for (i, ch) in keys.chars().enumerate() {
         let _ = session.handle_key(&WinKeyEvent {
             scan_code: 0,
@@ -49,4 +49,45 @@ fn clearing_leaves_nothing_behind() {
     type_keys(&mut s, "bimat");
     s.clear_typing_log();
     assert_eq!(s.take_typing_report(), "");
+}
+
+#[derive(Debug)]
+struct PasswordBox;
+
+impl WinOsProbe for PasswordBox {
+    fn elevation_state(&self, _hwnd: u64) -> WinElevationState {
+        WinElevationState::SameIntegrity
+    }
+    fn clipboard_sequence_number(&self) -> u32 {
+        0
+    }
+    fn is_password_control(&self, _hwnd: u64, class: &str) -> bool {
+        class == "MatKhau"
+    }
+}
+
+#[test]
+fn password_fields_are_never_kept_and_erase_what_came_before() {
+    let mut s = WinSession::with_probe(LayoutConfig::default(), PasswordBox);
+    let go = |s: &mut WinSession<PasswordBox>, class: &str| {
+        let _ = s.on_focus_changed(&WinFocusInfo {
+            hwnd: 1,
+            process_name: "thu.exe".to_owned(),
+            class_name: class.to_owned(),
+            tsf_available: false,
+        });
+    };
+    go(&mut s, "Edit");
+    type_keys(&mut s, "truoc");
+    go(&mut s, "MatKhau");
+    type_keys(&mut s, "bimat");
+    assert_eq!(s.take_typing_report(), "");
+    go(&mut s, "Edit");
+    type_keys(&mut s, "sau");
+    let report = s.take_typing_report();
+    assert!(report.contains("sau"), "{report}");
+    assert!(
+        !report.contains("bimat") && !report.contains("truoc"),
+        "{report}"
+    );
 }
