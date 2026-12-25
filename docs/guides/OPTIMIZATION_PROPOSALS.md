@@ -7,8 +7,8 @@
 |---|---|---|
 | Phiên bản hiện tại | `v1.0.37` | Đồng bộ 16 manifest |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `110` bài học | Tăng dần, 0 tái diễn |
-| Số tệp nguồn Rust (`crates/`) | `83` tệp | 0 `unwrap`/`panic` |
+| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `121` bài học | Tăng dần, 0 tái diễn |
+| Số tệp nguồn Rust (`crates/`) | `84` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `60.7 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `166.9 KiB` | ≤ 450 KiB |
 
@@ -18,8 +18,8 @@
 - Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2861 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2416 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2880 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2443 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |
