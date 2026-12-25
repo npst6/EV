@@ -149,7 +149,7 @@ checks = [
     ("macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
-    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
+    ("macos/EnViMenuBarApp/Sources/EnViConfig.swift", "config.json.bak", "Rolling config.json.bak recovery"),
     ("packaging/android/EnViInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
     ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
     ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),

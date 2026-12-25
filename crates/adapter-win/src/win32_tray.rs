@@ -116,6 +116,8 @@ mod win32_impl {
     const IDM_CLIP_AUTO_UNI: usize = 1023;
     const IDM_TOGGLE_ALL: usize = 1025;
     const IDM_SAVE_TYPING: usize = 1026;
+    /// Yêu cầu luồng cửa sổ cập nhật biểu tượng khay ngoài `WH_KEYBOARD_LL` (0 RPC trên đường nóng).
+    const IDM_SYNC_TRAY: usize = 1027;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -1134,8 +1136,9 @@ mod win32_impl {
                 let f = std::mem::transmute::<*const c_void, unsafe extern "system" fn(isize) -> i32>(
                     p,
                 );
-                // DPI_AWARENESS_CONTEXT_SYSTEM_AWARE = -2
-                if f(-2) != 0 {
+                // Ưu tiên PER_MONITOR_AWARE_V2 (-4) để kéo cửa sổ qua màn hình 150%/200% sắc nét,
+                // rơi về SYSTEM_AWARE (-2) trên bản Windows cũ không hỗ trợ -4.
+                if f(-4) != 0 || f(-2) != 0 {
                     return;
                 }
             }
@@ -1226,6 +1229,17 @@ mod win32_impl {
             let _ = DeleteObject(hbm_color);
             let _ = DeleteObject(hbm_mask);
             hicon
+        }
+    }
+
+    /// Đẩy yêu cầu cập nhật biểu tượng khay sang luồng cửa sổ qua `PostMessageW` thay vì gọi
+    /// đồng bộ `Shell_NotifyIconW` (có thể treo 4 giây khi Explorer khựng và khiến Windows cắt hook).
+    fn post_tray_sync(hwnd: *mut c_void) {
+        if !hwnd.is_null() {
+            // SAFETY: `hwnd` do chính EnVi tạo; `PostMessageW` không chặn và tự bỏ qua nếu cửa sổ đã hủy.
+            unsafe {
+                let _ = PostMessageW(hwnd, WM_COMMAND, IDM_SYNC_TRAY, 0);
+            }
         }
     }
 
@@ -1779,7 +1793,7 @@ mod win32_impl {
                         );
                         if st.vietnamese_enabled != enabled {
                             st.vietnamese_enabled = enabled;
-                            update_tray_tip(st);
+                            post_tray_sync(st.hwnd);
                         }
                     }
                     st.last_fg_is_browser = is_browser_process(&proc_name);
@@ -2095,7 +2109,7 @@ mod win32_impl {
             && (st.last_fg_remote || crate::is_remote_win_process(&st.last_proc_name))
     }
 
-    /// Đổi Việt/Anh cho app đang gõ.
+    /// Đổi Việt/Anh cho app đang gõ (chỉ đẩy tin nhắn cập nhật khay bất đồng bộ để không chặn hook).
     fn flip_vietnamese(st: &mut HostState) {
         st.vietnamese_enabled = !st.vietnamese_enabled;
         st.session.reset_word();
@@ -2104,7 +2118,7 @@ mod win32_impl {
                 .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
         }
         sound_the_switch(st.vietnamese_enabled);
-        update_tray_tip(st);
+        post_tray_sync(st.hwnd);
     }
 
     #[repr(C)]
@@ -2413,6 +2427,13 @@ mod win32_impl {
                             }
                         }
                     }
+                    IDM_SYNC_TRAY => HOST.with(|cell| {
+                        if let Ok(guard) = cell.try_borrow() {
+                            if let Some(st) = guard.as_ref() {
+                                update_tray_tip(st);
+                            }
+                        }
+                    }),
                     IDM_RELOAD => HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
