@@ -91,6 +91,8 @@ fn quick_typing_edge_cases_regression() {
     assert_eq!(quick("FA "), "PHA ");
     assert_eq!(quick("banner "), "banner ");
     assert_eq!(quick("jif jinf JINF "), "gì gìn GÌN ");
+    // Chữ HOA toàn bộ cho quick_coda (`CÁK` -> `CÁCH`, `TÍH` -> `TÍNH`, `TIẾG` -> `TIẾNG`).
+    assert_eq!(quick("CAKS TISH TIEESG "), "CÁCH TÍNH TIẾNG ");
 }
 
 #[test]

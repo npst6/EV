@@ -12,6 +12,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 
@@ -92,6 +93,9 @@ def read_atspi_context() -> tuple[str, str]:
         gi.require_version("Atspi", "2.0")
         from gi.repository import Atspi  # type: ignore[import-not-found]
 
+        # Giới hạn cứng 50 ms cho mỗi lời gọi D-Bus AT-SPI để app treo không thể làm đứng luồng.
+        if hasattr(Atspi, "set_timeout"):
+            Atspi.set_timeout(50, 50)
         desktop = Atspi.get_desktop(0)
         if desktop is None:
             return ("", "")
@@ -282,15 +286,6 @@ def detect_linux_remote_session() -> tuple[str, bool]:
             )
             if res.returncode == 0:
                 probe = res.stdout
-        # Đọc thêm qua AT-SPI (hữu ích cho GNOME Wayland và nhận diện URL điều khiển từ xa mọi tên tab).
-        atspi_app, atspi_url = read_atspi_context()
-        if token == "ibus" and atspi_app:
-            token = window_class("atspi", atspi_app)
-        if atspi_url and is_remote_url(atspi_url):
-            result = ("linux-remote", True)
-            _REMOTE_CACHE_TS = now
-            _REMOTE_CACHE_VAL = result
-            return result
     except Exception:
         # Máy bận nên hỏi không kịp: giữ kết quả trước, không coi là "không phải từ xa".
         return _REMOTE_CACHE_VAL
@@ -390,6 +385,8 @@ def run_ibus_engine() -> None:
             self._is_password = False
             self._vn_enabled = True
             self._toggle_hotkey = load_toggle_hotkey()
+            self._ctrl_shift_armed = False
+            self._focus_gen = 0
             self._held = HeldKey()
             self._ensure_daemon()
             active_engines.append(self)
@@ -459,9 +456,39 @@ def run_ibus_engine() -> None:
 
         def do_focus_in(self) -> None:
             self._clear_preedit()
-            self._is_password = False
+            self._ctrl_shift_armed = False
+            self._focus_gen += 1
+            gen = self._focus_gen
+            # Không xóa `_is_password` tại đây vì trên Qt5/6 & GTK4 Wayland, `set_content_type(PASSWORD)`
+            # có thể tới TRƯỚC `focus_in`. Chỉ đặt lại `_is_password` khi `focus_out`/`disable`.
             self._app_token, self._is_remote = detect_linux_remote_session()
-            self._send(f"FOCUS {self._app_token} 0 {1 if self._is_remote else 0}")
+            self._send(
+                f"FOCUS {self._app_token} {1 if self._is_password else 0} {1 if self._is_remote else 0}"
+            )
+            # Dò AT-SPI (tên app GNOME Wayland + URL điều khiển từ xa) ở luồng nền, KHÔNG bao giờ chặn luồng IBus.
+            def _probe_bg() -> None:
+                atspi_app, atspi_url = read_atspi_context()
+                if not atspi_app and not atspi_url:
+                    return
+                remote_hit = bool(atspi_url and is_remote_url(atspi_url))
+                def _apply_on_main() -> bool:
+                    if self._focus_gen != gen:
+                        return False
+                    changed = False
+                    if remote_hit and not self._is_remote:
+                        self._app_token = "linux-remote"
+                        self._is_remote = True
+                        changed = True
+                    elif self._app_token == "ibus" and atspi_app:
+                        self._app_token = window_class("atspi", atspi_app)
+                        changed = True
+                    if changed:
+                        self._send(
+                            f"FOCUS {self._app_token} {1 if self._is_password else 0} {1 if self._is_remote else 0}"
+                        )
+                    return False
+                GLib.idle_add(_apply_on_main)
+            threading.Thread(target=_probe_bg, name="envi-atspi-probe", daemon=True).start()
 
         def do_set_content_type(self, purpose: int, _hints: int) -> None:
             is_pw = purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
@@ -495,16 +522,22 @@ def run_ibus_engine() -> None:
             if self._preedit:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
+            self._is_password = False
+            self._ctrl_shift_armed = False
+            self._focus_gen += 1
             self._send("RESET")
 
         def do_reset(self) -> None:
             self._clear_preedit()
+            self._ctrl_shift_armed = False
             self._send("RESET")
 
         def do_disable(self) -> None:
             if self._preedit:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
+            self._is_password = False
+            self._ctrl_shift_armed = False
             self._send("RESET")
 
         def do_destroy(self) -> None:
@@ -516,10 +549,36 @@ def run_ibus_engine() -> None:
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
             nonlocal last_key_ts
             last_key_ts = time.monotonic()
-            # Bỏ qua sự kiện thả phím và các tổ hợp phím tắt Ctrl/Alt/Super
-            if state & IBus.ModifierType.RELEASE_MASK:
+            is_ctrl_key = keyval in (IBus.KEY_Control_L, IBus.KEY_Control_R)
+            is_shift_key = keyval in (IBus.KEY_Shift_L, IBus.KEY_Shift_R)
+            is_release = bool(state & IBus.ModifierType.RELEASE_MASK)
+            # Xử lý phím tắt mặc định `Ctrl+Shift` (nhấn cả hai rồi thả, không bấm phím khác xen giữa).
+            if is_release:
                 self._held.release(keycode)
+                if (
+                    self._toggle_hotkey == "ctrl+shift"
+                    and self._ctrl_shift_armed
+                    and (is_ctrl_key or is_shift_key)
+                ):
+                    self._ctrl_shift_armed = False
+                    if self._preedit:
+                        self.commit_text(IBus.Text.new_from_string(self._preedit))
+                        self._clear_preedit()
+                    self._vn_enabled = not self._vn_enabled
+                    self._send("RESET")
                 return False
+
+            if is_ctrl_key or is_shift_key:
+                has_ctrl = bool(state & IBus.ModifierType.CONTROL_MASK) or is_ctrl_key
+                has_shift = bool(state & IBus.ModifierType.SHIFT_MASK) or is_shift_key
+                has_other = bool(
+                    state & (IBus.ModifierType.MOD1_MASK | IBus.ModifierType.SUPER_MASK)
+                )
+                if self._toggle_hotkey == "ctrl+shift" and has_ctrl and has_shift and not has_other:
+                    self._ctrl_shift_armed = True
+                return False
+
+            self._ctrl_shift_armed = False
             if state & (
                 IBus.ModifierType.CONTROL_MASK
                 | IBus.ModifierType.MOD1_MASK
@@ -545,6 +604,7 @@ def run_ibus_engine() -> None:
             if not self._vn_enabled:
                 return False
 
+            recalled = False
             if keyval == IBus.KEY_BackSpace:
                 resp = self._send("BACKSPACE")
             elif keyval == IBus.KEY_space:
@@ -570,9 +630,9 @@ def run_ibus_engine() -> None:
                     return False
                 if self._held.is_slip(keycode, time.monotonic()) and uni.isalnum() and not self._is_remote:
                     return True
-                # Nếu vừa click vào giữa từ cũ (preedit rỗng) và gõ phím chữ/dấu, mở từ đó ra để sửa dấu.
-                if not self._preedit and uni.isalnum():
-                    self._try_recall_surrounding_word()
+                # Chỉ mở lại từ đứng trước con trỏ khi gõ phím ASCII chữ/số (tránh mất từ nếu gặp ký tự lạ).
+                if not self._preedit and uni.isascii() and uni.isalnum():
+                    recalled = self._try_recall_surrounding_word()
                 resp = self._send(f"CHAR {uni}")
 
             if resp.startswith("PREEDIT|"):
@@ -595,6 +655,10 @@ def run_ibus_engine() -> None:
                 return True
             if resp == "NOOP":
                 return True
+            # Nếu đã xóa từ cũ bằng `delete_surrounding_text` mà daemon trả PASS, phải chốt lại ngay để không mất chữ.
+            if recalled and self._preedit:
+                self.commit_text(IBus.Text.new_from_string(self._preedit))
+                self._clear_preedit()
             return False
 
     def _reload_all_engines() -> bool:

@@ -213,8 +213,15 @@ def install_extracted_release(src_dir: pathlib.Path, home: pathlib.Path) -> None
             text = text.replace("/usr/libexec/ibus-engine-ev", str(home / ".local/bin/ibus-engine-ev"))
             text = text.replace("/usr/share/icons/hicolor/256x256/apps/ev.png", str(home / ".local/share/icons/hicolor/256x256/apps/ev.png"))
             tmp = xml_dst.parent / f".ev.xml.envi-new.{os.getpid()}"
-            tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, xml_dst)
+            try:
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, xml_dst)
+            finally:
+                if tmp.exists():
+                    try:
+                        tmp.unlink()
+                    except OSError:
+                        pass
     except Exception:
         # Hoàn nguyên toàn bộ các tệp đã ghi đè để không bao giờ để lại bản cài dở dang.
         for dst, bak in reversed(backups):

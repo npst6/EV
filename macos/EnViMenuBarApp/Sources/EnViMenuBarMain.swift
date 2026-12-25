@@ -95,8 +95,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Chỉ luồng bắt phím đọc / ghi hai mốc này.
     var callbackStart: UInt64 = 0
     var lastSlowLog: UInt64 = 0
-    /// Bộ lõi phụ chỉ để giữ mã và từ điển nằm trong RAM; không bao giờ nhận phím thật.
-    var warmHandle: OpaquePointer?
     /// App người dùng đang gõ (bỏ qua cửa sổ của EnVi).
     var typingBundleId = ""
     var wasTrusted = true
@@ -256,18 +254,23 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let tap = listenTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
+        if let timer = warmTimer {
+            CFRunLoopTimerInvalidate(timer)
+            warmTimer = nil
+        }
+        let prevSem = tapExitSem
+        tapExitSem = nil
         if let rl = tapRunLoop {
-            CFRunLoopStop(rl)
             tapRunLoop = nil
+            CFRunLoopStop(rl)
+        }
+        if let sem = prevSem {
+            _ = sem.wait(timeout: .now() + 0.25)
         }
         engineLock.lock()
         if let h = handle {
             envi_mac_free(h)
             handle = nil
-        }
-        if let wh = warmHandle {
-            envi_mac_free(wh)
-            warmHandle = nil
         }
         engineLock.unlock()
     }

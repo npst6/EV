@@ -271,9 +271,25 @@ fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>
         }
         let ok = WinHttpSendRequest(h_req, ptr::null(), 0, ptr::null(), 0, 0, 0) != 0
             && WinHttpReceiveResponse(h_req, ptr::null_mut()) != 0;
+        // Kiểm tra mã trạng thái HTTP == 200 để không nhầm trang lỗi 403/404/502 thành JSON hoặc bộ cài hỏng chữ ký.
+        const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
+        const WINHTTP_QUERY_FLAG_NUMBER: u32 = 0x2000_0000;
+        let mut status_code: u32 = 0;
+        let mut status_len: u32 = size_of::<u32>() as u32;
+        let status_ok = ok
+            && WinHttpQueryHeaders(
+                h_req,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                ptr::null(),
+                (&mut status_code as *mut u32).cast::<c_void>(),
+                &mut status_len,
+                ptr::null_mut(),
+            ) != 0
+            && status_code == 200;
         let mut out = Vec::with_capacity(4096);
         let mut truncated = false;
-        if ok {
+        let mut read_failed = false;
+        if status_ok {
             let mut chunk = [0u8; 8192];
             loop {
                 let mut read: u32 = 0;
@@ -283,8 +299,11 @@ fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>
                     chunk.len() as u32,
                     &mut read,
                 ) == 0
-                    || read == 0
                 {
+                    read_failed = true;
+                    break;
+                }
+                if read == 0 {
                     break;
                 }
                 if out.len().saturating_add(read as usize) > max_bytes {
@@ -299,6 +318,12 @@ fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>
         let _ = WinHttpCloseHandle(h_sess);
         if !ok {
             return Err("WinHttp request failed".to_owned());
+        }
+        if !status_ok {
+            return Err(format!("HTTP {status_code}"));
+        }
+        if read_failed {
+            return Err("WinHttpReadData failed".to_owned());
         }
         if truncated {
             return Err("tệp tải về vượt quá giới hạn kích thước cho phép".to_owned());
@@ -375,12 +400,12 @@ fn check_for_update(manual: bool) {
 }
 
 fn spawn_update_checker() {
-    // Clean up any leftover installer folders from previous updates on startup.
-    if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
-        let upd_root = std::path::PathBuf::from(local_app)
-            .join("EnVi")
-            .join("updates");
-        let _ = std::fs::remove_dir_all(upd_root);
+    // Dọn sạch thư mục cài đặt tạm của các lần cập nhật trước ở cả ProgramFiles lẫn LocalAppData.
+    for env_var in ["ProgramFiles", "LOCALAPPDATA"] {
+        if let Ok(base) = std::env::var(env_var) {
+            let upd_root = std::path::PathBuf::from(base).join("EnVi").join("updates");
+            let _ = std::fs::remove_dir_all(upd_root);
+        }
     }
     let _ = std::thread::Builder::new()
         .name("envi-update-check".to_owned())

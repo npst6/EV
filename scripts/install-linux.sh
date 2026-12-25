@@ -59,6 +59,7 @@ def dec(b):
     x = pow(x2, (P + 3) // 8, P)
     if (x * x - x2) % P != 0: x = (x * I) % P
     if (x * x - x2) % P != 0: raise ValueError("no root")
+    if x == 0 and (b[31] >> 7) == 1: raise ValueError("non-canonical zero")
     if (x & 1) != (b[31] >> 7): x = (-x) % P
     return (x, y, 1, (x * y) % P)
 def eq(p, q):
@@ -122,7 +123,10 @@ fi
 install -m 644 "$TMP_DIR/EnVi-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
 install -m 644 "$TMP_DIR/EnVi-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
 if [ -f "$TMP_DIR/EnVi-linux/ev.desktop" ]; then
-    install -m 644 "$TMP_DIR/EnVi-linux/ev.desktop" "$HOME/.local/share/applications/ev.desktop"
+    # Ghi đường dẫn tuyệt đối tới ~/.local/bin/ev-settings để bấm từ app launcher hoạt động ngay cả khi ~/.local/bin chưa vào PATH GUI.
+    sed "s|^Exec=ev-settings|Exec=$HOME/.local/bin/ev-settings|" \
+        "$TMP_DIR/EnVi-linux/ev.desktop" > "$HOME/.local/share/applications/ev.desktop"
+    chmod 644 "$HOME/.local/share/applications/ev.desktop"
 fi
 
 # IBus tự chạy bộ gõ. Bản cũ đặt cả cửa sổ Cài đặt vào mục tự khởi động nên nó bật lên mỗi lần đăng nhập.

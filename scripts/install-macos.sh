@@ -41,8 +41,16 @@ else
 
     echo "==> Verifying Ed25519 signature of SHA256SUMS.txt ($TAG)..."
     # Khóa công khai phát hành EnVi (trùng UPDATE_PUBLIC_KEY trong crates/envi-runtime/src/update.rs).
-    if command -v python3 >/dev/null 2>&1; then
-        python3 - "$TMP_DIR/SHA256SUMS.txt" "$TMP_DIR/SHA256SUMS.sig" "$TAG" <<'PY'
+    # Chỉ dùng python3 thật (tránh stub /usr/bin/python3 trên macOS mới chưa cài Xcode CLT bật hộp thoại đòi cài).
+    REAL_PY=""
+    for cand in /opt/homebrew/bin/python3 /usr/local/bin/python3 /Library/Frameworks/Python.framework/Versions/Current/bin/python3; do
+        if [ -x "$cand" ]; then REAL_PY="$cand"; break; fi
+    done
+    if [ -z "$REAL_PY" ] && xcode-select -p >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        REAL_PY="$(command -v python3)"
+    fi
+    if [ -n "$REAL_PY" ]; then
+        "$REAL_PY" - "$TMP_DIR/SHA256SUMS.txt" "$TMP_DIR/SHA256SUMS.sig" "$TAG" <<'PY'
 import hashlib, sys
 P = 2**255 - 19
 L = 2**252 + 27742317777372353535851937790883648493
@@ -68,6 +76,7 @@ def dec(b):
     x = pow(x2, (P + 3) // 8, P)
     if (x * x - x2) % P != 0: x = (x * I) % P
     if (x * x - x2) % P != 0: raise ValueError("no root")
+    if x == 0 and (b[31] >> 7) == 1: raise ValueError("non-canonical zero")
     if (x & 1) != (b[31] >> 7): x = (-x) % P
     return (x, y, 1, (x * y) % P)
 def eq(p, q):
@@ -87,8 +96,52 @@ if not eq(mul(B, S), add(R, mul(A, k))):
     sys.exit(1)
 PY
     else
-        echo "ERROR: python3 not found to verify Ed25519 signature. Aborting safely." >&2
-        exit 1
+        # Dự phòng 0 phụ thuộc cho máy Mac mới tinh chưa cài Xcode CLT: osascript (JavaScriptCore BigInt) + shasum -a 512.
+        SIG_HEX="$(xxd -p -c 128 "$TMP_DIR/SHA256SUMS.sig" | tr -d '\n')"
+        PUB_HEX="ef964e7c6c98196f79a1881eba291b82779a3732b277e3dd7c6bde6ff475db1c"
+        printf 'EnVi %s\n' "$TAG" | cat - "$TMP_DIR/SHA256SUMS.txt" > "$TMP_DIR/msg.bin"
+        head -c 32 "$TMP_DIR/SHA256SUMS.sig" > "$TMP_DIR/hash_in.bin"
+        printf '%s' "$PUB_HEX" | xxd -r -p >> "$TMP_DIR/hash_in.bin"
+        cat "$TMP_DIR/msg.bin" >> "$TMP_DIR/hash_in.bin"
+        K_HEX="$(shasum -a 512 "$TMP_DIR/hash_in.bin" | awk '{print $1}')"
+        /usr/bin/osascript -l JavaScript - "$PUB_HEX" "$SIG_HEX" "$K_HEX" <<'JXA' >/dev/null
+function run(argv) {
+  const P = (1n << 255n) - 19n;
+  const L = (1n << 252n) + 27742317777372353535851937790883648493n;
+  const mod = (x) => ((x % P) + P) % P;
+  const pow = (b, e) => { let r = 1n; b = mod(b); while (e > 0n) { if (e & 1n) r = mod(r * b); b = mod(b * b); e >>= 1n; } return r; };
+  const D = mod(-121665n * pow(121666n, P - 2n));
+  const I = pow(2n, (P - 1n) / 4n);
+  const fromHexLe = (h) => { let v = 0n; for (let i = 0; i < h.length; i += 2) v |= BigInt(parseInt(h.slice(i, i + 2), 16)) << BigInt((i / 2) * 8); return v; };
+  const add = (p, q) => {
+    const a = mod((p[1] - p[0]) * (q[1] - q[0])), b = mod((p[1] + p[0]) * (q[1] + q[0]));
+    const c = mod(2n * D * p[3] * q[3]), d = mod(2n * p[2] * q[2]);
+    const e = mod(b - a), f = mod(d - c), g = mod(d + c), h = mod(b + a);
+    return [mod(e * f), mod(g * h), mod(f * g), mod(e * h)];
+  };
+  const mul = (p, n) => { let r = [0n, 1n, 1n, 0n]; while (n > 0n) { if (n & 1n) r = add(r, p); p = add(p, p); n >>= 1n; } return r; };
+  const dec = (h) => {
+    const raw = fromHexLe(h), sign = (raw >> 255n) & 1n, y = raw & ((1n << 255n) - 1n);
+    if (y >= P) throw new Error("y>=P");
+    const x2 = mod((y * y - 1n) * pow(mod(D * y * y + 1n), P - 2n));
+    let x = pow(x2, (P + 3n) / 8n);
+    if (mod(x * x - x2) !== 0n) x = mod(x * I);
+    if (mod(x * x - x2) !== 0n) throw new Error("no root");
+    if (x === 0n && sign === 1n) throw new Error("non-canonical zero");
+    if ((x & 1n) !== sign) x = mod(-x);
+    return [x, y, 1n, mod(x * y)];
+  };
+  const [pubH, sigH, kH] = argv;
+  if (sigH.length !== 128) throw new Error("bad sig len");
+  const R = dec(sigH.slice(0, 64)), A = dec(pubH), S = fromHexLe(sigH.slice(64));
+  if (S >= L) throw new Error("S>=L");
+  const By = mod(4n * pow(5n, P - 2n)), Bx = 15112221349535400772501151409588531511454012693041857206046113283949847762202n;
+  const B = [Bx, By, 1n, mod(Bx * By)], k = fromHexLe(kH) % L;
+  const lhs = mul(B, S), rhs = add(R, mul(A, k));
+  if (mod(lhs[0] * rhs[2] - rhs[0] * lhs[2]) !== 0n || mod(lhs[1] * rhs[2] - rhs[1] * lhs[2]) !== 0n) throw new Error("bad sig");
+  return "OK";
+}
+JXA
     fi
     echo "Ed25519 signature OK ($TAG)"
 

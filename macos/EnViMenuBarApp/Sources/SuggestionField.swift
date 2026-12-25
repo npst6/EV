@@ -80,10 +80,20 @@ enum SuggestionProbe {
         return range.length
     }
 
+    /// Lấy khung hình các màn hình đang bật trong hệ tọa độ Quartz (gốc trên-trái, trùng hệ `kCGWindowBounds`
+    /// và an toàn khi gọi từ luồng nền `suggestionQueue`, không đụng `NSScreen.screens` của AppKit).
+    private static func activeDisplayBounds() -> [CGRect] {
+        var count: UInt32 = 0
+        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [] }
+        return ids.prefix(Int(count)).map { CGDisplayBounds($0) }
+    }
+
     private static func visibleLauncher() -> pid_t? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-        let screenFrames = NSScreen.screens.map(\.frame)
+        let screenFrames = activeDisplayBounds()
         for window in windows {
             guard let layer = window[kCGWindowLayer as String] as? Int,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],

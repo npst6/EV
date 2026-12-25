@@ -63,9 +63,9 @@ jobs:
             gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx SHA256SUMS.txt && break
             sleep 20
           done
-          # Avoid racing/clobbering SHA256SUMS if the locally signed macOS DMG was already attached.
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'EnVi-macos-arm64.dmg'; then
-            echo "EnVi-macos-arm64.dmg already attached to $TAG — skipping duplicate upload."
+          # Tránh ghi đè SHA256SUMS.txt nếu bản DMG cục bộ hoặc chữ ký SHA256SUMS.sig đã được gắn lên release.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxE 'EnVi-macos-arm64\.dmg|SHA256SUMS\.sig'; then
+            echo "macOS DMG or SHA256SUMS.sig already attached to $TAG — skipping duplicate upload."
             exit 0
           fi
           cd dist
@@ -99,7 +99,9 @@ jobs:
           Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
           Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x86/
           Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
+          Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x86/
           Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
+          Compress-Archive -Path dist/EnVi-windows-x86/* -DestinationPath dist/EnVi-windows-x86.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DENVI_VERSION=$ver" packaging/windows/EnVi.iss
       - name: Gõ phím thật và cài thử (hỏng thì không phát hành)
@@ -113,6 +115,7 @@ jobs:
           path: |
             dist/EnVi-Setup.exe
             dist/EnVi-windows-x64.zip
+            dist/EnVi-windows-x86.zip
 
   build-linux:
     name: Linux Shared Lib + Store Metadata
