@@ -4,11 +4,10 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `adapter-linux`: IBus & fcitx5 (X11 + Wayland `zwp_text_input_v3`) session controller.
+//! `adapter-linux`: Bộ điều khiển phiên IBus & fcitx5 (X11 + Wayland `zwp_text_input_v3`).
 //!
-//! Pure Rust (`#![forbid(unsafe_code)]`): translates XKB keysyms + modifier masks into
-//! `ime-protocol` events and emits IBus/fcitx5 `UpdatePreeditText` / `CommitText` / `HidePreeditText`
-//! directives. D-Bus / fcitx5 C++ daemon binding on Linux host remains `UNVERIFIED_ON_HOST` on macOS.
+//! Thuần Rust (`#![forbid(unsafe_code)]`): chuyển đổi mã phím XKB + mặt nạ phím bổ trợ sang
+//! sự kiện `ime-protocol` và phát chỉ thị `UpdatePreeditText` / `CommitText` / `HidePreeditText`.
 
 use core_ime::EnViEngine;
 use ime_protocol::{
@@ -16,7 +15,7 @@ use ime_protocol::{
     KeyModifiers, LayoutConfig, ResetReason,
 };
 
-/// Standard XKB keysyms (`xkbcommon-keysyms.h`).
+/// Mã phím XKB chuẩn (`xkbcommon-keysyms.h`).
 pub const XKB_KEY_BACKSPACE: u32 = 0xFF08;
 pub const XKB_KEY_TAB: u32 = 0xFF09;
 pub const XKB_KEY_RETURN: u32 = 0xFF0D;
@@ -32,14 +31,14 @@ pub const XKB_KEY_PAGE_DOWN: u32 = 0xFF56;
 pub const XKB_KEY_END: u32 = 0xFF57;
 pub const XKB_KEY_DELETE: u32 = 0xFFFF;
 
-/// Display server protocol.
+/// Giao thức máy chủ hiển thị trên Linux.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxDisplayServer {
     Wayland,
     X11,
 }
 
-/// Active Linux IME frontend framework.
+/// Khung bộ gõ Linux đang chạy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinuxImeFrontend {
     IBus,
@@ -82,7 +81,7 @@ pub enum LinuxDirective {
     },
 }
 
-/// Known Linux remote desktop / VM client app IDs and substring markers.
+/// Danh sách mã ứng dụng / từ khóa trình điều khiển từ xa và máy ảo trên Linux.
 const REMOTE_LINUX_MARKERS: [&str; 19] = [
     "rustdesk",
     "anydesk",
@@ -151,9 +150,8 @@ impl LinuxSession {
         &mut self.engine
     }
 
-    /// Called on IBus `focus_in` / `set_content_type` or fcitx5 `FocusInEvent`.
-    /// `is_password`: true when `IBUS_INPUT_PURPOSE_PASSWORD` / `CapabilityFlag::Password` is set.
-    /// `is_remote`: true when host detects a remote desktop window or browser tab (also auto-detected from `app_id`).
+    /// Gọi khi IBus `focus_in` / `set_content_type` hoặc fcitx5 `FocusInEvent` kích hoạt.
+    /// `is_password`: `true` ở ô mật khẩu; `is_remote`: `true` ở cửa sổ/tab điều khiển từ xa.
     pub fn on_focus_in(&mut self, app_id: &str, is_password: bool, is_remote: bool) -> u64 {
         let effective_remote = is_remote || is_remote_linux_app(app_id);
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
@@ -187,7 +185,7 @@ impl LinuxSession {
     }
 
     pub fn process_key(&mut self, ev: &LinuxKeyEvent) -> LinuxDirective {
-        // Ignore key-release events (IBus/fcitx5 dispatch both press and release).
+        // Bỏ qua sự kiện thả phím (IBus/fcitx5 gửi cả nhấn lẫn thả).
         if ev.is_release {
             return LinuxDirective::ForwardKeyEvent;
         }

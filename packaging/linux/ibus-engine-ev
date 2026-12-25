@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Full IBus engine bridge forwarding keystrokes to offline `ev-ime-daemon`."""
+"""Cầu nối bộ gõ IBus chuyển tiếp phím bấm sang `ev-ime-daemon` chạy offline."""
 
 from __future__ import annotations
 
@@ -84,8 +84,8 @@ def window_class(tool: str, output: str) -> str:
 
 
 def detect_linux_remote_session() -> tuple[str, bool]:
-    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for Hyprland, Sway,
-    X11/XWayland and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
+    """Dò nhanh (<5 ms, lưu đệm 50 ms) cửa sổ đang mở trên Hyprland, Sway, X11/XWayland và KDE Wayland.
+    Trả về `(app_token, is_remote)`."""
     global _REMOTE_CACHE_TS, _REMOTE_CACHE_VAL
     now = time.monotonic()
     if now - _REMOTE_CACHE_TS < 0.05:
@@ -316,7 +316,7 @@ def run_ibus_engine() -> None:
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
             nonlocal last_key_ts
             last_key_ts = time.monotonic()
-            # Ignore key release and Ctrl/Alt/Super shortcuts
+            # Bỏ qua sự kiện thả phím và các tổ hợp phím tắt Ctrl/Alt/Super
             if state & IBus.ModifierType.RELEASE_MASK:
                 self._held.release(keycode)
                 return False

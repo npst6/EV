@@ -3,19 +3,19 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Windows OS probe abstraction (focused child `Edit` control `ES_PASSWORD` via `GetGUIThreadInfo`,
-//! and `GetClipboardSequenceNumber`).
+//! Giao diện dò hệ điều hành Windows (kiểm tra ô mật khẩu `ES_PASSWORD` qua `GetGUIThreadInfo`
+//! và lấy `GetClipboardSequenceNumber`).
 
-/// Elevation / UIPI relationship between `EnVi` process and foreground window.
+/// Quan hệ mức quyền (UIPI) giữa tiến trình `EnVi` và cửa sổ đang ở trước mặt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WinElevationState {
-    /// Same integrity level (allow normal SendInput / TSF handling).
+    /// Cùng mức quyền (cho phép `SendInput` / TSF hoạt động bình thường).
     SameIntegrity,
-    /// Foreground window is elevated (Admin/UAC) while hook process is medium integrity.
+    /// Cửa sổ đích chạy quyền cao hơn (Admin/UAC) trong khi hook chạy quyền thường.
     BlockedByUipi,
 }
 
-/// Abstract OS probe so all Windows policy logic is 100% unit-testable on any host.
+/// Giao diện trừu tượng dò OS giúp toàn bộ chính sách Windows kiểm thử đơn vị được trên mọi máy.
 pub trait WinOsProbe: std::fmt::Debug {
     fn elevation_state(&self, foreground_hwnd: u64) -> WinElevationState;
     fn clipboard_sequence_number(&self) -> u32;
@@ -56,8 +56,8 @@ mod win_probe_ffi {
         }
         const GWL_STYLE: i32 = -16;
         const ES_PASSWORD: i32 = 0x0020;
-        // SAFETY: Query the foreground thread's focused child control (`hwndFocus`) and ONLY
-        // check `ES_PASSWORD` when the control class is actually `Edit` / `RichEdit`.
+        // SAFETY: Hỏi ô con đang tập trung (`hwndFocus`) của luồng cửa sổ trước mặt và chỉ kiểm `ES_PASSWORD`
+        // khi tên lớp điều khiển thật sự là `Edit` / `RichEdit`.
         unsafe {
             let mut pid: u32 = 0;
             let tid = GetWindowThreadProcessId(foreground_hwnd as usize as *mut c_void, &mut pid);
@@ -99,15 +99,14 @@ fn is_edit_class(class_name: &str) -> bool {
     class_name.to_ascii_lowercase().contains("edit")
 }
 
-/// Real Windows `user32.dll` probe on Windows targets; safe fallback on non-Windows targets.
+/// Bộ dò `user32.dll` thật trên Windows; trả về mặc định an toàn trên hệ điều hành khác.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WinHostStubProbe;
 
 impl WinOsProbe for WinHostStubProbe {
     fn elevation_state(&self, _foreground_hwnd: u64) -> WinElevationState {
-        // Never self-block Vietnamese typing via `OpenProcess` guesswork (which fails on Chrome
-        // sandbox, Edge, protected Windows 11 apps, and remote-desktop hosts even when `SendInput`
-        // works cleanly). Let `SendInput` execute directly.
+        // Không tự chặn gõ tiếng Việt bằng cách đoán qua `OpenProcess` (dễ lỗi trên Chrome sandbox,
+        // Edge và ứng dụng bảo vệ của Windows 11 dù `SendInput` vẫn chạy tốt).
         WinElevationState::SameIntegrity
     }
 
@@ -115,7 +114,7 @@ impl WinOsProbe for WinHostStubProbe {
     fn clipboard_sequence_number(&self) -> u32 {
         #[cfg(target_os = "windows")]
         {
-            // SAFETY: `GetClipboardSequenceNumber` is a thread-safe, side-effect-free Win32 API.
+            // SAFETY: `GetClipboardSequenceNumber` là hàm Win32 không tác dụng phụ và an toàn đa luồng.
             unsafe { win_probe_ffi::GetClipboardSequenceNumber() }
         }
         #[cfg(not(target_os = "windows"))]

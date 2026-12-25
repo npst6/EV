@@ -4,7 +4,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(unsafe_code)]
 
-//! Panic-safe C-ABI bridge for Windows C++/WinRT TSF COM DLL host (`envi_win.h`).
+//! Cầu nối C-ABI chống panic cho TSF COM DLL C++/WinRT trên Windows (`envi_win.h`).
 
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -90,34 +90,40 @@ pub extern "C" fn envi_win_new(method: u8, modern_tone: u8) -> *mut EnViWinHandl
     res.unwrap_or(ptr::null_mut())
 }
 
+/// Giải phóng tay cầm phiên tạo từ `envi_win_new`. An toàn khi truyền NULL.
+///
 /// # Safety
-/// `handle` must be NULL or a live pointer from `envi_win_new` not yet freed.
+/// `handle` phải là NULL hoặc con trỏ sống từ `envi_win_new` chưa bị giải phóng.
 #[no_mangle]
 pub unsafe extern "C" fn envi_win_free(handle: *mut EnViWinHandle) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Exclusive ownership transferred back from C++ host.
+        // SAFETY: Quyền sở hữu độc quyền được trả lại từ tầng C++ về Rust để giải phóng.
         unsafe { drop(Box::from_raw(handle)) };
     }));
 }
 
+/// Giải phóng chuỗi UTF-8 trả về từ `envi_win_handle_key`.
+///
 /// # Safety
-/// `ptr_str` must be NULL or a string pointer returned by `envi_win_handle_key`.
+/// `ptr_str` phải là NULL hoặc con trỏ chuỗi từng cấp phát bởi `to_c_string_ptr`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_win_free_string(ptr_str: *mut c_char) {
     if ptr_str.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Allocated by `CString::into_raw` in `to_c_string_ptr`.
+        // SAFETY: Chuỗi được cấp phát bởi `CString::into_raw` trong `to_c_string_ptr`.
         unsafe { drop(CString::from_raw(ptr_str)) };
     }));
 }
 
+/// Báo cho phiên biết cửa sổ/ô nhập đang tập trung trên Windows vừa thay đổi.
+///
 /// # Safety
-/// `handle` must be NULL or valid live pointer; non-null C strings must be NUL-terminated.
+/// `handle` phải là NULL hoặc con trỏ sống; các chuỗi C khác NULL phải kết thúc bằng NUL.
 #[no_mangle]
 pub unsafe extern "C" fn envi_win_focus_changed(
     handle: *mut EnViWinHandle,
@@ -130,13 +136,13 @@ pub unsafe extern "C" fn envi_win_focus_changed(
         return 0;
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        // SAFETY: Con trỏ đã kiểm khác NULL; `Mutex` bên trong ngăn hoàn toàn tranh chấp `&mut`.
         let h = unsafe { &*handle };
         let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
         let process_name = if process_utf8.is_null() {
             String::new()
         } else {
-            // SAFETY: Non-null NUL-terminated C string.
+            // SAFETY: Chuỗi C đã kiểm khác NULL và kết thúc NUL.
             unsafe { CStr::from_ptr(process_utf8) }
                 .to_string_lossy()
                 .into_owned()
@@ -144,7 +150,7 @@ pub unsafe extern "C" fn envi_win_focus_changed(
         let class_name = if class_utf8.is_null() {
             String::new()
         } else {
-            // SAFETY: Non-null NUL-terminated C string.
+            // SAFETY: Chuỗi C đã kiểm khác NULL và kết thúc NUL.
             unsafe { CStr::from_ptr(class_utf8) }
                 .to_string_lossy()
                 .into_owned()
@@ -159,8 +165,10 @@ pub unsafe extern "C" fn envi_win_focus_changed(
     res.unwrap_or(0)
 }
 
+/// Xử lý một sự kiện phím Win32 và trả về chỉ thị C-ABI `EnViWinResult`.
+///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_win_new`.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_win_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_win_handle_key(
     handle: *mut EnViWinHandle,
@@ -176,7 +184,7 @@ pub unsafe extern "C" fn envi_win_handle_key(
         return EnViWinResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
+        // SAFETY: Con trỏ đã kiểm khác NULL; `Mutex` bên trong ngăn hoàn toàn tranh chấp `&mut`.
         let h = unsafe { &*handle };
         let mut session = h.session.lock().unwrap_or_else(|e| e.into_inner());
         let ev = WinKeyEvent {

@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Pure-Rust Windows TSF / controlled LegacyInject session controller.
+//! Bộ điều khiển phiên Windows thuần Rust (TSF / `LegacyInject` có kiểm soát).
 
 use core_ime::EnViEngine;
 use ime_protocol::{
@@ -14,7 +14,7 @@ use ime_protocol::{
 
 use crate::win_os::{WinElevationState, WinHostStubProbe, WinOsProbe};
 
-/// Standard Win32 Virtual-Key codes (`WinUser.h`).
+/// Mã phím ảo chuẩn của Win32 (`WinUser.h`).
 pub const VK_BACK: u16 = 0x08;
 pub const VK_TAB: u16 = 0x09;
 pub const VK_RETURN: u16 = 0x0D;
@@ -30,7 +30,7 @@ pub const VK_RIGHT: u16 = 0x27;
 pub const VK_DOWN: u16 = 0x28;
 pub const VK_DELETE: u16 = 0x2E;
 
-/// Known Windows remote desktop / VM client executable names.
+/// Danh sách tên tệp tiến trình điều khiển từ xa / máy ảo đã biết trên Windows.
 const REMOTE_WIN_PROCESSES: [&str; 17] = [
     "mstsc.exe",
     "msrdc.exe",
@@ -51,7 +51,7 @@ const REMOTE_WIN_PROCESSES: [&str; 17] = [
     "deskin.exe",
 ];
 
-/// Substring keywords catching portable/versioned remote-desktop executables (e.g. `rustdesk-1.3.exe`).
+/// Từ khóa con để bắt thêm bản portable hoặc đổi tên (vd `rustdesk-1.3.exe`).
 const REMOTE_WIN_KEYWORDS: [&str; 16] = [
     "rustdesk",
     "anydesk",
@@ -83,17 +83,17 @@ pub fn is_remote_win_process(process_name: &str) -> bool {
     REMOTE_WIN_KEYWORDS.iter().any(|kw| lower.contains(kw))
 }
 
-/// Focus metadata captured from foreground HWND / TSF `ITfDocumentMgr`.
+/// Thông tin ngữ cảnh ô nhập trích từ cửa sổ đang chọn (HWND / TSF).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WinFocusInfo {
     pub hwnd: u64,
     pub process_name: String,
     pub class_name: String,
-    /// True when hosted inside an in-process TSF `ITfTextInputProcessorEx` (immune to UIPI).
+    /// `true` khi chạy trong tiến trình qua TSF `ITfTextInputProcessorEx` (không bị chặn bởi UIPI).
     pub tsf_available: bool,
 }
 
-/// Normalized Win32 key event.
+/// Sự kiện phím Win32 đã chuẩn hóa.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WinKeyEvent {
     pub scan_code: u16,
@@ -105,8 +105,8 @@ pub struct WinKeyEvent {
     pub is_synthetic: bool,
 }
 
-/// Guarded clipboard fallback descriptor: adapter MUST verify `expected_seq_before == GetClipboardSequenceNumber()`
-/// before restoring the user's prior clipboard payload.
+/// Kế hoạch dán dự phòng qua Clipboard: tầng OS bắt buộc đối chiếu `expected_seq_before == GetClipboardSequenceNumber()`
+/// trước khi khôi phục lại nội dung Clipboard cũ của người dùng.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClipboardFallbackPlan {
     pub text: String,
@@ -114,42 +114,42 @@ pub struct ClipboardFallbackPlan {
     pub epoch: EpochToken,
 }
 
-/// Concrete directive for Windows TSF DLL or controlled hook host.
+/// Chỉ thị cụ thể để TSF DLL hoặc tiến trình khay hệ thống Windows thực thi.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WinDirective {
     PassThrough,
     HandledNoOp,
-    /// TSF `ITfComposition`: update preedit in place (0 backspaces).
+    /// TSF `ITfComposition`: cập nhật chuỗi gạch chân tại chỗ (0 phím Backspace).
     TsfUpdateComposition {
         text: String,
         cursor_chars: usize,
         epoch: EpochToken,
     },
-    /// TSF `ITfComposition`: finalize text and end composition.
+    /// TSF `ITfComposition`: chốt chuỗi hoàn chỉnh và kết thúc gạch chân.
     TsfCommitComposition {
         text: String,
         epoch: EpochToken,
     },
-    /// Controlled `SendInput`: bounded backspaces + `KEYEVENTF_UNICODE` text.
-    /// Host MUST re-verify `epoch.focus_epoch == current_focus_epoch` before injecting.
+    /// `SendInput` có kiểm soát: gửi tối đa `backspaces` phím xóa rồi bơm chuỗi `KEYEVENTF_UNICODE`.
+    /// Tầng host bắt buộc kiểm lại `epoch.focus_epoch == current_focus_epoch` trước khi bơm phím.
     LegacySendInput {
         backspaces: usize,
         text: String,
         epoch: EpochToken,
     },
-    /// Remote/RDP safe commit (`KEYEVENTF_UNICODE` chunk without cross-word backspaces).
+    /// Chốt an toàn cho điều khiển từ xa / RDP (bơm cụm Unicode, tránh xóa lùi xuyên từ).
     SafeCommitUnicode {
         text: String,
         epoch: EpochToken,
     },
-    /// Guarded clipboard paste (`Ctrl+V`) fallback when user explicitly opted in and app is non-secure.
+    /// Dự phòng dán Clipboard (`Ctrl+V`) có khóa khi người dùng bật và không phải ô mật khẩu.
     ClipboardPaste(ClipboardFallbackPlan),
-    /// Clear TSF composition / cancel any pending legacy backspaces.
+    /// Xóa chuỗi gạch chân TSF / hủy các lệnh xóa lùi đang chờ.
     ResetWord {
         reason: ResetReason,
         epoch: EpochToken,
     },
-    /// Foreground window is elevated and TSF is unavailable; warn user & pass through safely.
+    /// Cửa sổ đích chạy quyền cao hơn và không có TSF; cảnh báo và nhường phím an toàn.
     UipiElevatedPassThrough {
         hwnd: u64,
         process_name: String,
@@ -208,13 +208,13 @@ impl<P: WinOsProbe> WinSession<P> {
         self.focus.commit_mode
     }
 
-    /// Reset the active composing word buffer (e.g. on mouse click or navigation keys).
+    /// Đặt lại bộ đệm từ đang gõ (vd khi click chuột hoặc bấm phím di chuyển con trỏ).
     pub fn reset_word(&mut self) {
         self.recheck_secure = true;
         self.engine.reset_word();
     }
 
-    /// Update input method / tone placement / remote policy live.
+    /// Cập nhật nóng kiểu gõ / kiểu đặt dấu / chính sách điều khiển từ xa.
     pub fn set_config(&mut self, config: LayoutConfig) {
         self.engine.reset_word();
         self.engine.set_config(config);
@@ -226,7 +226,7 @@ impl<P: WinOsProbe> WinSession<P> {
         }
     }
 
-    /// Called on `WM_SETFOCUS` / `EVENT_SYSTEM_FOREGROUND` / TSF `OnSetFocus`.
+    /// Gọi khi đổi cửa sổ / ô nhập (`WM_SETFOCUS` / `EVENT_SYSTEM_FOREGROUND` / TSF `OnSetFocus`).
     pub fn on_focus_changed(&mut self, info: &WinFocusInfo) -> u64 {
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
         self.active_hwnd = info.hwnd;
