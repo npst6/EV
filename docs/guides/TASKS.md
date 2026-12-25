@@ -5,8 +5,7 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 ## Cần máy Windows thật
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
-| Gõ thử bản có 10 lỗi vừa sửa (25/12) | Mới qua kiểm biên dịch chéo, chưa chạy thật | Đi hết `scripts/dev/test-windows-host.ps1` và thử tay: công tắc Việt/Anh, giữ phím tắt, mở app lần hai, tự tắt bộ gõ khác |
-| Nhận ô mật khẩu trong trình duyệt | Hiện chỉ nhận ô mật khẩu kiểu Win32 | Gõ ở ô mật khẩu Chrome, Edge ra đúng phím thô |
+| Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
 | Mã hóa gõ tắt bằng khóa của Windows (DPAPI) | Bản Mac đã mã hóa, bản Windows còn để chữ thường | Đọc được tệp cũ, tệp mới không lộ chữ, mất khóa không mất gõ tắt |
 | Thanh địa chỉ tự gợi ý | Mac đã tự nhận, Windows còn phải bật tay | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome, Edge |
 | Cửa sổ Cài đặt gọn như bản Mac | Còn chữ khó hiểu và mục ít dùng | Có ảnh sáng, tối đã xem |
@@ -21,6 +20,12 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |
 
 Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi. Xong tệp nào thì hạ trần của tệp đó trong `scripts/check-layout.py`.
+
+## Điều khiển máy khác
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Thử thật từng cặp: Safari, Chrome, Edge, app riêng × Mac, Windows | Mới có ca kiểm bằng cây giả và một tab Safari thật | Hai máy cùng bật tiếng Việt, gõ `tieengs vieetj` ra `tiếng việt` |
+| Windows nhận tab từ xa bằng UI Automation trực tiếp | Đang gọi PowerShell và nhớ kết quả sai tới 120 giây, cùng loại lỗi vừa sửa ở Mac | Bỏ PowerShell, có trạng thái chưa biết như bản Mac |
 
 ## Bản Mac
 | Việc | Vì sao | Coi là xong khi |

@@ -58,6 +58,10 @@ if [ "$(uname)" = "Darwin" ]; then
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SecretBox.swift \
         macos/EnViMenuBarApp/Tests/SecretBoxTests.swift -o "$SUGGEST_DIR/thu-ma-hoa"
     "$SUGGEST_DIR/thu-ma-hoa"
+    echo "==> [5e] Tab đang điều khiển máy khác"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RemoteTab.swift \
+        macos/EnViMenuBarApp/Tests/RemoteTabTests.swift -o "$SUGGEST_DIR/thu-tu-xa"
+    "$SUGGEST_DIR/thu-tu-xa"
 fi
 
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"
@@ -124,7 +128,7 @@ if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines())
 
 checks = [
     ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),
-    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
+    ("macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),

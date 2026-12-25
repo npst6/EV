@@ -100,6 +100,11 @@ jobs:
           Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DENVI_VERSION=$ver" packaging/windows/EnVi.iss
+      - name: Gõ phím thật và cài thử (hỏng thì không phát hành)
+        shell: pwsh
+        run: |
+          ./scripts/dev/test-windows-typing.ps1 -Exe target/x86_64-pc-windows-msvc/release/EnVi.exe
+          ./scripts/dev/test-windows-typing.ps1 -Setup dist/EnVi-Setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: EnVi-windows

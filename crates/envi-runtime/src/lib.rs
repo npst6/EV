@@ -284,8 +284,8 @@ impl RemoteTabMemory {
 /// if the primary file is missing, empty, or corrupted.
 /// Trạng thái gõ khi chuyển sang một app. App chưa được nhớ luôn về tiếng Việt (24/12):
 /// giữ trạng thái của app trước làm tiếng Anh "lây" sang app khác.
-pub fn vietnamese_for_app(remembered: Option<bool>) -> bool {
-    remembered.unwrap_or(true)
+pub fn vietnamese_for_app(remembered: Option<bool>, default: bool) -> bool {
+    remembered.unwrap_or(default)
 }
 
 /// Chưa chèn được sự kiện nào (cửa sổ khác giành focus, UIPI) thì không nuốt phím thật.
@@ -1128,9 +1128,10 @@ mod tests {
     #[test]
     fn unknown_app_never_inherits_english_from_previous_app() {
         // App trước đang tắt tiếng Việt, app mới chưa được nhớ -> phải là tiếng Việt.
-        assert!(vietnamese_for_app(None));
-        assert!(!vietnamese_for_app(Some(false)));
-        assert!(vietnamese_for_app(Some(true)));
+        assert!(vietnamese_for_app(None, true));
+        assert!(!vietnamese_for_app(None, false));
+        assert!(!vietnamese_for_app(Some(false), true));
+        assert!(vietnamese_for_app(Some(true), false));
     }
 
     #[test]

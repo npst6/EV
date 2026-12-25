@@ -257,8 +257,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var isMacBuiltinVnCached: Bool = false
     private var activeRemoteHostTitle: String = ""
     private var knownRemoteTitles: Set<String> = []
-    private var lastAxBfsKey: String = ""
-    private var lastAxBfsResult: Bool = false
+    private var lastLocalTab = (key: "", at: Date.distantPast)
+    private var lastRemoteCheck = Date.distantPast
     private var axObserver: AXObserver?
     private var axObservedPid: pid_t = 0
     private var axObservedWindow: AXUIElement?
@@ -793,13 +793,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         } else {
             if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
                 let (fastHit, fastTitle) = quickCheckBrowserTitle(pid: pid)
-                if fastHit {
-                    isRemoteBrowserCached = true
-                    activeRemoteHostTitle = fastTitle
-                } else if !fastTitle.isEmpty {
-                    isRemoteBrowserCached = false
-                    activeRemoteHostTitle = ""
-                }
+                isRemoteBrowserCached = fastHit
+                activeRemoteHostTitle = fastHit ? fastTitle : ""
             }
             refreshRemoteBrowserAsync()
         }
@@ -873,7 +868,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let title = (extractAXString(winElem, attr: kAXTitleAttribute as String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let baseTitle = Self.stripBrowserSuffix(title)
-        if !title.isEmpty && (knownRemoteTitles.contains(title) || knownRemoteTitles.contains(baseTitle) || matchesRemoteMarker(title)) {
+        if !title.isEmpty && (knownRemoteTitles.contains(title) || knownRemoteTitles.contains(baseTitle) || RemoteTab.isRemote(title: title)) {
             return (true, baseTitle)
         }
         return (false, baseTitle)
@@ -923,12 +918,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return true
         }
         // Catch Chrome/Brave/Edge installed Web Apps / PWAs (e.g. Chrome Remote Desktop PWA: com.google.Chrome.app.*)
-        return lower.hasPrefix("com.google.chrome.app.")
+        return lower.hasPrefix("com.apple.safari.webapp")
+            || lower == "com.apple.safaritechnologypreview"
+            || lower.hasPrefix("com.google.chrome.app.")
             || lower.hasPrefix("com.brave.browser.app.")
             || lower.hasPrefix("com.microsoft.edgemac.app.")
     }
 
-    private func refreshRemoteBrowserAsync() {
+    private func refreshRemoteBrowserAsync(attempt: Int = 0) {
         let bundle = activeBundleId
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         guard pid > 0, isBrowserBundle(bundle) else {
@@ -937,20 +934,31 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         remoteCheckQueue.async { [weak self] in
             guard let self = self else { return }
-            let (isRemote, hostTitle) = self.queryBrowserRemoteTab(pid: pid)
+            let (kind, title) = self.queryBrowserRemoteTab(pid: pid)
             DispatchQueue.main.async {
-                if self.activeBundleId == bundle {
-                    let host = isRemote ? hostTitle : ""
-                    let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != host)
-                    self.isRemoteBrowserCached = isRemote
-                    self.activeRemoteHostTitle = host
-                    self.publishTapState()
-                    if changed {
-                        self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
-                        self.rebuildMenu()
+                guard self.activeBundleId == bundle else { return }
+                if kind == .unknown {
+                    // Giữ nguyên trạng thái đang có và hỏi lại, thưa dần.
+                    guard attempt < 5 else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * pow(2, Double(attempt))) {
+                        self.refreshRemoteBrowserAsync(attempt: attempt + 1)
                     }
+                    return
                 }
+                self.setRemoteTab(kind == .remote, title: title)
             }
+        }
+    }
+
+    private func setRemoteTab(_ isRemote: Bool, title: String) {
+        let changed = isRemoteBrowserCached != isRemote || activeRemoteHostTitle != title
+        if isRemoteBrowserCached != isRemote { logEvent(isRemote ? "dieu-khien-tu-xa" : "het-dieu-khien-tu-xa") }
+        isRemoteBrowserCached = isRemote
+        activeRemoteHostTitle = title
+        publishTapState()
+        if changed {
+            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemote)
+            rebuildMenu()
         }
     }
 
@@ -1001,17 +1009,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             }
             // Instant (<0.2ms) sync check on title change so Cmd+Tab / tab click never drops the first word
             let (fastHit, fastTitle) = delegate.quickCheckBrowserTitle(pid: delegate.axObservedPid)
-            if fastHit {
-                delegate.isRemoteBrowserCached = true
-                delegate.activeRemoteHostTitle = fastTitle
-                delegate.publishTapState()
-                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: true)
-            } else if !fastTitle.isEmpty && delegate.isRemoteBrowserCached {
-                delegate.isRemoteBrowserCached = false
-                delegate.activeRemoteHostTitle = ""
-                delegate.publishTapState()
-                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: false)
-            }
+            if fastHit { delegate.setRemoteTab(true, title: fastTitle) }
             delegate.refreshRemoteBrowserAsync()
         }
         guard AXObserverCreate(pid, cb, &observer) == .success, let obs = observer else {
@@ -1269,6 +1267,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
         }
+        // Đang điều khiển máy khác: phím chuyển là của máy kia, đổi cả hai bên thì lệch nhau.
+        let yieldsToRemote = snap.remoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote)
         if type == .flagsChanged {
             let flags = event.flags
             let hasCtrl = flags.contains(.maskControl)
@@ -1280,7 +1280,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     pendingCtrlShiftToggle = true
                 } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
                     pendingCtrlShiftToggle = false
-                    if isCleanModifierTap() {
+                    if isCleanModifierTap(), !yieldsToRemote {
                         DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
                     }
                 } else if hasOther {
@@ -1352,7 +1352,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         case .ctrlOptE: isCtrl && isOpt && !isShift && !isCmd && isKeyE
         case .ctrlShift: false
         }
-        if matchedHotkey {
+        if matchedHotkey, !yieldsToRemote {
             // Giữ phím tắt: hệ thống lặp phím, chuyển qua lại liên tục rồi dừng ở chế độ ngẫu nhiên.
             guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return nil }
             DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
@@ -1386,10 +1386,15 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
+        // Trang có thể thành phiên từ xa mà không đổi tên tab: đang gõ thì thỉnh thoảng xem lại.
+        if snap.isBrowser, Date().timeIntervalSince(lastRemoteCheck) > 2 {
+            lastRemoteCheck = Date()
+            DispatchQueue.main.async { [weak self] in self?.refreshRemoteBrowserAsync() }
+        }
         // Remote Desktop handling:
         // - mode 0 (default): yield cleanly so remote Vietnamese IME handles typing without conflict.
         // - mode 1: compose locally via SafeCommit so users can type Vietnamese into remote PCs without a VN IME.
-        if snap.remoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote) {
+        if yieldsToRemote {
             return Unmanaged.passUnretained(event)
         }
         guard let h = handle else {
@@ -1550,48 +1555,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return (upper && ch >= 97 && ch <= 122) ? (ch - 32) : ch
     }
 
-    private static let remoteMarkers: [String] = [
-        "chrome remote desktop", "remotedesktop.google.com", "máy tính từ xa của chrome",
-    ]
-
-    private static let remoteWebExactHosts: Set<String> = [
-        "remotedesktop.google.com",
-        "windows365.microsoft.com",
-        "client.wvd.microsoft.com",
-        "rdweb.wvd.microsoft.com",
-        "web.rustdesk.com",
-        "my.anydesk.com",
-        "web.teamviewer.com",
-        "web.parsec.app",
-        "app.parsec.app",
-    ]
-
-    private static let remoteWebHostSuffixes: [String] = [
-        ".kasmweb.com", ".meshcentral.com", ".splashtop.com",
-    ]
-
-    /// Strict hostname-only check so normal websites (Google Workspace, Search, GitHub, ChatGPT)
-    /// can NEVER be misclassified as a remote desktop session.
-    private static func urlIsRemoteDesktop(_ raw: String) -> Bool {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
-            return false
-        }
-        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let url = URL(string: withScheme), let host = url.host?.lowercased(), host.contains(".") else {
-            return false
-        }
-        if remoteWebExactHosts.contains(host) {
-            return true
-        }
-        return remoteWebHostSuffixes.contains { host.hasSuffix($0) }
-    }
-
-    private func matchesRemoteMarker(_ text: String) -> Bool {
-        let lower = text.lowercased()
-        return Self.remoteMarkers.contains { lower.contains($0) }
-    }
-
     private func extractAXString(_ elem: AXUIElement, attr: String) -> String? {
         var obj: CFTypeRef?
         guard AXUIElementCopyAttributeValue(elem, attr as CFString, &obj) == .success,
@@ -1645,94 +1608,26 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func queryBrowserRemoteTab(pid: pid_t) -> (Bool, String) {
-        let appElem = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElem, 0.05)
-
-        // 1. Check focused window title, Fullscreen session title memory, & AXDocument
-        var winObj: CFTypeRef?
-        if AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
-           let winRef = winObj {
-            let winElem = winRef as! AXUIElement
-            let winTitle = extractAXString(winElem, attr: kAXTitleAttribute as String) ?? ""
-            let trimmedTitle = winTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmedTitle.isEmpty {
-                let baseTitle = Self.stripBrowserSuffix(trimmedTitle)
-                // Fullscreen Session Title Memory: match both full title and suffix-stripped host
-                // name so macOS Fullscreen (which drops " - Google Chrome") STILL auto-yields!
-                if knownRemoteTitles.contains(trimmedTitle) || knownRemoteTitles.contains(baseTitle) {
-                    return (true, baseTitle)
-                }
-                if matchesRemoteMarker(trimmedTitle) {
-                    rememberRemoteTitle(trimmedTitle)
-                    lastAxBfsKey = "\(pid):\(trimmedTitle)"
-                    lastAxBfsResult = true
-                    return (true, trimmedTitle)
-                }
-                // Fast title cache: avoid repeating 160-node AX BFS on identical (pid, title) clicks.
-                let cacheKey = "\(pid):\(trimmedTitle)"
-                if cacheKey == lastAxBfsKey {
-                    return (lastAxBfsResult, lastAxBfsResult ? trimmedTitle : "")
-                }
-            }
-            if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
-               Self.urlIsRemoteDesktop(doc) {
-                rememberRemoteTitle(trimmedTitle)
-                return (true, trimmedTitle)
-            }
-
-            // 2. Fast ancestor walk from AXFocusedUIElement (catches AXWebArea AXURL in ~0.3ms)
-            var focusedObj: CFTypeRef?
-            if AXUIElementCopyAttributeValue(appElem, kAXFocusedUIElementAttribute as CFString, &focusedObj) == .success,
-               let fRef = focusedObj {
-                var cur: AXUIElement = fRef as! AXUIElement
-                for _ in 0..<12 {
-                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
-                        rememberRemoteTitle(trimmedTitle)
-                        return (true, trimmedTitle)
-                    }
-                    var parentObj: CFTypeRef?
-                    guard AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parentObj) == .success,
-                          let pRef = parentObj else {
-                        break
-                    }
-                    cur = pRef as! AXUIElement
-                }
-            }
-
-            // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar & AXWebArea AXURL
-            var queue: [AXUIElement] = [winElem]
-            var head = 0
-            var visited = 0
-            while head < queue.count && visited < 160 {
-                let cur = queue[head]
-                head += 1
-                visited += 1
-                let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
-                if role == "AXWebArea" {
-                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
-                        rememberRemoteTitle(trimmedTitle)
-                        return (true, trimmedTitle)
-                    }
-                } else if role == "AXTextField" || role == "AXComboBox" {
-                    if let val = extractAXString(cur, attr: kAXValueAttribute as String),
-                       Self.urlIsRemoteDesktop(val) {
-                        rememberRemoteTitle(trimmedTitle)
-                        return (true, trimmedTitle)
-                    }
-                }
-                var childrenObj: CFTypeRef?
-                if AXUIElementCopyAttributeValue(cur, kAXChildrenAttribute as CFString, &childrenObj) == .success,
-                   let children = childrenObj as? [AXUIElement] {
-                    queue.append(contentsOf: children)
-                }
-            }
-            if !trimmedTitle.isEmpty {
-                lastAxBfsKey = "\(pid):\(trimmedTitle)"
-                lastAxBfsResult = false
-            }
+    /// Chạy trên `remoteCheckQueue`.
+    private func queryBrowserRemoteTab(pid: pid_t) -> (RemoteTab.Kind, String) {
+        let app = AXUIElementCreateApplication(pid)
+        // Không chặn luồng chính nên chờ được lâu hơn: trang đang chiếu màn hình trả lời chậm.
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        let root = AccessibilityNode(element: app)
+        guard let window = root.element(kAXFocusedWindowAttribute) else { return (.unknown, "") }
+        let title = ((window.text(kAXTitleAttribute) ?? nil) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let key = "\(pid):\(title)"
+        // Chỉ nhớ ngắn hạn: tên tab giữ nguyên mà trang bên trong vẫn đổi được.
+        if key == lastLocalTab.key, Date().timeIntervalSince(lastLocalTab.at) < 2 { return (.local, "") }
+        let kind = RemoteTab.isRemote(title: title)
+            ? .remote : RemoteTab.kind(window: window, focused: root.element(kAXFocusedUIElementAttribute))
+        if kind == .remote { rememberRemoteTitle(title) }
+        if kind == .local {
+            lastLocalTab = (key, Date())
+            let base = Self.stripBrowserSuffix(title)
+            DispatchQueue.main.async { [weak self] in self?.knownRemoteTitles.remove(base) }
         }
-        return (false, "")
+        return (kind, kind == .remote ? title : "")
     }
 
     private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool, clearingSuggestion: Bool = false) {

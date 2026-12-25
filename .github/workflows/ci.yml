@@ -123,6 +123,9 @@ jobs:
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
+      - name: Gõ phím thật trên Windows
+        shell: pwsh
+        run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
       - name: Verify EnVi.exe self-test & MSVC EnViTsfDll.cpp
         shell: pwsh
         run: |
