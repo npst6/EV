@@ -2,6 +2,21 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.36](https://github.com/npst6/EnVi/releases/tag/v1.0.36) — 2026-12-25
+
+- Sửa lỗi giữ phím (v1.0.36) (`a6ab81a`)
+- Đồng bộ đủ số phiên bản khi phát hành (`d20df75`)
+- fix: cập nhật bản Mac xong luôn mở lại được EnVi (`3ee24f6`)
+- fix: khóa bàn phím vừa nhả thì không nối lại bộ bắt phím giữa chừng (`2eda9b6`)
+- fix: giữ phím hơi lâu không còn làm hỏng từ; tự cập nhật khi máy rảnh (`649680e`)
+- fix: báo ngay khi app khác khóa bàn phím, Cài đặt Mac dùng khung của Apple (`b38807f`)
+- Thêm ca kiểm: lưu đoạn vừa gõ không bao giờ giữ chữ trong ô mật khẩu (`bee946a`)
+- Dựng lại cửa sổ Cài đặt Windows theo chuẩn giao diện chung (`ad2e734`)
+- fix: Linux không còn tự bật cửa sổ Cài đặt mỗi lần đăng nhập (`21dbb8a`)
+- feat: dựng lại cửa sổ Cài đặt Linux theo chuẩn giao diện chung (`f6a6f26`)
+- feat: Cài đặt Mac dựng lại theo chuẩn giao diện chung (`05344ea`)
+- docs: một chuẩn giao diện chung cho Mac, Windows, Linux (`af01cfb`)
+
 ## [v1.0.35](https://github.com/npst6/EnVi/releases/tag/v1.0.35) — 2026-12-25
 
 - v1.0.35: tự tắt bộ gõ khác, sửa gõ chập chờn và gõ trong thanh địa chỉ, mã hóa gõ tắt, Cài đặt mới (v1.0.35) (`14ed3b9`)
@@ -94,9 +109,6 @@
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
 - docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
 - fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
-
-## [v1.0.16](https://github.com/npst6/EnVi/releases/tag/v1.0.16) — 2026-12-24
-
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
@@ -106,6 +118,3 @@
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
 - Bật kiểm tra biên dịch chéo Windows ngay tại macOS, tự động gộp PR Dependabot, cơ chế rollback cập nhật và gỡ cài đặt sạch macOS (`7c9ef74`)
-- Bổ sung tự động kiểm toán bảo mật offline (security-audit.yml), khóa ngân sách tốc độ/dung lượng (bench-guard.py) và tự gắn nhãn PR (`2756891`)
-- Bổ sung Dependabot hàng tuần, tự sinh CHANGELOG.md và công cụ chẩn đoán 1 lệnh doctor.sh (`ab66681`)
-- Tự động đồng bộ phiên bản & link tải trực tiếp từ GitHub Releases trên website VnKey (`601c376`)

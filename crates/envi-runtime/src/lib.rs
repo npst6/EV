@@ -1,12 +1,11 @@
-//! Shared cross-platform runtime helpers for EnVi (macOS, Windows, Linux).
+//! Tiện ích dùng chung đa nền tảng cho EnVi (macOS, Windows, Linux).
 //!
-//! Centralizes:
-//! - RFC-8259 string-aware JSON configuration parsing (with `\uXXXX` Unicode escape decoding
-//!   and rolling `.bak` fallback) so all platforms share identical config semantics.
-//! - Customizable `V <-> E` toggle hotkey parsing & matching (`alt+z`, `opt+z`, `ctrl+shift`,
-//!   `ctrl+shift+z`, `ctrl+shift+e`, `ctrl+opt+e`, `cmd+shift+e`).
-//! - Remote Desktop title/browser detection & session title memory (0-conflict across Win/Mac/Linux).
-//! - Per-process random synthetic event nonce generation (prevents static tag spoofing).
+//! Tập trung tại một chỗ:
+//! - Bộ phân tích cấu hình JSON theo RFC-8259 (hỗ trợ giải mã `\uXXXX` và dự phòng `.bak`)
+//!   để cả 3 hệ điều hành đọc/ghi cấu hình giống hệt nhau.
+//! - Phân tích và khớp phím tắt chuyển `V <-> E` (`alt+z`, `opt+z`, `ctrl+shift`, ...).
+//! - Nhận diện cửa sổ/trình duyệt điều khiển từ xa và bộ nhớ tiêu đề phiên.
+//! - Sinh mã định danh ngẫu nhiên theo tiến trình để gắn dấu phím tự phát (chống giả mạo).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -26,31 +25,30 @@ pub use recorder::TypingRecorder;
 mod update;
 pub use update::{verify_update, UPDATE_PUBLIC_KEY};
 
-/// Shared desktop runtime configuration loaded from `config.json` (with `.json.bak` fallback).
+/// Cấu hình chạy chung trên máy tính, đọc từ `config.json` (tự dự phòng `config.json.bak`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnViRuntimeConfig {
-    /// Configuration schema version for safe future migrations.
+    /// Phiên bản lược đồ cấu hình để nâng cấp an toàn về sau.
     pub schema_version: u32,
-    /// Core IME engine configuration (method, tone, smart restore, auto-correct, remote policy).
+    /// Cấu hình bộ lõi gõ (kiểu gõ, đặt dấu, khôi phục tiếng Anh, tự sửa, điều khiển từ xa).
     pub engine: LayoutConfig,
-    /// Whether Vietnamese input is currently active.
+    /// Cờ bật/tắt gõ tiếng Việt hiện tại.
     pub vietnamese_enabled: bool,
-    /// Whether text expansion macros are enabled.
+    /// Cờ bật/tắt tính năng gõ tắt (macro).
     pub macro_enabled: bool,
-    /// Whether silent background auto-update is enabled.
+    /// Cờ bật/tắt tự cập nhật ngầm.
     pub auto_update: bool,
-    /// Cancel Chromium/Edge/Safari address-bar autocomplete before synthetic backspaces.
+    /// Hủy gợi ý thanh địa chỉ Chrome/Edge/Safari trước khi gửi Backspace xóa lùi.
     pub fix_autocomplete: bool,
-    /// Customizable global `V <-> E` toggle hotkey identifier.
+    /// Phím tắt toàn cục chuyển đổi Việt ↔ Anh.
     pub toggle_hotkey: ToggleHotkey,
-    /// Macro trigger -> replacement pairs.
+    /// Danh sách cặp `từ tắt -> nội dung thay thế`.
     pub macros: BTreeMap<String, String>,
-    /// Process / app identifiers where EnVi always passes through raw English.
+    /// Danh sách tên tiến trình / ứng dụng luôn gõ tiếng Anh thô.
     pub bypass_apps: Vec<String>,
     /// Tự tắt bộ gõ tiếng Việt khác khi EnVi chạy (chủ dự án chốt 25/12).
     pub quit_rivals: bool,
-    /// User-declared remote desktop host names (e.g. `MacBook`, `B660M`). A browser tab whose
-    /// title (minus the browser suffix) equals one of these is treated as a remote session.
+    /// Tên máy điều khiển từ xa người dùng khai báo (vd: `MacBook`, `B660M`) để nhận diện tab web.
     pub remote_hosts: Vec<String>,
     /// Ngôn ngữ cửa sổ Cài đặt và menu.
     pub ui_language: UiLanguage,
@@ -110,10 +108,9 @@ impl Default for EnViRuntimeConfig {
     }
 }
 
-/// Generate a non-static per-process synthetic event nonce (`!= 0`) to tag EnVi's own injected keys.
+/// Sinh mã định danh ngẫu nhiên khác 0 cho từng tiến trình để đánh dấu phím do EnVi tự phát.
 ///
-/// Mixes process ID, current timestamp nanoseconds, and stack address entropy via SplitMix64
-/// so external processes cannot trivially spoof a hardcoded static constant.
+/// Trộn PID, dấu thời gian nano giây và địa chỉ ngăn xếp qua SplitMix64 để ứng dụng ngoài không đoán được.
 pub fn generate_synthetic_nonce() -> u64 {
     let pid = u64::from(std::process::id());
     let nanos = SystemTime::now()
@@ -124,7 +121,7 @@ pub fn generate_synthetic_nonce() -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     z ^= z >> 31;
-    // Keep non-zero and fit cleanly inside positive signed 64-bit / 32-bit platforms.
+    // Giữ khác 0 và nằm gọn trong miền dương 31-bit dùng chung cho cả 32-bit và 64-bit.
     let masked = z & 0x7FFF_FFFF;
     if masked == 0 {
         0x4556_0001
@@ -133,22 +130,21 @@ pub fn generate_synthetic_nonce() -> u64 {
     }
 }
 
-/// Unambiguous browser window-title markers for web remote-desktop apps only.
-/// Intentionally excludes generic words (`remote desktop`, `workspaces`, `anydesk`, etc.)
-/// that appear in Google Search, Google Workspace, Notion, Slack, or chat pages.
+/// Cụm từ tiêu đề trình duyệt chắc chắn là trang điều khiển máy từ xa.
+/// Cố ý loại trừ các từ chung chung dễ nhầm với Google Search, Notion, Slack hay tin nhắn.
 pub const REMOTE_TITLE_MARKERS: &[&str] = &[
     "chrome remote desktop",
     "remotedesktop.google.com",
     "máy tính từ xa của chrome",
 ];
 
-/// Return `true` if a browser window title matches an unambiguous remote desktop web app title.
+/// Trả về `true` nếu tiêu đề cửa sổ trình duyệt khớp rõ ràng trang điều khiển từ xa.
 pub fn title_is_remote_session(title: &str) -> bool {
     let lower = title.to_lowercase();
     REMOTE_TITLE_MARKERS.iter().any(|m| lower.contains(m))
 }
 
-/// Exact remote-desktop web hostnames (hostname-only check, never matches search queries or paths).
+/// Tên miền chính xác của các dịch vụ điều khiển từ xa trên web (chỉ so phần tên miền).
 const REMOTE_WEB_EXACT_HOSTS: &[&str] = &[
     "remotedesktop.google.com",
     "windows365.microsoft.com",
@@ -161,11 +157,11 @@ const REMOTE_WEB_EXACT_HOSTS: &[&str] = &[
     "app.parsec.app",
 ];
 
-/// Suffixes of dedicated web remote-desktop services (matched strictly on URL hostname).
+/// Đuôi tên miền của các dịch vụ điều khiển từ xa trên web (chỉ đối chiếu trên hostname).
 const REMOTE_WEB_HOST_SUFFIXES: &[&str] = &[".kasmweb.com", ".meshcentral.com", ".splashtop.com"];
 
-/// Return `true` ONLY when `raw_url` has a hostname belonging to a dedicated web remote-desktop
-/// service. Never false-positives on Google Search, Google Workspace, GitHub, or chat messages.
+/// Chỉ trả `true` khi `raw_url` có tên miền thuộc dịch vụ điều khiển từ xa chuyên biệt.
+/// Không nhận nhầm kết quả tìm kiếm Google, GitHub hay đoạn trò chuyện.
 pub fn url_is_remote_desktop(raw_url: &str) -> bool {
     let trimmed = raw_url.trim();
     if trimmed.is_empty() || trimmed.contains(char::is_whitespace) {
@@ -205,7 +201,7 @@ pub fn url_is_remote_desktop(raw_url: &str) -> bool {
         .any(|suf| host_only.ends_with(suf))
 }
 
-/// Return `true` if a browser window title is too generic to remember as a remote host title.
+/// Trả về `true` nếu tiêu đề trình duyệt quá chung chung, không nên ghi nhớ làm tên máy từ xa.
 pub fn is_generic_browser_title(title: &str) -> bool {
     matches!(
         title.trim().to_lowercase().as_str(),
@@ -222,22 +218,22 @@ pub fn is_generic_browser_title(title: &str) -> bool {
     )
 }
 
-/// Bounded session-title memory for connected remote desktop browser tabs (e.g. `MacBook`, `B660M`).
+/// Bộ nhớ giới hạn dung lượng lưu tiêu đề các tab điều khiển từ xa đã kết nối (vd: `MacBook`, `B660M`).
 #[derive(Debug, Default, Clone)]
 pub struct RemoteTabMemory {
     known_titles: BTreeSet<String>,
 }
 
 impl RemoteTabMemory {
-    /// Maximum number of distinct remote host titles remembered per session.
+    /// Số tiêu đề máy từ xa tối đa được ghi nhớ trong một phiên chạy.
     pub const MAX_TITLES: usize = 32;
 
-    /// Create an empty remote tab title tracker.
+    /// Tạo bộ nhớ tiêu đề tab từ xa rỗng.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Remember a non-generic remote host tab title (bounded to `MAX_TITLES`).
+    /// Ghi nhớ tiêu đề tab máy từ xa hợp lệ (tự xóa làm mới khi vượt `MAX_TITLES`).
     pub fn remember(&mut self, title: &str) {
         let trimmed = title.trim();
         if trimmed.len() < 2 || trimmed.len() > 80 || is_generic_browser_title(trimmed) {
@@ -249,15 +245,14 @@ impl RemoteTabMemory {
         self.known_titles.insert(trimmed.to_owned());
     }
 
-    /// Check whether `title` is either a direct remote marker or a previously remembered host title.
+    /// Kiểm tra `title` có phải trang điều khiển từ xa hoặc tên máy đã nhớ trước đó không.
     pub fn is_remote(&self, title: &str) -> bool {
         let trimmed = title.trim();
         title_is_remote_session(trimmed) || self.known_titles.contains(trimmed)
     }
 }
 
-/// Load `EnViRuntimeConfig` from `config_path`, automatically falling back to `config.json.bak`
-/// if the primary file is missing, empty, or corrupted.
+/// Đọc `EnViRuntimeConfig` từ `config_path`, tự động lùi về `config.json.bak` nếu tệp chính hỏng/thiếu.
 /// Trạng thái gõ khi chuyển sang một app. App chưa được nhớ luôn về tiếng Việt (24/12):
 /// giữ trạng thái của app trước làm tiếng Anh "lây" sang app khác.
 pub fn vietnamese_for_app(remembered: Option<bool>, default: bool) -> bool {
@@ -297,7 +292,7 @@ pub fn load_config_with_backup(config_path: &Path) -> EnViRuntimeConfig {
     EnViRuntimeConfig::default()
 }
 
-/// Parse an EnVi `config.json` document into `EnViRuntimeConfig` using a string-aware RFC-8259 scanner.
+/// Phân tích chuỗi JSON `config.json` của EnVi sang `EnViRuntimeConfig` bằng bộ quét RFC-8259.
 pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     let mut out = EnViRuntimeConfig::default();
     if let Some(sv) = parse_json_int(raw, "schemaVersion") {
@@ -374,8 +369,7 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     if let Some(hk) = parse_json_string(raw, "toggleHotkey") {
         out.toggle_hotkey = ToggleHotkey::from_config_str(&hk);
     }
-    // Always load macros (even when disabled) so saving settings never wipes the user's list;
-    // callers decide whether to apply them based on `macro_enabled`.
+    // Luôn nạp danh sách gõ tắt kể cả khi đang tắt, để lưu cài đặt không làm mất từ của người dùng.
     out.macros = parse_json_string_map(raw, "macros");
     out.bypass_apps = parse_json_string_array(raw, "bypassApps");
     out.remote_hosts = parse_json_string_array(raw, "remoteHosts");
@@ -383,7 +377,7 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     out
 }
 
-/// Keys owned by `EnViRuntimeConfig`; any other top-level key in `config.json` is preserved verbatim.
+/// Các khóa thuộc sở hữu của `EnViRuntimeConfig`; mọi khóa cấp cao khác trong `config.json` được giữ nguyên.
 const KNOWN_CONFIG_KEYS: &[&str] = &[
     "schemaVersion",
     "vietnameseEnabled",
@@ -411,7 +405,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "sealed",
 ];
 
-/// Escape a string as a complete RFC-8259 JSON string literal (including surrounding quotes).
+/// Thoát ký tự đặc biệt thành chuỗi JSON hợp lệ theo RFC-8259 (kèm dấu ngoặc kép hai đầu).
 pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
@@ -430,7 +424,7 @@ pub fn json_escape(s: &str) -> String {
     out
 }
 
-/// Return the end index (exclusive) of the JSON value starting at `start`, or `None` if malformed.
+/// Trả về chỉ số kết thúc (không bao gồm) của giá trị JSON bắt đầu tại `start`, hoặc `None` nếu lỗi cú pháp.
 fn json_value_end(raw: &str, start: usize) -> Option<usize> {
     let bytes = raw.as_bytes();
     let mut i = start;
@@ -467,8 +461,8 @@ fn json_value_end(raw: &str, start: usize) -> Option<usize> {
     }
 }
 
-/// Extract top-level `(key, raw_value)` pairs from a JSON object, preserving raw value text.
-/// Returns an empty list for malformed input (never panics).
+/// Trích xuất các cặp `(key, raw_value)` ở cấp ngoài cùng của đối tượng JSON, giữ nguyên giá trị thô.
+/// Trả về danh sách rỗng nếu JSON lỗi (không bao giờ panic).
 pub fn top_level_entries(raw: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     let trimmed = raw.trim_start_matches('\u{feff}');
@@ -512,7 +506,7 @@ pub fn top_level_entries(raw: &str) -> Vec<(String, String)> {
     }
 }
 
-/// Serialize `cfg` to pretty JSON, preserving any unknown top-level keys from `existing_raw`.
+/// Tuần tự hóa `cfg` sang JSON định dạng đẹp, giữ nguyên mọi khóa lạ có sẵn trong `existing_raw`.
 pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> String {
     let method_i = match cfg.engine.method {
         InputMethod::Vni => 1,
@@ -599,9 +593,8 @@ pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> 
     format!("{{\n{}\n}}\n", body.join(",\n"))
 }
 
-/// Atomically save `cfg` to `path`: keep an atomic `.bak` of the previous file, write to a
-/// unique per-PID/sequence `.tmp` file (prevents cross-thread/cross-process `.tmp` collisions),
-/// flush to disk, and rename with transient-lock retry for Windows antivirus/concurrent reads.
+/// Lưu `cfg` nguyên tử ra `path`: giữ bản sao lưu `.bak`, ghi vào tệp tạm riêng theo PID/số thứ tự,
+/// đẩy xuống đĩa và đổi tên có thử lại để tránh lỗi khóa tệp tạm thời trên Windows.
 pub fn save_config_atomic(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Result<()> {
     use std::io::Write;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -659,8 +652,7 @@ pub fn save_config_atomic(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Resu
     Err(last_err.unwrap_or_else(|| std::io::Error::other("rename failed")))
 }
 
-/// Parse a strict `vX.Y.Z` / `X.Y.Z` release tag (rejects anything else, so tags are safe to embed
-/// in download URLs / scripts).
+/// Phân tích thẻ phiên bản chặt dạng `vX.Y.Z` / `X.Y.Z` (từ chối định dạng lạ để chèn URL an toàn).
 pub fn parse_semver_tag(tag: &str) -> Option<(u32, u32, u32)> {
     let t = tag.trim();
     let t = t.strip_prefix('v').unwrap_or(t);
@@ -679,7 +671,7 @@ pub fn parse_semver_tag(tag: &str) -> Option<(u32, u32, u32)> {
     Some(v)
 }
 
-/// `true` if release `remote` (e.g. `v1.0.12`) is strictly newer than `local` (e.g. `1.0.11`).
+/// Trả về `true` nếu bản `remote` (vd `v1.0.12`) mới hơn hẳn bản `local` (vd `1.0.11`).
 pub fn is_newer_version(remote: &str, local: &str) -> bool {
     match (parse_semver_tag(remote), parse_semver_tag(local)) {
         (Some(r), Some(l)) => r > l,
@@ -687,7 +679,7 @@ pub fn is_newer_version(remote: &str, local: &str) -> bool {
     }
 }
 
-/// Parse a multi-line `abbreviation = replacement` text box into a macro map.
+/// Đọc ô văn bản nhiều dòng dạng `từ tắt = nội dung` thành bảng gõ tắt.
 pub fn parse_macro_lines(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     for line in text.lines() {
@@ -745,7 +737,7 @@ pub fn is_rival_ime_exe(exe: &str) -> bool {
     RIVAL_IME_EXES.contains(&hash)
 }
 
-/// Format a macro map as `abbreviation = replacement` lines joined by `\r\n` (Win32 edit control).
+/// Định dạng bảng gõ tắt thành các dòng `từ tắt = nội dung` nối bằng `\r\n` (cho ô nhập Win32).
 pub fn format_macro_lines(macros: &BTreeMap<String, String>) -> String {
     macros
         .iter()
@@ -754,7 +746,7 @@ pub fn format_macro_lines(macros: &BTreeMap<String, String>) -> String {
         .join("\r\n")
 }
 
-/// Parse a multi-line list text box: trims, drops empty lines and case-insensitive duplicates.
+/// Đọc danh sách nhiều dòng: cắt khoảng trắng, bỏ dòng rỗng và trùng lặp (không phân biệt hoa/thường).
 pub fn parse_list_lines(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for line in text.lines() {
@@ -766,7 +758,7 @@ pub fn parse_list_lines(text: &str) -> Vec<String> {
     out
 }
 
-/// Browser window-title suffixes stripped to recover the page (host) title.
+/// Các hậu tố tên trình duyệt cần cắt bỏ để lấy lại tiêu đề trang (tên máy đích).
 const BROWSER_TITLE_SUFFIXES: &[&str] = &[
     "google chrome",
     "microsoft edge",
@@ -782,7 +774,7 @@ const BROWSER_TITLE_SUFFIXES: &[&str] = &[
     "chromium",
 ];
 
-/// Strip a trailing ` - Google Chrome` style browser suffix (and Edge's ` and N more pages`).
+/// Cắt hậu tố kiểu ` - Google Chrome` ở cuối tiêu đề cửa sổ trình duyệt.
 pub fn host_from_browser_title(title: &str) -> String {
     let mut t = title.trim();
     for sep in [" - ", " — ", " – "] {
@@ -797,8 +789,7 @@ pub fn host_from_browser_title(title: &str) -> String {
     t.to_owned()
 }
 
-/// Return `true` if the browser `title` (minus browser suffix) exactly equals a declared remote host
-/// (case-insensitive). Exact match avoids false positives like host `Mac` vs page `Macros`.
+/// Trả về `true` nếu tiêu đề tab (đã bỏ tên trình duyệt) khớp chính xác tên máy từ xa đã khai báo.
 pub fn title_matches_remote_host(title: &str, hosts: &[String]) -> bool {
     let base = host_from_browser_title(title);
     if base.chars().count() < 2 {
@@ -811,7 +802,7 @@ pub fn title_matches_remote_host(title: &str, hosts: &[String]) -> bool {
     })
 }
 
-/// Find the value slice immediately following a top-level JSON key `"key":` while skipping string literals.
+/// Tìm phần giá trị đứng ngay sau khóa JSON cấp 1 `"key":` (bỏ qua chuỗi nằm trong ngoặc kép).
 fn find_json_value<'a>(raw: &'a str, key: &str) -> Option<&'a str> {
     let bytes = raw.as_bytes();
     let mut i = 0usize;
@@ -842,7 +833,7 @@ fn find_json_value<'a>(raw: &'a str, key: &str) -> Option<&'a str> {
     None
 }
 
-/// Decode a JSON quoted string starting at `start` (must point to `"`), handling `\"`, `\\`, `\n`, `\t`, and `\uXXXX` (including surrogate pairs).
+/// Giải mã chuỗi JSON bắt đầu tại dấu `"` ở `start`, hỗ trợ `\"`, `\\`, `\n`, `\t` và `\uXXXX` (gồm surrogate).
 fn parse_json_quoted(raw: &str, start: usize) -> Option<(String, usize)> {
     let bytes = raw.as_bytes();
     if *bytes.get(start)? != b'"' {
@@ -922,7 +913,7 @@ fn parse_json_quoted(raw: &str, start: usize) -> Option<(String, usize)> {
     None
 }
 
-/// Extract a top-level boolean field from JSON.
+/// Đọc trường boolean ở cấp ngoài cùng của JSON.
 pub fn parse_json_bool(raw: &str, key: &str) -> Option<bool> {
     let v = find_json_value(raw, key)?;
     if v.starts_with("true") {
@@ -934,7 +925,7 @@ pub fn parse_json_bool(raw: &str, key: &str) -> Option<bool> {
     }
 }
 
-/// Extract a top-level integer field from JSON.
+/// Đọc trường số nguyên ở cấp ngoài cùng của JSON.
 pub fn parse_json_int(raw: &str, key: &str) -> Option<i64> {
     let v = find_json_value(raw, key)?;
     let num: String = v
@@ -944,13 +935,13 @@ pub fn parse_json_int(raw: &str, key: &str) -> Option<i64> {
     num.parse().ok()
 }
 
-/// Extract a top-level string field from JSON.
+/// Đọc trường chuỗi ở cấp ngoài cùng của JSON.
 pub fn parse_json_string(raw: &str, key: &str) -> Option<String> {
     let v = find_json_value(raw, key)?;
     parse_json_quoted(v, 0).map(|(s, _)| s)
 }
 
-/// Extract a top-level `string -> string` object (e.g. `macros`) from JSON.
+/// Đọc đối tượng ánh xạ `string -> string` ở cấp ngoài cùng (vd `macros`).
 pub fn parse_json_string_map(raw: &str, key: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     let Some(v) = find_json_value(raw, key) else {
@@ -986,7 +977,7 @@ pub fn parse_json_string_map(raw: &str, key: &str) -> BTreeMap<String, String> {
     map
 }
 
-/// Extract a top-level `string[]` array (e.g. `bypassApps`) from JSON.
+/// Đọc mảng chuỗi `string[]` ở cấp ngoài cùng (vd `bypassApps`).
 pub fn parse_json_string_array(raw: &str, key: &str) -> Vec<String> {
     let mut out = Vec::new();
     let Some(v) = find_json_value(raw, key) else {
