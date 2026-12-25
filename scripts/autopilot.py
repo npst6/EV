@@ -141,13 +141,13 @@ def adversarial_shield_audit() -> tuple[list[tuple[str, bool, str]], list[str]]:
             findings.append(f"**[RỦI RO TÁI DIỄN]** {name} (`{rel}`): {fix_hint}")
 
     # 14 Adversarial Shields across Security, Stability, Anti-Conflict, Performance & UX
-    check_contains("macOS AX 50ms Freeze Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "AXUIElementSetMessagingTimeout", "Thêm AXUIElementSetMessagingTimeout(0.05) chống treo khi app đích đứng.")
+    check_contains("macOS AX 50ms Freeze Shield", "macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift", "AXUIElementSetMessagingTimeout", "Thêm AXUIElementSetMessagingTimeout(0.05) chống treo khi app đích đứng.")
     check_contains("macOS Chrome Remote Desktop URL Shield", "macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Khôi phục nhận diện URL Chrome Remote Desktop.")
     check_contains("macOS RustDesk Bundle Shield", "crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "Thêm lại com.carriez.rustdesk.")
-    check_contains("macOS Game Auto-Repeat Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Thêm lại bypass auto-repeat cho game/Press-and-Hold.")
+    check_contains("macOS Game Auto-Repeat Shield", "macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "keyboardEventAutorepeat", "Thêm lại bypass auto-repeat cho game/Press-and-Hold.")
     check_contains("macOS Config Atomic Backup Shield", "macos/EnViMenuBarApp/Sources/EnViConfig.swift", "config.json.bak", "Khôi phục sao lưu config.json.bak 0600.")
-    check_contains("macOS Clipboard Privacy Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Đánh dấu TransientType khi ghi Clipboard.")
-    check_absent("Chromium ConcealedType Anti-Regression", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.ConcealedType", "Xóa ConcealedType để tránh Chromium chặn đọc clipboard.")
+    check_contains("macOS Clipboard Privacy Shield", "macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift", "org.nspasteboard.TransientType", "Đánh dấu TransientType khi ghi Clipboard.")
+    check_absent("Chromium ConcealedType Anti-Regression", "macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift", "org.nspasteboard.ConcealedType", "Xóa ConcealedType để tránh Chromium chặn đọc clipboard.")
     check_contains("macOS Quiet Menu-Bar Startup", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "applicationShouldHandleReopen", "Giữ EnVi chạy gọn trên menu bar khi khởi động.")
     check_contains("Windows Browser Remote Title Shield", "crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Thêm lại SendMessageTimeoutW (15ms SMTO_ABORTIFHUNG) để chặn đá nhau Chrome Remote trên Windows mà không treo hook.")
     check_contains("Windows Password Window Class Shield", "crates/adapter-win/src/win32_tray.rs", "GetClassNameW", "Thêm lại GetClassNameW để phát hiện ô mật khẩu trên Windows.")

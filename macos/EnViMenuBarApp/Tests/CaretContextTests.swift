@@ -51,12 +51,17 @@ enum Runner {
         DispatchQueue.global().async {
             var failed = CaretContext.isReadable("com.apple.Terminal")
             Thread.sleep(forTimeInterval: 0.5)
+            guard let area = textArea(AXUIElementCreateApplication(getpid())) else {
+                // Màn hình đang khóa hoặc chạy trên CI không có phiên GUI: không có cây AX cửa sổ.
+                print("CARET_BO_QUA: không thấy cửa sổ AX (màn hình khóa hoặc headless)")
+                exit(failed ? 1 : 0)
+            }
             for (text, selection, want) in cases {
                 DispatchQueue.main.sync {
                     view.string = text
                     view.setSelectedRange(selection)
                 }
-                let got = textArea(AXUIElementCreateApplication(getpid())).flatMap { CaretContext.textBeforeCaret(in: $0) }
+                let got = CaretContext.textBeforeCaret(in: area)
                 if got != want {
                     failed = true
                     print("FAIL \(text.prefix(14)) \(selection): cần \(want ?? "nil"), ra \(got ?? "nil")")
