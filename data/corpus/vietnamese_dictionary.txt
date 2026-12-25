@@ -1,4 +1,4 @@
-# Từ điển âm tiết Tiếng Việt chuẩn cho EnVi (21483 âm tiết NFC hợp lệ)
+# Từ điển âm tiết Tiếng Việt chuẩn cho EnVi (21473 âm tiết NFC hợp lệ)
 # Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.
 a
 acgông
@@ -4664,20 +4664,16 @@ gão
 gãu
 gãy
 gì
-gìa
 gìm
 gìn
 gình
-gìu
 gí
-gía
 gích
 gím
 gín
 gính
 gíp
 gít
-gíu
 gò
 gòa
 gòe
@@ -4730,11 +4726,9 @@ găm
 găn
 găng
 gĩ
-gĩa
 gĩm
 gĩn
 gĩnh
-gĩu
 gũ
 gũa
 gũi
@@ -4866,20 +4860,16 @@ gặng
 gặp
 gặt
 gỉ
-gỉa
 gỉm
 gỉn
 gỉnh
-gỉu
 gị
-gịa
 gịch
 gịm
 gịn
 gịnh
 gịp
 gịt
-gịu
 gọ
 gọa
 gọc
