@@ -426,6 +426,13 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 is_synthetic: false,
             };
 
+            // Nếu luồng UIA nền vừa đọc được đoạn chữ ngay trước con trỏ (sau click chuột/chuyển ô)
+            // và không phải ô mật khẩu/phiên từ xa, nạp vào bộ lõi để sửa dấu ngay giữa từ cũ.
+            if !crate::win32_focus::is_password() && !st.last_fg_remote {
+                if let Some(before) = crate::win32_focus::take_caret_text(fg as usize) {
+                    st.session.recall_text_before_caret(&before);
+                }
+            }
             let directive = st.session.handle_key(&ev);
             match directive {
                 WinDirective::PassThrough

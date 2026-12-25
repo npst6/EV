@@ -99,3 +99,32 @@ fn linux_ibus_wayland_composes_and_respects_password_purpose() {
         );
     }
 }
+
+/// Kiểm thử hồi quy: mở từ cũ đứng trước con trỏ để sửa dấu trên Linux, và bỏ qua ở ô mật khẩu.
+#[test]
+fn linux_recall_word_edits_middle_and_skips_passwords() {
+    let mut session = LinuxSession::new(
+        LayoutConfig::default(),
+        LinuxImeFrontend::IBus,
+        LinuxDisplayServer::Wayland,
+    );
+    let _ = session.on_focus_in("org.gnome.TextEditor", false, false);
+    assert!(session.recall_word("chao"));
+    let toned = session.process_key(&LinuxKeyEvent {
+        keysym: 'f' as u32,
+        keycode: 0,
+        unicode_char: Some('f'),
+        modifiers: KeyModifiers::default(),
+        is_release: false,
+        timestamp_ms: 10,
+        rtt_ms: 1,
+    });
+    assert!(matches!(
+        toned,
+        LinuxDirective::UpdatePreedit { ref text, .. } if text == "chào"
+    ));
+
+    // Ô mật khẩu: tuyệt đối không mở từ cũ.
+    let _ = session.on_focus_in("org.mozilla.firefox", true, false);
+    assert!(!session.recall_word("secret"));
+}

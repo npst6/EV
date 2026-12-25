@@ -28,6 +28,9 @@ pub use interface::{Appearance, UiLanguage};
 mod recorder;
 pub use recorder::TypingRecorder;
 
+mod screen_audit;
+pub use screen_audit::{compare_screen_word, MismatchKind, ScreenAuditEvent, ScreenMismatchLog};
+
 mod update;
 pub use update::{verify_update, UPDATE_PUBLIC_KEY};
 

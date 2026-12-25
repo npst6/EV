@@ -178,6 +178,15 @@ fn main() {
             let _ = out.flush();
             continue;
         }
+        if let Some(word) = trimmed.strip_prefix("RECALL ") {
+            if !vietnamese_enabled || active_app_bypassed || !session.recall_word(word.trim()) {
+                let _ = writeln!(out, "PASS");
+            } else {
+                let _ = writeln!(out, "OK");
+            }
+            let _ = out.flush();
+            continue;
+        }
         if !vietnamese_enabled || active_app_bypassed {
             let _ = writeln!(out, "PASS");
             let _ = out.flush();

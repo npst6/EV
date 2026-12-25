@@ -236,3 +236,33 @@ fn win_remote_desktop_anti_conflict_browser_and_portable_clients() {
         );
     }
 }
+
+/// Kiểm thử hồi quy: nạp chữ trước con trỏ từ UIA cho phép xóa vào từ cũ rồi gõ lại dấu,
+/// đồng thời tuyệt đối bỏ qua khi đang ở ô mật khẩu.
+#[test]
+fn recall_text_before_caret_edits_existing_word_and_skips_passwords() {
+    let mut session = WinSession::new(LayoutConfig::default());
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 100,
+        process_name: "notepad.exe".to_owned(),
+        class_name: "Edit".to_owned(),
+        tsf_available: false,
+    });
+    session.recall_text_before_caret("xin chao");
+    let bs = session.handle_key(&WinKeyEvent {
+        timestamp_ms: 1,
+        rtt_ms: 1,
+        scan_code: 0,
+        virtual_key: 0x08,
+        unicode_char: None,
+        modifiers: KeyModifiers::default(),
+        is_synthetic: false,
+    });
+    assert!(matches!(bs, WinDirective::PassThrough));
+    let _ = session.handle_key(&key_ch('o', 2));
+    let tone = session.handle_key(&key_ch('f', 3));
+    assert!(
+        matches!(tone, WinDirective::LegacySendInput { ref text, .. } if text.contains('à')),
+        "expected LegacySendInput with 'à', got {tone:?}"
+    );
+}
