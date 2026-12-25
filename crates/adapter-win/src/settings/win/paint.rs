@@ -164,6 +164,7 @@ impl Painter<'_> {
         match &element.kind {
             Kind::Sidebar => {
                 canvas.round(rect, 16.0, solid(colors.sidebar));
+                self.hairline(rect, 16.0);
                 self.edge(rect, 16.0);
             }
             Kind::NavSelected => {
@@ -172,6 +173,7 @@ impl Painter<'_> {
             }
             Kind::Card => {
                 canvas.round(rect, 12.0, solid(colors.card));
+                self.hairline(rect, 12.0);
                 self.edge(rect, 12.0);
             }
             Kind::Divider => {
@@ -209,6 +211,16 @@ impl Painter<'_> {
                 let color = tile(*page, self.look.dark);
                 let radius = if rect.w > 30.0 { 10.0 } else { 6.0 };
                 canvas.gradient(rect, radius, tile_top(color), color);
+                let px = 1.0 / canvas.scale;
+                canvas.outline(
+                    rect.inset(px * 0.5),
+                    radius - px * 0.5,
+                    px,
+                    Shade {
+                        color: Rgb::WHITE,
+                        alpha: 0.30,
+                    },
+                );
                 canvas.glyph(rect, page.glyph(), *glyph, Rgb::WHITE);
             }
             Kind::AppIcon => canvas.logo(rect, self.look.logo),
@@ -222,17 +234,40 @@ impl Painter<'_> {
                 }
             }
             Kind::Switch(toggle) => self.switch(id, rect, *toggle),
-            Kind::Track => canvas.round(rect, 7.0, colors.button),
+            Kind::Track => {
+                canvas.round(rect, 8.0, colors.button);
+                self.hairline(rect, 8.0);
+            }
             Kind::Segment { selected } => {
                 if *selected {
-                    canvas.round(rect, 7.0, solid(colors.accent));
+                    let thumb = rect.inset(2.0);
+                    let shadow = Shade {
+                        color: Rgb::BLACK,
+                        alpha: if self.look.dark { 0.24 } else { 0.12 },
+                    };
+                    canvas.round(
+                        Rect {
+                            y: thumb.y + 0.8,
+                            ..thumb
+                        },
+                        6.0,
+                        shadow,
+                    );
+                    let fill = if self.look.dark {
+                        Rgb(0x48_484A)
+                    } else {
+                        Rgb::WHITE
+                    };
+                    canvas.round(thumb, 6.0, solid(fill));
+                    self.hairline(thumb, 6.0);
                 } else if self.over(rect) {
-                    canvas.round(rect, 7.0, colors.button);
+                    canvas.round(rect.inset(2.0), 6.0, colors.hover);
                 }
-                self.focus_ring(id, rect, 7.0);
+                self.focus_ring(id, rect, 8.0);
             }
             Kind::Dropdown => {
                 canvas.round(rect, 7.0, self.button_fill(id, rect));
+                self.hairline(rect, 7.0);
                 self.edge(rect, 7.0);
                 let arrow = Rect::new(rect.right() - 24.0, rect.y, 18.0, rect.h);
                 canvas.glyph(arrow, CHEVRON_GLYPH, 9, self.tone(Tone::Muted));
@@ -245,6 +280,9 @@ impl Painter<'_> {
                     (true, false) => self.button_fill(id, rect),
                 };
                 canvas.round(rect, 7.0, fill);
+                if !primary {
+                    self.hairline(rect, 7.0);
+                }
                 self.edge(rect, 7.0);
                 self.focus_ring(id, rect, 7.0);
             }
@@ -264,6 +302,27 @@ impl Painter<'_> {
                 self.focus_ring(id, rect, 7.0);
             }
         }
+    }
+
+    /// Viền mảnh 1 pixel vật lý giúp thẻ, cột trái và nút sắc nét trên nền sáng lẫn tối.
+    fn hairline(&self, rect: Rect, radius: f32) {
+        if self.look.contrast {
+            return;
+        }
+        let px = 1.0 / self.canvas.scale;
+        let rim = if self.look.dark {
+            Shade {
+                color: Rgb::WHITE,
+                alpha: 0.08,
+            }
+        } else {
+            Shade {
+                color: Rgb::BLACK,
+                alpha: 0.06,
+            }
+        };
+        self.canvas
+            .outline(rect.inset(px * 0.5), (radius - px * 0.5).max(0.0), px, rim);
     }
 
     /// Tương phản cao: mọi khối có viền rõ, vì nền thẻ gần trùng nền cửa sổ.
@@ -294,7 +353,7 @@ impl Painter<'_> {
         let knob = Rect::new(x, rect.y + 2.0, size, size);
         let shadow = Shade {
             color: Rgb::BLACK,
-            alpha: 0.16,
+            alpha: 0.22,
         };
         self.canvas.round(
             Rect {

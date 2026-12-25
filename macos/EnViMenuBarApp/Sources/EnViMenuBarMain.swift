@@ -253,8 +253,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var wasTrusted = true
     /// Người dùng vừa tự bấm kiểm tra / cài: kết quả phải hiện ra kể cả khi cửa sổ cài đặt đóng.
     private var updateNeedsAnswer = false
-    /// Bản đã tự cài thử trong lượt chạy này; hỏng thì chờ lần mở sau, không tải lại liên tục.
-    private var autoTriedTag = ""
+    /// Mốc sớm nhất được tự thử cài lại nếu lần trước lỗi mạng (tránh khóa vĩnh viễn một bản).
+    private var autoRetryAfter = Date.distantPast
     private var autoUpdateTimer: Timer?
     private var prefsWindow: EnViPreferencesWindowController?
     private var activeBundleId: String = ""
@@ -365,17 +365,17 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !config.launchAtLogin, isLaunchAtLoginEnabled() { setLaunchAtLogin(false) }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
-        // Always-on silent background auto-update: check 5s after launch and every 6 hours
-        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
+        // Always-on silent background auto-update: check 5s after launch and every 30 minutes
+        // (with 3-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
         config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.checkForUpdates(silent: true)
         }
         autoUpdateTimer?.invalidate()
-        let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
+        let updTimer = Timer.scheduledTimer(withTimeInterval: 1_800, repeats: true) { [weak self] _ in
             self?.checkForUpdates(silent: true)
         }
-        updTimer.tolerance = 300
+        updTimer.tolerance = 180
         autoUpdateTimer = updTimer
         // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
@@ -1949,6 +1949,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 self.isCheckingUpdates = false
                 if hasDmg && self.isNewerVersion(tagName, than: currentVer) {
+                    if self.pendingUpdateTag != tagName {
+                        self.autoRetryAfter = .distantPast
+                    }
                     self.pendingUpdateTag = tagName
                     self.rebuildMenu()
                     if silent {
@@ -1991,14 +1994,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }
 
-    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay một phút để không cắt
-    /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị.
+    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay 30 giây để không cắt
+    /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị. Hỏng tạm thời thì 10 phút sau thử lại.
     private func installUpdateWhenIdle() {
-        guard !pendingUpdateTag.isEmpty, autoTriedTag != pendingUpdateTag, !isUpdating, prefsWindow == nil,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 60,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 60,
+        guard !pendingUpdateTag.isEmpty, Date() >= autoRetryAfter, !isUpdating, prefsWindow == nil,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 30,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 30,
               isAppWritable else { return }
-        autoTriedTag = pendingUpdateTag
+        autoRetryAfter = Date().addingTimeInterval(600)
         updateNeedsAnswer = false
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }

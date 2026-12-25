@@ -314,6 +314,8 @@ def run_ibus_engine() -> None:
             super().do_destroy()
 
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
+            nonlocal last_key_ts
+            last_key_ts = time.monotonic()
             # Ignore key release and Ctrl/Alt/Super shortcuts
             if state & IBus.ModifierType.RELEASE_MASK:
                 self._held.release(keycode)
@@ -383,6 +385,26 @@ def run_ibus_engine() -> None:
             eng.reload_config()
 
     signal.signal(signal.SIGUSR1, _on_sigusr1)
+
+    last_key_ts = time.monotonic()
+    for mod_dir in (
+        os.path.expanduser("~/.local/lib/ev-ime"),
+        "/usr/lib/ev-ime",
+        os.path.dirname(os.path.abspath(__file__)),
+    ):
+        if os.path.isdir(mod_dir) and mod_dir not in sys.path:
+            sys.path.insert(0, mod_dir)
+    try:
+        import ev_settings_data
+        import ev_updater
+
+        ev_updater.start_background_updater(
+            ev_settings_data.VERSION,
+            resolve_daemon_bin(),
+            lambda: time.monotonic() - last_key_ts,
+        )
+    except Exception:
+        pass
 
     IBus.init()
     bus = IBus.Bus()

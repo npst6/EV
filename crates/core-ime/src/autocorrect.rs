@@ -4,16 +4,17 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Zero-dependency, deterministic Vietnamese fast-typing auto-correction.
+//! Bộ tự sửa lỗi gõ nhanh tiếng Việt xác định (không phụ thuộc ngoài).
 //!
-//! Only operates on words that already carry Vietnamese diacritics (`!word.is_ascii()`)
-//! so English words, code identifiers, and URLs are never altered.
+//! Chỉ chạy trên các từ đã có dấu tiếng Việt (`!word.is_ascii()`) để tuyệt đối không làm biến dạng
+//! từ tiếng Anh, tên biến mã nguồn hay địa chỉ web.
 
 use crate::tables::{
     compose_vowel, decompose_vowel, is_vn_alpha, is_vn_upper, vn_to_lower_char, Tone, VowelBase,
 };
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
+/// Giữ nguyên kiểu chữ hoa/thường của ký tự mẫu `template` áp lên `lower_target`.
 fn match_case(template: char, lower_target: char) -> char {
     if is_vn_upper(template) {
         lower_target.to_ascii_uppercase()
@@ -22,16 +23,15 @@ fn match_case(template: char, lower_target: char) -> char {
     }
 }
 
-/// Auto-correct unambiguous Vietnamese fast-typing & orthographic mistakes on word boundary:
-/// 1. Consecutive duplicate identical letters (`tấtt` -> `tất`, `kkhông` -> `không`, `nàyy` -> `này`).
-/// 2. Diacritic vowel followed by its own plain base (`luôon` -> `luôn`, `khôong` -> `không`, `tiếeng` -> `tiếng`).
-/// 3. Transposed 2-letter Vietnamese onsets (`ht`->`th`, `hc`->`ch`, `hk`->`kh`, `hn`->`nh`, `hp`->`ph`,
-///    `gn`->`ng`, `hg`->`gh`, `rt`->`tr`, `uq`->`qu`, `ig`->`gi`).
-/// 4. Transposed 2-consonant Vietnamese codas (`hn`->`nh`, `gn`->`ng`, `hc`->`ch`).
-/// 5. Vietnamese `g/gh` & `ng/ngh` spelling rules before `e/ê/i` vs `a/o/u`.
-/// 6. Missing hat or horn before a final sound (`viẹt` -> `việt`, `đuợc` -> `được`).
+/// Tự sửa các lỗi gõ nhanh & chính tả tiếng Việt rõ ràng khi kết thúc từ:
+/// 1. Ký tự trùng lặp liền nhau (`tấtt` → `tất`, `kkhông` → `không`, `nàyy` → `này`).
+/// 2. Nguyên âm có dấu kèm nguyên âm gốc trơn phía sau (`luôon` → `luôn`, `tiếeng` → `tiếng`).
+/// 3. Đảo phụ âm đầu 2 chữ (`ht`→`th`, `hc`→`ch`, `hk`→`kh`, `hn`→`nh`, `hp`→`ph`, `gn`→`ng`, `hg`→`gh`, `rt`→`tr`, `uq`→`qu`, `ig`→`gi`).
+/// 4. Đảo phụ âm cuối 2 chữ (`hn`→`nh`, `gn`→`ng`, `hc`→`ch`).
+/// 5. Luật chính tả `g/gh`, `ng/ngh`, `c/k` trước nguyên âm hàng trước (`e/ê/i`) và sau (`a/o/u`).
+/// 6. Thiếu mũ/móc trước âm cuối (`viẹt` → `việt`, `đuợc` → `được`).
 ///
-/// Returns `Some(corrected)` if a fix was applied, or `None` if already clean.
+/// Trả về `Some(corrected)` nếu sửa ra âm tiết tiếng Việt hợp lệ, ngược lại trả `None`.
 #[must_use]
 pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     if word.len() < 2 || word.is_ascii() {
@@ -40,14 +40,14 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     if !word.chars().all(is_vn_alpha) {
         return None;
     }
-    // Never touch any syllable that is already a valid Vietnamese dictionary syllable!
+    // Không bao giờ sửa từ đã là âm tiết tiếng Việt hợp lệ trong từ điển.
     if is_valid_vietnamese_syllable(word) {
         return None;
     }
 
     let mut chars: Vec<char> = Vec::with_capacity(word.chars().count() + 1);
 
-    // Pass 1 & 2: collapse consecutive identical chars & diacritic vowel + plain same-base vowel.
+    // Bước 1 & 2: gộp chữ trùng liền nhau và nguyên âm có dấu + nguyên âm trơn cùng gốc.
     for ch in word.chars() {
         if let Some(&prev) = chars.last() {
             if vn_to_lower_char(prev) == vn_to_lower_char(ch) {
@@ -56,7 +56,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
             if let (Some((pb, _, _)), Some((cb, ct, _))) =
                 (decompose_vowel(prev), decompose_vowel(ch))
             {
-                // Preserve valid Vietnamese `ưu` diphthong (`ưu`, `lưu`, `cứu`, `mưu`, `hưu`, `sưu`, `tựu`, `cừu`).
+                // Bảo toàn vần `ưu` hợp lệ của tiếng Việt (`ưu`, `lưu`, `cứu`, `mưu`, `hưu`, `sưu`, `tựu`, `cừu`).
                 if pb.has_diacritic()
                     && pb != crate::tables::VowelBase::UHorn
                     && !cb.has_diacritic()
@@ -70,7 +70,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         chars.push(ch);
     }
 
-    // Pass 3: fix transposed 2-letter Vietnamese onsets (none of these pairs can start a real VN word).
+    // Bước 3: sửa phụ âm đầu 2 chữ bị gõ đảo thứ tự (không cặp nào trong số này mở đầu từ Việt thật).
     if chars.len() >= 3 {
         let a = chars[0];
         let b = chars[1];
@@ -95,7 +95,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         }
     }
 
-    // Pass 4: fix transposed 2-consonant Vietnamese codas (`hn` -> `nh`, `gn` -> `ng`, `hc` -> `ch`).
+    // Bước 4: sửa phụ âm cuối 2 chữ bị gõ đảo (`hn` → `nh`, `gn` → `ng`, `hc` → `ch`).
     let len = chars.len();
     if len >= 3 {
         let a = chars[len - 2];
@@ -114,11 +114,11 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         }
     }
 
-    // Pass 5: Vietnamese orthography `g/gh`, `ng/ngh`, and `c/k` rules before front (`e, ê, i, y`) vs back (`a, o, u`) vowels.
+    // Bước 5: áp dụng luật chính tả `g/gh`, `ng/ngh`, `c/k` trước nguyên âm trước (`e, ê, i, y`) và sau (`a, o, u`).
     if chars.len() >= 2 {
         let c0 = chars[0].to_ascii_lowercase();
         let c1 = chars[1].to_ascii_lowercase();
-        // `ng` + `e/ê/i` -> `ngh` (`ngĩ` -> `nghĩ`, `Ngĩ` -> `Nghĩ`, `NGĨ` -> `NGHĨ`)
+        // `ng` + `e/ê/i` → `ngh` (`ngĩ` → `nghĩ`, `Ngĩ` → `Nghĩ`, `NGĨ` → `NGHĨ`)
         if chars.len() >= 3
             && c0 == 'n'
             && c1 == 'g'
@@ -130,7 +130,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         } else if c0 == 'g'
             && decompose_vowel(chars[1]).is_some_and(|(vb, _, _)| vb.to_ascii_lower() == 'e')
         {
-            // `g` + `e/ê` -> `gh` (`gế` -> `ghế`, `Gế` -> `Ghế`, `GẾ` -> `GHẾ`)
+            // `g` + `e/ê` → `gh` (`gế` → `ghế`, `Gế` → `Ghế`, `GẾ` → `GHẾ`)
             let h_char = match_case(chars[1], 'h');
             chars.insert(1, h_char);
         } else if chars.len() >= 4
@@ -140,7 +140,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
             && decompose_vowel(chars[3])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'a' | 'o' | 'u'))
         {
-            // `ngh` + `a/o/u` -> `ng` (`nghày` -> `ngày`, `nghười` -> `người`)
+            // `ngh` + `a/o/u` → `ng` (`nghày` → `ngày`, `nghười` → `người`)
             chars.remove(2);
         } else if chars.len() >= 3
             && c0 == 'g'
@@ -148,26 +148,26 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
             && decompose_vowel(chars[2])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'a' | 'o' | 'u'))
         {
-            // `gh` + `a/o/u` -> `g` (`ghà` -> `gà`, `ghỗ` -> `gỗ`)
+            // `gh` + `a/o/u` → `g` (`ghà` → `gà`, `ghỗ` → `gỗ`)
             chars.remove(1);
         } else if !is_vn_upper(chars[0])
             && c0 == 'c'
             && decompose_vowel(chars[1])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'e' | 'i' | 'y'))
         {
-            // `c` + `e/ê/i/y` -> `k` (`cế` -> `kế`, `ciếm` -> `kiếm`, `cỳ` -> `kỳ`; skip Capitalized proper nouns)
+            // `c` + `e/ê/i/y` → `k` (`cế` → `kế`, `ciếm` → `kiếm`; bỏ qua tên riêng viết hoa)
             chars[0] = match_case(chars[0], 'k');
         } else if !is_vn_upper(chars[0])
             && c0 == 'k'
             && decompose_vowel(chars[1])
                 .is_some_and(|(vb, _, _)| matches!(vb.to_ascii_lower(), 'a' | 'o' | 'u'))
         {
-            // `k` + `a/ă/â/o/ô/ơ/u/ư` -> `c` (`kó` -> `có`, `ká` -> `cá`, `kũ` -> `cũ`; skip Capitalized proper nouns)
+            // `k` + `a/ă/â/o/ô/ơ/u/ư` → `c` (`kó` → `có`, `ká` → `cá`; bỏ qua tên riêng viết hoa)
             chars[0] = match_case(chars[0], 'c');
         }
     }
 
-    // Pass 6: "iê", "yê", "ươ" đứng trước âm cuối luôn đủ mũ, đủ móc. "giẹp", "quở" là phụ âm đầu "gi", "qu".
+    // Bước 6: "iê", "yê", "ươ" đứng trước âm cuối luôn đủ mũ, đủ móc. "giẹp", "quở" là phụ âm đầu "gi", "qu".
     for i in 1..chars.len().saturating_sub(1) {
         let (Some((first, first_tone, first_upper)), Some((second, tone, upper))) =
             (decompose_vowel(chars[i - 1]), decompose_vowel(chars[i]))
@@ -190,8 +190,7 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
     }
 
     let corrected: String = chars.into_iter().collect();
-    // Post-check: only apply auto-correction if the resulting syllable is a verified Vietnamese word
-    // so proper nouns, ethnic names, or loanwords are never mangled into invalid strings.
+    // Hậu kiểm: chỉ nhận bản sửa nếu kết quả nằm trong từ điển âm tiết Việt để không làm hỏng tên riêng.
     if corrected != word && is_valid_vietnamese_syllable(&corrected) {
         Some(corrected)
     } else {
