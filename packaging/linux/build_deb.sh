@@ -55,7 +55,7 @@ chmod 755 "$PKG_DIR/DEBIAN/postrm"
 install -m 755 "$ROOT_DIR/target/release/ev-ime-daemon" "$PKG_DIR/usr/bin/ev-ime-daemon"
 install -m 755 "$ROOT_DIR/packaging/linux/ev-settings" "$PKG_DIR/usr/bin/ev-settings"
 # Hai mô-đun của cửa sổ Cài đặt: ev-settings tìm ở ../lib/ev-ime.
-install -m 644 "$ROOT_DIR/packaging/linux/ev_settings_data.py" "$ROOT_DIR/packaging/linux/ev_settings_gtk.py" "$PKG_DIR/usr/lib/ev-ime/"
+install -m 644 "$ROOT_DIR/packaging/linux/ev_settings_data.py" "$ROOT_DIR/packaging/linux/ev_settings_gtk.py" "$ROOT_DIR/packaging/linux/ev_updater.py" "$PKG_DIR/usr/lib/ev-ime/"
 install -m 644 "$ROOT_DIR/target/release/libadapter_linux.so" "$PKG_DIR/usr/lib/libadapter_linux.so"
 install -m 755 "$ROOT_DIR/packaging/linux/ibus-engine-ev" "$PKG_DIR/usr/libexec/ibus-engine-ev"
 install -m 644 "$ROOT_DIR/packaging/linux/ev.xml" "$PKG_DIR/usr/share/ibus/component/ev.xml"

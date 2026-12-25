@@ -13,7 +13,6 @@
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `144.4 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Tự đồng bộ phiên bản `v1.0.36` & URL trên 16 manifest đa nền tảng
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
 - Đã sinh tự động `CHANGELOG.md` từ Git tags
@@ -21,7 +20,7 @@
 ## 3. Phát hiện Bất thường (Tự động rà soát)
 - **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1468 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 - **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2861 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2414 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2417 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |
