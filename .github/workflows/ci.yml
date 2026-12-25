@@ -154,7 +154,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test adapter-mac & adapter-mobile
         run: cargo test -p adapter-mac -p adapter-mobile
-      - name: Run 7 macOS Swift unit test suites (parallel)
+      - name: Run 8 macOS Swift unit test suites (parallel)
         run: |
           SWIFT_TEST_DIR="$(mktemp -d)"
           trap 'rm -rf "$SWIFT_TEST_DIR"' EXIT
@@ -167,6 +167,7 @@ jobs:
           run_one t5 macos/EnViMenuBarApp/Sources/CaretContext.swift macos/EnViMenuBarApp/Tests/CaretContextTests.swift & PIDS+=($!)
           run_one t6 macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift & PIDS+=($!)
           run_one t7 macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift & PIDS+=($!)
+          run_one t8 macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Sources/EnViConfig.swift macos/EnViMenuBarApp/Tests/EnViConfigTests.swift & PIDS+=($!)
           for p in "${PIDS[@]}"; do wait "$p"; done
       - name: Build & verify macOS Menu-Bar EnVi.app bundle
         run: ./macos/EnViMenuBarApp/build_menubar_app.sh
@@ -178,12 +179,36 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Test & build adapter-win + EnVi.exe
+      - name: Test & build adapter-win + EnVi.exe (with Windows llvm-cov summary)
+        shell: pwsh
         run: |
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
+          $profDir = Join-Path $env:TEMP "envi-win-prof"
+          New-Item -ItemType Directory -Force -Path $profDir | Out-Null
+          $env:RUSTFLAGS = "-C instrument-coverage"
+          $env:LLVM_PROFILE_FILE = Join-Path $profDir "win-%p-%m.profraw"
+          cargo test -p adapter-win --quiet
+          $sysroot = (rustc --print sysroot).Trim()
+          $profdata = Get-ChildItem -Path "$sysroot\lib\rustlib" -Recurse -Filter "llvm-profdata.exe" | Select-Object -First 1 -ExpandProperty FullName
+          $llvmcov = Get-ChildItem -Path "$sysroot\lib\rustlib" -Recurse -Filter "llvm-cov.exe" | Select-Object -First 1 -ExpandProperty FullName
+          if ($profdata -and $llvmcov) {
+            & $profdata merge -sparse (Get-ChildItem $profDir -Filter "*.profraw").FullName -o "$profDir\win.profdata"
+            $bins = cargo test -p adapter-win --no-run --message-format=json 2>$null | ForEach-Object { try { ($_ | ConvertFrom-Json).executable } catch { $null } } | Where-Object { $_ } | Select-Object -Unique
+            $objArgs = @()
+            foreach ($b in $bins) { $objArgs += @("-object", $b) }
+            $rep = & $llvmcov report --instr-profile="$profDir\win.profdata" --ignore-filename-regex="(\\.cargo|rustc|\\tests\\)" @objArgs
+            $totLine = ($rep | Select-String "^TOTAL" | Select-Object -Last 1).ToString()
+            if ($env:GITHUB_STEP_SUMMARY -and $totLine) {
+              "### Windows `adapter-win` Coverage`n``````$totLine``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            }
+          }
+          Remove-Item -Recurse -Force $profDir -ErrorAction SilentlyContinue
+          Remove-Item Env:RUSTFLAGS, Env:LLVM_PROFILE_FILE -ErrorAction SilentlyContinue
       - name: Gõ phím thật trên Windows
         shell: pwsh
         run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe

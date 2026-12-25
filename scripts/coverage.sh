@@ -166,7 +166,7 @@ if min_core > 0 and core_pct < min_core:
     sys.exit(f"FAIL: Độ phủ core-ime {core_pct:.1f}% < ngưỡng {min_core:.1f}%")
 PY
 
-echo "==> [2/3] Đo phủ Python (ev_settings_data, ev_updater)..."
+echo "==> [2/3] Đo phủ Python (ev_settings_data, ev_updater, ibus-engine-ev)..."
 python3 - "$SUMMARY_MD" <<'PY'
 import ast, pathlib, sys, trace
 
@@ -187,18 +187,41 @@ import ev_settings_data, ev_updater  # noqa: E402
 
 tracer = trace.Trace(count=True, trace=False)
 tracer.runfunc(ev_updater.self_test)
-# Chạy kiểm tra dữ liệu cài đặt Linux
-import subprocess
+
+# Chạy kiểm tra dữ liệu cài đặt Linux (`ev-settings`)
 ev_settings_path = ROOT / "packaging/linux/ev-settings"
-ns: dict = {"__name__": "__cov_probe__", "__file__": str(ev_settings_path)}
-exec(compile(ev_settings_path.read_text(encoding="utf-8"), str(ev_settings_path), "exec"), ns)
-if "self_test" in ns:
-    tracer.runfunc(ns["self_test"])
+ns_set: dict = {"__name__": "__cov_probe__", "__file__": str(ev_settings_path)}
+exec(compile(ev_settings_path.read_text(encoding="utf-8"), str(ev_settings_path), "exec"), ns_set)
+if "self_test" in ns_set:
+    tracer.runfunc(ns_set["self_test"])
+
+# Chạy kiểm tra các hàm thuần logic của `ibus-engine-ev` (HeldKey, window_class, is_remote_url, hotkey, surrounding-text)
+ibus_path = ROOT / "packaging/linux/ibus-engine-ev"
+ns_ibus: dict = {"__name__": "__cov_probe__", "__file__": str(ibus_path)}
+exec(compile(ibus_path.read_text(encoding="utf-8"), str(ibus_path), "exec"), ns_ibus)
+def _probe_ibus_logic() -> None:
+    held = ns_ibus["HeldKey"]()
+    assert [held.is_slip(5, t) for t in (1.0, 1.25, 1.8)] == [False, True, False]
+    held.release(5)
+    assert not held.is_slip(5, 1.9)
+    assert ns_ibus["window_class"]("xprop", 'WM_CLASS(STRING) = "code", "Ung Dung"') == "Ung-Dung"
+    assert ns_ibus["window_class"]("hyprctl", "Window 1:\n\tclass: kitty\n") == "kitty"
+    assert ns_ibus["is_remote_url"]("https://remotedesktop.google.com/access/session/1")
+    assert not ns_ibus["is_remote_url"]("https://docs.google.com/document/d/1")
+    assert ns_ibus["matches_toggle_hotkey"]("alt+z", "z", False, True, False)
+    assert not ns_ibus["matches_toggle_hotkey"]("alt+z", "z", True, False, True)
+    assert ns_ibus["matches_toggle_hotkey"]("ctrl+shift+z", "z", True, False, True)
+    assert ns_ibus["matches_toggle_hotkey"]("ctrl+shift+e", "e", True, False, True)
+    assert ns_ibus["matches_toggle_hotkey"]("ctrl+alt+e", "e", True, True, False)
+    assert ns_ibus["extract_word_before_caret"]("xin chao ban", 8, 8) == "chao"
+    assert ns_ibus["extract_word_before_caret"]("xin chao ban", 8, 4) == ""
+    assert ns_ibus["extract_word_before_caret"]("xin chao ", 9, 9) == ""
+tracer.runfunc(_probe_ibus_logic)
 
 results = tracer.results()
 counts = results.counts
 rows = []
-for rel in ("packaging/linux/ev_settings_data.py", "packaging/linux/ev_updater.py"):
+for rel in ("packaging/linux/ev_settings_data.py", "packaging/linux/ev_updater.py", "packaging/linux/ibus-engine-ev"):
     p = (ROOT / rel).resolve()
     exec_lines = executable_lines(p)
     hit = {ln for (fname, ln), c in counts.items() if c > 0 and pathlib.Path(fname).resolve() == p and ln in exec_lines}
@@ -210,7 +233,7 @@ with pathlib.Path(sys.argv[1]).open("a", encoding="utf-8") as fh:
 PY
 
 if [ "$(uname)" = "Darwin" ]; then
-    echo "==> [3/3] Đo phủ Swift macOS (7 bộ test song song)..."
+    echo "==> [3/3] Đo phủ Swift macOS (8 bộ test song song)..."
     SWIFT_COV_DIR="$COV_DIR/swift"
     mkdir -p "$SWIFT_COV_DIR"
     PIDS=()
@@ -226,6 +249,7 @@ if [ "$(uname)" = "Darwin" ]; then
     run_swift_cov s5 macos/EnViMenuBarApp/Sources/CaretContext.swift macos/EnViMenuBarApp/Tests/CaretContextTests.swift & PIDS+=($!)
     run_swift_cov s6 macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift & PIDS+=($!)
     run_swift_cov s7 macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift & PIDS+=($!)
+    run_swift_cov s8 macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Sources/EnViConfig.swift macos/EnViMenuBarApp/Tests/EnViConfigTests.swift & PIDS+=($!)
     for pid in "${PIDS[@]}"; do wait "$pid"; done
 
     xcrun llvm-profdata merge -sparse "$SWIFT_COV_DIR"/*.profraw -o "$SWIFT_COV_DIR/swift.profdata"
@@ -234,14 +258,14 @@ if [ "$(uname)" = "Darwin" ]; then
         --ignore-filename-regex='/Tests/' \
         -object "$SWIFT_COV_DIR/s1" -object "$SWIFT_COV_DIR/s2" -object "$SWIFT_COV_DIR/s3" \
         -object "$SWIFT_COV_DIR/s4" -object "$SWIFT_COV_DIR/s5" -object "$SWIFT_COV_DIR/s6" \
-        -object "$SWIFT_COV_DIR/s7" > "$SWIFT_COV_DIR/swift-cov.json"
+        -object "$SWIFT_COV_DIR/s7" -object "$SWIFT_COV_DIR/s8" > "$SWIFT_COV_DIR/swift-cov.json"
     python3 - "$SWIFT_COV_DIR/swift-cov.json" "$SUMMARY_MD" <<'PY'
 import json, pathlib, sys
 data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
 tot = data["data"][0]["totals"]
 ls, fs = tot["lines"], tot["functions"]
 with pathlib.Path(sys.argv[2]).open("a", encoding="utf-8") as fh:
-    fh.write(f"| Swift macOS (7 bộ test) | {ls['percent']:.1f}% ({ls['covered']}/{ls['count']}) | {fs['percent']:.1f}% ({fs['covered']}/{fs['count']}) |\n")
+    fh.write(f"| Swift macOS (8 bộ test) | {ls['percent']:.1f}% ({ls['covered']}/{ls['count']}) | {fs['percent']:.1f}% ({fs['covered']}/{fs['count']}) |\n")
 PY
 else
     echo "==> [3/3] Bỏ qua Swift macOS trên Linux."
