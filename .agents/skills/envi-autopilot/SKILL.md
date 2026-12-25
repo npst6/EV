@@ -1,12 +1,12 @@
 ---
 name: envi-autopilot
-description: Auto-run on every code edit, bug fix, or audit in EnVi (/Users/t/Projects/vietime-rs) to enforce Red-Before-Fix, 14 adversarial shields, 10 verify.sh gates, zero third-party branding, and clean teardown.
+description: Auto-run on every code edit, bug fix, or audit in EnVi (~/Projects/EnVi) to enforce Red-Before-Fix, 14 adversarial shields, 10 verify.sh gates, zero third-party branding, and clean teardown.
 ---
 
 # EnVi Autopilot — Quy trình Tự động & Chống Tái diễn
 
 ## Khi nào kích hoạt
-Tự động áp dụng cho mọi thay đổi mã nguồn, sửa lỗi, tối ưu hiệu năng/UI hoặc kiểm toán trong `/Users/t/Projects/vietime-rs` (dự án **EnVi**, độc lập hoàn toàn với các dự án khác, tác giả duy nhất: `Nguyen Phuc Son Tung`).
+Tự động áp dụng cho mọi thay đổi mã nguồn, sửa lỗi, tối ưu hiệu năng/UI hoặc kiểm toán trong `~/Projects/EnVi` (dự án **EnVi**, độc lập hoàn toàn với các dự án khác, tác giả duy nhất: `Nguyen Phuc Son Tung`).
 
 ## Quy trình 5 bước bắt buộc
 1. **Đọc ngữ cảnh gốc trước khi sửa**:
