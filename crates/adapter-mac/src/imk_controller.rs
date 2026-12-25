@@ -11,7 +11,7 @@
 //! auto-switches to `SafeCommit` for known remote-desktop apps, and yields immediately when
 //! macOS Secure Event Input is active.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, ConflictSignal, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode,
     KeyModifiers, LayoutConfig, ResetReason,
@@ -205,16 +205,16 @@ pub fn translate_mac_key(
     }
 }
 
-/// Stateful macOS IMK session wrapping `VietImeEngine` and a `SecureInputDetector`.
+/// Stateful macOS IMK session wrapping `EnViEngine` and a `SecureInputDetector`.
 #[derive(Debug)]
 pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
-    engine: VietImeEngine,
+    engine: EnViEngine,
     secure_detector: D,
     focus: FocusContext,
     prefer_legacy_inject: bool,
     next_seq: u64,
     /// Đoạn gõ gần nhất, chỉ trong RAM cho tới khi người dùng bấm lưu.
-    typing_log: ev_runtime::TypingRecorder,
+    typing_log: envi_runtime::TypingRecorder,
 }
 
 impl MacImkSession<MacCarbonSecureInput> {
@@ -228,7 +228,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     #[must_use]
     pub fn with_detector(config: LayoutConfig, secure_detector: D) -> Self {
         Self {
-            engine: VietImeEngine::new(config),
+            engine: EnViEngine::new(config),
             secure_detector,
             focus: FocusContext {
                 focus_epoch: 1,
@@ -240,7 +240,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
             },
             prefer_legacy_inject: false,
             next_seq: 1,
-            typing_log: ev_runtime::TypingRecorder::default(),
+            typing_log: envi_runtime::TypingRecorder::default(),
         }
     }
 
@@ -274,11 +274,11 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     }
 
     #[must_use]
-    pub const fn engine(&self) -> &VietImeEngine {
+    pub const fn engine(&self) -> &EnViEngine {
         &self.engine
     }
 
-    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+    pub fn engine_mut(&mut self) -> &mut EnViEngine {
         &mut self.engine
     }
 
@@ -425,7 +425,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
             MacImkDirective::InsertText {
                 backspaces, text, ..
             } => {
-                // Enter / Tab được phát lại sau chữ chèn (xem EVMenuBarMain).
+                // Enter / Tab được phát lại sau chữ chèn (xem EnViMenuBarMain).
                 let mut shown = text.clone();
                 if matches!(key, KeyCode::Enter | KeyCode::Tab) {
                     shown.extend(typed);

@@ -76,7 +76,7 @@ def main() -> int:
     staged_dmg: pathlib.Path | None = None
     tmp_dmg_dir: pathlib.Path | None = None
     if platform.system() == "Darwin":
-        run(["./macos/EVMenuBarApp/build_menubar_app.sh"])
+        run(["./macos/EnViMenuBarApp/build_menubar_app.sh"])
         run(["./packaging/macos/build_dmg.sh"])
         dmgs = sorted((ROOT / "dist").glob("EnVi-macos-*.dmg"))
         if dmgs:

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <component>
   <name>io.github.npst6.EV</name>
-  <description>EV Vietnamese Input Method (Rust)</description>
+  <description>EnVi Vietnamese Input Method (Rust)</description>
   <exec>/usr/libexec/ibus-engine-ev --ibus</exec>
   <version>1.0.34</version>
   <author>Nguyen Phuc Son Tung &lt;npst66@gmail.com&gt;</author>
@@ -15,7 +15,7 @@
       <license>MIT OR Apache-2.0</license>
       <author>Nguyen Phuc Son Tung</author>
       <layout>us</layout>
-      <longname>EV (Vietnamese Rust IME)</longname>
+      <longname>EnVi (Vietnamese Rust IME)</longname>
       <description>100% offline Vietnamese Input Method Engine written in Rust</description>
       <rank>99</rank>
     </engine>

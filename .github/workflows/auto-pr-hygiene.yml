@@ -27,7 +27,7 @@ jobs:
               if (n.startsWith("macos/") || n.startsWith("crates/adapter-mac/")) labels.add("macos");
               if (n.startsWith("packaging/windows/") || n.startsWith("crates/adapter-win/")) labels.add("windows");
               if (n.startsWith("packaging/linux/") || n.startsWith("crates/adapter-linux/")) labels.add("linux");
-              if (n.startsWith("crates/core-ime/") || n.startsWith("crates/ev-runtime/")) labels.add("core");
+              if (n.startsWith("crates/core-ime/") || n.startsWith("crates/envi-runtime/")) labels.add("core");
               if (n.startsWith("docs/")) labels.add("website");
               if (n.startsWith(".github/") || n.startsWith("scripts/")) labels.add("ci");
             }

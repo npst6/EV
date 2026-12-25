@@ -4,7 +4,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(unsafe_code)]
 
-//! Panic-safe C-ABI FFI bridge for iOS `UIInputViewController` and Android JNI (`vietime_mobile.h`).
+//! Panic-safe C-ABI FFI bridge for iOS `UIInputViewController` and Android JNI (`envi_mobile.h`).
 
 use std::ffi::{c_char, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -17,13 +17,13 @@ use std::sync::Mutex;
 use crate::{MobileDirective, MobileKey, MobilePlatform, MobileSession};
 
 #[derive(Debug)]
-pub struct VietImeMobileHandle {
+pub struct EnViMobileHandle {
     session: Mutex<MobileSession>,
 }
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VietImeMobileActionKind {
+pub enum EnViMobileActionKind {
     NoOp = 0,
     PassThrough = 1,
     SetComposingText = 2,
@@ -34,18 +34,18 @@ pub enum VietImeMobileActionKind {
 
 #[repr(C)]
 #[derive(Debug)]
-pub struct VietImeMobileResult {
-    pub kind: VietImeMobileActionKind,
+pub struct EnViMobileResult {
+    pub kind: EnViMobileActionKind,
     pub text_utf8: *mut c_char,
     pub delete_backward_count: usize,
     pub focus_epoch: u64,
     pub seq: u64,
 }
 
-impl VietImeMobileResult {
+impl EnViMobileResult {
     const fn pass_through() -> Self {
         Self {
-            kind: VietImeMobileActionKind::PassThrough,
+            kind: EnViMobileActionKind::PassThrough,
             text_utf8: ptr::null_mut(),
             delete_backward_count: 0,
             focus_epoch: 0,
@@ -64,11 +64,11 @@ fn to_c_string_ptr(text: &str) -> *mut c_char {
 
 /// `platform`: 0 = Android, 1 = iOS Keyboard Extension.
 #[no_mangle]
-pub extern "C" fn vietime_mobile_new(
+pub extern "C" fn envi_mobile_new(
     platform: u8,
     method: u8,
     modern_tone: u8,
-) -> *mut VietImeMobileHandle {
+) -> *mut EnViMobileHandle {
     let res = catch_unwind(|| {
         let plat = if platform == 1 {
             MobilePlatform::IosExtension
@@ -88,7 +88,7 @@ pub extern "C" fn vietime_mobile_new(
             },
             ..LayoutConfig::default()
         };
-        Box::into_raw(Box::new(VietImeMobileHandle {
+        Box::into_raw(Box::new(EnViMobileHandle {
             session: Mutex::new(MobileSession::new(cfg, plat)),
         }))
     });
@@ -96,9 +96,9 @@ pub extern "C" fn vietime_mobile_new(
 }
 
 /// # Safety
-/// `handle` must be NULL or a live pointer from `vietime_mobile_new` not yet freed.
+/// `handle` must be NULL or a live pointer from `envi_mobile_new` not yet freed.
 #[no_mangle]
-pub unsafe extern "C" fn vietime_mobile_free(handle: *mut VietImeMobileHandle) {
+pub unsafe extern "C" fn envi_mobile_free(handle: *mut EnViMobileHandle) {
     if handle.is_null() {
         return;
     }
@@ -109,9 +109,9 @@ pub unsafe extern "C" fn vietime_mobile_free(handle: *mut VietImeMobileHandle) {
 }
 
 /// # Safety
-/// `ptr_str` must be NULL or returned by `vietime_mobile_on_tap`.
+/// `ptr_str` must be NULL or returned by `envi_mobile_on_tap`.
 #[no_mangle]
-pub unsafe extern "C" fn vietime_mobile_free_string(ptr_str: *mut c_char) {
+pub unsafe extern "C" fn envi_mobile_free_string(ptr_str: *mut c_char) {
     if ptr_str.is_null() {
         return;
     }
@@ -122,10 +122,10 @@ pub unsafe extern "C" fn vietime_mobile_free_string(ptr_str: *mut c_char) {
 }
 
 /// # Safety
-/// `handle` must be NULL or a live pointer from `vietime_mobile_new`.
+/// `handle` must be NULL or a live pointer from `envi_mobile_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vietime_mobile_field_changed(
-    handle: *mut VietImeMobileHandle,
+pub unsafe extern "C" fn envi_mobile_field_changed(
+    handle: *mut EnViMobileHandle,
     is_password_field: u8,
 ) -> u64 {
     if handle.is_null() {
@@ -143,16 +143,16 @@ pub unsafe extern "C" fn vietime_mobile_field_changed(
 /// `key_kind`: 0 = Char(`unicode_scalar`), 1 = Backspace, 2 = Space, 3 = Return, 4 = RevertRaw.
 ///
 /// # Safety
-/// `handle` must be NULL or a live pointer from `vietime_mobile_new`.
+/// `handle` must be NULL or a live pointer from `envi_mobile_new`.
 #[no_mangle]
-pub unsafe extern "C" fn vietime_mobile_on_tap(
-    handle: *mut VietImeMobileHandle,
+pub unsafe extern "C" fn envi_mobile_on_tap(
+    handle: *mut EnViMobileHandle,
     key_kind: u8,
     unicode_scalar: u32,
     timestamp_ms: u64,
-) -> VietImeMobileResult {
+) -> EnViMobileResult {
     if handle.is_null() {
-        return VietImeMobileResult::pass_through();
+        return EnViMobileResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
         // SAFETY: Non-null live handle; interior `Mutex` prevents concurrent `&mut` aliasing UB.
@@ -165,24 +165,24 @@ pub unsafe extern "C" fn vietime_mobile_on_tap(
             4 => MobileKey::RevertRaw,
             _ => match char::from_u32(unicode_scalar) {
                 Some(ch) => MobileKey::Char(ch),
-                None => return VietImeMobileResult::pass_through(),
+                None => return EnViMobileResult::pass_through(),
             },
         };
         match session.on_tap(key, timestamp_ms) {
-            MobileDirective::NoOp => VietImeMobileResult {
-                kind: VietImeMobileActionKind::NoOp,
-                ..VietImeMobileResult::pass_through()
+            MobileDirective::NoOp => EnViMobileResult {
+                kind: EnViMobileActionKind::NoOp,
+                ..EnViMobileResult::pass_through()
             },
-            MobileDirective::PassThrough => VietImeMobileResult::pass_through(),
-            MobileDirective::SetComposingText { text, epoch } => VietImeMobileResult {
-                kind: VietImeMobileActionKind::SetComposingText,
+            MobileDirective::PassThrough => EnViMobileResult::pass_through(),
+            MobileDirective::SetComposingText { text, epoch } => EnViMobileResult {
+                kind: EnViMobileActionKind::SetComposingText,
                 text_utf8: to_c_string_ptr(&text),
                 delete_backward_count: 0,
                 focus_epoch: epoch.focus_epoch,
                 seq: epoch.seq,
             },
-            MobileDirective::CommitText { text, epoch } => VietImeMobileResult {
-                kind: VietImeMobileActionKind::CommitText,
+            MobileDirective::CommitText { text, epoch } => EnViMobileResult {
+                kind: EnViMobileActionKind::CommitText,
                 text_utf8: to_c_string_ptr(&text),
                 delete_backward_count: 0,
                 focus_epoch: epoch.focus_epoch,
@@ -192,15 +192,15 @@ pub unsafe extern "C" fn vietime_mobile_on_tap(
                 delete_backward_count,
                 insert_text,
                 epoch,
-            } => VietImeMobileResult {
-                kind: VietImeMobileActionKind::IosProxyDelta,
+            } => EnViMobileResult {
+                kind: EnViMobileActionKind::IosProxyDelta,
                 text_utf8: to_c_string_ptr(&insert_text),
                 delete_backward_count,
                 focus_epoch: epoch.focus_epoch,
                 seq: epoch.seq,
             },
-            MobileDirective::FinishComposing { epoch } => VietImeMobileResult {
-                kind: VietImeMobileActionKind::FinishComposing,
+            MobileDirective::FinishComposing { epoch } => EnViMobileResult {
+                kind: EnViMobileActionKind::FinishComposing,
                 text_utf8: ptr::null_mut(),
                 delete_backward_count: 0,
                 focus_epoch: epoch.focus_epoch,
@@ -208,5 +208,5 @@ pub unsafe extern "C" fn vietime_mobile_on_tap(
             },
         }
     }));
-    res.unwrap_or_else(|_| VietImeMobileResult::pass_through())
+    res.unwrap_or_else(|_| EnViMobileResult::pass_through())
 }

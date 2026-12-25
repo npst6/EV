@@ -6,7 +6,7 @@
 
 //! Pure-Rust Windows TSF / controlled LegacyInject session controller.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, ConflictSignal, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode,
     KeyModifiers, LayoutConfig, ResetReason,
@@ -164,7 +164,7 @@ pub enum WinDirective {
 
 #[derive(Debug)]
 pub struct WinSession<P: WinOsProbe = WinHostStubProbe> {
-    engine: VietImeEngine,
+    engine: EnViEngine,
     probe: P,
     focus: FocusContext,
     active_hwnd: u64,
@@ -185,7 +185,7 @@ impl<P: WinOsProbe> WinSession<P> {
     #[must_use]
     pub fn with_probe(config: LayoutConfig, probe: P) -> Self {
         Self {
-            engine: VietImeEngine::new(config),
+            engine: EnViEngine::new(config),
             probe,
             focus: FocusContext::default(),
             active_hwnd: 0,
@@ -327,7 +327,7 @@ impl<P: WinOsProbe> WinSession<P> {
     }
 
     #[must_use]
-    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+    pub fn engine_mut(&mut self) -> &mut EnViEngine {
         &mut self.engine
     }
 

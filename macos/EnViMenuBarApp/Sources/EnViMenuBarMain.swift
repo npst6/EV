@@ -1,0 +1,2277 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+
+import ApplicationServices
+import Carbon
+import Cocoa
+import CryptoKit
+import Darwin
+
+// Per-process random synthetic event nonce (prevents static tag spoofing across processes).
+private let ENVI_SYNTHETIC_TAG: Int64 = Int64(((UInt32(bitPattern: getpid()) &* 2_654_435_761) ^ arc4random()) | 1)
+
+private struct EnViMenuConfig: Codable {
+    var method: UInt8 = 0 // 0=Telex, 1=VNI, 2=VIQR
+    var modernTone: UInt8 = 1
+    var vietnameseEnabled: Bool = true
+    var smartRestore: Bool = true
+    var autoCorrect: Bool = true
+    var autoCapitalize: Bool = false
+    var quickTyping: Bool = false
+    var macroInEnglish: Bool = false
+    var toggleSound: Bool = false
+    /// Ghi ý người dùng, để bản cập nhật / dọn máy làm mất mục khởi động thì tự đăng ký lại.
+    var launchAtLogin: Bool = true
+    var wStandaloneUHorn: Bool = true
+    var fixAutocomplete: Bool = false
+    var macroEnabled: Bool = true
+    var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
+    var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
+    var knownRemoteHosts: [String] = []
+    var autoUpdate: Bool = true
+    var toggleHotkey: String = "ctrl+shift"
+    var uiLanguage: String = "auto" // "auto" | "vi" | "en"
+    var appearanceMode: UInt8 = 0 // 0=System, 1=Light, 2=Dark
+    var macros: [String: String] = [:]
+    var bypassApps: [String] = []
+    var appInputStates: [String: Bool] = [:]
+
+    enum CodingKeys: String, CodingKey {
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, launchAtLogin, wStandaloneUHorn, fixAutocomplete, macroEnabled
+        case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
+        case macros, bypassApps, appInputStates
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        method = try c.decodeIfPresent(UInt8.self, forKey: .method) ?? 0
+        modernTone = try c.decodeIfPresent(UInt8.self, forKey: .modernTone) ?? 1
+        vietnameseEnabled = try c.decodeIfPresent(Bool.self, forKey: .vietnameseEnabled) ?? true
+        smartRestore = try c.decodeIfPresent(Bool.self, forKey: .smartRestore) ?? true
+        autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
+        autoCapitalize = try c.decodeIfPresent(Bool.self, forKey: .autoCapitalize) ?? false
+        quickTyping = try c.decodeIfPresent(Bool.self, forKey: .quickTyping) ?? false
+        macroInEnglish = try c.decodeIfPresent(Bool.self, forKey: .macroInEnglish) ?? false
+        toggleSound = try c.decodeIfPresent(Bool.self, forKey: .toggleSound) ?? false
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
+        wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
+        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
+        macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
+        badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
+        remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
+        knownRemoteHosts = try c.decodeIfPresent([String].self, forKey: .knownRemoteHosts) ?? []
+        autoUpdate = try c.decodeIfPresent(Bool.self, forKey: .autoUpdate) ?? true
+        toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "ctrl+shift"
+        uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
+        appearanceMode = try c.decodeIfPresent(UInt8.self, forKey: .appearanceMode) ?? 0
+        macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
+        bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
+        appInputStates = try c.decodeIfPresent([String: Bool].self, forKey: .appInputStates) ?? [:]
+    }
+
+    static var fileURL: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("EV", isDirectory: true).appendingPathComponent("config.json")
+    }
+
+    static var backupFileURL: URL {
+        fileURL.deletingLastPathComponent().appendingPathComponent("config.json.bak")
+    }
+
+    static func load() -> EnViMenuConfig {
+        if let data = try? Data(contentsOf: fileURL),
+           !data.isEmpty,
+           let decoded = try? JSONDecoder().decode(EnViMenuConfig.self, from: data) {
+            return decoded
+        }
+        // Auto-recover from config.json.bak if primary config.json was corrupted / 0-byte on power loss
+        if let bakData = try? Data(contentsOf: backupFileURL),
+           !bakData.isEmpty,
+           let recovered = try? JSONDecoder().decode(EnViMenuConfig.self, from: bakData) {
+            return recovered
+        }
+        return EnViMenuConfig()
+    }
+
+    private static let ioQueue = DispatchQueue(label: "io.github.npst6.ev.config-io", qos: .utility)
+
+    func save() {
+        let snapshot = self
+        Self.ioQueue.async {
+            let fm = FileManager.default
+            let dir = Self.fileURL.deletingLastPathComponent()
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            if let data = try? JSONEncoder().encode(snapshot), !data.isEmpty {
+                // Keep a rolling 0600 backup of the previous valid config before atomic overwrite
+                if let prev = try? Data(contentsOf: Self.fileURL), !prev.isEmpty {
+                    try? prev.write(to: Self.backupFileURL, options: .atomic)
+                    try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.backupFileURL.path)
+                }
+                try? data.write(to: Self.fileURL, options: .atomic)
+                // Enforce owner-only 0600 permissions for local privacy (macros & app list)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.fileURL.path)
+            }
+        }
+    }
+}
+
+/// Khóa cho mượn ưu tiên: luồng chính giữ khóa lúc máy quá tải thì được đẩy lên bằng luồng bắt phím.
+/// NSLock không có tính chất này.
+final class PriorityLock {
+    private let raw: os_unfair_lock_t = {
+        let pointer = os_unfair_lock_t.allocate(capacity: 1)
+        pointer.initialize(to: os_unfair_lock())
+        return pointer
+    }()
+
+    func lock() { os_unfair_lock_lock(raw) }
+    func unlock() { os_unfair_lock_unlock(raw) }
+
+    deinit {
+        raw.deinitialize(count: 1)
+        raw.deallocate()
+    }
+}
+
+final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
+    private enum ToggleHotkeyKind: UInt8 {
+        case ctrlShift = 0
+        case optZ = 1
+        case ctrlShiftE = 2
+        case cmdShiftE = 3
+        case ctrlOptE = 4
+
+        static func from(_ raw: String) -> ToggleHotkeyKind {
+            switch raw {
+            case "opt+z": return .optZ
+            case "ctrl+shift+e": return .ctrlShiftE
+            case "cmd+shift+e": return .cmdShiftE
+            case "ctrl+opt+e": return .ctrlOptE
+            default: return .ctrlShift
+            }
+        }
+    }
+
+    private struct TapStateSnapshot {
+        var vietnameseEnabled: Bool = true
+        /// Đang ở tiếng Anh nhưng người dùng muốn gõ tắt vẫn chạy.
+        var macrosOnly: Bool = false
+        var toggleHotkeyKind: ToggleHotkeyKind = .ctrlShift
+        var remoteMode: UInt8 = 0
+        var activeBundleId: String = ""
+        var isBypassApp: Bool = false
+        var isBrowser: Bool = false
+        var isRemoteBrowser: Bool = false
+        var isNativeRemote: Bool = false
+        var isLowPower: Bool = false
+        var isMacBuiltinVnActive: Bool = false
+        var fixAutocomplete: Bool = false
+        var ctrlShiftResetGen: UInt64 = 0
+        var focusEpoch: UInt64 = 0
+    }
+
+    private var statusItem: NSStatusItem?
+    private var handle: OpaquePointer?
+    private let engineLock = PriorityLock()
+    private let tapStateLock = PriorityLock()
+    /// Bộ nghe phụ: thấy phím lọt qua lúc bộ bắt phím chính bị macOS ngắt.
+    private var listenTap: CFMachPort?
+    private var tapState = TapStateSnapshot()
+    /// Ô đang gõ có gợi ý tự điền hay không; dò ở đầu mỗi từ, đọc / ghi dưới `tapStateLock`.
+    private var suggestionField = SuggestionField.none
+    private var suggestionElement: AXUIElement?
+    private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
+    /// Chỉ luồng bắt phím dùng.
+    private var typingWord = false
+    private var tapThread: Thread?
+    private var tapRunLoop: CFRunLoop?
+    private var latencyActivity: NSObjectProtocol?
+    private var cachedBadgeImages: [String: NSImage] = [:]
+    private var config: EnViMenuConfig = EnViMenuConfig.load()
+    private var eventTap: CFMachPort?
+    private var runLoopSource: CFRunLoopSource?
+    private var eventSource: CGEventSource?
+    private var watchdogTimer: Timer?
+    /// Chỉ luồng bắt phím đọc / ghi hai mốc này.
+    private var callbackStart: UInt64 = 0
+    private var lastSlowLog: UInt64 = 0
+    /// Bộ lõi phụ chỉ để giữ mã và từ điển nằm trong RAM; không bao giờ nhận phím thật.
+    private var warmHandle: OpaquePointer?
+    /// App người dùng đang gõ (bỏ qua cửa sổ của EnVi).
+    private var typingBundleId = ""
+    private var wasTrusted = true
+    /// Người dùng vừa tự bấm kiểm tra / cài: kết quả phải hiện ra kể cả khi cửa sổ cài đặt đóng.
+    private var updateNeedsAnswer = false
+    private var autoUpdateTimer: Timer?
+    private var prefsWindow: EnViPreferencesWindowController?
+    private var activeBundleId: String = ""
+    private let launchTime = Date()
+    private var isRemoteBrowserCached: Bool = false
+    private var isNativeRemoteCached: Bool = false
+    private var isBrowserCached: Bool = false
+    private var isBypassAppCached: Bool = false
+    private var isLowPowerCached: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled
+    private var isMacBuiltinVnCached: Bool = false
+    private var activeRemoteHostTitle: String = ""
+    private var knownRemoteTitles: Set<String> = []
+    private var lastAxBfsKey: String = ""
+    private var lastAxBfsResult: Bool = false
+    private var axObserver: AXObserver?
+    private var axObservedPid: pid_t = 0
+    private var axObservedWindow: AXUIElement?
+    private var mouseMonitor: Any?
+    private var pendingCtrlShiftToggle = false
+    private var lastCtrlShiftResetGen: UInt64 = 0
+    private var ctrlShiftResetGen: UInt64 = 0
+    private var currentFocusEpoch: UInt64 = 0
+    private let remoteCheckQueue = DispatchQueue(label: "io.github.npst6.ev.remote-check", qos: .userInteractive)
+    private var ctrlShiftDownAt: TimeInterval = 0
+    private let eventLogQueue = DispatchQueue(label: "io.github.npst6.ev.event-log", qos: .utility)
+    private var isCheckingUpdates: Bool = false
+    private var isUpdating: Bool = false
+    private var pendingUpdateTag: String = ""
+    private static let macDmgName = "EnVi-macos-arm64.dmg"
+
+    private static let reopenNotification = Notification.Name("io.github.npst6.EV.openPreferences")
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        // Single-instance guard: if EnVi is already running, tell it to open Settings immediately (<15ms) and exit.
+        if let myBundle = Bundle.main.bundleIdentifier {
+            let myPid = ProcessInfo.processInfo.processIdentifier
+            let others = NSRunningApplication.runningApplications(withBundleIdentifier: myBundle)
+                .filter { $0.processIdentifier != myPid }
+            if !others.isEmpty {
+                DistributedNotificationCenter.default().post(name: Self.reopenNotification, object: nil)
+                NSApp.terminate(nil)
+                return
+            }
+        }
+        DistributedNotificationCenter.default().addObserver(
+            forName: Self.reopenNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self, Date().timeIntervalSince(self.launchTime) > 3.0 else { return }
+            self.openPreferences()
+        }
+        // Disable macOS App Nap without forcing P-cores (runs smoothly on low-power E-cores)
+        self.latencyActivity = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiatedAllowingIdleSystemSleep],
+            reason: "Real-time Vietnamese IME keystroke processing"
+        )
+        self.eventSource = CGEventSource(stateID: .privateState)
+        let h = envi_mac_new(config.method, config.modernTone)
+        if let h = h {
+            envi_mac_set_legacy_mode(h, 1)
+            envi_mac_set_smart_restore(h, config.smartRestore ? 1 : 0)
+            envi_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
+            envi_mac_set_auto_capitalize(h, config.autoCapitalize ? 1 : 0)
+            envi_mac_set_quick_typing(h, config.quickTyping ? 1 : 0)
+            envi_mac_set_w_standalone_u_horn(h, config.wStandaloneUHorn ? 1 : 0)
+            envi_mac_set_remote_policy(h, config.remoteMode)
+            self.handle = h
+            if config.macroEnabled {
+                loadMacrosIntoEngine()
+            }
+        }
+
+        EnViL10n.applyAppearance(config.appearanceMode)
+        // Session-only remote tab memory: clear any legacy persisted titles that could have
+        // poisoned normal websites (e.g. Google Workspace / Search / ChatGPT) in older builds.
+        knownRemoteTitles = []
+        if !config.knownRemoteHosts.isEmpty {
+            config.knownRemoteHosts = []
+            config.save()
+        }
+        refreshMacInputSourceState()
+        DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.refreshMacInputSourceState()
+        }
+        publishTapState()
+        setupStatusBar()
+        if !FileManager.default.fileExists(atPath: EnViMenuConfig.fileURL.path) {
+            config.save()
+        }
+        // Chỉ bản đã cài mới tự đăng ký; bản dựng thử chạy ở chỗ khác thì không.
+        if config.launchAtLogin, !isLaunchAtLoginEnabled(), Bundle.main.bundlePath == "/Applications/EnVi.app" {
+            setLaunchAtLogin(true)
+        }
+        observeAppFocus()
+        startEventTap(promptIfUntrusted: true)
+        // Always-on silent background auto-update: check 5s after launch and every 6 hours
+        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, chỉ kiểm tra ngầm; cài đặt thì hỏi và kiểm chữ ký).
+        config.autoUpdate = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
+            self?.checkForUpdates(silent: true)
+        }
+        autoUpdateTimer?.invalidate()
+        let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
+            self?.checkForUpdates(silent: true)
+        }
+        updTimer.tolerance = 300
+        autoUpdateTimer = updTimer
+        // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+            malloc_zone_pressure_relief(nil, 0)
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        // Stay quiet in the menu bar on initial launch, install, reinstall, or update;
+        // only open Settings when user explicitly reopens EnVi after it is already running.
+        guard Date().timeIntervalSince(launchTime) > 3.0 else {
+            return false
+        }
+        openPreferences()
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        if let act = latencyActivity {
+            ProcessInfo.processInfo.endActivity(act)
+            latencyActivity = nil
+        }
+        watchdogTimer?.invalidate()
+        watchdogTimer = nil
+        if let monitor = mouseMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let tap = eventTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+        }
+        if let tap = listenTap {
+            CGEvent.tapEnable(tap: tap, enable: false)
+        }
+        if let rl = tapRunLoop {
+            CFRunLoopStop(rl)
+            tapRunLoop = nil
+        }
+        engineLock.lock()
+        if let h = handle {
+            envi_mac_free(h)
+            handle = nil
+        }
+        engineLock.unlock()
+    }
+
+    private func setupStatusBar() {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = item
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    private func makeStatusBarBadge(vietnamese: Bool) -> NSImage {
+        let cacheKey = "\(vietnamese ? "V" : "E")-\(config.badgeStyle)"
+        if let cached = cachedBadgeImages[cacheKey] {
+            return cached
+        }
+        let size = NSSize(width: 18, height: 22)
+        let letter = vietnamese ? "V" : "E"
+        let font = NSFont.systemFont(ofSize: 20.0, weight: .heavy)
+        let fgColor: NSColor
+        let isTemplate: Bool
+        if config.badgeStyle == 1 {
+            // Same clean, full-size glyph as monochrome — tinted with crisp V/E colors, no boxy pill
+            fgColor = vietnamese
+                ? NSColor(calibratedRed: 0.92, green: 0.22, blue: 0.20, alpha: 1.0)
+                : NSColor(calibratedRed: 0.16, green: 0.52, blue: 0.96, alpha: 1.0)
+            isTemplate = false
+        } else {
+            fgColor = NSColor.black
+            isTemplate = true
+        }
+        let img = NSImage(size: size, flipped: false) { rect in
+            let attrStr = NSAttributedString(string: letter, attributes: [
+                .font: font,
+                .foregroundColor: fgColor,
+            ])
+            let textSize = attrStr.size()
+            let origin = NSPoint(
+                x: (rect.width - textSize.width) / 2.0,
+                y: (rect.height - textSize.height) / 2.0 - 0.5
+            )
+            attrStr.draw(at: origin)
+            return true
+        }
+        img.isTemplate = isTemplate
+        cachedBadgeImages[cacheKey] = img
+        return img
+    }
+
+    private func makeWarningStatusBadge() -> NSImage {
+        if let cached = cachedBadgeImages["WARN"] {
+            return cached
+        }
+        let size = NSSize(width: 20, height: 22)
+        let img = NSImage(size: size, flipped: false) { rect in
+            let attrStr = NSAttributedString(string: "⚠", attributes: [
+                .font: NSFont.systemFont(ofSize: 17.0, weight: .bold),
+                .foregroundColor: NSColor.systemOrange,
+            ])
+            let textSize = attrStr.size()
+            let origin = NSPoint(
+                x: (rect.width - textSize.width) / 2.0,
+                y: (rect.height - textSize.height) / 2.0 - 0.5
+            )
+            attrStr.draw(at: origin)
+            return true
+        }
+        img.isTemplate = false
+        cachedBadgeImages["WARN"] = img
+        return img
+    }
+
+    private func updateStatusIcon() {
+        guard let btn = statusItem?.button else { return }
+        btn.title = ""
+        btn.attributedTitle = NSAttributedString(string: "")
+        let lang = config.uiLanguage
+        if eventTap == nil || !wasTrusted {
+            btn.image = makeWarningStatusBadge()
+            btn.imagePosition = .imageOnly
+            btn.toolTip = EnViL10n.t(
+                lang,
+                vi: "EnVi: Thiếu quyền Trợ năng (bấm để cấp quyền)",
+                en: "EnVi: Missing Accessibility Permission (click to grant)"
+            )
+            return
+        }
+        btn.image = makeStatusBarBadge(vietnamese: config.vietnameseEnabled)
+        btn.imagePosition = .imageOnly
+        let hk: String
+        switch config.toggleHotkey {
+        case "opt+z": hk = "Option+Z"
+        case "ctrl+shift+e": hk = "Ctrl+Shift+E"
+        case "cmd+shift+e": hk = "Cmd+Shift+E"
+        case "ctrl+opt+e": hk = "Ctrl+Option+E"
+        default: hk = "Ctrl+Shift"
+        }
+        btn.toolTip = config.vietnameseEnabled
+            ? EnViL10n.t(lang, vi: "EnVi: Tiếng Việt (\(hk) để đổi)", en: "EnVi: Vietnamese (\(hk) to toggle)")
+            : EnViL10n.t(lang, vi: "EnVi: Tiếng Anh (\(hk) để đổi)", en: "EnVi: English (\(hk) to toggle)")
+    }
+
+    private func rebuildMenu() {
+        let menu = NSMenu(title: "EnVi")
+        let lang = config.uiLanguage
+
+        if !pendingUpdateTag.isEmpty {
+            let updItem = NSMenuItem(
+                title: isUpdating
+                    ? EnViL10n.t(lang, vi: "Đang cập nhật lên \(pendingUpdateTag)…", en: "Updating to \(pendingUpdateTag)…")
+                    : EnViL10n.t(lang, vi: "⬆ Cập nhật lên \(pendingUpdateTag)", en: "⬆ Update to \(pendingUpdateTag)"),
+                action: #selector(installPendingUpdate),
+                keyEquivalent: ""
+            )
+            updItem.target = self
+            updItem.isEnabled = !isUpdating
+            menu.addItem(updItem)
+            menu.addItem(NSMenuItem.separator())
+        }
+        let toggleItem = NSMenuItem(
+            title: config.vietnameseEnabled
+                ? EnViL10n.t(lang, vi: "Tiếng Việt [V]", en: "Vietnamese [V]")
+                : EnViL10n.t(lang, vi: "Tiếng Anh [E]", en: "English [E]"),
+            action: #selector(toggleVietnamese),
+            keyEquivalent: ""
+        )
+        toggleItem.target = self
+        toggleItem.state = config.vietnameseEnabled ? .on : .off
+        menu.addItem(toggleItem)
+
+        if !AXIsProcessTrusted() {
+            let axItem = NSMenuItem(
+                title: EnViL10n.t(lang, vi: "⚠ Cấp quyền Trợ năng (Accessibility)…", en: "⚠ Grant Accessibility Permission…"),
+                action: #selector(openAccessibilitySettings),
+                keyEquivalent: ""
+            )
+            axItem.target = self
+            menu.addItem(axItem)
+        }
+
+        menu.addItem(NSMenuItem.separator())
+
+        let methodNames = ["Telex", "VNI", "VIQR"]
+        let curMethodName = methodNames[Int(min(config.method, 2))]
+        let methodParent = NSMenuItem(
+            title: EnViL10n.t(lang, vi: "Kiểu gõ: \(curMethodName)", en: "Input Method: \(curMethodName)"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let methodSub = NSMenu(title: EnViL10n.t(lang, vi: "Kiểu gõ", en: "Input Method"))
+
+        let telexItem = NSMenuItem(title: EnViL10n.t(lang, vi: "Telex (mở rộng)", en: "Telex (Extended)"), action: #selector(selectTelex), keyEquivalent: "")
+        telexItem.target = self
+        telexItem.state = config.method == 0 ? .on : .off
+        methodSub.addItem(telexItem)
+
+        let vniItem = NSMenuItem(title: "VNI", action: #selector(selectVni), keyEquivalent: "")
+        vniItem.target = self
+        vniItem.state = config.method == 1 ? .on : .off
+        methodSub.addItem(vniItem)
+
+        let viqrItem = NSMenuItem(title: "VIQR", action: #selector(selectViqr), keyEquivalent: "")
+        viqrItem.target = self
+        viqrItem.state = config.method == 2 ? .on : .off
+        methodSub.addItem(viqrItem)
+
+        methodParent.submenu = methodSub
+        menu.addItem(methodParent)
+
+        // Full Clipboard text toolkit (100% parity with Windows via shared Rust `core_ime`)
+        let clipParent = NSMenuItem(
+            title: EnViL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"),
+            action: nil,
+            keyEquivalent: ""
+        )
+        let clipSub = NSMenu(title: EnViL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"))
+        let encItems: [(String, Int)] = [
+            ("Unicode → TCVN3 (ABC)", 0),
+            ("TCVN3 (ABC) → Unicode", 1),
+            ("Unicode → VNI Windows", 2),
+            ("VNI Windows → Unicode", 3),
+        ]
+        for (title, tag) in encItems {
+            let it = NSMenuItem(title: title, action: #selector(transformClipboard(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = tag
+            clipSub.addItem(it)
+        }
+        clipSub.addItem(NSMenuItem.separator())
+        let caseItems: [(String, Int)] = [
+            (EnViL10n.t(lang, vi: "Loại bỏ dấu tiếng Việt", en: "Strip Vietnamese Diacritics"), 4),
+            (EnViL10n.t(lang, vi: "CHUYỂN SANG CHỮ HOA", en: "UPPERCASE"), 5),
+            (EnViL10n.t(lang, vi: "chuyển sang chữ thường", en: "lowercase"), 6),
+            (EnViL10n.t(lang, vi: "Viết Hoa Chữ Cái Đầu", en: "Title Case"), 7),
+            (EnViL10n.t(lang, vi: "Đảo chữ HOA ↔ thường", en: "Invert Case"), 8),
+        ]
+        for (title, tag) in caseItems {
+            let it = NSMenuItem(title: title, action: #selector(transformClipboard(_:)), keyEquivalent: "")
+            it.target = self
+            it.tag = tag
+            clipSub.addItem(it)
+        }
+        clipParent.submenu = clipSub
+        menu.addItem(clipParent)
+
+        if !knownRemoteTitles.isEmpty {
+            let clrItem = NSMenuItem(
+                title: EnViL10n.t(
+                    lang,
+                    vi: "Xóa máy từ xa đã nhớ (\(knownRemoteTitles.count))",
+                    en: "Clear Remembered Remote Hosts (\(knownRemoteTitles.count))"
+                ),
+                action: #selector(clearKnownRemoteHosts),
+                keyEquivalent: ""
+            )
+            clrItem.target = self
+            menu.addItem(clrItem)
+        }
+
+        let prefsItem = NSMenuItem(title: EnViL10n.t(lang, vi: "Cài đặt EnVi…", en: "EnVi Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
+        prefsItem.target = self
+        menu.addItem(prefsItem)
+
+        let curVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+        let chkItem = NSMenuItem(
+            title: EnViL10n.t(lang, vi: "Cập nhật (v\(curVer))", en: "Update (v\(curVer))"),
+            action: #selector(checkForUpdatesManually),
+            keyEquivalent: ""
+        )
+        chkItem.target = self
+        menu.addItem(chkItem)
+
+        let saveLogItem = NSMenuItem(
+            title: EnViL10n.t(lang, vi: "Lưu đoạn gõ bị lỗi (Ctrl+Option+L)", en: "Save last typing for bug report (Ctrl+Option+L)"),
+            action: #selector(saveTypingReport),
+            keyEquivalent: ""
+        )
+        saveLogItem.target = self
+        menu.addItem(saveLogItem)
+
+        menu.addItem(NSMenuItem.separator())
+
+        let quitItem = NSMenuItem(title: EnViL10n.t(lang, vi: "Thoát EnVi", en: "Quit EnVi"), action: #selector(quitApp), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        statusItem?.menu = menu
+    }
+
+    private func observeAppFocus() {
+        if let front = NSWorkspace.shared.frontmostApplication {
+            syncFocus(bundleId: front.bundleIdentifier ?? "")
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.syncFocus(bundleId: app?.bundleIdentifier ?? "")
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.ctrlShiftResetGen &+= 1
+            self.syncFocus(bundleId: self.activeBundleId)
+        }
+        NotificationCenter.default.addObserver(
+            forName: NSNotification.Name.NSProcessInfoPowerStateDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.isLowPowerCached = ProcessInfo.processInfo.isLowPowerModeEnabled
+            self.publishTapState()
+        }
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            guard let self = self else { return }
+            // Cancel any pending Ctrl+Shift tap (prevents Ctrl+Shift+Click from toggling V/E)
+            // and reset composing word cleanly on caret click with ZERO synchronous AX IPC overhead.
+            self.ctrlShiftResetGen &+= 1
+            self.publishTapState()
+            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
+        }
+    }
+
+    private func syncFocus(bundleId: String) {
+        // Ensure CGEventTap is immediately enabled on every app switch (0ms recovery from any OS disable)
+        if let tap = eventTap, !CGEvent.tapIsEnabled(tap: tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+        // Lỡ mất thông báo đổi nguồn nhập thì cờ "nhường bộ gõ macOS" kẹt: đọc lại mỗi lần đổi app.
+        refreshMacInputSourceState()
+        let switchedApp = (bundleId != activeBundleId)
+        activeBundleId = bundleId
+        isBrowserCached = isBrowserBundle(bundleId)
+        isNativeRemoteCached = isNativeRemoteBundle(bundleId)
+        isBypassAppCached = config.bypassApps.contains { $0.caseInsensitiveCompare(bundleId) == .orderedSame }
+        ctrlShiftResetGen &+= 1
+        // Cửa sổ cài đặt của chính EnVi không phải nơi gõ: giữ trạng thái và nhớ app đứng trước nó.
+        let isOwnWindow = bundleId == Bundle.main.bundleIdentifier
+        if !bundleId.isEmpty, !isOwnWindow { typingBundleId = bundleId }
+        if switchedApp, !bundleId.isEmpty, !isOwnWindow {
+            // App chưa được nhớ về tiếng Việt, không giữ trạng thái của app trước (24/12).
+            let enabled = config.appInputStates[bundleId] ?? true
+            if config.vietnameseEnabled != enabled {
+                config.vietnameseEnabled = enabled
+                prefsWindow?.syncLiveState(enabled: enabled, method: config.method)
+                updateStatusIcon()
+                rebuildMenu()
+            }
+        }
+        // Instant (<0.2ms) fast-path check for known remote titles/markers, then deep AXURL check off-main-thread
+        if !isBrowserBundle(bundleId) {
+            isRemoteBrowserCached = false
+            activeRemoteHostTitle = ""
+        } else {
+            if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier {
+                let (fastHit, fastTitle) = quickCheckBrowserTitle(pid: pid)
+                if fastHit {
+                    isRemoteBrowserCached = true
+                    activeRemoteHostTitle = fastTitle
+                } else if !fastTitle.isEmpty {
+                    isRemoteBrowserCached = false
+                    activeRemoteHostTitle = ""
+                }
+            }
+            refreshRemoteBrowserAsync()
+        }
+        attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
+        publishTapState()
+        notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
+    /// Publish an immutable snapshot of UI/focus flags for lock-protected reads on `tapThread`
+    /// (eliminates Swift String/Dictionary data races between `main` and `tapThread`).
+    private func publishTapState() {
+        tapStateLock.lock()
+        let snap = TapStateSnapshot(
+            vietnameseEnabled: config.vietnameseEnabled,
+            macrosOnly: !config.vietnameseEnabled && config.macroInEnglish && config.macroEnabled && !config.macros.isEmpty,
+            toggleHotkeyKind: ToggleHotkeyKind.from(config.toggleHotkey),
+            remoteMode: config.remoteMode == 1 ? 1 : 0,
+            activeBundleId: activeBundleId,
+            isBypassApp: isBypassAppCached,
+            isBrowser: isBrowserCached,
+            isRemoteBrowser: isRemoteBrowserCached,
+            isNativeRemote: isNativeRemoteCached,
+            isLowPower: isLowPowerCached,
+            isMacBuiltinVnActive: isMacBuiltinVnCached,
+            fixAutocomplete: config.fixAutocomplete,
+            ctrlShiftResetGen: ctrlShiftResetGen,
+            focusEpoch: currentFocusEpoch
+        )
+        tapState = snap
+        tapStateLock.unlock()
+        engineLock.lock()
+        if let h = handle { envi_mac_set_macros_only(h, snap.macrosOnly ? 1 : 0) }
+        engineLock.unlock()
+    }
+
+    private func readTapState() -> TapStateSnapshot {
+        tapStateLock.lock()
+        let snap = tapState
+        tapStateLock.unlock()
+        return snap
+    }
+
+    /// Detect if macOS built-in Vietnamese IME (`com.apple.inputmethod.VietnameseIM*`) is selected
+    /// so EnVi yields automatically (`PassThrough` 0us) instead of colliding locally.
+    private func refreshMacInputSourceState() {
+        var builtinVn = false
+        if let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
+           let ptr = TISGetInputSourceProperty(src, kTISPropertyInputSourceID) {
+            let sid = Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
+            builtinVn = sid.localizedCaseInsensitiveContains("Vietnamese")
+        }
+        if isMacBuiltinVnCached != builtinVn {
+            isMacBuiltinVnCached = builtinVn
+            logEvent(builtinVn ? "nhuong-bo-go-macos" : "het-nhuong-bo-go-macos")
+            publishTapState()
+            notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        }
+    }
+
+    /// Ultra-fast (<0.2ms) title-only check so the very first keystroke after switching to a known
+    /// Chrome Remote Desktop window (e.g. `B660M`) is protected immediately before the async URL scan finishes.
+    private func quickCheckBrowserTitle(pid: pid_t) -> (Bool, String) {
+        let appElem = AXUIElementCreateApplication(pid)
+        // Strict 50ms IPC cap: a frozen/beachballing Chrome can NEVER hang EnVi's main thread or CGEventTap.
+        AXUIElementSetMessagingTimeout(appElem, 0.05)
+        var winObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+              let winRef = winObj else {
+            return (false, "")
+        }
+        let winElem = winRef as! AXUIElement
+        let title = (extractAXString(winElem, attr: kAXTitleAttribute as String) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let baseTitle = Self.stripBrowserSuffix(title)
+        if !title.isEmpty && (knownRemoteTitles.contains(title) || knownRemoteTitles.contains(baseTitle) || matchesRemoteMarker(title)) {
+            return (true, baseTitle)
+        }
+        return (false, baseTitle)
+    }
+
+    private func effectiveRemoteMode() -> UInt8 {
+        // 0 = PassThroughToRemote (default: yield to remote IME), 1 = LocalSafeCommit (compose locally for remote hosts without VN IME)
+        return config.remoteMode == 1 ? 1 : 0
+    }
+
+    private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
+        var newEpoch: UInt64 = 0
+        engineLock.lock()
+        if let h = handle {
+            envi_mac_set_remote_policy(h, effectiveRemoteMode())
+            let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
+            effectiveBundle.withCString { bPtr in
+                "CGEventTap".withCString { cPtr in
+                    newEpoch = envi_mac_focus_changed(h, bPtr, cPtr)
+                }
+            }
+        }
+        engineLock.unlock()
+        if newEpoch != 0 {
+            tapStateLock.lock()
+            currentFocusEpoch = newEpoch
+            tapState.focusEpoch = newEpoch
+            tapStateLock.unlock()
+        }
+    }
+
+    private func isBrowserBundle(_ bundleId: String) -> Bool {
+        let lower = bundleId.lowercased()
+        let exact = [
+            "com.google.chrome",
+            "com.google.chrome.canary",
+            "com.apple.safari",
+            "company.thebrowser.browser",
+            "com.brave.browser",
+            "com.microsoft.edgemac",
+            "org.mozilla.firefox",
+            "com.operasoftware.opera",
+            "com.vivaldi.vivaldi",
+        ]
+        if exact.contains(lower) {
+            return true
+        }
+        // Catch Chrome/Brave/Edge installed Web Apps / PWAs (e.g. Chrome Remote Desktop PWA: com.google.Chrome.app.*)
+        return lower.hasPrefix("com.google.chrome.app.")
+            || lower.hasPrefix("com.brave.browser.app.")
+            || lower.hasPrefix("com.microsoft.edgemac.app.")
+    }
+
+    private func refreshRemoteBrowserAsync() {
+        let bundle = activeBundleId
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
+        guard pid > 0, isBrowserBundle(bundle) else {
+            isRemoteBrowserCached = false
+            return
+        }
+        remoteCheckQueue.async { [weak self] in
+            guard let self = self else { return }
+            let (isRemote, hostTitle) = self.queryBrowserRemoteTab(pid: pid)
+            DispatchQueue.main.async {
+                if self.activeBundleId == bundle {
+                    let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != hostTitle)
+                    self.isRemoteBrowserCached = isRemote
+                    self.activeRemoteHostTitle = isRemote ? hostTitle : ""
+                    self.publishTapState()
+                    if changed {
+                        self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
+                        self.rebuildMenu()
+                    }
+                }
+            }
+        }
+    }
+
+    private func detachBrowserTitleObserver() {
+        if let obs = axObserver {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+            axObserver = nil
+            axObservedPid = 0
+            axObservedWindow = nil
+        }
+    }
+
+    private func attachWindowTitleNotification(obs: AXObserver, pid: pid_t) {
+        let appElem = AXUIElementCreateApplication(pid)
+        var winObj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+              let winElem = winObj else {
+            return
+        }
+        let axWin = winElem as! AXUIElement
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        if let prevWin = axObservedWindow {
+            AXObserverRemoveNotification(obs, prevWin, kAXTitleChangedNotification as CFString)
+        }
+        AXObserverAddNotification(obs, axWin, kAXTitleChangedNotification as CFString, refcon)
+        axObservedWindow = axWin
+    }
+
+    private func attachBrowserTitleObserverIfNeeded(bundleId: String) {
+        guard AXIsProcessTrusted(),
+              isBrowserBundle(bundleId),
+              let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+            detachBrowserTitleObserver()
+            return
+        }
+        if axObservedPid == pid, let obs = axObserver {
+            attachWindowTitleNotification(obs: obs, pid: pid)
+            return
+        }
+        detachBrowserTitleObserver()
+
+        var observer: AXObserver?
+        let cb: AXObserverCallback = { obs, _, notification, refcon in
+            guard let refcon = refcon else { return }
+            let delegate = Unmanaged<EnViMenuBarAppDelegate>.fromOpaque(refcon).takeUnretainedValue()
+            if (notification as String) == (kAXFocusedWindowChangedNotification as String) {
+                delegate.attachWindowTitleNotification(obs: obs, pid: delegate.axObservedPid)
+            }
+            // Instant (<0.2ms) sync check on title change so Cmd+Tab / tab click never drops the first word
+            let (fastHit, fastTitle) = delegate.quickCheckBrowserTitle(pid: delegate.axObservedPid)
+            if fastHit {
+                delegate.isRemoteBrowserCached = true
+                delegate.activeRemoteHostTitle = fastTitle
+                delegate.publishTapState()
+                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: true)
+            } else if !fastTitle.isEmpty && delegate.isRemoteBrowserCached {
+                delegate.isRemoteBrowserCached = false
+                delegate.activeRemoteHostTitle = ""
+                delegate.publishTapState()
+                delegate.notifyRustFocus(bundleId: delegate.activeBundleId, isRemoteBrowser: false)
+            }
+            delegate.refreshRemoteBrowserAsync()
+        }
+        guard AXObserverCreate(pid, cb, &observer) == .success, let obs = observer else {
+            return
+        }
+        let appElem = AXUIElementCreateApplication(pid)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        AXObserverAddNotification(obs, appElem, kAXTitleChangedNotification as CFString, refcon)
+        AXObserverAddNotification(obs, appElem, kAXFocusedWindowChangedNotification as CFString, refcon)
+        attachWindowTitleNotification(obs: obs, pid: pid)
+        CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(obs), .defaultMode)
+        self.axObserver = obs
+        self.axObservedPid = pid
+    }
+
+    private func startEventTap(promptIfUntrusted: Bool) {
+        // Áp thời hạn AX cho mọi phần tử: trình duyệt đơ không được treo menu khi đọc tiêu đề.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.05)
+        if promptIfUntrusted {
+            if !AXIsProcessTrusted() {
+                let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+                _ = AXIsProcessTrustedWithOptions(opts)
+            }
+            if !CGPreflightListenEventAccess() {
+                _ = CGRequestListenEventAccess()
+            }
+        }
+
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+        let refcon = Unmanaged.passUnretained(self).toOpaque()
+        // Use `.cgAnnotatedSessionEventTap` so we capture BOTH physical Mac keyboard events AND
+        // synthetic keystrokes injected at `kCGSessionEventTap` by Chrome Remote Desktop
+        // (`remoting_me2me_host`), RustDesk, AnyDesk, TeamViewer, and VNC.
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgAnnotatedSessionEventTap,
+            place: .headInsertEventTap,
+            options: .defaultTap,
+            eventsOfInterest: mask,
+            callback: { proxy, type, event, userInfo in
+                guard let userInfo = userInfo else { return Unmanaged.passUnretained(event) }
+                let delegate = Unmanaged<EnViMenuBarAppDelegate>.fromOpaque(userInfo).takeUnretainedValue()
+                return delegate.handleCGEvent(proxy: proxy, type: type, event: event)
+            },
+            userInfo: refcon
+        ) else {
+            // Retry silently every 2s until user grants Accessibility permission
+            self.updateStatusIcon()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self = self, self.eventTap == nil else { return }
+                self.rebuildMenu()
+                self.startEventTap(promptIfUntrusted: false)
+            }
+            return
+        }
+
+        self.eventTap = tap
+        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+        self.runLoopSource = source
+
+        // Run CGEventTap on a dedicated user-interactive thread so AppKit UI, menu rebuilds,
+        // or Accessibility IPC on the main thread can NEVER starve or time out keystroke capture.
+        let thread = Thread { [weak self] in
+            guard let self = self else { return }
+            let rl = CFRunLoopGetCurrent()
+            self.tapRunLoop = rl
+            CFRunLoopAddSource(rl, source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            Self.makeThreadRealtime()
+            self.startListenTap(on: rl)
+            self.startKeepingWarm(on: rl)
+            CFRunLoopRun()
+        }
+        thread.name = "io.github.npst6.ev.event-tap"
+        thread.qualityOfService = .userInteractive
+        self.tapThread = thread
+        thread.start()
+
+        // Fast-recovery coalesced watchdog (3s + 1s tolerance = 0.0% idle CPU, max 3s recovery
+        // even if macOS silently disables the tap without sending `.tapDisabledByTimeout`).
+        watchdogTimer?.invalidate()
+        let wd = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+            guard let self = self, let tap = self.eventTap else { return }
+            let trusted = AXIsProcessTrusted()
+            if trusted != self.wasTrusted {
+                // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
+                self.wasTrusted = trusted
+                self.updateStatusIcon()
+            }
+            if !CGEvent.tapIsEnabled(tap: tap), trusted {
+                CGEvent.tapEnable(tap: tap, enable: true)
+                // Phím gõ lúc bị ngắt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
+                self.logEvent("tap-bi-tat-cho-bat-lai")
+                self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
+            }
+        }
+        wd.tolerance = 1.0
+        watchdogTimer = wd
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    /// Chỉ coi là bấm Ctrl+Shift để chuyển Anh/Việt khi bấm nhả nhanh và giữa chừng không có phím hay
+    /// chuột nào. Phím tắt toàn cục của app khác nuốt mất keyDown nên tap không thấy, phải hỏi hệ thống.
+    private func isCleanModifierTap() -> Bool {
+        let held = ProcessInfo.processInfo.systemUptime - ctrlShiftDownAt
+        guard held < 1.0 else { return false }
+        return [CGEventType.keyDown, .leftMouseDown, .scrollWheel].allSatisfy {
+            CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: $0) > held
+        }
+    }
+
+    /// Ghi lý do bộ gõ đổi trạng thái để lần ra lỗi chập chờn. Chỉ thời điểm, lý do, mã app:
+    /// KHÔNG ghi phím hay chữ đã gõ. Nằm trên máy, tự xóa khi quá 200 KB.
+    private func logEvent(_ reason: String) {
+        let app = readTapState().activeBundleId
+        eventLogQueue.async {
+            let url = EnViMenuConfig.fileURL.deletingLastPathComponent().appendingPathComponent("events.log")
+            let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(reason) \(app)\n".utf8)
+            let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
+            if let size = size, size < 200_000, let file = try? FileHandle(forWritingTo: url) {
+                _ = try? file.seekToEnd()
+                try? file.write(contentsOf: line)
+                try? file.close()
+            } else {
+                try? line.write(to: url)
+            }
+        }
+    }
+
+    private func handleCGEvent(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let start = DispatchTime.now().uptimeNanoseconds
+        callbackStart = start
+        let result = autoreleasepool {
+            handleCGEventInner(proxy: proxy, type: type, event: event)
+        }
+        // Máy thiếu RAM / quá tải thì phím gốc lọt ra màn hình (25/12). Ghi độ trễ để có số thật mà
+        // tra: chỉ mili giây, không ghi phím; tối đa một dòng mỗi giây.
+        let now = DispatchTime.now().uptimeNanoseconds
+        let spent = (now - start) / 1_000_000
+        if spent >= 100, now - lastSlowLog > 1_000_000_000 {
+            lastSlowLog = now
+            logEvent("xu-ly-cham-\(spent)ms")
+        }
+        return result
+    }
+
+    /// Xử lý một phím chỉ mất chưa tới một mili giây nhưng không được phép trễ: xếp cùng hạng với luồng
+    /// âm thanh để máy tải nặng vẫn được chạy ngay. Hỏng thì vẫn giữ mức ưu tiên cũ.
+    private static func makeThreadRealtime() {
+        var base = mach_timebase_info_data_t()
+        mach_timebase_info(&base)
+        guard base.numer > 0 else { return }
+        let ticksPerMs = 1_000_000 * Double(base.denom) / Double(base.numer)
+        var policy = thread_time_constraint_policy_data_t(
+            period: 0,
+            computation: UInt32(2 * ticksPerMs),
+            constraint: UInt32(10 * ticksPerMs),
+            preemptible: 1
+        )
+        let count = MemoryLayout<thread_time_constraint_policy_data_t>.size / MemoryLayout<integer_t>.size
+        withUnsafeMutablePointer(to: &policy) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: count) {
+                _ = thread_policy_set(
+                    pthread_mach_thread_np(pthread_self()),
+                    thread_policy_flavor_t(THREAD_TIME_CONSTRAINT_POLICY),
+                    $0,
+                    mach_msg_type_number_t(count)
+                )
+            }
+        }
+    }
+
+    /// Nhật ký 25/12/2026: macOS ngắt bộ bắt phím mà không gửi báo, bộ canh 3 giây để lọt cả câu chữ
+    /// thô. Bộ nghe này chỉ xem, không chặn phím, nên phím đầu tiên lọt qua là bật lại được ngay.
+    private func startListenTap(on loop: CFRunLoop?) {
+        let tap = CGEvent.tapCreate(
+            tap: .cgAnnotatedSessionEventTap,
+            place: .tailAppendEventTap,
+            options: .listenOnly,
+            eventsOfInterest: CGEventMask(1 << CGEventType.keyDown.rawValue),
+            callback: { _, type, event, userInfo in
+                if let userInfo = userInfo {
+                    let delegate = Unmanaged<EnViMenuBarAppDelegate>.fromOpaque(userInfo).takeUnretainedValue()
+                    if type != .keyDown, let own = delegate.listenTap {
+                        CGEvent.tapEnable(tap: own, enable: true)
+                    }
+                    delegate.reviveTapIfDisabled()
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        )
+        guard let tap = tap else { return }
+        listenTap = tap
+        CFRunLoopAddSource(loop, CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0), .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    /// Chỉ gọi trên luồng bắt phím.
+    private func reviveTapIfDisabled() {
+        guard let tap = eventTap, !CGEvent.tapIsEnabled(tap: tap), AXIsProcessTrusted() else { return }
+        CGEvent.tapEnable(tap: tap, enable: true)
+        // Phím đã lọt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
+        let snap = readTapState()
+        notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+        logEvent("tap-bi-tat-bat-lai-ngay")
+    }
+
+    /// Máy thiếu RAM thì macOS đẩy app ít chạy ra ổ cứng; phím kế tiếp phải chờ nạp lại. Đo 25/12/2026:
+    /// 20,2 / 21,2 MB của EnVi nằm ngoài RAM lúc người dùng gõ ra chữ thô. Mỗi 2 giây gõ thử một câu
+    /// cố định trên bộ lõi phụ, ngay luồng bắt phím, để đường xử lý phím không bị đẩy ra.
+    private func startKeepingWarm(on loop: CFRunLoop?) {
+        warmHandle = envi_mac_new(0, 1)
+        if let h = warmHandle { envi_mac_set_legacy_mode(h, 1) }
+        let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 2, 2, 0, 0) { [weak self] _ in
+            guard let self = self else { return }
+            self.reviveTapIfDisabled()
+            guard let h = self.warmHandle else { return }
+            for scalar in "nguwowfi ddawngj test ".unicodeScalars {
+                let res = envi_mac_handle_key(h, scalar == " " ? 49 : 0, 0, scalar.value, 0, 0, 0)
+                if res.text_utf8 != nil { envi_mac_free_string(res.text_utf8) }
+            }
+            // Chỉ tạo rồi bỏ, không gửi đi.
+            _ = CGEvent(keyboardEventSource: self.eventSource, virtualKey: 0x33, keyDown: true)
+            _ = self.readTapState()
+        }
+        CFRunLoopTimerSetTolerance(timer, 1)
+        CFRunLoopAddTimer(loop, timer, .commonModes)
+    }
+
+    /// macOS chờ quá hạn thì tự thả phím gốc ra; lúc đó còn chèn chữ là thành "tốtoos".
+    private var isCallbackTooLate: Bool {
+        DispatchTime.now().uptimeNanoseconds - callbackStart > 800_000_000
+    }
+
+    private func handleCGEventInner(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
+        let snap = readTapState()
+        if snap.ctrlShiftResetGen != lastCtrlShiftResetGen {
+            lastCtrlShiftResetGen = snap.ctrlShiftResetGen
+            pendingCtrlShiftToggle = false
+        }
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            // Quyền Trợ năng bị thu hồi mà vẫn bật lại tap thì bàn phím có thể kẹt.
+            if let tap = eventTap, AXIsProcessTrusted() {
+                CGEvent.tapEnable(tap: tap, enable: true)
+            }
+            // Ctrl+Shift dở dang lúc tap bị tắt không được lật chế độ về sau.
+            pendingCtrlShiftToggle = false
+            logEvent("tap-bi-tat")
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+            return Unmanaged.passUnretained(event)
+        }
+        if type == .flagsChanged {
+            let flags = event.flags
+            let hasCtrl = flags.contains(.maskControl)
+            let hasShift = flags.contains(.maskShift)
+            let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
+            if snap.toggleHotkeyKind == .ctrlShift {
+                if hasCtrl && hasShift && !hasOther {
+                    if !pendingCtrlShiftToggle { ctrlShiftDownAt = ProcessInfo.processInfo.systemUptime }
+                    pendingCtrlShiftToggle = true
+                } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
+                    pendingCtrlShiftToggle = false
+                    if isCleanModifierTap() {
+                        DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+                    }
+                } else if hasOther {
+                    pendingCtrlShiftToggle = false
+                }
+            }
+            return Unmanaged.passUnretained(event)
+        }
+        guard type == .keyDown else {
+            return Unmanaged.passUnretained(event)
+        }
+        pendingCtrlShiftToggle = false
+        // Ignore our own synthetic injected events (zero infinite loops!)
+        if event.getIntegerValueField(.eventSourceUserData) == ENVI_SYNTHETIC_TAG {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let flags = event.flags
+        let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+
+        // Extract Unicode scalar on stack (zero heap allocation per keystroke).
+        // Remote desktop hosts (Chrome Remote Desktop, RustDesk, AnyDesk, VNC) injecting keys from
+        // Windows -> macOS often omit `unicodeString` (`actualLen == 0`), so fall back to ANSI keyCode!
+        var stackBuf: (UniChar, UniChar, UniChar, UniChar) = (0, 0, 0, 0)
+        var actualLen = 0
+        withUnsafeMutablePointer(to: &stackBuf) { ptr in
+            ptr.withMemoryRebound(to: UniChar.self, capacity: 4) { buf in
+                event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &actualLen, unicodeString: buf)
+            }
+        }
+        let isShiftFlag = flags.contains(.maskShift)
+        let isCapsFlag = flags.contains(.maskAlphaShift)
+        let rawScalar: UInt32 = actualLen > 0 ? UInt32(stackBuf.0) : 0
+        let scalar: UInt32 = rawScalar != 0
+            ? rawScalar
+            : Self.fallbackAsciiScalar(keyCode: keyCode, upper: isShiftFlag != isCapsFlag)
+
+        // Check customizable global toggle hotkey (Option+Z, Ctrl+Option+E, Ctrl+Shift+E, Cmd+Shift+E)
+        let isCtrl = flags.contains(.maskControl)
+        let isOpt = flags.contains(.maskAlternate)
+        let isShift = flags.contains(.maskShift)
+        let isCmd = flags.contains(.maskCommand)
+        // Familiar global utility shortcuts:
+        // - Ctrl+Shift+F5 (96): Open Settings
+        // - Ctrl+Shift+F6 (97): Quick-convert Clipboard -> Unicode NFC
+        // - Ctrl+Shift+F9 (101): Quick-strip Vietnamese diacritics in Clipboard
+        if isCtrl && isShift && !isOpt && !isCmd {
+            if keyCode == 96 {
+                DispatchQueue.main.async { [weak self] in self?.openPreferences() }
+                return nil
+            }
+            if keyCode == 97 {
+                DispatchQueue.main.async { [weak self] in self?.convertClipboardCharset(mode: 9) }
+                return nil
+            }
+            if keyCode == 101 {
+                DispatchQueue.main.async { [weak self] in self?.convertClipboardCharset(mode: 4) }
+                return nil
+            }
+        }
+
+        // Check customizable global toggle hotkey (zero String compare on hot path)
+        let isKeyE = (keyCode == 14) || scalar == 101 || scalar == 69 // kVK_ANSI_E or 'e'/'E' (AZERTY/Dvorak/Colemak)
+        let isKeyZ = (keyCode == 6) || scalar == 122 || scalar == 90  // kVK_ANSI_Z or 'z'/'Z' (AZERTY/Dvorak/Colemak)
+        let matchedHotkey: Bool = switch snap.toggleHotkeyKind {
+        case .optZ: isOpt && !isCtrl && !isShift && !isCmd && isKeyZ
+        case .ctrlShiftE: isCtrl && isShift && !isOpt && !isCmd && isKeyE
+        case .cmdShiftE: isCmd && isShift && !isCtrl && !isOpt && isKeyE
+        case .ctrlOptE: isCtrl && isOpt && !isShift && !isCmd && isKeyE
+        case .ctrlShift: false
+        }
+        if matchedHotkey {
+            // Giữ phím tắt: hệ thống lặp phím, chuyển qua lại liên tục rồi dừng ở chế độ ngẫu nhiên.
+            guard event.getIntegerValueField(.keyboardEventAutorepeat) == 0 else { return nil }
+            DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+            return nil
+        }
+
+        // Ctrl+Option+L ("lỗi"): lưu đoạn vừa gõ để tra lỗi bộ gõ.
+        if isCtrl && isOpt && !isCmd && !isShift && keyCode == 37 {
+            DispatchQueue.main.async { [weak self] in self?.saveTypingReport() }
+            return nil
+        }
+
+        // Instant Panic Reset (Ctrl+Option+Esc): reset Rust engine cleanly
+        if isCtrl && isOpt && !isCmd && keyCode == 53 {
+            DispatchQueue.main.async { [weak self] in self?.panicResetAll() }
+            return nil
+        }
+
+        if (!snap.vietnameseEnabled && !snap.macrosOnly) || snap.isBypassApp || snap.isMacBuiltinVnActive {
+            return Unmanaged.passUnretained(event)
+        }
+        // Refresh cached remote-tab state ONLY on actual browser tab-switch shortcuts
+        // (Ctrl+Tab, Cmd+1..9, Cmd+T/W/L, Cmd+Opt+Left/Right) — never on Cmd+C/V/A/Z.
+        if snap.isBrowser && (isCmd || isCtrl) {
+            let isTabNav = (isCtrl && keyCode == 48)
+                || (isCmd && (keyCode == 17 || keyCode == 13 || keyCode == 37 || (keyCode >= 18 && keyCode <= 29)))
+                || (isCmd && isOpt && (keyCode == 123 || keyCode == 124))
+            if isTabNav {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                    self?.refreshRemoteBrowserAsync()
+                }
+            }
+        }
+        // Remote Desktop handling:
+        // - mode 0 (default): yield cleanly so remote Vietnamese IME handles typing without conflict.
+        // - mode 1: compose locally via SafeCommit so users can type Vietnamese into remote PCs without a VN IME.
+        if snap.remoteMode == 0 && (snap.isRemoteBrowser || snap.isNativeRemote) {
+            return Unmanaged.passUnretained(event)
+        }
+        guard let h = handle else {
+            return Unmanaged.passUnretained(event)
+        }
+
+        var nsMods: UInt64 = 0
+        if isShift { nsMods |= (1 << 17) }
+        if isCtrl { nsMods |= (1 << 18) }
+        if isOpt { nsMods |= (1 << 19) }
+        if isCmd { nsMods |= (1 << 20) }
+
+        // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
+        // resets the composing word cleanly and passes straight through.
+        // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
+        // Giữ Delete để xóa thì mỗi nhịp vẫn đúng một ký tự: đưa cho bộ lõi để còn nhớ từ phía trước.
+        let heldDelete = keyCode == 51 && !isCmd && !isOpt && !isCtrl
+        if (event.getIntegerValueField(.keyboardEventAutorepeat) != 0 && !heldDelete) || actualLen > 1 {
+            if actualLen > 1 { logEvent("phim-nhieu-ky-tu") }
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+            return Unmanaged.passUnretained(event)
+        }
+
+        let letter = !isCmd && !isCtrl && !isOpt
+            && (UnicodeScalar(scalar).map { CharacterSet.letters.contains($0) } ?? false)
+        if letter, !typingWord { probeSuggestionField(inBrowser: snap.isBrowser) }
+        typingWord = letter
+        if keyCode == 51, !isCmd, !isOpt, !isCtrl,
+           event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+           deleteOnlyRemovesSuggestion(snap) {
+            return Unmanaged.passUnretained(event)
+        }
+
+        let tsMs = UInt64(event.timestamp / 1_000_000)
+        engineLock.lock()
+        let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
+        engineLock.unlock()
+        defer {
+            if res.text_utf8 != nil {
+                envi_mac_free_string(res.text_utf8)
+            }
+        }
+
+        switch res.kind {
+        case ENVI_MAC_PASS_THROUGH, ENVI_MAC_YIELD_TO_APP, ENVI_MAC_UNMARK_TEXT:
+            return Unmanaged.passUnretained(event)
+        case ENVI_MAC_HANDLED_NO_OP:
+            return nil
+        case ENVI_MAC_INSERT_TEXT:
+            // Cross-window focus-epoch guard: ONLY drop if `res.focus_epoch` is strictly OLDER
+            // than `latestEpoch` (focus moved forward while keystroke was in flight). Never drop
+            // when `res.focus_epoch >= latestEpoch`.
+            let latestEpoch = readTapState().focusEpoch
+            if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch < latestEpoch {
+                return Unmanaged.passUnretained(event)
+            }
+            if isCallbackTooLate {
+                logEvent("bo-chen-vi-tre")
+                notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+                return Unmanaged.passUnretained(event)
+            }
+            let text = res.text_utf8.map { String(cString: $0) } ?? ""
+            let forced = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser
+            let clearing = forced || currentSuggestionField().0 != .none
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, clearingSuggestion: clearing)
+            // Enter / Tab không nằm trong chữ chèn lại: nuốt đi thì tin nhắn không gửi (24/12).
+            // Chữ đã vào hàng bằng tapPostEvent nên phím thật đến sau, đúng thứ tự.
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == 36 || code == 48 || code == 76 {
+                return Unmanaged.passUnretained(event)
+            }
+            return nil
+        default:
+            return Unmanaged.passUnretained(event)
+        }
+    }
+
+    private func currentSuggestionField() -> (SuggestionField, AXUIElement?) {
+        tapStateLock.lock()
+        defer { tapStateLock.unlock() }
+        return (suggestionField, suggestionElement)
+    }
+
+    /// Chạy ở phím đầu của từ: tới lúc cần sửa chữ (phím thứ hai trở đi) thường đã có kết quả.
+    private func probeSuggestionField(inBrowser: Bool) {
+        suggestionQueue.async { [weak self] in
+            let (field, element) = SuggestionProbe.current(inBrowser: inBrowser)
+            guard let self = self else { return }
+            self.tapStateLock.lock()
+            let changed = self.suggestionField != field
+            self.suggestionField = field
+            self.suggestionElement = element
+            self.tapStateLock.unlock()
+            if changed, field != .none { self.logEvent("o-co-goi-y-\(field)") }
+        }
+    }
+
+    /// Người dùng bấm Delete khi gợi ý đang bôi đen: màn hình chỉ mất gợi ý, từ đang gõ còn nguyên nên
+    /// bộ lõi không được bớt chữ. Không hỏi được ô nhập thì quên từ, thà không đặt dấu còn hơn xóa nhầm.
+    private func deleteOnlyRemovesSuggestion(_ snap: TapStateSnapshot) -> Bool {
+        let (field, element) = currentSuggestionField()
+        guard field != .none else { return false }
+        guard let length = element.flatMap(SuggestionProbe.selectedLength) else {
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+            return true
+        }
+        return length > 0
+    }
+
+    /// Map macOS virtual `kVK_ANSI_*` keycode to ASCII scalar when a remote desktop host
+    /// (Chrome Remote Desktop / RustDesk / AnyDesk / VNC) injects a CGEvent without `unicodeString`.
+    private static func fallbackAsciiScalar(keyCode: UInt16, upper: Bool) -> UInt32 {
+        let lower: UInt32? = switch keyCode {
+        case 0x00: 97  // a
+        case 0x0B: 98  // b
+        case 0x08: 99  // c
+        case 0x02: 100 // d
+        case 0x0E: 101 // e
+        case 0x03: 102 // f
+        case 0x05: 103 // g
+        case 0x04: 104 // h
+        case 0x22: 105 // i
+        case 0x26: 106 // j
+        case 0x28: 107 // k
+        case 0x25: 108 // l
+        case 0x2E: 109 // m
+        case 0x2D: 110 // n
+        case 0x1F: 111 // o
+        case 0x23: 112 // p
+        case 0x0C: 113 // q
+        case 0x0F: 114 // r
+        case 0x01: 115 // s
+        case 0x11: 116 // t
+        case 0x20: 117 // u
+        case 0x09: 118 // v
+        case 0x0D: 119 // w
+        case 0x07: 120 // x
+        case 0x10: 121 // y
+        case 0x06: 122 // z
+        case 0x12: 49  // 1
+        case 0x13: 50  // 2
+        case 0x14: 51  // 3
+        case 0x15: 52  // 4
+        case 0x17: 53  // 5
+        case 0x16: 54  // 6
+        case 0x1A: 55  // 7
+        case 0x1C: 56  // 8
+        case 0x19: 57  // 9
+        case 0x1D: 48  // 0
+        case 0x21: 91  // [
+        case 0x1E: 93  // ]
+        default: nil
+        }
+        guard let ch = lower else { return 0 }
+        return (upper && ch >= 97 && ch <= 122) ? (ch - 32) : ch
+    }
+
+    private static let remoteMarkers: [String] = [
+        "chrome remote desktop", "remotedesktop.google.com", "máy tính từ xa của chrome",
+    ]
+
+    private static let remoteWebExactHosts: Set<String> = [
+        "remotedesktop.google.com",
+        "windows365.microsoft.com",
+        "client.wvd.microsoft.com",
+        "rdweb.wvd.microsoft.com",
+        "web.rustdesk.com",
+        "my.anydesk.com",
+        "web.teamviewer.com",
+        "web.parsec.app",
+        "app.parsec.app",
+    ]
+
+    private static let remoteWebHostSuffixes: [String] = [
+        ".kasmweb.com", ".meshcentral.com", ".splashtop.com",
+    ]
+
+    /// Strict hostname-only check so normal websites (Google Workspace, Search, GitHub, ChatGPT)
+    /// can NEVER be misclassified as a remote desktop session.
+    private static func urlIsRemoteDesktop(_ raw: String) -> Bool {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
+            return false
+        }
+        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
+        guard let url = URL(string: withScheme), let host = url.host?.lowercased(), host.contains(".") else {
+            return false
+        }
+        if remoteWebExactHosts.contains(host) {
+            return true
+        }
+        return remoteWebHostSuffixes.contains { host.hasSuffix($0) }
+    }
+
+    private func matchesRemoteMarker(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        return Self.remoteMarkers.contains { lower.contains($0) }
+    }
+
+    private func extractAXString(_ elem: AXUIElement, attr: String) -> String? {
+        var obj: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(elem, attr as CFString, &obj) == .success,
+              let val = obj else {
+            return nil
+        }
+        if let s = val as? String {
+            return s
+        }
+        if let u = val as? URL {
+            return u.absoluteString
+        }
+        return nil
+    }
+
+    private static func stripBrowserSuffix(_ title: String) -> String {
+        let suffixes = [
+            "google chrome", "microsoft edge", "brave", "mozilla firefox",
+            "firefox", "opera", "vivaldi", "cốc cốc", "arc", "safari", "chromium",
+        ]
+        var t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        for sep in [" - ", " — ", " – "] {
+            if let range = t.range(of: sep, options: .backwards) {
+                let tail = String(t[range.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if suffixes.contains(tail) {
+                    t = String(t[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    break
+                }
+            }
+        }
+        return t
+    }
+
+    private func rememberRemoteTitle(_ title: String) {
+        let trimmed = Self.stripBrowserSuffix(title)
+        guard trimmed.count >= 2, trimmed.count <= 80 else { return }
+        let lower = trimmed.lowercased()
+        let genericTitles = [
+            "google chrome", "chrome", "new tab", "thẻ mới", "untitled",
+            "safari", "microsoft edge", "brave", "arc", "firefox",
+        ]
+        guard !genericTitles.contains(lower) else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            if !self.knownRemoteTitles.contains(trimmed) {
+                if self.knownRemoteTitles.count >= 32 {
+                    self.knownRemoteTitles.removeAll()
+                }
+                self.knownRemoteTitles.insert(trimmed)
+            }
+        }
+    }
+
+    private func queryBrowserRemoteTab(pid: pid_t) -> (Bool, String) {
+        let appElem = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElem, 0.05)
+
+        // 1. Check focused window title, Fullscreen session title memory, & AXDocument
+        var winObj: CFTypeRef?
+        if AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
+           let winRef = winObj {
+            let winElem = winRef as! AXUIElement
+            let winTitle = extractAXString(winElem, attr: kAXTitleAttribute as String) ?? ""
+            let trimmedTitle = winTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmedTitle.isEmpty {
+                let baseTitle = Self.stripBrowserSuffix(trimmedTitle)
+                // Fullscreen Session Title Memory: match both full title and suffix-stripped host
+                // name so macOS Fullscreen (which drops " - Google Chrome") STILL auto-yields!
+                if knownRemoteTitles.contains(trimmedTitle) || knownRemoteTitles.contains(baseTitle) {
+                    return (true, baseTitle)
+                }
+                if matchesRemoteMarker(trimmedTitle) {
+                    rememberRemoteTitle(trimmedTitle)
+                    lastAxBfsKey = "\(pid):\(trimmedTitle)"
+                    lastAxBfsResult = true
+                    return (true, trimmedTitle)
+                }
+                // Fast title cache: avoid repeating 160-node AX BFS on identical (pid, title) clicks.
+                let cacheKey = "\(pid):\(trimmedTitle)"
+                if cacheKey == lastAxBfsKey {
+                    return (lastAxBfsResult, lastAxBfsResult ? trimmedTitle : "")
+                }
+            }
+            if let doc = extractAXString(winElem, attr: kAXDocumentAttribute as String),
+               Self.urlIsRemoteDesktop(doc) {
+                rememberRemoteTitle(trimmedTitle)
+                return (true, trimmedTitle)
+            }
+
+            // 2. Fast ancestor walk from AXFocusedUIElement (catches AXWebArea AXURL in ~0.3ms)
+            var focusedObj: CFTypeRef?
+            if AXUIElementCopyAttributeValue(appElem, kAXFocusedUIElementAttribute as CFString, &focusedObj) == .success,
+               let fRef = focusedObj {
+                var cur: AXUIElement = fRef as! AXUIElement
+                for _ in 0..<12 {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
+                    }
+                    var parentObj: CFTypeRef?
+                    guard AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parentObj) == .success,
+                          let pRef = parentObj else {
+                        break
+                    }
+                    cur = pRef as! AXUIElement
+                }
+            }
+
+            // 3. Shallow BFS on AXWindow to inspect Chrome/Safari/Edge/Brave address bar & AXWebArea AXURL
+            var queue: [AXUIElement] = [winElem]
+            var head = 0
+            var visited = 0
+            while head < queue.count && visited < 160 {
+                let cur = queue[head]
+                head += 1
+                visited += 1
+                let role = extractAXString(cur, attr: kAXRoleAttribute as String) ?? ""
+                if role == "AXWebArea" {
+                    if let urlStr = extractAXString(cur, attr: "AXURL"), Self.urlIsRemoteDesktop(urlStr) {
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
+                    }
+                } else if role == "AXTextField" || role == "AXComboBox" {
+                    if let val = extractAXString(cur, attr: kAXValueAttribute as String),
+                       Self.urlIsRemoteDesktop(val) {
+                        rememberRemoteTitle(trimmedTitle)
+                        return (true, trimmedTitle)
+                    }
+                }
+                var childrenObj: CFTypeRef?
+                if AXUIElementCopyAttributeValue(cur, kAXChildrenAttribute as CFString, &childrenObj) == .success,
+                   let children = childrenObj as? [AXUIElement] {
+                    queue.append(contentsOf: children)
+                }
+            }
+            if !trimmedTitle.isEmpty {
+                lastAxBfsKey = "\(pid):\(trimmedTitle)"
+                lastAxBfsResult = false
+            }
+        }
+        return (false, "")
+    }
+
+    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool, clearingSuggestion: Bool = false) {
+        // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
+        // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
+        // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
+        // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
+        // Không chèn độ trễ: đo 25/12/2026, Claude Code 2.1.358 nhận đúng khi xóa và chữ đến cùng một lượt.
+        let src = self.eventSource ?? CGEventSource(stateID: .privateState)
+        for step in SuggestionPolicy.erase(Int(backspaces), clearingSuggestion: clearingSuggestion) {
+            var vk: CGKeyCode = 0x33
+            var units: [UniChar] = []
+            if case .text(let text) = step {
+                vk = 0x2A
+                units = Array(text.utf16)
+            }
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
+                for item in [down, up] {
+                    item.flags = []
+                    item.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                    if !units.isEmpty {
+                        item.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+                    }
+                    item.tapPostEvent(proxy)
+                }
+            }
+        }
+        // Fast batched FIFO injection: pack up to 16 UTF-16 units into ONE atomic CGEvent
+        // (macOS supports up to 20 per event), cutting WindowServer + Remote Desktop + Electron
+        // IPC roundtrips by 3x-4x vs per-scalar posting while preserving newlines & surrogate pairs.
+        _ = isLowPower
+        var chunk: [UniChar] = []
+        chunk.reserveCapacity(16)
+        func flushChunk() {
+            guard !chunk.isEmpty else { return }
+            var units = chunk
+            chunk.removeAll(keepingCapacity: true)
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
+                down.flags = []
+                up.flags = []
+                down.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                up.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+                up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+                down.tapPostEvent(proxy)
+                up.tapPostEvent(proxy)
+            }
+        }
+        for scalar in text.unicodeScalars {
+            if scalar == "\n" {
+                flushChunk()
+                if let letDown = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: true),
+                   let letUp = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: false) {
+                    // Shift+Return: trong khung chat, Return trần sẽ gửi đi tin nhắn đang soạn dở.
+                    letDown.flags = .maskShift
+                    letUp.flags = .maskShift
+                    letDown.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                    letUp.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                    letDown.tapPostEvent(proxy)
+                    letUp.tapPostEvent(proxy)
+                }
+                continue
+            }
+            let uCount = scalar.utf16.count
+            if chunk.count + uCount > 16 {
+                flushChunk()
+            }
+            for unit in scalar.utf16 {
+                chunk.append(unit)
+            }
+        }
+        flushChunk()
+    }
+
+    private static let nativeRemoteKeywords: [String] = [
+        "rustdesk", "anydesk", "teamviewer", "rdc", "vnc", "parsec", "splashtop",
+        "nomachine", "moonlight", "screensharing", "todesk", "sunlogin", "utm",
+        "vmware", "parallels", "virtualbox", "ultraviewer", "deskin", "citrix",
+        "jumpdesktop", "royaltsx",
+    ]
+
+    private func isNativeRemoteBundle(_ bundleId: String) -> Bool {
+        let lower = bundleId.lowercased()
+        return Self.nativeRemoteKeywords.contains { lower.contains($0) }
+    }
+
+    @objc private func toggleVietnamese() {
+        config.vietnameseEnabled.toggle()
+        logEvent(config.vietnameseEnabled ? "chuyen-sang-Viet" : "chuyen-sang-Anh")
+        // Hai âm khác nhau: lỡ chạm phím chuyển thì nghe là biết ngay đang ở chế độ nào.
+        if config.toggleSound { NSSound(named: config.vietnameseEnabled ? "Pop" : "Tink")?.play() }
+        if !activeBundleId.isEmpty {
+            config.appInputStates[activeBundleId] = config.vietnameseEnabled
+        }
+        publishTapState()
+        // Bỏ từ đang gõ dở: nếu giữ, lần bật lại sẽ xóa lấn vào chữ gõ trong lúc tắt (24/12).
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        prefsWindow?.syncLiveState(enabled: config.vietnameseEnabled, method: config.method)
+        config.save()
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    @objc private func selectTelex() { config.method = 0; applyAndSave() }
+    @objc private func selectVni() { config.method = 1; applyAndSave() }
+    @objc private func selectViqr() { config.method = 2; applyAndSave() }
+
+    @objc private func transformClipboard(_ sender: NSMenuItem) {
+        let pb = NSPasteboard.general
+        guard let input = pb.string(forType: .string), !input.isEmpty else { return }
+        let mode = UInt8(clamping: sender.tag)
+        guard let cPtr = input.withCString({ envi_mac_convert_charset($0, mode) }) else { return }
+        defer { envi_mac_free_string(cPtr) }
+        let out = String(cString: cPtr)
+        pb.clearContents()
+        pb.setString(out, forType: .string)
+        NSSound.beep()
+    }
+
+    @objc private func openAccessibilitySettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    @objc private func clearKnownRemoteHosts() {
+        knownRemoteTitles.removeAll()
+        config.knownRemoteHosts = []
+        isRemoteBrowserCached = false
+        activeRemoteHostTitle = ""
+        publishTapState()
+        config.save()
+        rebuildMenu()
+    }
+
+    private func isNewerVersion(_ remote: String, than local: String) -> Bool {
+        let r = remote.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").compactMap { Int($0) }
+        let l = local.trimmingCharacters(in: CharacterSet(charactersIn: "vV ")).split(separator: ".").compactMap { Int($0) }
+        let n = max(r.count, l.count)
+        for i in 0..<n {
+            let rv = i < r.count ? r[i] : 0
+            let lv = i < l.count ? l[i] : 0
+            if rv != lv { return rv > lv }
+        }
+        return false
+    }
+
+    private func reportUpdate(_ text: String, isBusy: Bool, color: NSColor) {
+        if let window = prefsWindow {
+            window.setUpdateStatus(text, isBusy: isBusy, color: color)
+        } else if updateNeedsAnswer, !isBusy {
+            let alert = NSAlert()
+            alert.messageText = text
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+        if !isBusy { updateNeedsAnswer = false }
+    }
+
+    private func checkForUpdates(silent: Bool) {
+        guard !isCheckingUpdates && !isUpdating else { return }
+        isCheckingUpdates = true
+        updateNeedsAnswer = !silent
+        let lang = config.uiLanguage
+        if !silent {
+            reportUpdate(
+                EnViL10n.t(lang, vi: "Đang kiểm tra cập nhật…", en: "Checking for updates…"),
+                isBusy: true,
+                color: .secondaryLabelColor
+            )
+        }
+        guard let url = URL(string: "https://api.github.com/repos/npst6/VnKey/releases/latest") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.setValue("EnVi-AutoUpdater", forHTTPHeaderField: "User-Agent")
+
+        // Use an ephemeral URLSession (zero disk/SQLite cache) with strict TLS 1.2+
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
+        let session = URLSession(configuration: cfg)
+        session.dataTask(with: req) { [weak self] data, _, err in
+            defer { session.finishTasksAndInvalidate() }
+            guard let self = self else { return }
+            let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.8"
+            let curLang = self.config.uiLanguage
+            guard err == nil,
+                  let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let tagName = json["tag_name"] as? String else {
+                DispatchQueue.main.async {
+                    self.isCheckingUpdates = false
+                    if !silent {
+                        self.reportUpdate(
+                            EnViL10n.t(curLang, vi: "Không kết nối được GitHub Releases", en: "Could not reach GitHub Releases"),
+                            isBusy: false,
+                            color: .systemOrange
+                        )
+                    }
+                }
+                return
+            }
+
+            // Only offer releases that actually ship the macOS DMG (a congested macOS CI runner can
+            // publish Windows/Linux first) so clicking "Update" never hits a 404.
+            let assets = (json["assets"] as? [[String: Any]]) ?? []
+            // Chưa có chữ ký thì chưa mời cập nhật (máy phát hành ký sau khi CI dựng xong).
+            let names = Set(assets.compactMap { $0["name"] as? String })
+            let hasDmg = names.contains(Self.macDmgName) && names.contains("SHA256SUMS.sig")
+
+            DispatchQueue.main.async {
+                self.isCheckingUpdates = false
+                if hasDmg && self.isNewerVersion(tagName, than: currentVer) {
+                    self.pendingUpdateTag = tagName
+                    self.rebuildMenu()
+                    if silent {
+                        // 100% quiet: no banner, no alert — only surface the menu row & Settings status.
+                        self.reportUpdate(
+                            EnViL10n.t(curLang, vi: "Có bản mới \(tagName) — bấm Cập nhật trong menu", en: "\(tagName) available — click Update in the menu"),
+                            isBusy: false,
+                            color: .systemBlue
+                        )
+                    } else {
+                        // User explicitly asked: install immediately (one click).
+                        self.runAutoUpdateInstaller(tagName: tagName)
+                    }
+                } else if !silent {
+                    self.reportUpdate(
+                        EnViL10n.t(curLang, vi: "✓ Đang ở bản mới nhất (v\(currentVer))", en: "✓ Up to date (v\(currentVer))"),
+                        isBusy: false,
+                        color: .systemGreen
+                    )
+                }
+            }
+        }.resume()
+    }
+
+    private func panicResetAll() {
+        ctrlShiftResetGen &+= 1
+        publishTapState()
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
+    @objc private func checkForUpdatesManually() {
+        checkForUpdates(silent: false)
+    }
+
+    @objc private func installPendingUpdate() {
+        guard !pendingUpdateTag.isEmpty else {
+            checkForUpdates(silent: false)
+            return
+        }
+        runAutoUpdateInstaller(tagName: pendingUpdateTag)
+    }
+
+    /// If `/Applications/EnVi.app` (or `/Applications`) is not writable by this user (e.g. it was
+    /// installed by root), take ownership once via the standard macOS admin password dialog so this
+    /// and all future one-click updates can replace the app without further prompts.
+    private func ensureAppIsUpdatable() -> Bool {
+        let fm = FileManager.default
+        let appPath = "/Applications/EnVi.app"
+        let appOk = !fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath)
+        if fm.isWritableFile(atPath: "/Applications") && appOk {
+            return true
+        }
+        let user = NSUserName()
+        guard user.range(of: #"^[A-Za-z0-9._-]+$"#, options: .regularExpression) != nil else { return false }
+        let src = "do shell script \"chown -R \(user) \(appPath) 2>/dev/null; chmod u+w /Applications \(appPath) 2>/dev/null; true\" with administrator privileges"
+        var errInfo: NSDictionary?
+        _ = NSAppleScript(source: src)?.executeAndReturnError(&errInfo)
+        return errInfo == nil && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
+    }
+
+    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Để sau" để đang gõ mà bấm Return không cài nhầm.
+    private func confirmUpdate(tagName: String) -> Bool {
+        let lang = config.uiLanguage
+        let alert = NSAlert()
+        alert.messageText = EnViL10n.t(lang, vi: "Cài EnVi \(tagName)?", en: "Install EnVi \(tagName)?")
+        alert.informativeText = EnViL10n.t(lang, vi: "Bản tải về được kiểm chữ ký trước khi cài. EnVi sẽ tự khởi động lại.", en: "The download is signature-checked before installing. EnVi will relaunch.")
+        alert.addButton(withTitle: EnViL10n.t(lang, vi: "Để sau", en: "Later"))
+        alert.addButton(withTitle: EnViL10n.t(lang, vi: "Cài đặt", en: "Install"))
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    private func setUpdateFailed(_ vi: String, _ en: String) {
+        DispatchQueue.main.async {
+            self.isUpdating = false
+            self.rebuildMenu()
+            self.reportUpdate(EnViL10n.t(self.config.uiLanguage, vi: vi, en: en), isBusy: false, color: .systemOrange)
+        }
+    }
+
+    private func runAutoUpdateInstaller(tagName: String) {
+        guard !isUpdating else { return }
+        // Strict semver tag validation (`vX.Y.Z`) prevents URL injection.
+        guard tagName.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil else { return }
+        // Đặt cờ trước khi hỏi: hộp thoại chạy vòng lặp riêng, bộ hẹn giờ vẫn có thể gọi lại hàm này.
+        isUpdating = true
+        guard confirmUpdate(tagName: tagName) else {
+            isUpdating = false
+            return
+        }
+        updateNeedsAnswer = true
+        guard ensureAppIsUpdatable() else {
+            setUpdateFailed("⚠ Cần quyền quản trị để cập nhật /Applications/EnVi.app", "⚠ Admin rights needed to update /Applications/EnVi.app")
+            return
+        }
+        rebuildMenu()
+        reportUpdate(
+            EnViL10n.t(config.uiLanguage, vi: "Đang tải & kiểm chữ ký…", en: "Downloading & verifying signature…"),
+            isBusy: true,
+            color: .systemBlue
+        )
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            self?.downloadVerifyInstall(tagName: tagName)
+        }
+    }
+
+    private func download(_ address: String) -> Data? {
+        guard let url = URL(string: address) else { return nil }
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
+        cfg.timeoutIntervalForResource = 120
+        let session = URLSession(configuration: cfg)
+        defer { session.finishTasksAndInvalidate() }
+        let done = DispatchSemaphore(value: 0)
+        var result: Data?
+        session.dataTask(with: url) { data, response, _ in
+            if (response as? HTTPURLResponse)?.statusCode == 200 { result = data }
+            done.signal()
+        }.resume()
+        done.wait()
+        return result
+    }
+
+    private func signatureOK(tag: String, sums: Data, sig: Data, sha: String) -> Bool {
+        sums.withUnsafeBytes { (sumsRaw: UnsafeRawBufferPointer) -> Bool in
+            sig.withUnsafeBytes { (sigRaw: UnsafeRawBufferPointer) -> Bool in
+                envi_mac_verify_update(
+                    tag,
+                    sumsRaw.bindMemory(to: UInt8.self).baseAddress,
+                    sumsRaw.count,
+                    sigRaw.bindMemory(to: UInt8.self).baseAddress,
+                    sigRaw.count,
+                    Self.macDmgName,
+                    sha
+                ) == 1
+            }
+        }
+    }
+
+    /// Không tải script từ GitHub về chạy nữa: chỉ cài DMG đã kiểm chữ ký bằng script đóng sẵn trong app.
+    private func downloadVerifyInstall(tagName: String) {
+        let base = "https://github.com/npst6/VnKey/releases/download/\(tagName)"
+        guard let sums = download("\(base)/SHA256SUMS.txt"),
+              let sig = download("\(base)/SHA256SUMS.sig"),
+              let dmg = download("\(base)/\(Self.macDmgName)") else {
+            setUpdateFailed("⚠ Lỗi tải bản mới (bản cũ vẫn an toàn)", "⚠ Download failed (current version safe)")
+            return
+        }
+        let sha = SHA256.hash(data: dmg).map { String(format: "%02x", $0) }.joined()
+        guard signatureOK(tag: tagName, sums: sums, sig: sig, sha: sha) else {
+            setUpdateFailed("⚠ Chữ ký không hợp lệ, không cài", "⚠ Invalid signature, not installed")
+            return
+        }
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("envi-update-\(UUID().uuidString)")
+        let dmgURL = dir.appendingPathComponent(Self.macDmgName)
+        let scriptURL = dir.appendingPathComponent("install-macos.sh")
+        do {
+            guard let bundled = Bundle.main.url(forResource: "install-macos", withExtension: "sh") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try dmg.write(to: dmgURL)
+            // Chép ra ngoài vì script sẽ thay chính EnVi.app đang chứa nó.
+            try fm.copyItem(at: bundled, to: scriptURL)
+            // Detach via `nohup` so `pkill EnVi` inside the installer cannot terminate it mid-copy.
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/bin/bash")
+            proc.arguments = ["-c", #"nohup /bin/bash "$1" "$2" >/dev/null 2>&1 &"#, "_", scriptURL.path, dmgURL.path]
+            try proc.run()
+        } catch {
+            setUpdateFailed("⚠ Không khởi chạy được trình cập nhật", "⚠ Failed to launch updater")
+            return
+        }
+        DispatchQueue.main.async {
+            self.reportUpdate(
+                EnViL10n.t(self.config.uiLanguage, vi: "Đang cài đặt bản mới, EnVi sẽ tự khởi động lại…", en: "Installing update, EnVi will relaunch…"),
+                isBusy: true,
+                color: .systemBlue
+            )
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
+            self?.isUpdating = false
+            self?.rebuildMenu()
+        }
+    }
+
+    @objc private func openPreferences() {
+        if let existing = self.prefsWindow {
+            existing.syncLiveState(enabled: config.vietnameseEnabled, method: config.method)
+            existing.window?.center()
+            existing.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+        let initial = EnViPrefsState(
+            enabled: config.vietnameseEnabled,
+            launchAtLogin: isLaunchAtLoginEnabled(),
+            method: config.method,
+            modernTone: config.modernTone != 0,
+            smartRestore: config.smartRestore,
+            autoCorrect: config.autoCorrect,
+            autoCapitalize: config.autoCapitalize,
+            quickTyping: config.quickTyping,
+            macroInEnglish: config.macroInEnglish,
+            toggleSound: config.toggleSound,
+            wStandaloneUHorn: config.wStandaloneUHorn,
+            fixAutocomplete: config.fixAutocomplete,
+            macroEnabled: config.macroEnabled,
+            badgeStyle: config.badgeStyle,
+            remoteMode: config.remoteMode,
+            autoUpdate: config.autoUpdate,
+            toggleHotkey: config.toggleHotkey,
+            uiLanguage: config.uiLanguage,
+            appearanceMode: config.appearanceMode,
+            macros: config.macros,
+            bypassApps: config.bypassApps
+        )
+        let controller = EnViPreferencesWindowController(
+            state: initial,
+            onApply: { [weak self] st in
+                guard let self = self else { return }
+                let oldAppearance = self.config.appearanceMode
+                let oldEnabled = self.config.vietnameseEnabled
+                let oldMethod = self.config.method
+                let oldBadge = self.config.badgeStyle
+                let oldLang = self.config.uiLanguage
+                let oldHotkey = self.config.toggleHotkey
+                let oldLaunch = self.isLaunchAtLoginEnabled()
+                let oldMacros = self.config.macros
+                let oldMacroEnabled = self.config.macroEnabled
+
+                self.config.vietnameseEnabled = st.enabled
+                if oldEnabled != st.enabled, !self.typingBundleId.isEmpty {
+                    // Không nhớ theo app thì vừa quay lại app là công tắc bị lật ngược.
+                    self.config.appInputStates[self.typingBundleId] = st.enabled
+                }
+                self.config.method = st.method
+                self.config.modernTone = st.modernTone ? 1 : 0
+                self.config.smartRestore = st.smartRestore
+                self.config.autoCorrect = st.autoCorrect
+                self.config.autoCapitalize = st.autoCapitalize
+                self.config.quickTyping = st.quickTyping
+                self.config.macroInEnglish = st.macroInEnglish
+                self.config.toggleSound = st.toggleSound
+                self.config.wStandaloneUHorn = st.wStandaloneUHorn
+                self.config.fixAutocomplete = st.fixAutocomplete
+                self.config.macroEnabled = st.macroEnabled
+                self.config.badgeStyle = st.badgeStyle
+                self.config.remoteMode = st.remoteMode
+                self.config.autoUpdate = st.autoUpdate
+                self.config.toggleHotkey = st.toggleHotkey
+                self.config.uiLanguage = st.uiLanguage
+                self.config.appearanceMode = st.appearanceMode
+                self.config.macros = st.macros
+                self.config.bypassApps = st.bypassApps
+                self.isBypassAppCached = st.bypassApps.contains { $0.caseInsensitiveCompare(self.activeBundleId) == .orderedSame }
+                self.publishTapState()
+
+                if oldAppearance != st.appearanceMode {
+                    EnViL10n.applyAppearance(st.appearanceMode)
+                }
+                if oldLaunch != st.launchAtLogin {
+                    self.setLaunchAtLogin(st.launchAtLogin)
+                }
+                self.engineLock.lock()
+                if let h = self.handle {
+                    envi_mac_set_config(h, self.config.method, self.config.modernTone)
+                    envi_mac_set_smart_restore(h, st.smartRestore ? 1 : 0)
+                    envi_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
+                    envi_mac_set_auto_capitalize(h, st.autoCapitalize ? 1 : 0)
+                    envi_mac_set_quick_typing(h, st.quickTyping ? 1 : 0)
+                    envi_mac_set_w_standalone_u_horn(h, st.wStandaloneUHorn ? 1 : 0)
+                    envi_mac_set_remote_policy(h, st.remoteMode)
+                }
+                self.engineLock.unlock()
+                self.config.save()
+                if oldEnabled != st.enabled || oldBadge != st.badgeStyle || oldLang != st.uiLanguage || oldHotkey != st.toggleHotkey {
+                    self.updateStatusIcon()
+                }
+                if oldEnabled != st.enabled || oldMethod != st.method || oldLang != st.uiLanguage {
+                    self.rebuildMenu()
+                }
+                if oldMacros != st.macros || oldMacroEnabled != st.macroEnabled {
+                    self.loadMacrosIntoEngine()
+                }
+            },
+            onExportDiag: { [weak self] in self?.exportDiagnostics() },
+                onSaveTypingReport: { [weak self] in self?.saveTypingReport() },
+            onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) ?? false },
+            onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) },
+            onWindowClose: { [weak self] in
+                self?.prefsWindow = nil
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    malloc_zone_pressure_relief(nil, 0)
+                }
+            }
+        )
+        self.prefsWindow = controller
+        controller.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @discardableResult
+    private func convertClipboardCharset(mode: UInt8) -> Bool {
+        let pb = NSPasteboard.general
+        guard let str = pb.string(forType: .string), !str.isEmpty else { return false }
+        return str.withCString { ptr in
+            if let outPtr = envi_mac_convert_charset(ptr, mode) {
+                defer { envi_mac_free_string(outPtr) }
+                let converted = String(cString: outPtr)
+                let item = NSPasteboardItem()
+                item.setString(converted, forType: .string)
+                item.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
+                pb.clearContents()
+                return pb.writeObjects([item])
+            }
+            return false
+        }
+    }
+
+    /// Đoạn gõ chỉ nằm trong RAM; đây là chỗ DUY NHẤT ghi nó ra đĩa, khi người dùng chủ động bấm.
+    /// Tệp chỉ chủ máy đọc được, không gửi đi đâu.
+    @objc private func saveTypingReport() {
+        var report = ""
+        engineLock.lock()
+        if let h = handle, let ptr = envi_mac_take_typing_report(h) {
+            report = String(cString: ptr)
+            envi_mac_free_string(ptr)
+        }
+        engineLock.unlock()
+        var saved = false
+        if !report.isEmpty {
+            let dir = EnViMenuConfig.fileURL.deletingLastPathComponent().appendingPathComponent("loi-go")
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "?"
+            let body = "EnVi \(version) | \(activeBundleId) | telex=\(config.method == 0) smartRestore=\(config.smartRestore) autoCorrect=\(config.autoCorrect)\n\(report)"
+            let url = dir.appendingPathComponent("loi-\(Int(Date().timeIntervalSince1970)).txt")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            saved = FileManager.default.createFile(atPath: url.path, contents: Data(body.utf8), attributes: [.posixPermissions: 0o600])
+        }
+        // Báo ngay trên thanh menu, không cướp con trỏ.
+        statusItem?.button?.title = saved ? " ✓ đã lưu" : " ✗ chưa có gì"
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            self?.statusItem?.button?.title = ""
+            self?.updateStatusIcon()
+        }
+    }
+
+    @objc private func exportDiagnostics() {
+        engineLock.lock()
+        let ptr = handle.flatMap { envi_mac_export_diagnostics_json($0) }
+        engineLock.unlock()
+        guard let ptr = ptr else { return }
+        defer { envi_mac_free_string(ptr) }
+        let json = String(cString: ptr)
+        let outURL = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Desktop/envi-diagnostics.json")
+        try? json.write(to: outURL, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: outURL.path)
+    }
+
+    private var launchAgentURL: URL {
+        URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/LaunchAgents/io.github.npst6.EnVi.plist")
+    }
+
+    private func isLaunchAtLoginEnabled() -> Bool {
+        FileManager.default.fileExists(atPath: launchAgentURL.path)
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        if config.launchAtLogin != enabled {
+            config.launchAtLogin = enabled
+            config.save()
+        }
+        let url = launchAgentURL
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            let legacyUrl = url.deletingLastPathComponent().appendingPathComponent("io.github.npst6.EV.plist")
+            try? fm.removeItem(at: legacyUrl)
+            if !enabled {
+                try? fm.removeItem(at: url)
+            } else {
+                let dir = url.deletingLastPathComponent()
+                try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                let plist: [String: Any] = [
+                    "Label": "io.github.npst6.EnVi",
+                    "ProgramArguments": ["/Applications/EnVi.app/Contents/MacOS/EnVi"],
+                    "RunAtLoad": true,
+                    "KeepAlive": ["SuccessfulExit": false],
+                ]
+                if let data = try? PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0) {
+                    try? data.write(to: url, options: .atomic)
+                }
+            }
+        }
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        setLaunchAtLogin(!isLaunchAtLoginEnabled())
+        rebuildMenu()
+    }
+
+    @objc private func quitApp() {
+        NSApp.terminate(nil)
+    }
+
+    private func applyAndSave() {
+        engineLock.lock()
+        if let h = handle {
+            envi_mac_set_config(h, config.method, config.modernTone)
+        }
+        engineLock.unlock()
+        config.save()
+        updateStatusIcon()
+        rebuildMenu()
+    }
+
+    private func loadMacrosIntoEngine() {
+        engineLock.lock()
+        defer { engineLock.unlock() }
+        guard let h = handle else { return }
+        envi_mac_clear_macros(h)
+        guard config.macroEnabled else { return }
+        for (k, v) in config.macros {
+            k.withCString { kPtr in
+                v.withCString { vPtr in
+                    _ = envi_mac_add_macro(h, kPtr, vPtr)
+                }
+            }
+        }
+    }
+}
+
+@main
+enum EnViMenuBarEntry {
+    @MainActor
+    static var sharedDelegate: EnViMenuBarAppDelegate?
+
+    @MainActor
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = EnViMenuBarAppDelegate()
+        sharedDelegate = delegate
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}

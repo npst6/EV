@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 #
 # One-time setup: create a stable self-signed code-signing identity "EV Local Dev" in the login
-# keychain. `macos/EVMenuBarApp/build_menubar_app.sh` signs with it automatically, so the app's
+# keychain. `macos/EnViMenuBarApp/build_menubar_app.sh` signs with it automatically, so the app's
 # designated requirement stays identical across rebuilds and macOS keeps the Accessibility
 # permission (ad-hoc `codesign -s -` changes the CDHash on every build and silently breaks it).
 #

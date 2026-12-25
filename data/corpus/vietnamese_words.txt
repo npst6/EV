@@ -1,4 +1,4 @@
-# Kho từ vựng Tiếng Việt đa lĩnh vực cho EV (Từ ghép, Từ láy, Thành ngữ, Hán-Việt, Địa danh, Chuyên ngành)
+# Kho từ vựng Tiếng Việt đa lĩnh vực cho EnVi (Từ ghép, Từ láy, Thành ngữ, Hán-Việt, Địa danh, Chuyên ngành)
 # Mọi âm tiết tiếng Việt trong tệp này đều được scripts/sync-dictionaries.py nạp vào VN_VALID_SYLLABLES.
 
 # 1. 63 Tỉnh thành & Địa danh nổi tiếng Việt Nam

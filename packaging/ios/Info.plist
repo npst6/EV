@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDisplayName</key>
-    <string>EV Keyboard</string>
+    <string>EnVi Keyboard</string>
     <key>CFBundleIdentifier</key>
     <string>io.github.npst6.EV.KeyboardExtension</string>
     <key>NSExtension</key>
@@ -22,7 +22,7 @@
         <key>NSExtensionPointIdentifier</key>
         <string>com.apple.keyboard-service</string>
         <key>NSExtensionPrincipalClass</key>
-        <string>$(PRODUCT_MODULE_NAME).EVKeyboardViewController</string>
+        <string>$(PRODUCT_MODULE_NAME).EnViKeyboardViewController</string>
     </dict>
 </dict>
 </plist>

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Synchronize EV offline English (12,000+) & Vietnamese (21,000+ syllables) dictionaries into Rust zero-dep tables."""
+"""Synchronize EnVi offline English (12,000+) & Vietnamese (21,000+ syllables) dictionaries into Rust zero-dep tables."""
 
 from __future__ import annotations
 
@@ -205,7 +205,7 @@ def sync_vietnamese_dictionary() -> int:
 
     sorted_vn = sorted(syllables)
     VN_SRC.write_text(
-        f"# Từ điển âm tiết Tiếng Việt chuẩn cho EV ({len(sorted_vn)} âm tiết NFC hợp lệ)\n"
+        f"# Từ điển âm tiết Tiếng Việt chuẩn cho EnVi ({len(sorted_vn)} âm tiết NFC hợp lệ)\n"
         "# Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.\n"
         + "\n".join(sorted_vn)
         + "\n",
@@ -298,7 +298,7 @@ def sync_english_exceptions() -> int:
 
     sorted_words = sorted(words)
     EN_SRC.write_text(
-        "# Từ điển ngoại lệ Tiếng Anh & Thuật ngữ công nghệ cho Smart Restore của EV\n"
+        "# Từ điển ngoại lệ Tiếng Anh & Thuật ngữ công nghệ cho Smart Restore của EnVi\n"
         "# Mỗi dòng 1 từ chữ thường; scripts/sync-dictionaries.py tự sắp xếp, lọc trùng và sinh mã Rust.\n"
         + "\n".join(sorted_words)
         + "\n",

@@ -3,7 +3,7 @@
 
 #![forbid(unsafe_code)]
 
-use core_ime::{BoundedDictionary, DictError, VietImeEngine, MAX_WORD_CHARS};
+use core_ime::{BoundedDictionary, DictError, EnViEngine, MAX_WORD_CHARS};
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, InputMethod, KeyCode,
     KeyModifiers, LayoutConfig, ResetReason, TonePlacement,
@@ -22,7 +22,7 @@ fn make_event(epoch: u64, seq: u64, key: KeyCode, rtt_ms: u32) -> InputEvent {
     }
 }
 
-fn type_word(engine: &mut VietImeEngine, focus: &FocusContext, raw: &str) -> String {
+fn type_word(engine: &mut EnViEngine, focus: &FocusContext, raw: &str) -> String {
     let mut seq = 1u64;
     for ch in raw.chars() {
         let ev = make_event(focus.focus_epoch, seq, KeyCode::Char(ch), 5);
@@ -44,7 +44,7 @@ fn golden_telex_core_qu_gi_and_tones() {
         commit_mode: CommitMode::Composition,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
 
     assert_eq!(type_word(&mut eng, &focus, "vieetj"), "việt");
     assert_eq!(type_word(&mut eng, &focus, "tieengs"), "tiếng");
@@ -129,7 +129,7 @@ fn golden_telex_core_qu_gi_and_tones() {
         commit_mode: CommitMode::LegacyInject,
         ..FocusContext::default()
     };
-    let mut legacy_eng = VietImeEngine::new(LayoutConfig::default());
+    let mut legacy_eng = EnViEngine::new(LayoutConfig::default());
     let mut screen = String::new();
     for (seq, ch) in (1u64..).zip("dduwowcj. khoong: nhes? vieetj/anh".chars()) {
         let key = if ch == ' ' {
@@ -162,7 +162,7 @@ fn performance_p99_under_50us_per_keystroke_over_10k_events() {
         commit_mode: CommitMode::Composition,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let sample = "tieengs vieetj dduwowngf nguwowif hoaf khoer thuys ";
     let chars: Vec<char> = sample.chars().collect();
     let start = Instant::now();
@@ -194,7 +194,7 @@ fn restore_previous_word_on_backspace_after_space_and_charset_roundtrip() {
         commit_mode: CommitMode::Composition,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let mut seq = 1u64;
     for ch in "vieet".chars() {
         let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char(ch), 2));
@@ -230,7 +230,7 @@ fn legacy_backspace_after_space_deletes_single_char_never_wipes_word() {
         commit_mode: CommitMode::LegacyInject,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let mut seq = 1u64;
     for ch in "vieetj".chars() {
         let _ = eng.process_event(&legacy, &make_event(1, seq, KeyCode::Char(ch), 2));
@@ -267,7 +267,7 @@ fn golden_vni_and_tone_placement_modern_vs_classic() {
     };
 
     // Modern (kiểu mới): hoà, khoẻ, thuý (tone on 2nd vowel)
-    let mut modern = VietImeEngine::new(LayoutConfig {
+    let mut modern = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: TonePlacement::Modern,
         ..LayoutConfig::default()
@@ -277,7 +277,7 @@ fn golden_vni_and_tone_placement_modern_vs_classic() {
     assert_eq!(type_word(&mut modern, &focus, "thuys"), "thuý");
 
     // Classic (kiểu cũ): hòa, khỏe, thúy (tone on 1st vowel)
-    let mut classic = VietImeEngine::new(LayoutConfig {
+    let mut classic = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: TonePlacement::Classic,
         ..LayoutConfig::default()
@@ -287,7 +287,7 @@ fn golden_vni_and_tone_placement_modern_vs_classic() {
     assert_eq!(type_word(&mut classic, &focus, "thuys"), "thúy");
 
     // VNI
-    let mut vni = VietImeEngine::new(LayoutConfig {
+    let mut vni = EnViEngine::new(LayoutConfig {
         method: InputMethod::Vni,
         tone_placement: TonePlacement::Modern,
         ..LayoutConfig::default()
@@ -303,7 +303,7 @@ fn smart_restore_and_revert_raw_block_retransform() {
         commit_mode: CommitMode::Composition,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
 
     // Smart Restore for English / code / URL
     assert_eq!(type_word(&mut eng, &focus, "struct"), "struct");
@@ -335,7 +335,7 @@ fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
         commit_mode: CommitMode::Composition,
         ..FocusContext::default()
     };
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     for (i, ch) in "vieetj".chars().enumerate() {
         let _ = eng.process_event(
             &comp_focus,
@@ -364,7 +364,7 @@ fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
     assert_eq!(eng.current_rendered(), "");
 
     // 3. Hard max_backspaces_cap guard
-    let mut capped = VietImeEngine::new(LayoutConfig {
+    let mut capped = EnViEngine::new(LayoutConfig {
         max_backspaces_cap: 1,
         ..LayoutConfig::default()
     });
@@ -400,7 +400,7 @@ fn bounded_dictionary_enforces_hard_ram_ceiling() {
 
 #[test]
 fn property_based_random_fuzz_10k_steps_zero_panics_and_invariants() {
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         max_backspaces_cap: 12,
         ..LayoutConfig::default()
     });

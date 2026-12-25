@@ -26,7 +26,7 @@ pub use charset::{
     unicode_to_vni_windows, vni_windows_to_unicode,
 };
 pub use dictionary::{BoundedDictionary, DictError};
-pub use engine::{VietImeEngine, MAX_WORD_CHARS};
+pub use engine::{EnViEngine, MAX_WORD_CHARS};
 pub use tables::{
     compose_vowel, decompose_vowel, find_vowel_nucleus_indices, select_tone_target,
     toggle_d_stroke, Tone, VowelBase,

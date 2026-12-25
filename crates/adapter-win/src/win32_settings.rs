@@ -37,7 +37,7 @@ mod win32_ui {
     use std::ptr;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use ev_runtime::{
+    use envi_runtime::{
         format_macro_lines, load_config_with_backup, parse_list_lines, parse_macro_lines,
         save_config_atomic, ToggleHotkey,
     };

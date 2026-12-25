@@ -1,6 +1,6 @@
-# Luật Phát Triển & Cổng Nghiệm Thu Bắt Buộc — EV
+# Luật Phát Triển & Cổng Nghiệm Thu Bắt Buộc — EnVi
 
-Mọi thay đổi mã nguồn, giao diện, bộ cài hoặc phát hành trên **EV** bắt buộc tuân thủ 10 luật cứng dưới đây. Không có ngoại lệ.
+Mọi thay đổi mã nguồn, giao diện, bộ cài hoặc phát hành trên **EnVi** bắt buộc tuân thủ 10 luật cứng dưới đây. Không có ngoại lệ.
 
 ## 1. Luật Định Nghĩa Hoàn Thành (Definition of Done — DoD)
 Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa mãn:
@@ -10,9 +10,9 @@ Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa m�
 
 ## 2. Luật Không Bỏ Sót Đa Nền Tảng (3-OS Parity Gate)
 Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắt buộc kiểm tra đồng bộ cả 3 OS:
-- **macOS:** `EV.app` + `AppIcon-1024.png` + `PreferencesWindow.swift` + `install-macos.sh` + `EV-macos-arm64.dmg`.
-- **Windows:** `EV.exe` (Tray + `WH_KEYBOARD_LL`) + `EV.ico` + native Win32 Settings window (`win32_settings.rs`) + `install-windows.ps1` + `EV-windows-x64.zip`.
-- **Linux:** `ev-ime-daemon` + `ev.png` + `ev-settings` + `ev.desktop` + `install-linux.sh` + `EV-linux-x86_64.tar.gz` + `.deb`.
+- **macOS:** `EnVi.app` + `AppIcon-1024.png` + `PreferencesWindow.swift` + `install-macos.sh` + `EnVi-macos-arm64.dmg`.
+- **Windows:** `EnVi.exe` (Tray + `WH_KEYBOARD_LL`) + `EnVi.ico` + native Win32 Settings window (`win32_settings.rs`) + `install-windows.ps1` + `EnVi-windows-x64.zip`.
+- **Linux:** `ev-ime-daemon` + `ev.png` + `ev-settings` + `ev.desktop` + `install-linux.sh` + `EnVi-linux-x86_64.tar.gz` + `.deb`.
 
 ## 3. Luật An Toàn Tuyệt Đối Cho Lõi Rust
 - Cấm `unwrap()`, `expect()`, `panic!()` trong toàn bộ `crates/*/src/**`.
@@ -49,7 +49,7 @@ Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắ
 
 ## 11. Luật Tối Ưu Tài Nguyên Tuyệt Đối (Dung lượng · RAM · CPU · GPU/VGA)
 Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu đồng thời 4 tài nguyên trước khi kết thúc (không chờ nhắc):
-- **Dung lượng (Disk/Binary):** Dữ liệu từ điển lớn phải dùng cấu trúc nén nhị phân không relocation (`Bloom filter` / `include_bytes!`, tuyệt đối không sinh hàng chục nghìn `&str`). Khóa trần tự động tại Cổng 9 `verify.sh`: `en_dict.bin + vn_dict.bin ≤ 300 KB`, `docs/ev_wasm.wasm ≤ 450 KB`, `EV.app ≤ 1.0 MB` (`opt-level = "z"`, `lto = true`, `-Osize`, `-dead_strip`, `strip`).
+- **Dung lượng (Disk/Binary):** Dữ liệu từ điển lớn phải dùng cấu trúc nén nhị phân không relocation (`Bloom filter` / `include_bytes!`, tuyệt đối không sinh hàng chục nghìn `&str`). Khóa trần tự động tại Cổng 9 `verify.sh`: `en_dict.bin + vn_dict.bin ≤ 300 KB`, `docs/envi_wasm.wasm ≤ 450 KB`, `EnVi.app ≤ 1.0 MB` (`opt-level = "z"`, `lto = true`, `-Osize`, `-dead_strip`, `strip`).
 - **RAM:** Giải phóng toàn bộ cửa sổ Cài đặt (`prefsWindow = nil`) khi đóng; dùng `URLSessionConfiguration.ephemeral` (0 cache SQLite); giữ `phys_footprint` macOS chạy nền `≤ 15 MB` và lõi mobile `≤ 256 KiB`.
 - **CPU:** Cấm tuyệt đối IPC/đọc-ghi đĩa đồng bộ trên main thread hoặc trong hook phím; chỉ vẽ lại đúng thành phần thay đổi; độ trễ xử lý phím lõi Rust **P99 < 50 µs** (`O(1)` tra từ điển).
 - **GPU / VGA:** Không lồng nhiều lớp `NSVisualEffectView` / `CAGradientLayer` / `shadow` thừa; cache trạng thái để không vẽ lại icon định kỳ; hủy mọi timer khi đóng cửa sổ để **0% tải GPU khi chạy nền**.

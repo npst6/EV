@@ -1,6 +1,6 @@
 //! Viết hoa đầu câu (mặc định TẮT): sau `. ! ?` + cách, hoặc sau Enter.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::*;
 
 fn typed(keys: &str, on: bool) -> String {
@@ -8,7 +8,7 @@ fn typed(keys: &str, on: bool) -> String {
         auto_capitalize: on,
         ..LayoutConfig::default()
     };
-    let mut engine = VietImeEngine::new(config);
+    let mut engine = EnViEngine::new(config);
     let focus = FocusContext {
         focus_epoch: 1,
         commit_mode: CommitMode::LegacyInject,

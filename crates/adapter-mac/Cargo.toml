@@ -13,7 +13,7 @@ crate-type = ["lib", "staticlib", "cdylib"]
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }
-ev-runtime = { path = "../ev-runtime" }
+envi-runtime = { path = "../envi-runtime" }
 
 # Isolate `unsafe` strictly inside `secure_input.rs` and `ffi.rs` with `// SAFETY:` invariants.
 # Keep all panic/unwrap/expect bans enforced identically to the workspace.

@@ -8,7 +8,7 @@
 //! under high latency (50–400ms), mid-word focus changes, double-commit conflicts,
 //! and redacted ring-buffer verification.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     ConflictSignal, EpochToken, FocusContext, ImeAction, InputEvent, LayoutConfig, ResetReason,
 };
@@ -49,10 +49,10 @@ pub struct ReplayReport {
     pub trace: Vec<ReplayTraceRow>,
 }
 
-/// Execute a deterministic replay scenario against a fresh `VietImeEngine`.
+/// Execute a deterministic replay scenario against a fresh `EnViEngine`.
 #[must_use]
-pub fn run_replay(config: LayoutConfig, steps: &[ReplayStep]) -> (VietImeEngine, ReplayReport) {
-    let mut engine = VietImeEngine::new(config);
+pub fn run_replay(config: LayoutConfig, steps: &[ReplayStep]) -> (EnViEngine, ReplayReport) {
+    let mut engine = EnViEngine::new(config);
     let mut focus = FocusContext::default();
     let mut report = ReplayReport::default();
 

@@ -170,13 +170,13 @@ def run_ibus_engine() -> None:
         gi.require_version("IBus", "1.0")
         from gi.repository import GLib, GObject, IBus
     except Exception as exc:
-        sys.stderr.write(f"EV IBus bridge requires python3-gi and gir1.2-ibus-1.0: {exc}\n")
+        sys.stderr.write(f"EnVi IBus bridge requires python3-gi and gir1.2-ibus-1.0: {exc}\n")
         sys.exit(1)
 
-    active_engines: list["EVIBusEngine"] = []
+    active_engines: list["EnViIBusEngine"] = []
 
-    class EVIBusEngine(IBus.Engine):
-        __gtype_name__ = "EVIBusEngine"
+    class EnViIBusEngine(IBus.Engine):
+        __gtype_name__ = "EnViIBusEngine"
 
         def __init__(self) -> None:
             super().__init__()
@@ -325,13 +325,13 @@ def run_ibus_engine() -> None:
     loop = GLib.MainLoop()
     bus.connect("disconnected", lambda *_args: loop.quit())
     factory = IBus.Factory.new(bus.get_connection())
-    factory.add_engine("ev-telex", GObject.type_from_name("EVIBusEngine"))
+    factory.add_engine("ev-telex", GObject.type_from_name("EnViIBusEngine"))
     if "--ibus" in sys.argv:
         bus.request_name("io.github.npst6.EV", 0)
     else:
         comp = IBus.Component.new(
             "io.github.npst6.EV",
-            "EV Vietnamese Input Method (Rust)",
+            "EnVi Vietnamese Input Method (Rust)",
             "1.0.34",
             "MIT OR Apache-2.0",
             "Nguyen Phuc Son Tung",
@@ -342,7 +342,7 @@ def run_ibus_engine() -> None:
         comp.add_engine(
             IBus.EngineDesc.new(
                 "ev-telex",
-                "EV (Vietnamese Rust IME)",
+                "EnVi (Vietnamese Rust IME)",
                 "100% offline Vietnamese Input Method Engine written in Rust",
                 "vi",
                 "MIT OR Apache-2.0",

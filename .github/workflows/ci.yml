@@ -55,14 +55,14 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - name: Run core-ime, ime-protocol, diag-harness & ev-wasm tests
-        run: cargo test -p ime-protocol -p core-ime -p diag-harness -p ev-wasm
+      - name: Run core-ime, ime-protocol, diag-harness & envi-wasm tests
+        run: cargo test -p ime-protocol -p core-ime -p diag-harness -p envi-wasm
       - name: Run narrow mutation suite on core-ime
         run: |
           chmod +x scripts/mutate-core.sh
           ./scripts/mutate-core.sh
       - name: Verify WebAssembly release build
-        run: cargo build --release --target wasm32-unknown-unknown -p ev-wasm
+        run: cargo build --release --target wasm32-unknown-unknown -p envi-wasm
 
   # 3. Strict Clippy across workspace (~30s)
   clippy-strict:
@@ -107,7 +107,7 @@ jobs:
       - name: Test adapter-mac & adapter-mobile
         run: cargo test -p adapter-mac -p adapter-mobile
       - name: Build & verify macOS Menu-Bar EnVi.app bundle
-        run: ./macos/EVMenuBarApp/build_menubar_app.sh
+        run: ./macos/EnViMenuBarApp/build_menubar_app.sh
 
   # 6. Windows Adapter, EnVi.exe Self-Test & MSVC TSF COM DLL (~55s)
   adapter-windows:
@@ -122,14 +122,14 @@ jobs:
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
-      - name: Verify EnVi.exe self-test & MSVC EvTsfDll.cpp
+      - name: Verify EnVi.exe self-test & MSVC EnViTsfDll.cpp
         shell: pwsh
         run: |
           ./target/release/EnVi.exe --self-test
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
           if ($vcVars) {
-            cmd /c "`"$vcVars`" && cl /nologo /c /EHsc /W3 /I crates\adapter-win\include packaging\windows\EvTsfDll.cpp"
+            cmd /c "`"$vcVars`" && cl /nologo /c /EHsc /W3 /I crates\adapter-win\include packaging\windows\EnViTsfDll.cpp"
           } else {
             Write-Host "MSVC vcvars64.bat not found on runner"
             exit 1

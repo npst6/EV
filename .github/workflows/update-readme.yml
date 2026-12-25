@@ -32,7 +32,7 @@ jobs:
           if ! git diff --quiet README.md docs/legal/CITATION.cff Cargo.toml docs/index.html macos/; then
             git config user.name "Nguyen Phuc Son Tung"
             git config user.email "npst66@gmail.com"
-            git add README.md docs/legal/CITATION.cff Cargo.toml docs/index.html macos/EVMenuBarApp/Info.plist
+            git add README.md docs/legal/CITATION.cff Cargo.toml docs/index.html macos/EnViMenuBarApp/Info.plist
             git commit -m "docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci]"
             git push origin main
           else

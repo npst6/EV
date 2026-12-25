@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use adapter_mac::ffi::{
-    vietime_mac_focus_changed, vietime_mac_free, vietime_mac_free_string, vietime_mac_handle_key,
-    vietime_mac_new, vietime_mac_report_conflict, VietImeMacActionKind,
+    envi_mac_focus_changed, envi_mac_free, envi_mac_free_string, envi_mac_handle_key, envi_mac_new,
+    envi_mac_report_conflict, EnViMacActionKind,
 };
 use adapter_mac::imk_controller::{
     KVK_DELETE, KVK_ESCAPE, KVK_SPACE, NS_MOD_CONTROL, NS_MOD_OPTION,
@@ -201,17 +201,17 @@ fn host_carbon_secure_event_input_links_and_executes_cleanly() {
 fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
     // SAFETY: Testing explicit NULL-pointer guard behavior on all FFI entry points.
     unsafe {
-        vietime_mac_free(ptr::null_mut());
-        vietime_mac_free_string(ptr::null_mut());
+        envi_mac_free(ptr::null_mut());
+        envi_mac_free_string(ptr::null_mut());
         assert_eq!(
-            vietime_mac_focus_changed(ptr::null_mut(), ptr::null(), ptr::null()),
+            envi_mac_focus_changed(ptr::null_mut(), ptr::null(), ptr::null()),
             0
         );
-        let null_res = vietime_mac_handle_key(ptr::null_mut(), 0, 0, 'a' as u32, 10, 1, 0);
-        assert_eq!(null_res.kind, VietImeMacActionKind::PassThrough);
+        let null_res = envi_mac_handle_key(ptr::null_mut(), 0, 0, 'a' as u32, 10, 1, 0);
+        assert_eq!(null_res.kind, EnViMacActionKind::PassThrough);
     }
 
-    let handle = vietime_mac_new(0, 1); // Telex, Modern
+    let handle = envi_mac_new(0, 1); // Telex, Modern
     assert!(!handle.is_null());
 
     if let (Ok(bundle), Ok(cls)) = (
@@ -219,7 +219,7 @@ fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
         CString::new("NSTextView"),
     ) {
         // SAFETY: `handle` is live and both CStrings are valid NUL-terminated strings.
-        let ep = unsafe { vietime_mac_focus_changed(handle, bundle.as_ptr(), cls.as_ptr()) };
+        let ep = unsafe { envi_mac_focus_changed(handle, bundle.as_ptr(), cls.as_ptr()) };
         assert_eq!(ep, 2);
     }
 
@@ -228,29 +228,28 @@ fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
         let mut last_text = String::new();
         for (i, ch) in "hoaf".chars().enumerate() {
             // SAFETY: `handle` is live with exclusive single-thread test access.
-            let res = unsafe {
-                vietime_mac_handle_key(handle, 0, 0, ch as u32, (i as u64 + 1) * 10, 3, 0)
-            };
-            assert_eq!(res.kind, VietImeMacActionKind::SetMarkedText);
+            let res =
+                unsafe { envi_mac_handle_key(handle, 0, 0, ch as u32, (i as u64 + 1) * 10, 3, 0) };
+            assert_eq!(res.kind, EnViMacActionKind::SetMarkedText);
             assert!(!res.text_utf8.is_null());
-            // SAFETY: `res.text_utf8` was returned non-null by `vietime_mac_handle_key`.
+            // SAFETY: `res.text_utf8` was returned non-null by `envi_mac_handle_key`.
             let s = unsafe { CStr::from_ptr(res.text_utf8) }
                 .to_string_lossy()
                 .into_owned();
             last_text = s;
-            // SAFETY: `res.text_utf8` was allocated by `vietime_mac_handle_key` and freed once here.
-            unsafe { vietime_mac_free_string(res.text_utf8) };
+            // SAFETY: `res.text_utf8` was allocated by `envi_mac_handle_key` and freed once here.
+            unsafe { envi_mac_free_string(res.text_utf8) };
         }
         assert_eq!(last_text, "hoà");
 
         // SAFETY: `handle` is live; returned string is freed immediately.
         unsafe {
-            let conflict = vietime_mac_report_conflict(handle, 1);
-            assert_eq!(conflict.kind, VietImeMacActionKind::YieldToApp);
-            vietime_mac_free_string(conflict.text_utf8);
+            let conflict = envi_mac_report_conflict(handle, 1);
+            assert_eq!(conflict.kind, EnViMacActionKind::YieldToApp);
+            envi_mac_free_string(conflict.text_utf8);
         }
     }
 
     // SAFETY: `handle` is live and freed exactly once here.
-    unsafe { vietime_mac_free(handle) };
+    unsafe { envi_mac_free(handle) };
 }

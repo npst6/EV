@@ -1,4 +1,4 @@
-# Từ điển ngoại lệ Tiếng Anh & Thuật ngữ công nghệ cho Smart Restore của EV
+# Từ điển ngoại lệ Tiếng Anh & Thuật ngữ công nghệ cho Smart Restore của EnVi
 # Mỗi dòng 1 từ chữ thường; scripts/sync-dictionaries.py tự sắp xếp, lọc trùng và sinh mã Rust.
 aal
 aalii

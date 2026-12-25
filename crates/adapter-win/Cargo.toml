@@ -12,12 +12,12 @@ crate-type = ["lib", "staticlib", "cdylib"]
 
 [[bin]]
 name = "EnVi"
-path = "src/bin/ev.rs"
+path = "src/bin/envi.rs"
 
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }
 core-ime = { path = "../core-ime" }
-ev-runtime = { path = "../ev-runtime" }
+envi-runtime = { path = "../envi-runtime" }
 
 [lints.rust]
 unsafe_code = "warn"

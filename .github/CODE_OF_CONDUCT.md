@@ -1,7 +1,7 @@
 # Contributor Covenant Code of Conduct
 
 ## Our Pledge
-We pledge to make participation in the `EV` project a harassment-free experience for everyone, regardless of background or experience level.
+We pledge to make participation in the `EnVi` project a harassment-free experience for everyone, regardless of background or experience level.
 
 ## Standards
 - Use welcoming, respectful, and constructive language.

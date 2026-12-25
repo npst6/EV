@@ -14,7 +14,7 @@
 
 pub mod ffi;
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode, KeyModifiers,
     LayoutConfig,
@@ -67,7 +67,7 @@ pub enum MobileDirective {
 
 #[derive(Debug)]
 pub struct MobileSession {
-    engine: VietImeEngine,
+    engine: EnViEngine,
     platform: MobilePlatform,
     focus: FocusContext,
     next_seq: u64,
@@ -84,7 +84,7 @@ impl MobileSession {
             MobilePlatform::IosExtension => CommitMode::LegacyInject,
         };
         Self {
-            engine: VietImeEngine::new(config),
+            engine: EnViEngine::new(config),
             platform,
             focus: FocusContext {
                 focus_epoch: 1,

@@ -1,4 +1,4 @@
-# Từ điển âm tiết Tiếng Việt chuẩn cho EV (21627 âm tiết NFC hợp lệ)
+# Từ điển âm tiết Tiếng Việt chuẩn cho EnVi (21627 âm tiết NFC hợp lệ)
 # Sinh tự động từ quy tắc âm vị học tiếng Việt bởi scripts/sync-dictionaries.py.
 a
 acgông

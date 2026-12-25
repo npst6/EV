@@ -3,13 +3,13 @@
 
 #![forbid(unsafe_code)]
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, InputEvent, InputMethod, KeyCode, KeyModifiers,
     LayoutConfig, TonePlacement,
 };
 
-fn eval_word(eng: &mut VietImeEngine, raw: &str) -> String {
+fn eval_word(eng: &mut EnViEngine, raw: &str) -> String {
     let focus = FocusContext {
         focus_epoch: 1,
         commit_mode: CommitMode::Composition,
@@ -49,7 +49,7 @@ fn eval_word(eng: &mut VietImeEngine, raw: &str) -> String {
 
 #[test]
 fn expanded_vietnamese_golden_corpus_telex_and_vni() {
-    let mut telex = VietImeEngine::new(LayoutConfig {
+    let mut telex = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: TonePlacement::Modern,
         ..LayoutConfig::default()
@@ -123,7 +123,7 @@ fn expanded_vietnamese_golden_corpus_telex_and_vni() {
         );
     }
 
-    let mut vni = VietImeEngine::new(LayoutConfig {
+    let mut vni = EnViEngine::new(LayoutConfig {
         method: InputMethod::Vni,
         tone_placement: TonePlacement::Modern,
         ..LayoutConfig::default()
@@ -151,7 +151,7 @@ fn expanded_vietnamese_golden_corpus_telex_and_vni() {
 
 #[test]
 fn expanded_english_and_code_smart_restore_corpus() {
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let code_tokens = [
         "struct",
         "free",

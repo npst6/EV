@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
 use adapter_win::ffi::{
-    vietime_win_focus_changed, vietime_win_free, vietime_win_free_string, vietime_win_handle_key,
-    vietime_win_new, VietImeWinActionKind,
+    envi_win_focus_changed, envi_win_free, envi_win_free_string, envi_win_handle_key, envi_win_new,
+    EnViWinActionKind,
 };
 use adapter_win::win_controller::VK_SPACE;
 use adapter_win::{
@@ -176,36 +176,36 @@ fn win_tsf_and_uipi_and_rdp_and_clipboard_guards() {
 fn win_ffi_roundtrip_and_null_safety() {
     // SAFETY: Testing NULL guards.
     unsafe {
-        vietime_win_free(ptr::null_mut());
-        vietime_win_free_string(ptr::null_mut());
+        envi_win_free(ptr::null_mut());
+        envi_win_free_string(ptr::null_mut());
         assert_eq!(
-            vietime_win_focus_changed(ptr::null_mut(), 0, ptr::null(), ptr::null(), 1),
+            envi_win_focus_changed(ptr::null_mut(), 0, ptr::null(), ptr::null(), 1),
             0
         );
     }
-    let h = vietime_win_new(0, 1);
+    let h = envi_win_new(0, 1);
     assert!(!h.is_null());
     if let (Ok(p), Ok(c)) = (CString::new("notepad.exe"), CString::new("Edit")) {
         // SAFETY: Valid handle + C strings.
-        let ep = unsafe { vietime_win_focus_changed(h, 1, p.as_ptr(), c.as_ptr(), 1) };
+        let ep = unsafe { envi_win_focus_changed(h, 1, p.as_ptr(), c.as_ptr(), 1) };
         assert_eq!(ep, 2);
     }
     let mut last = String::new();
     for (i, ch) in "tieengs".chars().enumerate() {
         // SAFETY: Live handle with exclusive access.
-        let r = unsafe { vietime_win_handle_key(h, 0, 0, ch as u32, 0, (i as u64 + 1) * 10, 2, 0) };
-        assert_eq!(r.kind, VietImeWinActionKind::TsfUpdateComposition);
+        let r = unsafe { envi_win_handle_key(h, 0, 0, ch as u32, 0, (i as u64 + 1) * 10, 2, 0) };
+        assert_eq!(r.kind, EnViWinActionKind::TsfUpdateComposition);
         assert!(!r.text_utf8.is_null());
-        // SAFETY: Non-null C string allocated by `vietime_win_handle_key`.
+        // SAFETY: Non-null C string allocated by `envi_win_handle_key`.
         last = unsafe { CStr::from_ptr(r.text_utf8) }
             .to_string_lossy()
             .into_owned();
         // SAFETY: Freed once.
-        unsafe { vietime_win_free_string(r.text_utf8) };
+        unsafe { envi_win_free_string(r.text_utf8) };
     }
     assert_eq!(last, "tiếng");
     // SAFETY: Freed once.
-    unsafe { vietime_win_free(h) };
+    unsafe { envi_win_free(h) };
 }
 
 #[test]

@@ -10,7 +10,7 @@
 
 #[cfg(not(target_os = "windows"))]
 pub fn run_windows_tray_ime() {
-    println!("EV tray host is only available on Windows.");
+    println!("EnVi tray host is only available on Windows.");
 }
 
 #[cfg(target_os = "windows")]
@@ -32,7 +32,7 @@ mod win32_impl {
 
     use std::sync::Mutex;
 
-    use ev_runtime::{
+    use envi_runtime::{
         generate_synthetic_nonce, host_from_browser_title, load_config_with_backup,
         save_config_atomic, title_matches_remote_host, ToggleHotkey,
     };
@@ -40,7 +40,7 @@ mod win32_impl {
 
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
-    /// Per-process random synthetic event nonce (initialized on startup via `ev_runtime`).
+    /// Per-process random synthetic event nonce (initialized on startup via `envi_runtime`).
     static SYNTHETIC_TAG: AtomicUsize = AtomicUsize::new(0x4556_5253);
     /// Registered `TaskbarCreated` message ID so the V/E tray icon auto-recovers if Explorer restarts.
     static TASKBAR_CREATED_MSG: AtomicU32 = AtomicU32::new(0);
@@ -525,7 +525,7 @@ mod win32_impl {
             .map(|a| std::path::PathBuf::from(a).join("EV").join("config.json"))
     }
 
-    /// Unified loader backed by `ev_runtime` for `%APPDATA%\EV\config.json` (with `.json.bak` recovery).
+    /// Unified loader backed by `envi_runtime` for `%APPDATA%\EV\config.json` (with `.json.bak` recovery).
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
         let rt = win_config_path()
@@ -722,12 +722,12 @@ mod win32_impl {
 
     /// Off-thread zero-false-positive Chrome/Edge URL probe via Windows UIAutomation.
     /// Extracts ONLY actual URL strings and validates the hostname with
-    /// `ev_runtime::url_is_remote_desktop` (never matches search queries or page content,
+    /// `envi_runtime::url_is_remote_desktop` (never matches search queries or page content,
     /// never persists to `config.json`).
     fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
         let host = host_from_browser_title(&tab_title);
         if host.chars().count() < 2
-            || ev_runtime::is_generic_browser_title(&host)
+            || envi_runtime::is_generic_browser_title(&host)
             || !title_could_be_remote_host(&host)
         {
             return;
@@ -791,7 +791,7 @@ mod win32_impl {
                     let hit = out
                         .lines()
                         .filter_map(|l| l.strip_prefix("URL="))
-                        .any(ev_runtime::url_is_remote_desktop);
+                        .any(envi_runtime::url_is_remote_desktop);
                     if hit {
                         if let Ok(mut list) = AUTO_REMOTE_HOSTS.lock() {
                             if !list.iter().any(|h| same_host(h, &host)) {
@@ -1008,8 +1008,8 @@ mod win32_impl {
                 let has_setup =
                     body.contains("\"EnVi-Setup.exe\"") && body.contains("\"SHA256SUMS.sig\"");
                 if has_setup
-                    && ev_runtime::parse_semver_tag(&tag).is_some()
-                    && ev_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
+                    && envi_runtime::parse_semver_tag(&tag).is_some()
+                    && envi_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
                 {
                     if let Ok(mut t) = UPDATE_TAG.lock() {
                         *t = tag.clone();
@@ -1079,8 +1079,8 @@ mod win32_impl {
         ) else {
             return false;
         };
-        ev_runtime::verify_update(
-            &ev_runtime::UPDATE_PUBLIC_KEY,
+        envi_runtime::verify_update(
+            &envi_runtime::UPDATE_PUBLIC_KEY,
             tag,
             &sums,
             &sig,
@@ -1092,7 +1092,7 @@ mod win32_impl {
     /// One click: ask, download, verify signature, launch the installer silently with admin rights.
     fn start_update_install() {
         let tag = pending_update_tag();
-        if ev_runtime::parse_semver_tag(&tag).is_none() {
+        if envi_runtime::parse_semver_tag(&tag).is_none() {
             spawn_manual_check();
             return;
         }
@@ -1749,7 +1749,7 @@ mod win32_impl {
                 }
             }
 
-            // Customizable global toggle hotkey (`ev_runtime::ToggleHotkey`) with per-app memory
+            // Customizable global toggle hotkey (`envi_runtime::ToggleHotkey`) with per-app memory
             let vk_ascii = match kb.vk_code as u16 {
                 VK_Z => b'z',
                 VK_E => b'e',
@@ -1848,7 +1848,7 @@ mod win32_impl {
                     st.last_fg_hwnd = fg_id;
                     let proc_name = foreground_process_name(fg);
                     if !proc_name.is_empty() {
-                        let enabled = ev_runtime::vietnamese_for_app(
+                        let enabled = envi_runtime::vietnamese_for_app(
                             st.per_app_enabled.get(&proc_name).copied(),
                         );
                         if st.vietnamese_enabled != enabled {
@@ -1882,7 +1882,7 @@ mod win32_impl {
                     if hwnd_changed || (!cur_title.is_empty() && cur_title != st.last_fg_title) {
                         let trimmed_title = cur_title.trim();
                         let direct_remote = st.last_fg_is_browser
-                            && ev_runtime::title_is_remote_session(trimmed_title);
+                            && envi_runtime::title_is_remote_session(trimmed_title);
                         let is_remote_tab = st.last_fg_is_browser
                             && (direct_remote
                                 || title_matches_remote_host(trimmed_title, &st.remote_hosts)
@@ -2033,7 +2033,7 @@ mod win32_impl {
                             // Focus đổi / UIPI: bỏ bộ đệm; chưa chèn gì thì để phím thật đi tiếp.
                             Err(sent) => {
                                 st.session.reset_word();
-                                ev_runtime::swallow_original_key(sent)
+                                envi_runtime::swallow_original_key(sent)
                             }
                         }
                     }
@@ -2050,7 +2050,7 @@ mod win32_impl {
                             }
                             Err(sent) => {
                                 st.session.reset_word();
-                                ev_runtime::swallow_original_key(sent)
+                                envi_runtime::swallow_original_key(sent)
                             }
                         }
                     }
@@ -2072,7 +2072,7 @@ mod win32_impl {
         let proc_name = foreground_process_name(unsafe { GetForegroundWindow() });
         if !proc_name.is_empty() && proc_name != st.last_proc_name {
             st.vietnamese_enabled =
-                ev_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
+                envi_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
             st.last_proc_name = proc_name;
         }
     }
@@ -2117,7 +2117,7 @@ mod win32_impl {
         };
         // SAFETY: info là con trỏ ra hợp lệ, cb_size đúng kích thước.
         if unsafe { GetLastInputInfo(&mut info) } != 0
-            && ev_runtime::hook_looks_dead(info.dw_time, LAST_HOOK_TICK.load(Ordering::Relaxed))
+            && envi_runtime::hook_looks_dead(info.dw_time, LAST_HOOK_TICK.load(Ordering::Relaxed))
         {
             let _ = catch_unwind(AssertUnwindSafe(install_hooks));
         }
@@ -2317,7 +2317,7 @@ mod win32_impl {
                                 if let Ok(profile) = std::env::var("USERPROFILE") {
                                     let out_path = std::path::PathBuf::from(profile)
                                         .join("Desktop")
-                                        .join("ev-diagnostics.json");
+                                        .join("envi-diagnostics.json");
                                     let _ = std::fs::write(
                                         out_path,
                                         st.session.export_diagnostics_json(),
@@ -2533,7 +2533,7 @@ mod win32_impl {
             };
             let _ = RegisterClassW(&wc);
 
-            let title = to_wide_null("EV");
+            let title = to_wide_null("EnVi");
             let hwnd = CreateWindowExW(
                 0,
                 class_name.as_ptr(),
@@ -2563,7 +2563,7 @@ mod win32_impl {
             let sm_cx = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
             if let Ok(exe) = std::env::current_exe() {
                 if let Some(dir) = exe.parent() {
-                    let ico = dir.join("EV.ico");
+                    let ico = dir.join("EnVi.ico");
                     if let Some(ico_str) = ico.to_str() {
                         let w_ico = to_wide_null(ico_str);
                         fallback_icon = LoadImageW(

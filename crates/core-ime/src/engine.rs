@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Core Vietnamese IME state machine (`VietImeEngine`).
+//! Core Vietnamese IME state machine (`EnViEngine`).
 //!
 //! Guarantees:
 //! - Zero `unsafe`, zero `unwrap`/`expect`/`panic`.
@@ -72,7 +72,7 @@ impl Drop for WordSnapshot {
     }
 }
 
-impl Drop for VietImeEngine {
+impl Drop for EnViEngine {
     fn drop(&mut self) {
         self.reset_word();
     }
@@ -100,7 +100,7 @@ impl Sentence {
 
 /// Pure, zero-dependency Vietnamese IME engine.
 #[derive(Debug, Clone)]
-pub struct VietImeEngine {
+pub struct EnViEngine {
     config: LayoutConfig,
     state_epoch: u64,
     last_seq: u64,
@@ -119,7 +119,7 @@ pub struct VietImeEngine {
     diagnostics: RedactedRingBuffer<128>,
 }
 
-impl VietImeEngine {
+impl EnViEngine {
     #[must_use]
     pub fn new(config: LayoutConfig) -> Self {
         let max_dict = config.max_dict_bytes;

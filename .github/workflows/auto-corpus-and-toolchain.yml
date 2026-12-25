@@ -39,8 +39,8 @@ jobs:
 
       - name: Biên dịch lại lõi Rust WebAssembly cho website
         run: |
-          cargo build -p ev-wasm --target wasm32-unknown-unknown --release
-          cp target/wasm32-unknown-unknown/release/ev_wasm.wasm docs/ev_wasm.wasm
+          cargo build -p envi-wasm --target wasm32-unknown-unknown --release
+          cp target/wasm32-unknown-unknown/release/envi_wasm.wasm docs/envi_wasm.wasm
 
       - name: Tự động commit bằng tiếng Việt nếu có bản cập nhật mới
         run: |

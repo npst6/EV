@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, InputEvent, InputMethod, KeyCode, KeyModifiers,
     LayoutConfig, TonePlacement,
@@ -21,7 +21,7 @@ fn ev(seq: u64, key: KeyCode) -> InputEvent {
 }
 
 fn type_telex(raw: &str, tone: TonePlacement) -> String {
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: tone,
         ..LayoutConfig::default()
@@ -222,7 +222,7 @@ fn exhaustive_vietnamese_telex_permutations_and_hard_words() {
 }
 
 fn type_method(raw: &str, method: InputMethod, tone: TonePlacement) -> String {
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         method,
         tone_placement: tone,
         ..LayoutConfig::default()
@@ -298,7 +298,7 @@ fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
         "more", "core", "use", "user", "port", "sort", "true", "soon", "git", "sql", "ssh", "aws",
         "css",
     ] {
-        let mut eng = VietImeEngine::new(LayoutConfig::default());
+        let mut eng = EnViEngine::new(LayoutConfig::default());
         let focus = FocusContext {
             focus_epoch: 1,
             app_id: "test.app".to_owned(),
@@ -326,7 +326,7 @@ fn exhaustive_vietnamese_vni_and_viqr_and_en_exceptions() {
     assert_eq!(type_telex("ruts", TonePlacement::Modern), "rút");
 
     // Backspace after accidental Smart Restore unlocks Vietnamese typing again in LegacyInject
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let legacy = FocusContext {
         focus_epoch: 1,
         app_id: "test.app".to_owned(),
@@ -421,7 +421,7 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     }
 
     // End-to-end `uwu ` -> `ưu ` and `luwu ` -> `lưu ` and `cuwus ` -> `cứu ` in LegacyInject
-    let mut u_eng = VietImeEngine::new(LayoutConfig::default());
+    let mut u_eng = EnViEngine::new(LayoutConfig::default());
     let u_focus = FocusContext {
         focus_epoch: 1,
         app_id: "test.app".to_owned(),
@@ -452,7 +452,7 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     assert_eq!(u_screen, "ưu lưu cứu mưu ");
 
     // End-to-end typing in Composition mode: `ddijhn ` -> `định `, `khoogn ` -> `không `
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let focus = FocusContext {
         focus_epoch: 1,
         app_id: "test.app".to_owned(),
@@ -472,7 +472,7 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     ));
 
     // Auto-correct ALSO works cleanly on sentence punctuation (`.`, `,`, `?`, `!`) in LegacyInject
-    let mut leg = VietImeEngine::new(LayoutConfig::default());
+    let mut leg = EnViEngine::new(LayoutConfig::default());
     let leg_focus = FocusContext {
         focus_epoch: 1,
         app_id: "test.app".to_owned(),
@@ -503,7 +503,7 @@ fn autocorrect_fixes_transposed_codas_and_doubled_letters_on_space() {
     assert_eq!(screen, "định. không,");
 
     // Respect `auto_correct: false` toggle
-    let mut eng_off = VietImeEngine::new(LayoutConfig {
+    let mut eng_off = EnViEngine::new(LayoutConfig {
         auto_correct: false,
         ..LayoutConfig::default()
     });
@@ -540,7 +540,7 @@ fn verify_vietnamese_literary_and_reduplicative_corpus_file() {
         );
         for (rw, ew) in raw_words.into_iter().zip(exp_words) {
             tested += 1;
-            let mut eng = VietImeEngine::new(LayoutConfig::default());
+            let mut eng = EnViEngine::new(LayoutConfig::default());
             let focus = FocusContext {
                 focus_epoch: 1,
                 app_id: "test.app".to_owned(),
@@ -744,7 +744,7 @@ fn exhaustive_all_vietnamese_rimes_zero_autocorrect_and_smart_restore_corruption
             continue;
         }
         // 1. Typing Telex + Space in LegacyInject MUST produce exact `expected + " "`
-        let mut eng = VietImeEngine::new(LayoutConfig::default());
+        let mut eng = EnViEngine::new(LayoutConfig::default());
         let focus = FocusContext {
             focus_epoch: 1,
             app_id: "test.app".to_owned(),

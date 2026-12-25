@@ -4,11 +4,11 @@
 //! Ký hiệu: `<` Backspace · `←` di chuyển con trỏ · `⌘` phím tắt (Cmd+A…) · `⌥` Option+Backspace
 //! · `⏎` Enter · `⇥` Tab · `◎` click / đổi cửa sổ.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::*;
 
 fn run(keys: &str) -> String {
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let mut focus = FocusContext {
         focus_epoch: 1,
         commit_mode: CommitMode::LegacyInject,

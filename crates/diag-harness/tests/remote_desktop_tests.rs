@@ -12,7 +12,7 @@
 //! 6. Synthetic event loopback -> ALWAYS `NoOp` (zero infinite hook loops).
 //! 7. Stuck modifier recovery via `HotkeyPanicReset`.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode, KeyModifiers,
     LayoutConfig, RemoteCommitPolicy, ResetReason,
@@ -33,7 +33,7 @@ fn make_ev(epoch: u64, seq: u64, key: KeyCode, rtt_ms: u32, synthetic: bool) -> 
 
 #[test]
 fn remote_safe_commit_backspace_never_deletes_prior_committed_word() {
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         remote_policy: RemoteCommitPolicy::LocalSafeCommit,
         ..LayoutConfig::default()
     });
@@ -83,7 +83,7 @@ fn remote_safe_commit_backspace_never_deletes_prior_committed_word() {
 
 #[test]
 fn remote_password_synthetic_lag_and_focus_switch_invariants() {
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         max_lag_ms: 200,
         remote_policy: RemoteCommitPolicy::LocalSafeCommit,
         ..LayoutConfig::default()

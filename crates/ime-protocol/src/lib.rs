@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `ime-protocol`: Shared zero-dependency protocol types for `vietime-rs`.
+//! `ime-protocol`: Shared zero-dependency protocol types for `EnVi`.
 //!
 //! Defines the strict boundary between OS adapters (`adapter-win`, `adapter-mac`,
 //! `adapter-linux`, `adapter-mobile`) and the pure Vietnamese engine (`core-ime`).
@@ -57,7 +57,7 @@ pub enum TonePlacement {
     Classic,
 }
 
-/// How EV behaves when the active foreground window is a Remote Desktop / VM / screen-share client.
+/// How EnVi behaves when the active foreground window is a Remote Desktop / VM / screen-share client.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum RemoteCommitPolicy {
     /// Yield to the remote host's IME (`PassThrough` raw keys) so local and remote IMEs never collide.

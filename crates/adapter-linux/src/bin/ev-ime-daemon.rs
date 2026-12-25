@@ -18,7 +18,7 @@ use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
     XKB_KEY_BACKSPACE, XKB_KEY_SPACE,
 };
-use ev_runtime::load_config_with_backup;
+use envi_runtime::load_config_with_backup;
 use ime_protocol::{KeyModifiers, LayoutConfig};
 
 struct LoadedLinuxConfig {
@@ -28,7 +28,7 @@ struct LoadedLinuxConfig {
     bypass_apps: Vec<String>,
 }
 
-/// Zero-dependency loader backed by shared `ev_runtime` for `~/.config/ev/config.json`
+/// Zero-dependency loader backed by shared `envi_runtime` for `~/.config/ev/config.json`
 /// (with `.json.bak` recovery and full RFC-8259 `\uXXXX` Unicode escape support).
 fn load_linux_config() -> LoadedLinuxConfig {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());

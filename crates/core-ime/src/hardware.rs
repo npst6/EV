@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Zero-dependency runtime hardware profiler & adaptive resource tuner for EV.
+//! Zero-dependency runtime hardware profiler & adaptive resource tuner for EnVi.
 //!
 //! Automatically detects CPU architecture, core count, and OS class at startup to tune
 //! memory ceilings, keystroke pacing, and background work for macOS (Apple Silicon / Intel),

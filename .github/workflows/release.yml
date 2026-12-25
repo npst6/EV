@@ -43,8 +43,8 @@ jobs:
         env:
           UNIVERSAL: "1"
         run: |
-          chmod +x macos/EVMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
-          ./macos/EVMenuBarApp/build_menubar_app.sh
+          chmod +x macos/EnViMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
+          ./macos/EnViMenuBarApp/build_menubar_app.sh
           ./packaging/macos/build_dmg.sh
       - uses: actions/upload-artifact@v7
         with:
@@ -96,10 +96,10 @@ jobs:
           Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x64/
           Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
           Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x86/
-          Copy-Item crates/adapter-win/include/vietime_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EV.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
+          Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
           Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          iscc "/DEV_VERSION=$ver" packaging/windows/EV.iss
+          iscc "/DENVI_VERSION=$ver" packaging/windows/EnVi.iss
       - uses: actions/upload-artifact@v7
         with:
           name: EnVi-windows

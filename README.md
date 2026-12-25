@@ -61,13 +61,13 @@
 |---|---|
 | `ime-protocol` | Giao thức chuẩn hóa sự kiện phím, `focus_epoch`, `CommitMode`, `LayoutConfig` |
 | `core-ime` | Lõi bộ gõ tiếng Việt zero-dep (Telex/VNI/VIQR, Snapshot Undo, Smart Restore, chuyển mã) |
-| `ev-runtime` | Workspace crate `crates/ev-runtime` |
+| `envi-runtime` | Workspace crate `crates/envi-runtime` |
 | `diag-harness` | Bộ mô phỏng replay lag 50–400ms, mất focus, race condition & xuất log ẩn danh |
 | `adapter-mac` | Adapter macOS (CGEventTap / IMK, `IsSecureEventInputEnabled`, C-ABI an toàn) |
 | `adapter-win` | Adapter Windows (TSF / Win32, chống UIPI, RDP SafeCommit, Clipboard guard) |
 | `adapter-linux` | Adapter Linux (IBus / fcitx5 cho X11 & Wayland + `ev-ime-daemon`) |
 | `adapter-mobile` | Adapter iOS / Android (trần RAM cứng 256 KiB, không đòi Full Access) |
-| `ev-wasm` | Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline |
+| `envi-wasm` | Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline |
 
 ### Kiểm chứng & Tự động hóa
 
@@ -75,7 +75,7 @@
 python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn + 10 cổng verify
 ./scripts/verify.sh                         # Kiểm tra 10 cổng CI cục bộ
 ./scripts/mutate-core.sh                    # Kiểm thử đột biến lõi IME
-./macos/EVMenuBarApp/build_menubar_app.sh   # Build EnVi.app trên macOS
+./macos/EnViMenuBarApp/build_menubar_app.sh   # Build EnVi.app trên macOS
 ```
 
 </details>

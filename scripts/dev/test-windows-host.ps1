@@ -1,13 +1,13 @@
 ﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-# One-command real-host verification for EV on Windows (e.g. B660M).
+# One-command real-host verification for EnVi on Windows (e.g. B660M).
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-Write-Host "==> [1/3] Installing latest EV release on Windows..."
+Write-Host "==> [1/3] Installing latest EnVi release on Windows..."
 irm "https://raw.githubusercontent.com/npst6/VnKey/main/scripts/install-windows.ps1" | iex
 
-$installDir = Join-Path $env:LOCALAPPDATA "EV"
+$installDir = Join-Path $env:LOCALAPPDATA "EnVi"
 $evExe = Join-Path $installDir "EnVi.exe"
 if (Test-Path $evExe) {
     Write-Host "==> [2/3] Running EnVi.exe --self-test..."

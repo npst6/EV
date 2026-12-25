@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Narrow Mutation Testing for EV core invariants (anti-Coverage-Theater).
+# Narrow Mutation Testing for EnVi core invariants (anti-Coverage-Theater).
 # Mutates critical guards across engine, smart_restore, and autocorrect one at a time
 # and asserts `cargo test -p core-ime` FAILS (kills mutant).
 

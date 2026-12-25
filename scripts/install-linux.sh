@@ -67,4 +67,4 @@ if command -v gsettings >/dev/null 2>&1; then
 fi
 
 echo ""
-echo "Installed EV -> $HOME/.local/bin/ev-ime-daemon + ibus-engine-ev (IBus component registered)."
+echo "Installed EnVi -> $HOME/.local/bin/ev-ime-daemon + ibus-engine-ev (IBus component registered)."

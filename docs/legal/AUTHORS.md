@@ -1,6 +1,6 @@
 # Authors & Maintainers
 
-**EV** is created, designed, and maintained solely by:
+**EnVi** is created, designed, and maintained solely by:
 
 - **Nguyen Phuc Son Tung** (`@npst6`) — `<npst66@gmail.com>`
   - Creator, Principal Architect, Sole Copyright Holder

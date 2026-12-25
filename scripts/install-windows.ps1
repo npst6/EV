@@ -44,12 +44,12 @@ Remove-Item -Force $TmpZip
 
 # Settings window is native inside EnVi.exe; remove the legacy PowerShell GUI from old installs.
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "ev-settings.ps1")
-$IcoPath = Join-Path $InstallDir "EV.ico"
+$IcoPath = Join-Path $InstallDir "EnVi.ico"
 if (-not (Test-Path $IcoPath)) {
-    throw "Incomplete archive: missing EV.ico inside verified $Archive."
+    throw "Incomplete archive: missing EnVi.ico inside verified $Archive."
 }
 
-# Create Start Menu & Desktop shortcuts with real EV.ico icon so EV shows in Windows Search
+# Create Start Menu & Desktop shortcuts with real EnVi.ico icon so EnVi shows in Windows Search
 $ExePath = Join-Path $InstallDir "EnVi.exe"
 if (Test-Path $ExePath) {
     $WshShell = New-Object -ComObject WScript.Shell
@@ -64,7 +64,7 @@ if (Test-Path $ExePath) {
         $Shortcut.Description = "EnVi — Bộ gõ Tiếng Việt (Rust)"
         $Shortcut.Save()
     }
-    Write-Host "==> Created Start Menu & Desktop shortcuts with EV icon"
+    Write-Host "==> Created Start Menu & Desktop shortcuts with EnVi icon"
 
     # Register auto-start with Windows: ONLY register RunLevel Highest Scheduled Task when installed
     # under admin-protected Program Files (`$IsAdmin`), preventing local privilege escalation (CWE-426).
@@ -78,6 +78,7 @@ if (Test-Path $ExePath) {
             $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
             Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
             Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
+            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EnVi" -ErrorAction SilentlyContinue
             $AdminTaskRegistered = $true
             Write-Host "==> Registered Admin Auto-Start Task ($TaskName, RunLevel Highest) in $InstallDir"
         } catch {
@@ -87,17 +88,19 @@ if (Test-Path $ExePath) {
 
     & $ExePath --self-test
     if (-not $AdminTaskRegistered) {
-        Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -Value "`"$ExePath`""
+        # Tên cũ "EV": gỡ trước để không khởi động hai bản.
+        Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
+        Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EnVi" -Value "`"$ExePath`""
         Write-Host "==> Registered auto-start with Windows (HKCU Run)"
         Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
     } elseif ($IsAdmin) {
         Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
-    Write-Host "==> Started EV in Windows System Tray (Alt+Z to toggle V/E)!"
+    Write-Host "==> Started EnVi in Windows System Tray (Alt+Z to toggle V/E)!"
 }
 
 Write-Host ""
-Write-Host "Installed & Running EV -> $InstallDir"
+Write-Host "Installed & Running EnVi -> $InstallDir"
 } finally {
     Remove-Item -Recurse -Force $WorkTmp -ErrorAction SilentlyContinue
 }

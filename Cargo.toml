@@ -3,13 +3,13 @@ resolver = "2"
 members = [
     "crates/ime-protocol",
     "crates/core-ime",
-    "crates/ev-runtime",
+    "crates/envi-runtime",
     "crates/diag-harness",
     "crates/adapter-mac",
     "crates/adapter-win",
     "crates/adapter-linux",
     "crates/adapter-mobile",
-    "crates/ev-wasm",
+    "crates/envi-wasm",
 ]
 
 [workspace.package]

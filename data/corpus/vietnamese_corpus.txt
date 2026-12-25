@@ -1,4 +1,4 @@
-# Bộ ngữ liệu tiếng Việt chuẩn cho EV (từ láy, thơ, ca dao, câu văn)
+# Bộ ngữ liệu tiếng Việt chuẩn cho EnVi (từ láy, thơ, ca dao, câu văn)
 # Định dạng: <chuỗi_gõ_telex>|<kết_quả_tiếng_việt_chuẩn>
 
 # Từ láy & âm tiết khó

@@ -4,7 +4,7 @@
 
 #![forbid(unsafe_code)]
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::*;
 
 const KEYS: &[u8] = b"aaaeeooouuiiydddwwssffrrxxjjzcghmnptqkbvl1234567890[]./-_ABDEOW";
@@ -19,7 +19,7 @@ fn next(state: &mut u64) -> u64 {
 
 fn run(method: InputMethod, mode: CommitMode, seed: u64) -> Result<(), String> {
     let mut rng = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
-    let mut eng = VietImeEngine::new(LayoutConfig {
+    let mut eng = EnViEngine::new(LayoutConfig {
         method,
         ..LayoutConfig::default()
     });
@@ -128,7 +128,7 @@ fn random_typing_never_deletes_foreign_text_or_desyncs() {
 /// Gõ "as", hai dấu cách, xóa một, gõ "f": con trỏ còn cách từ cũ một dấu cách nên không được sửa dấu từ đó.
 #[test]
 fn backspace_after_double_space_does_not_recall_previous_word() {
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let focus = FocusContext {
         focus_epoch: 1,
         commit_mode: CommitMode::LegacyInject,
@@ -176,7 +176,7 @@ fn backspace_after_double_space_does_not_recall_previous_word() {
 
 /// Gõ cả chuỗi phím như người dùng ('<' là Backspace) rồi trả về chữ trên màn hình.
 fn typed(keys: &str) -> String {
-    let mut eng = VietImeEngine::new(LayoutConfig::default());
+    let mut eng = EnViEngine::new(LayoutConfig::default());
     let focus = FocusContext {
         focus_epoch: 1,
         commit_mode: CommitMode::LegacyInject,

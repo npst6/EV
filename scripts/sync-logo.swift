@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 //
-// Single-source-of-truth vector logo generator for EV.
+// Single-source-of-truth vector logo generator for EnVi.
 // Renders razor-sharp dual-color geometric "E" (vibrant blue) + "V" (vibrant red)
 // with zero border ring and syncs ALL platforms automatically:
-//   - macOS:   macos/EVMenuBarApp/Assets/AppIcon-1024.png (1024x1024)
+//   - macOS:   macos/EnViMenuBarApp/Assets/AppIcon-1024.png (1024x1024)
 //   - Linux:   packaging/linux/ev.png (256x256)
 //   - Website: docs/favicon.png (256x256)
-//   - Windows: packaging/windows/EV.ico (multi-res 16/32/48/256 PNG-in-ICO)
+//   - Windows: packaging/windows/EnVi.ico (multi-res 16/32/48/256 PNG-in-ICO)
 
 import Cocoa
 
@@ -177,10 +177,10 @@ let macPng   = renderEVLogo(size: 1024, transparentBackground: false)
 let linuxPng = renderEVLogo(size: 256, transparentBackground: false)
 let webPng   = renderEVLogo(size: 256, transparentBackground: false)
 
-let macURL   = root.appendingPathComponent("macos/EVMenuBarApp/Assets/AppIcon-1024.png")
+let macURL   = root.appendingPathComponent("macos/EnViMenuBarApp/Assets/AppIcon-1024.png")
 let linuxURL = root.appendingPathComponent("packaging/linux/ev.png")
 let webURL   = root.appendingPathComponent("docs/favicon.png")
-let icoURL   = root.appendingPathComponent("packaging/windows/EV.ico")
+let icoURL   = root.appendingPathComponent("packaging/windows/EnVi.ico")
 
 try macPng.write(to: macURL, options: .atomic)
 try linuxPng.write(to: linuxURL, options: .atomic)
@@ -195,4 +195,4 @@ let icoEntries: [(Int, Data)] = [
 ]
 try writeICO(pngEntries: icoEntries, to: icoURL)
 
-print("LOGO_SYNC_OK: Synced macOS (1024px), Linux (256px), Website (256px), and Windows multi-res EV.ico (16/32/48/256px).")
+print("LOGO_SYNC_OK: Synced macOS (1024px), Linux (256px), Website (256px), and Windows multi-res EnVi.ico (16/32/48/256px).")

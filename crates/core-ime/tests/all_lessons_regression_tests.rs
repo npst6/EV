@@ -4,13 +4,13 @@
 //! Comprehensive cross-platform regression suite covering EVERY historical bug in `docs/LESSONS.md`.
 //! Runs on Ubuntu, macOS-15, and Windows CI runners on every push.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, EpochToken, FocusContext, ImeAction, InputEvent, InputMethod, KeyCode,
     KeyModifiers, LayoutConfig, TonePlacement,
 };
 
-fn type_sequence(engine: &mut VietImeEngine, keys: &str, mode: CommitMode) -> String {
+fn type_sequence(engine: &mut EnViEngine, keys: &str, mode: CommitMode) -> String {
     let focus = FocusContext {
         focus_epoch: 1,
         app_id: "regression.test".to_owned(),
@@ -58,7 +58,7 @@ fn type_sequence(engine: &mut VietImeEngine, keys: &str, mode: CommitMode) -> St
 
 #[test]
 fn all_historical_vietnamese_and_english_lessons_never_regress() {
-    let mut telex = VietImeEngine::new(LayoutConfig {
+    let mut telex = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: TonePlacement::Modern,
         smart_restore: true,
@@ -191,7 +191,8 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
 
     // MAX_WORD_CHARS (>64 chars) long URL/token regression: char 65+ MUST stay PassThrough
     telex.reset_word();
-    let long_url = "https://github.com/npst6/EV/releases/download/v0.9.16/very-long-vieetj-path ";
+    let long_url =
+        "https://github.com/npst6/VnKey/releases/download/v0.9.16/very-long-vieetj-path ";
     let url_out = type_sequence(&mut telex, long_url, CommitMode::LegacyInject);
     assert!(
         !url_out.contains("việt"),
@@ -205,7 +206,7 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
     }
 
     // VNI regression: consumed tone digits must not trigger code Smart Restore
-    let mut vni = VietImeEngine::new(LayoutConfig {
+    let mut vni = EnViEngine::new(LayoutConfig {
         method: InputMethod::Vni,
         tone_placement: TonePlacement::Modern,
         smart_restore: true,
@@ -225,7 +226,7 @@ fn all_historical_vietnamese_and_english_lessons_never_regress() {
 
 #[test]
 fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
-    let mut telex = VietImeEngine::new(LayoutConfig {
+    let mut telex = EnViEngine::new(LayoutConfig {
         method: InputMethod::Telex,
         tone_placement: TonePlacement::Modern,
         smart_restore: true,
@@ -360,7 +361,7 @@ fn vietnamese_all_vowel_clusters_and_uu_free_order_regression() {
     }
 
     // VNI `ưu` regression
-    let mut vni = VietImeEngine::new(LayoutConfig {
+    let mut vni = EnViEngine::new(LayoutConfig {
         method: InputMethod::Vni,
         tone_placement: TonePlacement::Modern,
         smart_restore: true,
@@ -401,7 +402,7 @@ fn fuzz_2000_random_keystroke_sequences_never_panic_or_exceed_cap() {
             method,
             ..LayoutConfig::default()
         };
-        let mut engine = VietImeEngine::new(cfg);
+        let mut engine = EnViEngine::new(cfg);
         let focus = FocusContext {
             app_id: "fuzz".to_owned(),
             class_name: "fuzz".to_owned(),

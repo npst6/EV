@@ -1,4 +1,4 @@
-# EV Global Invariants & Hard Limits
+# EnVi Global Invariants & Hard Limits
 
 ## 1. Safety Invariants (Never Violate)
 1. **Zero Panic Across FFI:** Every `extern "C"` entry point wraps execution in `std::panic::catch_unwind` and checks every pointer for `NULL`.

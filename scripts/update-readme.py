@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Automatically regenerate README.md and sync version metadata across EV."""
+"""Automatically regenerate README.md and sync version metadata across EnVi."""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ def workspace_crates() -> list[tuple[str, str]]:
         "adapter-win": "Adapter Windows (TSF / Win32, chống UIPI, RDP SafeCommit, Clipboard guard)",
         "adapter-linux": "Adapter Linux (IBus / fcitx5 cho X11 & Wayland + `ev-ime-daemon`)",
         "adapter-mobile": "Adapter iOS / Android (trần RAM cứng 256 KiB, không đòi Full Access)",
-        "ev-wasm": "Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline",
+        "envi-wasm": "Biên dịch lõi Rust sang WebAssembly cho bản gõ thử trực tiếp 100% offline",
     }
     out: list[tuple[str, str]] = []
     for rel in members:
@@ -101,7 +101,7 @@ def sync_citation_version(ver: str) -> None:
         )
         if updated != ctext:
             cargo.write_text(updated, encoding="utf-8")
-    for rel in ("macos/EVMenuBarApp/Info.plist",):
+    for rel in ("macos/EnViMenuBarApp/Info.plist",):
         plist = ROOT / rel
         if plist.exists():
             ptext = plist.read_text(encoding="utf-8")
@@ -115,9 +115,9 @@ def sync_citation_version(ver: str) -> None:
     idx = ROOT / "docs/index.html"
     if idx.exists():
         itext = idx.read_text(encoding="utf-8")
-        updated = re.sub(r"EV v\d+\.\d+\.\d+", f"EV v{ver}", itext)
+        updated = re.sub(r"EnVi v\d+\.\d+\.\d+", f"EnVi v{ver}", itext)
         updated = re.sub(r'"softwareVersion":\s*"[^"]+"', f'"softwareVersion": "{ver}"', updated)
-        updated = re.sub(r"ev_wasm\.wasm(\?v=[\d.]+)?", f"ev_wasm.wasm?v={ver}", updated)
+        updated = re.sub(r"envi_wasm\.wasm(\?v=[\d.]+)?", f"envi_wasm.wasm?v={ver}", updated)
         if updated != itext:
             idx.write_text(updated, encoding="utf-8")
     sm = ROOT / "docs/sitemap.xml"
@@ -215,7 +215,7 @@ def generate_readme() -> str:
 python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn + 10 cổng verify
 ./scripts/verify.sh                         # Kiểm tra 10 cổng CI cục bộ
 ./scripts/mutate-core.sh                    # Kiểm thử đột biến lõi IME
-./macos/EVMenuBarApp/build_menubar_app.sh   # Build EnVi.app trên macOS
+./macos/EnViMenuBarApp/build_menubar_app.sh   # Build EnVi.app trên macOS
 ```
 
 </details>
@@ -242,7 +242,7 @@ def main() -> None:
     sync_citation_version(ver)
     readme = ROOT / "README.md"
     readme.write_text(generate_readme(), encoding="utf-8")
-    print(f"Updated README.md & CITATION.cff for EV v{ver}")
+    print(f"Updated README.md & CITATION.cff for EnVi v{ver}")
 
 
 if __name__ == "__main__":

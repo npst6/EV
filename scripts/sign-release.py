@@ -37,7 +37,7 @@ def check_key() -> None:
     if not KEY.exists():
         sys.exit(f"Thiếu khóa ký {KEY} (khôi phục từ bản sao lưu; đừng tạo khóa mới).")
     public = out(openssl(), "pkey", "-in", str(KEY), "-pubout", "-outform", "DER")[-32:]
-    source = (ROOT / "crates/ev-runtime/src/update.rs").read_text(encoding="utf-8")
+    source = (ROOT / "crates/envi-runtime/src/update.rs").read_text(encoding="utf-8")
     block = re.search(r"UPDATE_PUBLIC_KEY: \[u8; 32\] = \[(.*?)\];", source, re.S)
     embedded = bytes(int(x, 16) for x in re.findall(r"0x([0-9a-f]{2})", block.group(1))) if block else b""
     if public != embedded:

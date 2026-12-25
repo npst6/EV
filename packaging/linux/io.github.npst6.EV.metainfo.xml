@@ -3,14 +3,14 @@
   <id>io.github.npst6.EV</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT OR Apache-2.0</project_license>
-  <name>EV</name>
+  <name>EnVi</name>
   <summary>100% offline Vietnamese Input Method Engine written in Rust</summary>
   <developer id="io.github.npst6">
     <name>Nguyen Phuc Son Tung</name>
   </developer>
   <description>
     <p>
-      EV is a cross-platform Vietnamese Input Method Engine written in Rust
+      EnVi is a cross-platform Vietnamese Input Method Engine written in Rust
       with zero external core dependencies, 100% offline operation, Snapshot Undo,
       Smart Restore for code/URLs, and two-way focus_epoch protection against
       runaway backspaces.

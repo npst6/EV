@@ -47,16 +47,16 @@ python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.git
 if [ "$(uname)" = "Darwin" ]; then
     echo "==> [5b] Ô có gợi ý tự điền (thanh địa chỉ, Spotlight)"
     SUGGEST_DIR="$(mktemp -d)"
-    swiftc -parse-as-library macos/EVMenuBarApp/Sources/SuggestionField.swift \
-        macos/EVMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SUGGEST_DIR/thu"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SuggestionField.swift \
+        macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SUGGEST_DIR/thu"
     "$SUGGEST_DIR/thu"
 fi
 
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"
 for req in \
-    macos/EVMenuBarApp/Assets/AppIcon-1024.png \
-    macos/EVMenuBarApp/Sources/PreferencesWindow.swift \
-    packaging/windows/EV.ico \
+    macos/EnViMenuBarApp/Assets/AppIcon-1024.png \
+    macos/EnViMenuBarApp/Sources/PreferencesWindow.swift \
+    packaging/windows/EnVi.ico \
     crates/adapter-win/src/win32_tray.rs \
     packaging/linux/ev.png \
     packaging/linux/ev-settings \
@@ -64,7 +64,7 @@ for req in \
     scripts/install-macos.sh \
     scripts/install-windows.ps1 \
     scripts/install-linux.sh \
-    packaging/windows/EV.iss \
+    packaging/windows/EnVi.iss \
     packaging/windows/EnVi.exe.manifest \
     docs/legal/COPYRIGHT docs/legal/AUTHORS.md docs/legal/CITATION.cff; do
     if [ ! -f "$req" ]; then
@@ -85,7 +85,7 @@ grep -q "SHA256SUMS.txt" scripts/install-linux.sh || { echo "FAIL: install-linux
 echo "LINKS_OK"
 
 echo "==> [8/9] Zero external competitor references & SPDX header check"
-if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wasm' ':!*.bin' ':!*.png' ':!*.icns' ':!*.ico' ':!*.dmg' ':!scripts/verify.sh' ':!docs/DEVELOPMENT_RULES.md' ':!packaging/ios/EVKeyboardViewController.swift' ':!packaging/ios/Info.plist' >/dev/null 2>&1; then
+if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wasm' ':!*.bin' ':!*.png' ':!*.icns' ':!*.ico' ':!*.dmg' ':!scripts/verify.sh' ':!docs/DEVELOPMENT_RULES.md' ':!packaging/ios/EnViKeyboardViewController.swift' ':!packaging/ios/Info.plist' >/dev/null 2>&1; then
     echo "FAIL: Found external IME reference in repository"
     exit 1
 fi
@@ -96,12 +96,12 @@ python3 - <<'PY'
 import pathlib, sys
 en_sz = pathlib.Path("crates/core-ime/src/en_dict.bin").stat().st_size
 vn_sz = pathlib.Path("crates/core-ime/src/vn_dict.bin").stat().st_size
-wasm_sz = pathlib.Path("docs/ev_wasm.wasm").stat().st_size
+wasm_sz = pathlib.Path("docs/envi_wasm.wasm").stat().st_size
 dict_total = en_sz + vn_sz
 if dict_total > 300 * 1024:
     sys.exit(f"FAIL: Dictionary blobs too large ({dict_total} bytes > 300 KB)")
 if wasm_sz > 450 * 1024:
-    sys.exit(f"FAIL: docs/ev_wasm.wasm too large ({wasm_sz} bytes > 450 KB)")
+    sys.exit(f"FAIL: docs/envi_wasm.wasm too large ({wasm_sz} bytes > 450 KB)")
 print(f"BUDGET_OK (dicts={dict_total // 1024} KB, wasm={wasm_sz // 1024} KB)")
 PY
 
@@ -115,23 +115,23 @@ if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines())
 
 checks = [
     ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
-    ("packaging/android/EVInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
-    ("packaging/android/EVInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
+    ("packaging/android/EnViInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
+    ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
     ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
     ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
     ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
     ("crates/adapter-win/src/win32_settings.rs", "save_config_atomic", "Windows Settings atomic config save"),
-    ("crates/ev-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
-    ("macos/EVMenuBarApp/Sources/EVMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
-    ("crates/adapter-win/src/win32_tray.rs", "ev_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
-    ("docs/index.html", "ev_wasm.wasm?v=", "Website WASM cache-busting query string"),
+    ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
+    ("crates/adapter-win/src/win32_tray.rs", "envi_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
+    ("docs/index.html", "envi_wasm.wasm?v=", "Website WASM cache-busting query string"),
     (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
 ]
 for rel, needle, label in checks:
@@ -147,4 +147,4 @@ for ps1 in ("scripts/install-windows.ps1",):
 print("LESSONS_GUARD_OK (all critical past-bug invariants verified)")
 PY
 
-echo "PASS: All 10 EV verification gates green."
+echo "PASS: All 10 EnVi verification gates green."

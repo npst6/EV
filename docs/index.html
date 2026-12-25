@@ -986,8 +986,8 @@
   <div class="scroll-bar" id="scroll-bar" aria-hidden="true"></div>
   <header>
     <div class="wrap nav">
-      <a class="brand" href="#" aria-label="EV">
-        <img src="favicon.png" alt="EV Logo" />
+      <a class="brand" href="#" aria-label="EnVi">
+        <img src="favicon.png" alt="EnVi Logo" />
       </a>
       <nav class="nav-links" aria-label="Main">
         <a href="#try" data-i18n="nav_try">Gõ thử</a>
@@ -1007,16 +1007,16 @@
 
   <main class="wrap">
     <section class="hero">
-      <img class="hero-icon" src="favicon.png" alt="EV App Icon" />
+      <img class="hero-icon" src="favicon.png" alt="EnVi App Icon" />
       <div>
-        <span class="badge"><span class="dot"></span><span>EV v1.0.34 · Rust · 100% Offline</span></span>
+        <span class="badge"><span class="dot"></span><span>EnVi v1.0.34 · Rust · 100% Offline</span></span>
       </div>
       <h1 id="hero-title">Gõ tiếng Việt.<br />Nhanh, chuẩn, siêu nhẹ.</h1>
       <p class="hero-sub" data-i18n="hero_sub">
         Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows &amp; Linux — gõ mượt trong mọi ứng dụng, thông minh và 100% ngoại tuyến.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" id="hero-dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg" rel="noopener noreferrer">Tải EV cho macOS</a>
+        <a class="btn btn-primary" id="hero-dl-btn" href="https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg" rel="noopener noreferrer">Tải EnVi cho macOS</a>
         <a class="btn btn-secondary" href="#try" data-i18n="cta_try">Gõ thử trực tiếp</a>
       </div>
       <div class="hero-meta" id="hero-meta">macOS Universal (.dmg) · ~1 MB · Miễn phí · Xác thực SHA-256</div>
@@ -1210,13 +1210,13 @@
     <section id="donate">
       <div class="sec-head">
         <div class="eyebrow" data-i18n="dn_eye">Ủng hộ dự án mã nguồn mở</div>
-        <h2 data-i18n="dn_h2">Đồng hành cùng EV.</h2>
+        <h2 data-i18n="dn_h2">Đồng hành cùng EnVi.</h2>
       </div>
       <div class="donate-card">
         <img class="donate-qr" src="vietqr.svg" alt="VietQR Cake Bank 0964401998" />
         <div class="donate-info">
           <h3 data-i18n="dn_h3">Mời tác giả một ly cà phê ☕</h3>
-          <p data-i18n="dn_p">EV hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.</p>
+          <p data-i18n="dn_p">EnVi hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.</p>
           <div class="bank-row"><strong data-i18n="dn_bank">Ngân hàng:</strong> <span>Cake by VPBank (Cake Bank)</span></div>
           <div class="bank-row">
             <strong data-i18n="dn_acc">Số tài khoản:</strong> <code>0964401998</code>
@@ -1261,19 +1261,19 @@
     const OS_INFO = {
       macos: {
         url: "https://github.com/npst6/VnKey/releases/latest/download/EnVi-macos-arm64.dmg",
-        vi_btn: "Tải EV cho macOS", en_btn: "Download for macOS",
+        vi_btn: "Tải EnVi cho macOS", en_btn: "Download for macOS",
         vi_meta: "macOS Universal (.dmg) · Apple Silicon & Intel · Miễn phí",
         en_meta: "macOS Universal (.dmg) · Apple Silicon & Intel · Free"
       },
       windows: {
         url: "https://github.com/npst6/VnKey/releases/latest/download/EnVi-Setup.exe",
-        vi_btn: "Tải EV cho Windows", en_btn: "Download for Windows",
+        vi_btn: "Tải EnVi cho Windows", en_btn: "Download for Windows",
         vi_meta: "Windows 64-bit & 32-bit (EnVi-Setup.exe) · Cài 1 chạm · Miễn phí",
         en_meta: "Windows 64-bit & 32-bit (EnVi-Setup.exe) · 1-Click Installer · Free"
       },
       linux: {
         url: "https://github.com/npst6/VnKey/releases/latest/download/EnVi-linux-x86_64.deb",
-        vi_btn: "Tải EV cho Linux", en_btn: "Download for Linux",
+        vi_btn: "Tải EnVi cho Linux", en_btn: "Download for Linux",
         vi_meta: "Ubuntu / Debian / Mint (.deb) · X11 & Wayland · Miễn phí",
         en_meta: "Ubuntu / Debian / Mint (.deb) · X11 & Wayland · Free"
       }
@@ -1311,14 +1311,14 @@
         c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 21.627 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
         c4_h: "Mượt mà trên mọi phiên điều khiển từ xa",
         c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
-        dn_eye: "Ủng hộ dự án mã nguồn mở", dn_h2: "Đồng hành cùng EV.",
+        dn_eye: "Ủng hộ dự án mã nguồn mở", dn_h2: "Đồng hành cùng EnVi.",
         dn_h3: "Mời tác giả một ly cà phê ☕",
-        dn_p: "EV hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.",
+        dn_p: "EnVi hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.",
         dn_bank: "Ngân hàng:", dn_acc: "Số tài khoản:", dn_owner: "Chủ tài khoản:", dn_copy: "Sao chép STK", dn_copied: "Đã sao chép ✓",
         wasm_loading: "Đang nạp…", wasm_ok: "WASM sẵn sàng · 0ms", wasm_off: "Ngoại tuyến"
       },
       en: {
-        doc_title: "EV — Cross-Platform Vietnamese Input Method Written in Rust",
+        doc_title: "EnVi — Cross-Platform Vietnamese Input Method Written in Rust",
         nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_donate: "Donate", nav_cta: "Free Download",
         h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
         hero_sub: "Open-source Vietnamese IME for macOS, Windows & Linux — fast, natural, and 100% offline in every app.",
@@ -1341,9 +1341,9 @@
         c3_p: "Smart Restore preserves English, URLs, and code while protecting 21,627 Vietnamese syllables plus synced Macros across all 3 OSes.",
         c4_h: "Automatic 4-OS Remote Desktop Shield",
         c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
-        dn_eye: "Support Open Source", dn_h2: "Back EV Development.",
+        dn_eye: "Support Open Source", dn_h2: "Back EnVi Development.",
         dn_h3: "Buy the author a coffee ☕",
-        dn_p: "EV is 100% free, ad-free, and open-source under MIT / Apache-2.0. Your support helps fund cross-platform maintenance and official code-signing certificates.",
+        dn_p: "EnVi is 100% free, ad-free, and open-source under MIT / Apache-2.0. Your support helps fund cross-platform maintenance and official code-signing certificates.",
         dn_bank: "Bank:", dn_acc: "Account:", dn_owner: "Account Holder:", dn_copy: "Copy Account", dn_copied: "Copied ✓",
         wasm_loading: "Loading…", wasm_ok: "WASM Ready · 0ms", wasm_off: "Offline"
       }
@@ -1428,14 +1428,14 @@
       const parts = rawText.split(/(\s+)/);
       return parts.map((tok, idx) => {
         if (!tok || /^\s+$/.test(tok)) return tok;
-        wasmExports.ev_wasm_reset(currentMethod, currentTone);
+        wasmExports.envi_wasm_reset(currentMethod, currentTone);
         let len = 0;
-        for (const ch of tok) len = wasmExports.ev_wasm_push_char(ch.codePointAt(0));
+        for (const ch of tok) len = wasmExports.envi_wasm_push_char(ch.codePointAt(0));
         // If followed by whitespace, finalize word to run full Smart Restore (176k EN) & Auto-Correct
-        if (idx + 1 < parts.length && /^\s+$/.test(parts[idx + 1]) && typeof wasmExports.ev_wasm_finalize_word === "function") {
-          len = wasmExports.ev_wasm_finalize_word();
+        if (idx + 1 < parts.length && /^\s+$/.test(parts[idx + 1]) && typeof wasmExports.envi_wasm_finalize_word === "function") {
+          len = wasmExports.envi_wasm_finalize_word();
         }
-        const ptr = wasmExports.ev_wasm_out_ptr();
+        const ptr = wasmExports.envi_wasm_out_ptr();
         return decoder.decode(new Uint8Array(wasmExports.memory.buffer, ptr, len));
       }).join("");
     }
@@ -1472,7 +1472,7 @@
       });
     });
 
-    fetch("ev_wasm.wasm?v=1.0.34")
+    fetch("envi_wasm.wasm?v=1.0.34")
       .then((r) => r.arrayBuffer())
       .then((buf) => WebAssembly.instantiate(buf, {}))
       .then(({ instance }) => {

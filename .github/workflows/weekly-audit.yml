@@ -1,4 +1,4 @@
-name: EV Autopilot Weekly Audit & Self-Heal
+name: EnVi Autopilot Weekly Audit & Self-Heal
 
 on:
   schedule:
@@ -17,7 +17,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
-      - name: Run EV Autopilot (--fix + 14 shields + 10 gates)
+      - name: Run EnVi Autopilot (--fix + 14 shields + 10 gates)
         run: |
           chmod +x scripts/autopilot.py scripts/verify.sh scripts/mutate-core.sh
           python3 scripts/autopilot.py --fix

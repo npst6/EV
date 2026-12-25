@@ -16,7 +16,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 def main() -> int:
     en_sz = (ROOT / "crates/core-ime/src/en_dict.bin").stat().st_size
     vn_sz = (ROOT / "crates/core-ime/src/vn_dict.bin").stat().st_size
-    wasm_sz = (ROOT / "docs/ev_wasm.wasm").stat().st_size
+    wasm_sz = (ROOT / "docs/envi_wasm.wasm").stat().st_size
     dict_kb = (en_sz + vn_sz) / 1024.0
     wasm_kb = wasm_sz / 1024.0
 

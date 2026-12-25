@@ -10,7 +10,7 @@
 //! `ime-protocol` events and emits IBus/fcitx5 `UpdatePreeditText` / `CommitText` / `HidePreeditText`
 //! directives. D-Bus / fcitx5 C++ daemon binding on Linux host remains `UNVERIFIED_ON_HOST` on macOS.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::{
     CommitMode, ConflictSignal, EpochToken, FocusContext, ImeAction, InputEvent, KeyCode,
     KeyModifiers, LayoutConfig, ResetReason,
@@ -113,7 +113,7 @@ pub fn is_remote_linux_app(app_id: &str) -> bool {
 
 #[derive(Debug)]
 pub struct LinuxSession {
-    engine: VietImeEngine,
+    engine: EnViEngine,
     frontend: LinuxImeFrontend,
     display: LinuxDisplayServer,
     focus: FocusContext,
@@ -128,7 +128,7 @@ impl LinuxSession {
         display: LinuxDisplayServer,
     ) -> Self {
         Self {
-            engine: VietImeEngine::new(config),
+            engine: EnViEngine::new(config),
             frontend,
             display,
             focus: FocusContext::default(),
@@ -147,7 +147,7 @@ impl LinuxSession {
     }
 
     #[must_use]
-    pub fn engine_mut(&mut self) -> &mut VietImeEngine {
+    pub fn engine_mut(&mut self) -> &mut EnViEngine {
         &mut self.engine
     }
 

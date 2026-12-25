@@ -6,7 +6,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Deterministic replay harness for vietime-rs: simulates lag (50-400ms), focus loss, double-commit, and exports epoch/seq reports"
+description = "Deterministic replay harness for EnVi: simulates lag (50-400ms), focus loss, double-commit, and exports epoch/seq reports"
 
 [dependencies]
 ime-protocol = { path = "../ime-protocol" }

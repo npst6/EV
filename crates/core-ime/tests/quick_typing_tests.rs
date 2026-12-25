@@ -1,17 +1,17 @@
 //! Gõ nhanh và "chỉ gõ tắt" (khi đang ở tiếng Anh). Cả hai mặc định TẮT.
 
-use core_ime::VietImeEngine;
+use core_ime::EnViEngine;
 use ime_protocol::*;
 
 fn run(config: LayoutConfig, keys: &str) -> String {
-    drive(VietImeEngine::new(config), keys)
+    drive(EnViEngine::new(config), keys)
 }
 
-fn drive(engine: VietImeEngine, keys: &str) -> String {
+fn drive(engine: EnViEngine, keys: &str) -> String {
     drive_in("", engine, keys)
 }
 
-fn drive_in(app_id: &str, mut engine: VietImeEngine, keys: &str) -> String {
+fn drive_in(app_id: &str, mut engine: EnViEngine, keys: &str) -> String {
     let focus = FocusContext {
         focus_epoch: 1,
         app_id: app_id.to_owned(),
@@ -68,7 +68,7 @@ fn macros_only(keys: &str) -> String {
         macros_only: true,
         ..LayoutConfig::default()
     };
-    let mut engine = VietImeEngine::new(config);
+    let mut engine = EnViEngine::new(config);
     assert!(engine
         .dictionary_mut()
         .insert("vn".into(), "Việt Nam".into())
@@ -104,7 +104,7 @@ fn macros_only_mode_types_literally_but_still_expands() {
 #[test]
 fn var_follows_the_line_being_typed() {
     let typed_in =
-        |app: &str, keys: &str| drive_in(app, VietImeEngine::new(LayoutConfig::default()), keys);
+        |app: &str, keys: &str| drive_in(app, EnViEngine::new(LayoutConfig::default()), keys);
     let editors = [
         "com.microsoft.VSCode",
         "com.google.antigravity-ide",

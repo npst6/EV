@@ -1,6 +1,6 @@
-# EV Autopilot — Chế độ Tự động hóa Toàn diện (Self-Evolving IME Engine)
+# EnVi Autopilot — Chế độ Tự động hóa Toàn diện (Self-Evolving IME Engine)
 
-> **Mục tiêu:** Đóng gói toàn bộ tinh hoa kỹ thuật, bài học thực chiến, tư duy phản biện, tiêu chuẩn UI/UX, hiệu năng và bảo mật của dự án **EV** thành một **vòng lặp tự động 7 bước khép kín** chạy được cả cục bộ (`python3 scripts/autopilot.py --fix`) lẫn tự động trên GitHub Actions.
+> **Mục tiêu:** Đóng gói toàn bộ tinh hoa kỹ thuật, bài học thực chiến, tư duy phản biện, tiêu chuẩn UI/UX, hiệu năng và bảo mật của dự án **EnVi** thành một **vòng lặp tự động 7 bước khép kín** chạy được cả cục bộ (`python3 scripts/autopilot.py --fix`) lẫn tự động trên GitHub Actions.
 
 ---
 
@@ -38,7 +38,7 @@ Trước mọi thay đổi, tự phản biện qua **12 tình huống xấu th�
 ### Vòng 5 — Tiêu chuẩn Bảo mật & Riêng tư Tuyệt đối
 - **100% Offline:** 0 crate mạng/telemetry trong toàn bộ Rust workspace; `#![forbid(unsafe_code)]` ở lõi; 0 `unwrap`/`expect`/`panic!`.
 - **Chuỗi cung ứng sạch:** Mọi bộ cài & auto-updater ép **TLS 1.2+** và xác thực **SHA-256** trước khi giải nén/ghi đè (không có nhánh tải fallback thiếu SHA-256).
-- **Quyền tệp tối thiểu:** `0600` cho `config.json`, `config.json.bak`, `ev-diagnostics.json`; nhật ký chẩn đoán `RedactedRingBuffer` che toàn bộ ký tự đã gõ thành `'*'`.
+- **Quyền tệp tối thiểu:** `0600` cho `config.json`, `config.json.bak`, `envi-diagnostics.json`; nhật ký chẩn đoán `RedactedRingBuffer` che toàn bộ ký tự đã gõ thành `'*'`.
 
 ### Vòng 6 — Đồng bộ Đa nền tảng & Kiểm chứng 3 OS
 - Mọi tính năng mới (Macro, Bypass Apps, Anti-conflict, Diagnostics, Config Backup) ưu tiên đồng bộ đầy đủ giữa macOS, Windows, Linux và Android.

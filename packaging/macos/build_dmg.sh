@@ -7,7 +7,7 @@ ARCH="$(uname -m)"
 DMG_PATH="$ROOT_DIR/dist/EnVi-macos-${ARCH}.dmg"
 
 if [ ! -d "$APP_DIR" ]; then
-    echo "ERROR: $APP_DIR not found. Run ./macos/EVMenuBarApp/build_menubar_app.sh first."
+    echo "ERROR: $APP_DIR not found. Run ./macos/EnViMenuBarApp/build_menubar_app.sh first."
     exit 1
 fi
 

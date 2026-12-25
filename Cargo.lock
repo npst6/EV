@@ -7,7 +7,7 @@ name = "adapter-linux"
 version = "1.0.34"
 dependencies = [
  "core-ime",
- "ev-runtime",
+ "envi-runtime",
  "ime-protocol",
 ]
 
@@ -16,7 +16,7 @@ name = "adapter-mac"
 version = "1.0.34"
 dependencies = [
  "core-ime",
- "ev-runtime",
+ "envi-runtime",
  "ime-protocol",
 ]
 
@@ -33,7 +33,7 @@ name = "adapter-win"
 version = "1.0.34"
 dependencies = [
  "core-ime",
- "ev-runtime",
+ "envi-runtime",
  "ime-protocol",
 ]
 
@@ -59,7 +59,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "635a2c55660028df17abb43c09bcf7b7e04cad40f7cd4c6faf2f5edc8b0b7843"
 
 [[package]]
-name = "ev-runtime"
+name = "envi-runtime"
 version = "1.0.34"
 dependencies = [
  "ed25519-compact",
@@ -67,7 +67,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "ev-wasm"
+name = "envi-wasm"
 version = "1.0.34"
 dependencies = [
  "core-ime",
