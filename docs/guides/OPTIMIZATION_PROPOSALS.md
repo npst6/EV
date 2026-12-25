@@ -1,26 +1,27 @@
-# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.35`)
+# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.36`)
 
 *Tự động sinh ngày 2026-12-25 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.35` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.36` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `80` bài học | Tăng dần, 0 tái diễn |
-| Số tệp nguồn Rust (`crates/`) | `50` tệp | 0 `unwrap`/`panic` |
-| Dung lượng từ điển nhị phân (`en + vn`) | `51.2 KiB` | ≤ 300 KiB |
+| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `107` bài học | Tăng dần, 0 tái diễn |
+| Số tệp nguồn Rust (`crates/`) | `81` tệp | 0 `unwrap`/`panic` |
+| Dung lượng từ điển nhị phân (`en + vn`) | `60.7 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `144.4 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Chạy ở chế độ chỉ kiểm toán (`--audit-only`).
+- Tự đồng bộ phiên bản `v1.0.36` & URL trên 16 manifest đa nền tảng
+- Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
+- Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
+- Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1573 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_settings.rs` có 2611 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2881 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2313 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/PreferencesWindow.swift` có 1439 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1468 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2861 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2414 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |

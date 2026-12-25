@@ -2,6 +2,21 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.35](https://github.com/npst6/EnVi/releases/tag/v1.0.35) — 2026-12-25
+
+- v1.0.35: tự tắt bộ gõ khác, sửa gõ chập chờn và gõ trong thanh địa chỉ, mã hóa gõ tắt, Cài đặt mới (v1.0.35) (`14ed3b9`)
+- fix: sửa lỗi Windows, tự tắt bộ gõ khác trên Windows; thêm bảng việc và cổng giữ dự án gọn (`664d9d8`)
+- feat: tự tắt bộ gõ khác, mã hóa gõ tắt, Cài đặt gọn theo kiểu macOS; sửa 10 lỗi Mac (`8199216`)
+- chore: quy tắc tự dọn rác cho mọi AI, đổi nốt tên EV trong mã (`8ca514d`)
+- refactor: đổi đường dẫn kho và trang web sang npst6/EnVi (`e115669`)
+- refactor: đổi mọi tên còn sót thành EnVi (`68acb8f`)
+- fix: thanh địa chỉ và Spotlight không còn ra "dđ"; tự khởi động cùng máy (`644f8f5`)
+- fix: gõ var ra "vả" khi chat, giữ var khi viết code (`0df7a78`)
+- fix: máy tải nặng không còn ra cả câu chữ thô khi macOS ngắt bộ bắt phím (`3bf73e7`)
+- feat: gõ nhanh phụ âm, gõ tắt khi ở tiếng Anh; sửa lỗi mũ sai vần, phím tắt lặp, báo kết quả giả (`4846fc8`)
+- feat: cửa sổ cài đặt mới, viết hoa đầu câu, nhập / xuất gõ tắt, sẵn bước công chứng (`2309c71`)
+- fix: vừa gõ vừa xóa không còn mất dấu / dư chữ; thêm phím tắt lưu đoạn gõ lỗi (`388a01d`)
+
 ## [v1.0.34](https://github.com/npst6/EnVi/releases/tag/v1.0.34) — 2026-12-24
 
 - v1.0.34: sửa bản Windows không build được sau khi đổi tên thành EnVi (v1.0.34) (`618bdbb`)
@@ -83,9 +98,6 @@
 ## [v1.0.16](https://github.com/npst6/EnVi/releases/tag/v1.0.16) — 2026-12-24
 
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
-
-## [v1.0.15](https://github.com/npst6/EnVi/releases/tag/v1.0.15) — 2026-12-24
-
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
@@ -97,4 +109,3 @@
 - Bổ sung tự động kiểm toán bảo mật offline (security-audit.yml), khóa ngân sách tốc độ/dung lượng (bench-guard.py) và tự gắn nhãn PR (`2756891`)
 - Bổ sung Dependabot hàng tuần, tự sinh CHANGELOG.md và công cụ chẩn đoán 1 lệnh doctor.sh (`ab66681`)
 - Tự động đồng bộ phiên bản & link tải trực tiếp từ GitHub Releases trên website VnKey (`601c376`)
-- Bổ sung tự động hóa phát hành 1 lệnh (release.py), giám sát link tải hàng tuần (health-watch.yml) và pre-commit hook (`446d581`)

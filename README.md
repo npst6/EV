@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EnVi/)
 
-[Tải bản mới nhất `v1.0.35`](https://github.com/npst6/EnVi/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EnVi/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v1.0.36`](https://github.com/npst6/EnVi/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EnVi/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
@@ -82,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`luu-truoc-ghi-de`](https://github.com/npst6/EnVi/releases/tag/luu-truoc-ghi-de) (2026-12-25)
+- [`v1.0.35`](https://github.com/npst6/EnVi/releases/tag/v1.0.35) (2026-12-25)
 - [`v1.0.34`](https://github.com/npst6/EnVi/releases/tag/v1.0.34) (2026-12-24)
 - [`v1.0.33`](https://github.com/npst6/EnVi/releases/tag/v1.0.33) (2026-12-24)
 - [`v1.0.32`](https://github.com/npst6/EnVi/releases/tag/v1.0.32) (2026-12-24)
-- [`v1.0.31`](https://github.com/npst6/EnVi/releases/tag/v1.0.31) (2026-12-24)
-- [`v1.0.30`](https://github.com/npst6/EnVi/releases/tag/v1.0.30) (2026-12-24)
 
 ---
 
