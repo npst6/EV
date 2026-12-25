@@ -7,8 +7,8 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
-| Thử thanh địa chỉ tự gợi ý (`CONTROL_EDIT`, đã cài xong mã UIA) trên Chrome/Edge thật | Cần xác nhận trực tiếp trên Windows thật (`UNVERIFIED_ON_HOST`) | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome/Edge mà không ảnh hưởng Google Docs/Notion |
-| Thử cửa sổ Cài đặt mới bằng Narrator và kéo sang màn hình 150% | Đã bật `PER_MONITOR_AWARE_V2 (-4)`, cần kiểm trực tiếp trên màn hình DPI kép & Narrator | Narrator đọc đúng tên mục, kéo sang màn hình 150% sắc nét không vỡ |
+| Thử gợi ý tự điền không ảnh hưởng Google Docs/Notion (`CONTROL_EDIT`) | Thanh địa chỉ Chrome/Edge đã đạt trên máy CI Windows Server 26/12; Docs/Notion cần đăng nhập nên chưa thử | Gõ trong Docs/Notion không mất chữ, không nhân đôi |
+| Nghe thử Cài đặt bằng Narrator và kéo sang màn hình 150% | Cây MSAA trên máy CI đã đúng (nút, nhận phím, tên kèm trạng thái); chưa nghe thật, chưa thử DPI kép | Narrator đọc đúng tên mục, kéo sang màn hình 150% sắc nét không vỡ |
 
 ## Điều khiển máy khác
 
@@ -22,12 +22,6 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 |---|---|---|
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
 | Bộ gõ đăng ký chính thức với macOS (InputMethodKit) làm đường thứ hai | Khóa bàn phím chặn mọi cách bắt phím hiện tại | Thử thật: app khác giữ khóa mà vẫn gõ được dấu; đổi cách cài nên cần anh Tùng duyệt |
-
-## Phát hành
-
-| Việc | Vì sao | Coi là xong khi |
-|---|---|---|
-| Thử trọn vòng tự cập nhật từ bản cũ lên bản mới hơn | Cần xác nhận thực tế sau khi phát hành bản mới | Mac và Windows tự lên bản mới khi máy rảnh, không hiện hộp thoại |
 
 ## Để sau
 
