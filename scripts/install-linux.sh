@@ -2,13 +2,86 @@
 set -euo pipefail
 
 REPO="npst6/EnVi"
+ARCH="$(uname -m)"
+if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "amd64" ]; then
+    echo "ERROR: EnVi Linux prebuilt package currently targets x86_64 (detected: $ARCH)." >&2
+    exit 1
+fi
 ARCHIVE="EnVi-linux-x86_64.tar.gz"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "==> Downloading $ARCHIVE & SHA256SUMS.txt from GitHub Releases ($REPO)..."
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/${ARCHIVE}" -o "$TMP_DIR/$ARCHIVE"
-curl --proto '=https' --tlsv1.2 -fsSL "https://github.com/${REPO}/releases/latest/download/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
+LATEST_URL="$(curl --proto '=https' --tlsv1.2 -fsSI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")"
+TAG="${LATEST_URL##*/}"
+if ! printf '%s' "$TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+    echo "ERROR: Could not resolve latest release tag ($TAG). Aborting safely." >&2
+    exit 1
+fi
+BASE_URL="https://github.com/${REPO}/releases/download/${TAG}"
+echo "==> Downloading $ARCHIVE, SHA256SUMS.txt & SHA256SUMS.sig ($TAG)..."
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/${ARCHIVE}" -o "$TMP_DIR/$ARCHIVE"
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS.txt" -o "$TMP_DIR/SHA256SUMS.txt"
+curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS.sig" -o "$TMP_DIR/SHA256SUMS.sig"
+
+echo "==> Verifying Ed25519 signature of SHA256SUMS.txt ($TAG)..."
+cat > "$TMP_DIR/pub.pem" <<'EOF'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEA75ZOfGyYGW95oYgeuikbgneaNzKyd+PdfGveb/R12xw=
+-----END PUBLIC KEY-----
+EOF
+printf 'EnVi %s\n' "$TAG" | cat - "$TMP_DIR/SHA256SUMS.txt" > "$TMP_DIR/msg.bin"
+if command -v openssl >/dev/null 2>&1 && openssl pkeyutl -verify -pubin -inkey "$TMP_DIR/pub.pem" -rawin -in "$TMP_DIR/msg.bin" -sigfile "$TMP_DIR/SHA256SUMS.sig" >/dev/null 2>&1; then
+    echo "Ed25519 signature OK via openssl ($TAG)"
+elif command -v python3 >/dev/null 2>&1; then
+    python3 - "$TMP_DIR/SHA256SUMS.txt" "$TMP_DIR/SHA256SUMS.sig" "$TAG" <<'PY'
+import hashlib, sys
+P = 2**255 - 19
+L = 2**252 + 27742317777372353535851937790883648493
+D = (-121665 * pow(121666, P - 2, P)) % P
+I = pow(2, (P - 1) // 4, P)
+PUB = bytes.fromhex("ef964e7c6c98196f79a1881eba291b82779a3732b277e3dd7c6bde6ff475db1c")
+def add(p, q):
+    x1, y1, z1, t1 = p; x2, y2, z2, t2 = q
+    a = ((y1 - x1) * (y2 - x2)) % P; b = ((y1 + x1) * (y2 + x2)) % P
+    c = (2 * D * t1 * t2) % P; d = (2 * z1 * z2) % P
+    e, f, g, h = (b - a) % P, (d - c) % P, (d + c) % P, (b + a) % P
+    return ((e * f) % P, (g * h) % P, (f * g) % P, (e * h) % P)
+def mul(p, n):
+    r = (0, 1, 1, 0)
+    while n > 0:
+        if n & 1: r = add(r, p)
+        p = add(p, p); n >>= 1
+    return r
+def dec(b):
+    y = int.from_bytes(b, "little") & ((1 << 255) - 1)
+    if y >= P: raise ValueError("invalid y")
+    x2 = ((y * y - 1) * pow((D * y * y + 1) % P, P - 2, P)) % P
+    x = pow(x2, (P + 3) // 8, P)
+    if (x * x - x2) % P != 0: x = (x * I) % P
+    if (x * x - x2) % P != 0: raise ValueError("no root")
+    if (x & 1) != (b[31] >> 7): x = (-x) % P
+    return (x, y, 1, (x * y) % P)
+def eq(p, q):
+    return (p[0] * q[2] - q[0] * p[2]) % P == 0 and (p[1] * q[2] - q[1] * p[2]) % P == 0
+sums = open(sys.argv[1], "rb").read()
+sig = open(sys.argv[2], "rb").read()
+msg = f"EnVi {sys.argv[3]}\n".encode() + sums
+if len(sig) != 64: sys.exit(1)
+R, A = dec(sig[:32]), dec(PUB)
+S = int.from_bytes(sig[32:], "little")
+if S >= L: sys.exit(1)
+By = (4 * pow(5, P - 2, P)) % P
+Bx = 15112221349535400772501151409588531511454012693041857206046113283949847762202
+B = (Bx, By, 1, (Bx * By) % P)
+k = int.from_bytes(hashlib.sha512(sig[:32] + PUB + msg).digest(), "little") % L
+if not eq(mul(B, S), add(R, mul(A, k))):
+    sys.exit(1)
+PY
+    echo "Ed25519 signature OK ($TAG)"
+else
+    echo "ERROR: Ed25519 signature verification failed for $TAG. Aborting safely." >&2
+    exit 1
+fi
 
 echo "==> Verifying SHA-256 checksum..."
 EXPECTED_SHA="$(awk -v f="$ARCHIVE" '$2 == f || $2 == "*"f {print $1; exit}' "$TMP_DIR/SHA256SUMS.txt")"

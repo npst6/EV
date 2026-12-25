@@ -87,6 +87,16 @@ enum Runner {
         check("may moi nho chia", bytes(SecretBox.loadOrCreateKey(at: keyFile) { .refused }), bytes(fresh))
         try? FileManager.default.removeItem(at: folder)
 
+        // KeyCache: nếu Keychain tạm khóa (.refused) ở lần đầu thì KHÔNG được chết `nil` vĩnh viễn.
+        let cache = SecretBox.KeyCache()
+        var lockedOut = true
+        let recovered = SymmetricKey(size: .bits256)
+        check("keychain khoa tam tra nil", bytes(cache.getOrLoad { lockedOut ? nil : recovered }), nil)
+        lockedOut = false
+        check("keychain mo khoa thi phuc hoi ngay", bytes(cache.getOrLoad { lockedOut ? nil : recovered }), bytes(recovered))
+        lockedOut = true
+        check("da phuc hoi thi giu trong cache", bytes(cache.getOrLoad { lockedOut ? nil : recovered }), bytes(recovered))
+
         print(failures == 0 ? "SECRET_OK" : "SECRET_FAILED \(failures)")
         exit(failures == 0 ? 0 : 1)
     }

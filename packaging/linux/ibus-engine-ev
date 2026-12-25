@@ -61,6 +61,106 @@ REMOTE_MARKERS = (
 )
 
 
+REMOTE_URL_MARKERS = (
+    "remotedesktop.google.com",
+    "guacamole",
+    "novnc",
+    "app.parsec.app",
+    "rustdesk",
+    "anydesk",
+    "teamviewer",
+    "ultraviewer",
+    "meshcentral",
+)
+
+
+def is_remote_url(url: str) -> bool:
+    """Kiểm tra URL trình duyệt (đọc từ AT-SPI) có phải phiên điều khiển máy từ xa không."""
+    low = (url or "").strip().lower()
+    if not low.startswith(("http://", "https://")):
+        return False
+    host = low.split("://", 1)[1].split("/", 1)[0].split("?", 1)[0]
+    return any(marker in host or marker in low for marker in REMOTE_URL_MARKERS)
+
+
+def read_atspi_context() -> tuple[str, str]:
+    """Đọc tên ứng dụng và địa chỉ trang (URL) đang chọn qua AT-SPI trên Linux (GNOME/KDE Wayland & X11).
+    Trả về `(app_name, url_or_empty)`; tự trả rỗng nếu máy không bật AT-SPI."""
+    try:
+        import gi  # type: ignore[import-not-found]
+
+        gi.require_version("Atspi", "2.0")
+        from gi.repository import Atspi  # type: ignore[import-not-found]
+
+        desktop = Atspi.get_desktop(0)
+        if desktop is None:
+            return ("", "")
+        for i in range(desktop.get_child_count()):
+            app = desktop.get_child_at_index(i)
+            if app is None:
+                continue
+            app_name = (app.get_name() or "").strip()
+            for j in range(app.get_child_count()):
+                win = app.get_child_at_index(j)
+                if win is None:
+                    continue
+                states = win.get_state_set()
+                if not states or not states.contains(Atspi.StateType.ACTIVE):
+                    continue
+                # Tìm URL trong cây tài liệu trình duyệt (tối đa 48 nút để đảm bảo <5 ms).
+                url = ""
+                stack = [win]
+                visited = 0
+                while stack and visited < 48:
+                    node = stack.pop()
+                    visited += 1
+                    try:
+                        role = node.get_role()
+                        if role == Atspi.Role.DOCUMENT_WEB:
+                            attrs = node.get_attributes() or {}
+                            cand = attrs.get("DocURL") or attrs.get("URL") or ""
+                            if cand:
+                                url = cand
+                                break
+                        for k in range(min(node.get_child_count(), 12)):
+                            child = node.get_child_at_index(k)
+                            if child is not None:
+                                stack.append(child)
+                    except Exception:
+                        continue
+                return (app_name, url)
+    except Exception:
+        return ("", "")
+    return ("", "")
+
+
+def load_toggle_hotkey() -> str:
+    """Đọc phím tắt chuyển V/E từ `~/.config/ev/config.json` (mặc định `ctrl+shift`)."""
+    cfg_path = os.path.expanduser("~/.config/ev/config.json")
+    try:
+        with open(cfg_path, encoding="utf-8") as fh:
+            data = json.load(fh)
+        val = str(data.get("toggleHotkey", "ctrl+shift")).strip().lower()
+        return val or "ctrl+shift"
+    except Exception:
+        return "ctrl+shift"
+
+
+def matches_toggle_hotkey(hotkey: str, key_ascii: str, ctrl: bool, alt: bool, shift: bool) -> bool:
+    """Kiểm tra tổ hợp phím đang bấm có khớp phím tắt chuyển V/E đã cấu hình trên Linux không."""
+    k = key_ascii.lower()
+    hk = hotkey.strip().lower()
+    if hk in ("alt+z", "opt+z"):
+        return alt and not ctrl and not shift and k == "z"
+    if hk == "ctrl+shift+z":
+        return ctrl and shift and not alt and k == "z"
+    if hk == "ctrl+shift+e":
+        return ctrl and shift and not alt and k == "e"
+    if hk in ("ctrl+alt+e", "ctrl+opt+e"):
+        return ctrl and alt and not shift and k == "e"
+    return False
+
+
 _REMOTE_CACHE_TS = 0.0
 _REMOTE_CACHE_VAL: tuple[str, bool] = ("ibus", False)
 
@@ -123,6 +223,24 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                 app_id = node.get("app_id") or (node.get("window_properties") or {}).get("class")
                 token = window_class("sway", str(app_id or ""))
                 probe = " ".join(str(node.get(k) or "") for k in ("name", "app_id", "window_properties"))
+        elif shutil.which("kdotool") and os.environ.get("WAYLAND_DISPLAY"):
+            # Trên KDE Wayland, DISPLAY (XWayland) vẫn tồn tại nên phải ưu tiên kdotool trước xprop.
+            cls_res = subprocess.run(
+                ["kdotool", "getactivewindow", "getwindowclassname"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            name_res = subprocess.run(
+                ["kdotool", "getactivewindow", "getwindowname"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if cls_res.returncode == 0 and cls_res.stdout.strip():
+                token = window_class("kdotool", cls_res.stdout)
+            if name_res.returncode == 0:
+                probe = f"{cls_res.stdout} {name_res.stdout}"
         elif shutil.which("xprop") and os.environ.get("DISPLAY"):
             root = subprocess.run(
                 ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
@@ -150,6 +268,15 @@ def detect_linux_remote_session() -> tuple[str, bool]:
             )
             if res.returncode == 0:
                 probe = res.stdout
+        # Đọc thêm qua AT-SPI (hữu ích cho GNOME Wayland và nhận diện URL điều khiển từ xa mọi tên tab).
+        atspi_app, atspi_url = read_atspi_context()
+        if token == "ibus" and atspi_app:
+            token = window_class("atspi", atspi_app)
+        if atspi_url and is_remote_url(atspi_url):
+            result = ("linux-remote", True)
+            _REMOTE_CACHE_TS = now
+            _REMOTE_CACHE_VAL = result
+            return result
     except Exception:
         # Máy bận nên hỏi không kịp: giữ kết quả trước, không coi là "không phải từ xa".
         return _REMOTE_CACHE_VAL
@@ -191,6 +318,12 @@ def run_self_test() -> None:
     assert window_class("xprop", xprop) == "Ung-Dung"
     assert window_class("hyprctl", "Window 1 -> a:\n\tclass: kitty\n\ttitle: class: x\n") == "kitty"
     assert window_class("xprop", "WM_CLASS:  not found.") == "ibus"
+    assert is_remote_url("https://remotedesktop.google.com/access/session/123")
+    assert not is_remote_url("https://docs.google.com/document/d/1")
+    assert matches_toggle_hotkey("alt+z", "z", False, True, False)
+    assert not matches_toggle_hotkey("alt+z", "z", True, False, True)
+    assert matches_toggle_hotkey("ctrl+shift+z", "z", True, False, True)
+    assert matches_toggle_hotkey("ctrl+shift+e", "e", True, False, True)
 
     proc = spawn_daemon()
     assert proc.stdin and proc.stdout
@@ -237,6 +370,8 @@ def run_ibus_engine() -> None:
             self._preedit = ""
             self._app_token = "ibus"
             self._is_remote = False
+            self._vn_enabled = True
+            self._toggle_hotkey = load_toggle_hotkey()
             self._held = HeldKey()
             self._ensure_daemon()
             active_engines.append(self)
@@ -296,6 +431,7 @@ def run_ibus_engine() -> None:
             return "PASS"
 
         def reload_config(self) -> None:
+            self._toggle_hotkey = load_toggle_hotkey()
             self._send("RELOAD")
 
         def _clear_preedit(self) -> None:
@@ -348,10 +484,24 @@ def run_ibus_engine() -> None:
                 | IBus.ModifierType.MOD1_MASK
                 | IBus.ModifierType.SUPER_MASK
             ):
+                ctrl = bool(state & IBus.ModifierType.CONTROL_MASK)
+                alt = bool(state & IBus.ModifierType.MOD1_MASK)
+                shift = bool(state & IBus.ModifierType.SHIFT_MASK)
+                uni_hk = IBus.keyval_to_unicode(keyval) or ""
+                if uni_hk and matches_toggle_hotkey(self._toggle_hotkey, uni_hk, ctrl, alt, shift):
+                    if self._preedit:
+                        self.commit_text(IBus.Text.new_from_string(self._preedit))
+                        self._clear_preedit()
+                    self._vn_enabled = not self._vn_enabled
+                    self._send("RESET")
+                    return True
                 if self._preedit:
                     self.commit_text(IBus.Text.new_from_string(self._preedit))
                     self._clear_preedit()
                 self._send("RESET")
+                return False
+
+            if not self._vn_enabled:
                 return False
 
             if keyval == IBus.KEY_BackSpace:

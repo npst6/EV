@@ -680,17 +680,40 @@ pub(super) fn quick_double(rendered: &str, ch: char) -> Option<char> {
 }
 
 /// Phím đầu là `f`/`j`/`w` và phím kế là nguyên âm: đổi thành `ph`/`gi`/`qu`, giữ kiểu hoa.
+/// Riêng `j` + `i` chỉ đổi thành `g` (vì phím `i` kế tiếp sẽ tự ghép thành `gi`, tránh ra `gii`).
 pub(super) fn quick_onset(raw: &str, next: char) -> Option<String> {
     if !is_vietnamese_vowel(next) {
         return None;
     }
+    let all_caps = next.is_ascii_uppercase();
+    let next_is_i = next.eq_ignore_ascii_case(&'i');
     let onset = match raw {
         "f" => "ph",
-        "F" => "Ph",
+        "F" => {
+            if all_caps {
+                "PH"
+            } else {
+                "Ph"
+            }
+        }
+        "j" if next_is_i => "g",
+        "J" if next_is_i => "G",
         "j" => "gi",
-        "J" => "Gi",
+        "J" => {
+            if all_caps {
+                "GI"
+            } else {
+                "Gi"
+            }
+        }
         "w" => "qu",
-        "W" => "Qu",
+        "W" => {
+            if all_caps {
+                "QU"
+            } else {
+                "Qu"
+            }
+        }
         _ => return None,
     };
     Some(onset.to_owned())
@@ -714,4 +737,36 @@ pub(super) fn quick_coda(word: &str) -> Option<String> {
     };
     let candidate = chars.into_iter().chain(full.chars()).collect::<String>();
     is_valid_vietnamese_syllable(&candidate).then_some(candidate)
+}
+
+/// Kiểm tra từ đang gõ có tiềm năng hoàn thành bằng `quick_coda` sau khi thêm dấu thanh hay không
+/// (ví dụ `cak` chưa có dấu nên `cach` chưa hợp lệ, nhưng sắp gõ `s`/`j` thành `cách`/`cạch`).
+pub(super) fn has_quick_coda_potential(word: &str) -> bool {
+    if quick_coda(word).is_some() {
+        return true;
+    }
+    let mut chars: Vec<char> = word.chars().collect();
+    let Some(last) = chars.pop() else {
+        return false;
+    };
+    if last != 'k' {
+        return false;
+    }
+    let Some(&v) = chars.last() else {
+        return false;
+    };
+    let Some((base, Tone::None, upper)) = decompose_vowel(v) else {
+        return false;
+    };
+    for tone in [Tone::Acute, Tone::Dot] {
+        let mut trial = chars.clone();
+        if let Some(slot) = trial.last_mut() {
+            *slot = compose_vowel(base, tone, upper);
+        }
+        let candidate: String = trial.into_iter().chain("ch".chars()).collect();
+        if is_valid_vietnamese_syllable(&candidate) {
+            return true;
+        }
+    }
+    false
 }

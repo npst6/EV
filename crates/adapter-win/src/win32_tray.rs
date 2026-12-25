@@ -25,7 +25,6 @@ mod win32_impl {
     use std::collections::BTreeMap;
     use std::ffi::c_void;
     use std::mem::size_of;
-    use std::os::windows::process::CommandExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};

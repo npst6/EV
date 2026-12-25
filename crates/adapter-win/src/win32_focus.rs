@@ -18,6 +18,8 @@ static WATCH_PAGE: AtomicBool = AtomicBool::new(false);
 static PAGE: AtomicU64 = AtomicU64::new(0);
 const PAGE_LOCAL: u64 = 1;
 const PAGE_REMOTE: u64 = 2;
+/// Thanh địa chỉ trình duyệt (`CONTROL_EDIT` không nằm trong `CONTROL_DOCUMENT`).
+const PAGE_ADDRESS_BAR: u64 = 3;
 static REQUESTS: OnceLock<SyncSender<()>> = OnceLock::new();
 
 #[repr(C)]
@@ -101,6 +103,13 @@ pub(crate) fn watch_page(browser: bool) {
 pub(crate) fn page_is_remote(window: usize) -> Option<bool> {
     let page = PAGE.load(Ordering::Relaxed);
     (page != 0 && page >> 32 == window as u64 & 0xffff_ffff).then_some(page & 3 == PAGE_REMOTE)
+}
+
+/// Con trỏ đang nằm ở thanh địa chỉ trình duyệt (`CONTROL_EDIT` ngoài `CONTROL_DOCUMENT`)?
+/// `Some(true)` = thanh địa chỉ; `Some(false)` = bên trong trang web; `None` = chưa rõ.
+pub(crate) fn is_address_bar(window: usize) -> Option<bool> {
+    let page = PAGE.load(Ordering::Relaxed);
+    (page != 0 && page >> 32 == window as u64 & 0xffff_ffff).then_some(page & 3 == PAGE_ADDRESS_BAR)
 }
 
 /// Nhờ luồng nền xem lại ô đang nhận phím. Không chờ; nhiều lần gọi dồn dập gộp làm một.
@@ -222,10 +231,8 @@ unsafe fn look_at_focus(automation: *mut c_void) {
     if !WATCH_PAGE.load(Ordering::Relaxed) {
         return;
     }
-    let state = match page_of(automation, element) {
-        Some(true) => PAGE_REMOTE,
-        Some(false) => PAGE_LOCAL,
-        None => return,
+    let Some(state) = page_of(automation, element) else {
+        return;
     };
     if GetForegroundWindow() as u64 & 0xffff_ffff == window {
         PAGE.store(window << 32 | state, Ordering::Relaxed);
@@ -233,10 +240,11 @@ unsafe fn look_at_focus(automation: *mut c_void) {
 }
 
 /// Đi từ ô đang gõ lên các trang chứa nó (khung lồng nhau cũng là trang).
+/// Trả về `PAGE_REMOTE`, `PAGE_LOCAL`, hoặc `PAGE_ADDRESS_BAR` (`CONTROL_EDIT` không thuộc trang nào).
 ///
 /// # Safety
 /// `automation` là một `IUIAutomation` còn sống.
-unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
+unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<u64> {
     let mut raw = ptr::null_mut();
     let get_walker: GetElement = std::mem::transmute(method(automation, GET_CONTROL_VIEW_WALKER));
     if get_walker(automation, &mut raw) < 0 {
@@ -244,14 +252,17 @@ unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
     }
     let walker = Element::new(raw)?;
     let get_parent: GetParent = std::mem::transmute(method(walker.0, WALKER_GET_PARENT));
-    // Thanh địa chỉ không nằm trong trang nào: gõ dấu ở máy này.
-    let mut local = focused.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_EDIT;
+    // Thanh địa chỉ là `CONTROL_EDIT` và không nằm trong bất kỳ `CONTROL_DOCUMENT` nào.
+    let is_edit = focused.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_EDIT;
+    let mut saw_document = false;
+    let mut local = is_edit;
     let mut element = focused;
     let mut reached_root = false;
     for _ in 0..MAX_PARENTS {
         if element.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_DOCUMENT {
+            saw_document = true;
             match element.address() {
-                Some(url) if envi_runtime::url_is_remote_desktop(&url) => return Some(true),
+                Some(url) if envi_runtime::url_is_remote_desktop(&url) => return Some(PAGE_REMOTE),
                 Some(_) => local = true,
                 None => return None,
             }
@@ -269,5 +280,12 @@ unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
         }
     }
     // Chạm trần MAX_PARENTS mà chưa tới gốc thì coi là "chưa biết" (None), không đè đoán theo tiêu đề.
-    (reached_root && local).then_some(false)
+    if !(reached_root && local) {
+        return None;
+    }
+    Some(if is_edit && !saw_document {
+        PAGE_ADDRESS_BAR
+    } else {
+        PAGE_LOCAL
+    })
 }

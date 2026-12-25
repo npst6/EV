@@ -64,6 +64,9 @@ enum Runner {
         check("spotlight macOS 27", SuggestionPolicy.isLauncher("com.apple.campo"), true)
         check("spotlight cu", SuggestionPolicy.isLauncher("com.apple.Spotlight"), true)
         check("app thuong", SuggestionPolicy.isLauncher("com.apple.Notes"), false)
+        check("launcher hop le", SuggestionPolicy.isLauncherWindow(layer: 23, alpha: 1.0, width: 680, height: 60, bundleId: "com.apple.Spotlight"), true)
+        check("launcher trong suot bo qua", SuggestionPolicy.isLauncherWindow(layer: 23, alpha: 0.0, width: 680, height: 60, bundleId: "com.apple.Spotlight"), false)
+        check("lop phu toan man hinh phu bo qua", SuggestionPolicy.isLauncherWindow(layer: 23, alpha: 1.0, width: 2560, height: 1440, bundleId: "com.apple.Spotlight"), false)
         print(failures == 0 ? "SUGGESTION_OK" : "SUGGESTION_FAILED \(failures)")
         exit(failures == 0 ? 0 : 1)
     }
