@@ -8,7 +8,7 @@
 | Phiên bản hiện tại | `v1.0.37` | Đồng bộ 16 manifest |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `121` bài học | Tăng dần, 0 tái diễn |
-| Số tệp nguồn Rust (`crates/`) | `84` tệp | 0 `unwrap`/`panic` |
+| Số tệp nguồn Rust (`crates/`) | `89` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `60.7 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `166.9 KiB` | ≤ 450 KiB |
 
@@ -18,22 +18,21 @@
 - Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
-- **[TỆP DÀI]** `crates/adapter-win/src/win32_tray.rs` có 2880 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
-- **[TỆP DÀI]** `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` có 2443 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.
+- **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
 | Trạng thái | Lá chắn | Vị trí |
 |---|---|---|
-| PASS | macOS AX 50ms Freeze Shield | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
+| PASS | macOS AX 50ms Freeze Shield | `macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift` |
 | PASS | macOS Chrome Remote Desktop URL Shield | `macos/EnViMenuBarApp/Sources/RemoteTab.swift` |
 | PASS | macOS RustDesk Bundle Shield | `crates/adapter-mac/src/imk_controller.rs` |
-| PASS | macOS Game Auto-Repeat Shield | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
-| PASS | macOS Config Atomic Backup Shield | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
-| PASS | macOS Clipboard Privacy Shield | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
-| PASS | Chromium ConcealedType Anti-Regression | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
+| PASS | macOS Game Auto-Repeat Shield | `macos/EnViMenuBarApp/Sources/EnViEventTap.swift` |
+| PASS | macOS Config Atomic Backup Shield | `macos/EnViMenuBarApp/Sources/EnViConfig.swift` |
+| PASS | macOS Clipboard Privacy Shield | `macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift` |
+| PASS | Chromium ConcealedType Anti-Regression | `macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift` |
 | PASS | macOS Quiet Menu-Bar Startup | `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift` |
-| PASS | Windows Browser Remote Title Shield | `crates/adapter-win/src/win32_tray.rs` |
-| PASS | Windows Password Window Class Shield | `crates/adapter-win/src/win32_tray.rs` |
+| PASS | Windows Browser Remote Title Shield | `crates/adapter-win/src/win32_tray/tray_helpers.rs` |
+| PASS | Windows Password Window Class Shield | `crates/adapter-win/src/win32_tray/tray_helpers.rs` |
 | PASS | Windows Installer Zero Unverified Fallback | `scripts/install-windows.ps1` |
 | PASS | Linux Remote Desktop Probe Shield | `packaging/linux/ibus-engine-ev` |
 | PASS | Android Remote Desktop Anti-Conflict | `packaging/android/EnViInputMethodService.kt` |
