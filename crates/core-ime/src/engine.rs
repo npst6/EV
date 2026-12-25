@@ -35,8 +35,8 @@ mod rush;
 mod transform;
 
 use transform::{
-    has_english_double_tone_key_before_vowel, is_recallable_separator, quick_coda, quick_double,
-    quick_onset, unhorn_open_uo, Sentence,
+    has_english_double_tone_key_before_vowel, has_quick_coda_potential, is_recallable_separator,
+    quick_coda, quick_double, quick_onset, unhorn_open_uo, Sentence,
 };
 
 use recall::{has_horn_before_breve, keys_for};
@@ -267,6 +267,7 @@ impl EnViEngine {
             zeroize_string(&mut last.raw_ascii);
             zeroize_string(&mut last.rendered);
         }
+        self.last_seq = 0;
     }
 
     /// Xóa từ đang gõ, giữ các từ đã chốt phía trước.
@@ -286,6 +287,7 @@ impl EnViEngine {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
+        self.last_seq = 0;
     }
 
     /// Hàm chuyển trạng thái lõi: `(state_epoch, focus_epoch, event) -> ImeAction`.
@@ -362,6 +364,15 @@ impl EnViEngine {
         } else if focus.focus_epoch != self.state_epoch {
             self.reset_word();
             self.state_epoch = focus.focus_epoch;
+        }
+
+        // 5b. Chặn sự kiện đến trễ / lệch thứ tự trong cùng một `focus_epoch`.
+        if event.epoch.focus_epoch == self.state_epoch
+            && self.last_seq > 0
+            && event.epoch.seq > 0
+            && event.epoch.seq <= self.last_seq
+        {
+            return ImeAction::NoOp;
         }
 
         // 6. Lag Guard: if RTT exceeds threshold while composing in legacy/remote mode, reset cleanly.
@@ -640,7 +651,8 @@ impl EnViEngine {
         }
         if self.config.quick_typing {
             if let Some(second) = quick_double(&self.rendered, ch) {
-                self.raw_ascii.push(second);
+                // Giữ nguyên phím thô `ch` vào `raw_ascii` để Smart Restore khôi phục đúng từ gốc (`banner`, không ra `banger`).
+                self.raw_ascii.push(ch);
                 self.rendered.push(second);
                 self.push_snapshot();
                 return self.emit_delta(focus, event, &prev_rendered);
@@ -697,13 +709,14 @@ impl EnViEngine {
             if !skip_smart_restore
                 && self.config.smart_restore
                 && should_smart_restore(&self.raw_ascii, &self.rendered)
-                // Gõ nhanh: "tíg" chưa phải âm tiết nhưng dấu cách sẽ đổi thành "tíng".
-                && !(self.config.quick_typing && quick_coda(&self.rendered).is_some())
+                // Gõ nhanh: "tíg" hay "cak" chưa phải âm tiết nhưng dấu cách/dấu thanh sẽ đổi thành "tíng"/"cách".
+                && !(self.config.quick_typing && has_quick_coda_potential(&self.rendered))
             {
-                // Nếu `rendered` đã là ASCII sạch nhờ bấm `z` xóa dấu trước đó (`ermz` → `em`, gõ `a` → `ema`),
-                // giữ nguyên `rendered` thay vì khôi phục `raw_ascii` bị lẫn phím `r`/`z` (`ermza`).
+                // Nếu `rendered` đã là ASCII sạch ngắn hơn `raw_ascii` nhờ bấm `z` xóa dấu trước đó
+                // (`ermz` → `em`, gõ `a` → `ema`), giữ nguyên `rendered`; còn khi cùng độ dài như
+                // `quick_double` (`banne` vs `bange`) thì phải khôi phục về `raw_ascii` gốc (`banner`).
                 if self.rendered.is_ascii()
-                    && self.rendered != self.raw_ascii
+                    && self.raw_ascii.len() > self.rendered.len()
                     && !crate::en_dict_generated::is_common_english_exception(&self.raw_ascii)
                 {
                     self.raw_ascii = self.rendered.clone();
@@ -728,73 +741,5 @@ impl EnViEngine {
             reverted_raw: self.reverted_raw,
             unfinished: None,
         });
-    }
-
-    fn emit_delta(
-        &mut self,
-        focus: &FocusContext,
-        event: &InputEvent,
-        prev_rendered: &str,
-    ) -> ImeAction {
-        match focus.commit_mode {
-            CommitMode::Composition => ImeAction::UpdatePreedit {
-                cursor_chars: self.rendered.chars().count(),
-                text: self.rendered.clone(),
-                epoch: event.epoch,
-            },
-            CommitMode::SafeCommit => ImeAction::NoOp, // buffered until boundary in SafeCommit
-            CommitMode::LegacyInject => self.emit_legacy_delta(event, prev_rendered),
-            CommitMode::PassThrough => ImeAction::PassThrough,
-        }
-    }
-
-    fn emit_legacy_delta(&mut self, event: &InputEvent, prev_rendered: &str) -> ImeAction {
-        let next = self.rendered.clone();
-        self.emit_legacy_replace_text(event, prev_rendered, next)
-    }
-
-    fn emit_legacy_replace_text(
-        &mut self,
-        event: &InputEvent,
-        prev_rendered: &str,
-        next_text: String,
-    ) -> ImeAction {
-        // So tiền tố chung không cấp phát bộ nhớ giữa `prev_rendered` và `next_text`.
-        let mut common = 0usize;
-        let mut next_byte_offset = 0usize;
-        for (a, b) in prev_rendered.chars().zip(next_text.chars()) {
-            if a == b {
-                common += 1;
-                next_byte_offset += b.len_utf8();
-            } else {
-                break;
-            }
-        }
-        let prev_char_count = prev_rendered.chars().count();
-        let backspaces = prev_char_count.saturating_sub(common);
-
-        // Chốt chặn trần Backspace: tuyệt đối không phát xóa lùi vượt quá giới hạn an toàn.
-        if backspaces > self.config.max_backspaces_cap {
-            self.reset_word();
-            return ImeAction::ResetWord {
-                reason: ResetReason::BackspaceCapExceeded,
-                epoch: event.epoch,
-            };
-        }
-
-        let suffix_slice = &next_text[next_byte_offset..];
-        // Chỉ cho đi thẳng khi chữ cần thêm ĐÚNG là phím vừa bấm (`cc` → `ch` thì không phải).
-        let is_typed_key =
-            matches!(event.key, KeyCode::Char(c) if c.is_ascii() && suffix_slice.chars().eq([c]));
-        if backspaces == 0 && is_typed_key {
-            // Chỉ nối thêm đúng 1 ký tự ASCII không biến đổi → để OS tự gõ thẳng.
-            return ImeAction::PassThrough;
-        }
-
-        ImeAction::LegacyReplace {
-            backspaces,
-            text: suffix_slice.to_owned(),
-            epoch: event.epoch,
-        }
     }
 }

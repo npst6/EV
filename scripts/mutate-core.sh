@@ -53,7 +53,7 @@ PY
 }
 
 echo "==> Running 7-mutant suite across core-ime (engine + smart_restore + autocorrect)..."
-test_mutant "crates/core-ime/src/engine.rs" "backspace_cap_guard" "if backspaces > self.config.max_backspaces_cap {" "if false && backspaces > self.config.max_backspaces_cap {"
+test_mutant "crates/core-ime/src/engine/recall.rs" "backspace_cap_guard" "if backspaces > self.config.max_backspaces_cap {" "if false && backspaces > self.config.max_backspaces_cap {"
 test_mutant "crates/core-ime/src/engine.rs" "secure_input_passthrough" "if focus.is_secure_input" "if false && focus.is_secure_input"
 test_mutant "crates/core-ime/src/engine.rs" "epoch_mismatch_guard" "else if event.epoch.focus_epoch != focus.focus_epoch {" "else if false && event.epoch.focus_epoch != focus.focus_epoch {"
 test_mutant "crates/core-ime/src/engine/transform.rs" "intervening_vowel_khoeo_guard" "if impossible {" "if false && impossible {"

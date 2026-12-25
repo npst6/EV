@@ -346,6 +346,13 @@ unsafe fn show_context_menu(hwnd: *mut c_void) {
         let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
     }
 
+    if !settings::is_admin() {
+        let lbl_elev = to_wide_null(tr(
+            "Chạy quyền quản trị (gõ trong app Admin)",
+            "Run as Administrator (type in Admin apps)",
+        ));
+        let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_elev.as_ptr());
+    }
     let lbl_cfg = to_wide_null(tr("Cài đặt EnVi…", "EnVi Settings…"));
     let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
     let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());

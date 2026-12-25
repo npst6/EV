@@ -18,6 +18,8 @@ struct WasmState {
     engine: EnViEngine,
     focus: FocusContext,
     seq: u64,
+    /// Phần văn bản đã chốt trong cùng token (ví dụ từ đứng trước dấu câu/emoji như `việt,`).
+    committed: String,
     out_buf: Vec<u8>,
 }
 
@@ -31,6 +33,7 @@ impl WasmState {
                 ..FocusContext::default()
             },
             seq: 1,
+            committed: String::with_capacity(64),
             out_buf: Vec::with_capacity(128),
         }
     }
@@ -38,6 +41,14 @@ impl WasmState {
     fn set_output(&mut self, s: &str) {
         self.out_buf.clear();
         self.out_buf.extend_from_slice(s.as_bytes());
+    }
+
+    /// Ghi kết quả gồm phần đã chốt cộng với preedit đang gõ vào `out_buf`.
+    fn sync_output(&mut self) {
+        self.out_buf.clear();
+        self.out_buf.extend_from_slice(self.committed.as_bytes());
+        self.out_buf
+            .extend_from_slice(self.engine.current_rendered().as_bytes());
     }
 }
 
@@ -65,6 +76,7 @@ pub extern "C" fn envi_wasm_reset(method: u8, modern_tone: u8) {
             ..LayoutConfig::default()
         });
         st.engine.reset_word();
+        st.committed.clear();
         st.out_buf.clear();
     });
 }
@@ -100,9 +112,22 @@ pub extern "C" fn envi_wasm_push_char(scalar: u32) -> usize {
             is_synthetic: false,
         };
         let focus = st.focus.clone();
-        let _ = st.engine.process_event(&focus, &ev);
-        let rendered = st.engine.current_rendered().to_owned();
-        st.set_output(&rendered);
+        match st.engine.process_event(&focus, &ev) {
+            ImeAction::CommitComposition { text, .. }
+            | ImeAction::SafeCommitText { text, .. }
+            | ImeAction::LegacyReplace { text, .. } => {
+                st.committed.push_str(&text);
+            }
+            ImeAction::PassThrough => {
+                if ch == '\u{0008}' {
+                    st.committed.pop();
+                } else {
+                    st.committed.push(ch);
+                }
+            }
+            _ => {}
+        }
+        st.sync_output();
         st.out_buf.len()
     })
 }
@@ -137,7 +162,9 @@ pub extern "C" fn envi_wasm_finalize_word() -> usize {
             }
             _ => fallback,
         };
-        st.set_output(&finalized);
+        let mut combined = st.committed.clone();
+        combined.push_str(&finalized);
+        st.set_output(&combined);
         st.out_buf.len()
     })
 }
@@ -148,4 +175,32 @@ pub extern "C" fn envi_wasm_out_ptr() -> *const u8 {
         cell.try_borrow()
             .map_or(std::ptr::null(), |s| s.out_buf.as_ptr())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn run_word(raw: &str, finalize: bool) -> String {
+        envi_wasm_reset(0, 1);
+        let mut len = 0;
+        for ch in raw.chars() {
+            len = envi_wasm_push_char(ch as u32);
+        }
+        if finalize {
+            len = envi_wasm_finalize_word();
+        }
+        let ptr = envi_wasm_out_ptr();
+        // SAFETY: `ptr` trỏ vào `out_buf` vừa ghi đủ `len` byte hợp lệ trên cùng luồng.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+
+    #[test]
+    fn wasm_preserves_punctuation_and_emoji() {
+        assert_eq!(run_word("vieetj,", false), "việt,");
+        assert_eq!(run_word("chaof!", false), "chào!");
+        assert_eq!(run_word("xin😀", false), "xin😀");
+        assert_eq!(run_word("tieengs", true), "tiếng");
+    }
 }

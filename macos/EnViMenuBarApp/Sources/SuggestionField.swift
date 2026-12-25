@@ -32,6 +32,15 @@ enum SuggestionPolicy {
             .contains(bundleId.lowercased())
     }
 
+    /// Kiểm tra cửa sổ nổi có đúng hình dáng thanh tìm kiếm launcher (không phải lớp phủ toàn màn hình hay cửa sổ ẩn).
+    static func isLauncherWindow(layer: Int, alpha: Double, width: Double, height: Double, bundleId: String) -> Bool {
+        layer > 0
+            && alpha > 0.01
+            && width >= 300 && width <= 1400
+            && height >= 36 && height <= 900
+            && isLauncher(bundleId)
+    }
+
     /// `roles`: vai trò từ ô đang chọn đi ngược lên cửa sổ. Ô nằm trong trang web thì không tính.
     static func isAddressBar(roles: [String]) -> Bool {
         guard let first = roles.first, ["AXTextField", "AXComboBox", "AXSearchField"].contains(first) else {
@@ -74,15 +83,27 @@ enum SuggestionProbe {
     private static func visibleLauncher() -> pid_t? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+        let screenFrames = NSScreen.screens.map(\.frame)
         for window in windows {
-            guard let layer = window[kCGWindowLayer as String] as? Int, layer > 0,
+            guard let layer = window[kCGWindowLayer as String] as? Int,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let width = bounds["Width"] as? Double, width >= 300,
-                  let height = bounds["Height"] as? Double, height >= 36,
+                  let width = bounds["Width"] as? Double,
+                  let height = bounds["Height"] as? Double,
                   let pid = window[kCGWindowOwnerPID as String] as? Int32,
-                  let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
-                  SuggestionPolicy.isLauncher(id) else { continue }
-            return pid
+                  let id = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { continue }
+            let alpha = (window[kCGWindowAlpha as String] as? Double) ?? 1.0
+            guard SuggestionPolicy.isLauncherWindow(
+                layer: layer, alpha: alpha, width: width, height: height, bundleId: id
+            ) else { continue }
+            // Tránh nhận nhầm cửa sổ nền/lớp phủ trên màn hình phụ khi launcher không hề có ô nhập đang chọn.
+            if let x = bounds["X"] as? Double, let y = bounds["Y"] as? Double, !screenFrames.isEmpty {
+                let rect = CGRect(x: x, y: y, width: width, height: height)
+                let onAnyScreen = screenFrames.contains { $0.intersects(rect) || $0.contains(CGPoint(x: x, y: y)) }
+                if !onAnyScreen { continue }
+            }
+            if focusedElement(pid) != nil {
+                return pid
+            }
         }
         return nil
     }

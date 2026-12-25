@@ -82,6 +82,12 @@ impl EnViEngine {
         event: &InputEvent,
     ) -> ImeAction {
         if self.rendered.is_empty() {
+            // Ở `Composition`/`SafeCommit`, từ cũ đã chốt thẳng vào ứng dụng; kéo lại vào preedit
+            // sẽ làm nhân đôi chữ (`"xin "` + Backspace + `s` -> `"xinxín"`). Chỉ nhớ lại trong `LegacyInject`.
+            if focus.commit_mode != CommitMode::LegacyInject {
+                self.forget_committed();
+                return ImeAction::PassThrough;
+            }
             // Backspace này xóa một ký tự ngăn cách: nhớ lại từ đứng trước nó để sửa tiếp.
             if let Some(mut prev_word) = self.committed.pop().filter(|w| !w.rendered.is_empty()) {
                 self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
@@ -214,6 +220,79 @@ impl EnViEngine {
             && last.raw_ascii.len() == before.raw_ascii.len() + 1
             && last.raw_ascii.starts_with(&before.raw_ascii);
         restored_by_last_key.then(|| before.clone())
+    }
+
+    /// Phát hành động cập nhật chữ phù hợp với chế độ chèn (`Composition` / `SafeCommit` / `LegacyInject`).
+    pub(super) fn emit_delta(
+        &mut self,
+        focus: &FocusContext,
+        event: &InputEvent,
+        prev_rendered: &str,
+    ) -> ImeAction {
+        match focus.commit_mode {
+            CommitMode::Composition => ImeAction::UpdatePreedit {
+                cursor_chars: self.rendered.chars().count(),
+                text: self.rendered.clone(),
+                epoch: event.epoch,
+            },
+            CommitMode::SafeCommit => ImeAction::NoOp,
+            CommitMode::LegacyInject => self.emit_legacy_delta(event, prev_rendered),
+            CommitMode::PassThrough => ImeAction::PassThrough,
+        }
+    }
+
+    /// Tính phần thay đổi tối thiểu (số Backspace + phần đuôi mới) để cập nhật chữ trên màn hình.
+    pub(super) fn emit_legacy_delta(
+        &mut self,
+        event: &InputEvent,
+        prev_rendered: &str,
+    ) -> ImeAction {
+        let next = self.rendered.clone();
+        self.emit_legacy_replace_text(event, prev_rendered, next)
+    }
+
+    /// So tiền tố chung giữa chữ cũ và chữ mới để phát đúng số Backspace an toàn (≤ `max_backspaces_cap`).
+    pub(super) fn emit_legacy_replace_text(
+        &mut self,
+        event: &InputEvent,
+        prev_rendered: &str,
+        next_text: String,
+    ) -> ImeAction {
+        let mut common = 0usize;
+        let mut next_byte_offset = 0usize;
+        for (a, b) in prev_rendered.chars().zip(next_text.chars()) {
+            if a == b {
+                common += 1;
+                next_byte_offset += b.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let prev_char_count = prev_rendered.chars().count();
+        let backspaces = prev_char_count.saturating_sub(common);
+
+        // Chốt chặn trần Backspace: tuyệt đối không phát xóa lùi vượt quá giới hạn an toàn.
+        if backspaces > self.config.max_backspaces_cap {
+            self.reset_word();
+            return ImeAction::ResetWord {
+                reason: ResetReason::BackspaceCapExceeded,
+                epoch: event.epoch,
+            };
+        }
+
+        let suffix_slice = &next_text[next_byte_offset..];
+        // Chỉ cho đi thẳng khi chữ cần thêm ĐÚNG là phím vừa bấm (`cc` → `ch` thì không phải).
+        let is_typed_key =
+            matches!(event.key, KeyCode::Char(c) if c.is_ascii() && suffix_slice.chars().eq([c]));
+        if backspaces == 0 && is_typed_key {
+            return ImeAction::PassThrough;
+        }
+
+        ImeAction::LegacyReplace {
+            backspaces,
+            text: suffix_slice.to_owned(),
+            epoch: event.epoch,
+        }
     }
 }
 

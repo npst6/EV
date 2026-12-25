@@ -188,10 +188,11 @@ fn performance_p99_under_50us_per_keystroke_over_10k_events() {
 fn restore_previous_word_on_backspace_after_space_and_charset_roundtrip() {
     use core_ime::{tcvn3_to_unicode, unicode_to_tcvn3, unicode_to_vni_windows};
 
-    // 1. Typing "vieet" + Space + Backspace recalls "viêt", then 'j' -> "việt"
+    // 1. Typing "vieet" + Space + Backspace recalls "viêt", then 'j' -> "việt" (LegacyInject mode;
+    //    Composition mode does not recall committed words to prevent duplicating preedit on IBus/Android).
     let focus = FocusContext {
         focus_epoch: 1,
-        commit_mode: CommitMode::Composition,
+        commit_mode: CommitMode::LegacyInject,
         ..FocusContext::default()
     };
     let mut eng = EnViEngine::new(LayoutConfig::default());

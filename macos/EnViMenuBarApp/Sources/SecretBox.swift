@@ -11,8 +11,30 @@ import Security
 /// Trước đây chìa khóa ở Keychain. App chưa ký bằng tài khoản Apple Developer nên Keychain coi mỗi bản
 /// dựng là app lạ và hỏi lại sau mọi lần cập nhật (chủ dự án chốt chuyển ra tệp ngày 25/12/2026).
 enum SecretBox {
-    /// `nil` khi chưa lấy được chìa khóa cũ, ví dụ người dùng từ chối hộp thoại Keychain.
-    static let key: SymmetricKey? = loadOrCreateKey(at: defaultKeyFile, oldKey: keychainKey)
+    /// Bộ đệm khóa có thể thử lại: nếu Keychain đang bị khóa lúc mới đăng nhập thì KHÔNG giữ `nil`
+    /// vĩnh viễn, mà thử nạp lại ở lần đọc/ghi kế tiếp để tránh hạ cấp lưu bản rõ.
+    final class KeyCache {
+        private let lock = NSLock()
+        private var cached: SymmetricKey?
+
+        func getOrLoad(_ loader: () -> SymmetricKey?) -> SymmetricKey? {
+            lock.lock()
+            defer { lock.unlock() }
+            if let key = cached { return key }
+            if let loaded = loader() {
+                cached = loaded
+                return loaded
+            }
+            return nil
+        }
+    }
+
+    private static let keyCache = KeyCache()
+
+    /// `nil` tạm thời khi chưa lấy được chìa khóa cũ (ví dụ Keychain đang khóa); tự thử lại lần sau.
+    static var key: SymmetricKey? {
+        keyCache.getOrLoad { loadOrCreateKey(at: defaultKeyFile, oldKey: keychainKey) }
+    }
 
     /// Chìa khóa cũ trong Keychain. "Không có" khác hẳn "bị từ chối": bị từ chối mà tạo chìa mới là mất
     /// đường đọc dữ liệu cũ.

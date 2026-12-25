@@ -438,10 +438,14 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 WinDirective::LegacySendInput {
                     backspaces, text, ..
                 } => {
-                    let fix_ac = st.fix_autocomplete
-                        && st.last_fg_is_browser
+                    // Tự nhận thanh địa chỉ (`CONTROL_EDIT` ngoài `CONTROL_DOCUMENT`) qua UIA;
+                    // tuyệt đối không bật xóa gợi ý trong trang web (Google Docs / Notion).
+                    let addr_bar = crate::win32_focus::is_address_bar(fg as usize);
+                    let fix_ac = st.last_fg_is_browser
                         && !st.last_fg_remote
-                        && backspaces > 0;
+                        && backspaces > 0
+                        && (addr_bar == Some(true)
+                            || (st.fix_autocomplete && addr_bar != Some(false)));
                     match send_backspaces_and_unicode(fg, backspaces, &text, fix_ac) {
                         Ok(()) => {
                             // Enter / Tab không nằm trong chữ chèn lại: gửi lại sau chữ.

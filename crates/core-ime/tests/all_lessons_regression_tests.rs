@@ -537,3 +537,74 @@ fn fixes_z_remove_tone_then_english_baroa_and_double_letter_english() {
         }
     }
 }
+
+/// Kiểm thử hồi quy: ở chế độ `Composition`, xóa lùi qua dấu cách không được kéo lại từ đã chốt
+/// vào preedit (nếu kéo lại sẽ nhân đôi thành `"xinxín"` trên IBus/Android).
+#[test]
+fn composition_backspace_after_space_does_not_duplicate_committed_word() {
+    let mut engine = EnViEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let mut seq = 1u64;
+    let mut send = |key: KeyCode| {
+        let ev = InputEvent {
+            epoch: EpochToken::new(1, seq),
+            timestamp_ms: seq * 20,
+            rtt_ms: 1,
+            scan_code: 0,
+            virtual_key: 0,
+            key,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        };
+        seq += 1;
+        engine.process_event(&focus, &ev)
+    };
+    for c in ['x', 'i', 'n'] {
+        let _ = send(KeyCode::Char(c));
+    }
+    assert!(matches!(
+        send(KeyCode::Space),
+        ImeAction::CommitComposition { ref text, .. } if text == "xin "
+    ));
+    // Bấm Backspace để xóa dấu cách vừa chốt: phải trả PassThrough và KHÔNG hồi sinh "xin" vào preedit.
+    assert!(matches!(send(KeyCode::Backspace), ImeAction::PassThrough));
+    // Gõ tiếp 's' chỉ tạo preedit "s", tuyệt đối không tạo "xín" chồng lên "xin" đã chốt.
+    assert!(matches!(
+        send(KeyCode::Char('s')),
+        ImeAction::UpdatePreedit { ref text, .. } if text == "s"
+    ));
+    assert_eq!(engine.current_rendered(), "s");
+}
+
+/// Kiểm thử hồi quy: sự kiện đến lệch thứ tự (`seq <= last_seq` trong cùng `focus_epoch`) phải bị bỏ qua.
+#[test]
+fn out_of_order_seq_within_same_epoch_is_ignored() {
+    let mut engine = EnViEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 7,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    let make = |seq: u64, ch: char| InputEvent {
+        epoch: EpochToken::new(7, seq),
+        timestamp_ms: seq * 10,
+        rtt_ms: 1,
+        scan_code: 0,
+        virtual_key: 0,
+        key: KeyCode::Char(ch),
+        modifiers: KeyModifiers::default(),
+        is_synthetic: false,
+    };
+    let _ = engine.process_event(&focus, &make(5, 'c'));
+    let _ = engine.process_event(&focus, &make(6, 'a'));
+    // Sự kiện trễ có seq=4 < last_seq=6 phải bị bỏ qua (`NoOp`), không làm méo từ đang gõ.
+    assert!(matches!(
+        engine.process_event(&focus, &make(4, 'z')),
+        ImeAction::NoOp
+    ));
+    assert_eq!(engine.current_rendered(), "ca");
+}

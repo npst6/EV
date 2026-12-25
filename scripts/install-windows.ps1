@@ -2,7 +2,7 @@
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "npst6/EnVi"
-$Archive = "EnVi-windows-x64.zip"
+$Archive = if ([Environment]::Is64BitOperatingSystem) { "EnVi-windows-x64.zip" } else { "EnVi-windows-x86.zip" }
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # CWE-426 protection: Admin installs MUST live under Program Files (non-writable by standard users);
 # standard-user installs stay in LocalAppData and never register an Admin scheduled task.
@@ -12,11 +12,99 @@ $WorkTmp = Join-Path $env:TEMP ("ev-install-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $WorkTmp | Out-Null
 $TmpZip = Join-Path $WorkTmp $Archive
 $TmpSums = Join-Path $WorkTmp "SHA256SUMS.txt"
+$TmpSig = Join-Path $WorkTmp "SHA256SUMS.sig"
 
 try {
-Write-Host "==> Downloading $Archive & SHA256SUMS.txt from GitHub Releases ($Repo)..."
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/$Archive" -OutFile $TmpZip -UseBasicParsing -TimeoutSec 30
-Invoke-WebRequest -Uri "https://github.com/$Repo/releases/latest/download/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing -TimeoutSec 15
+# Chốt đúng tag mới nhất trước khi tải để tránh lệch giữa gói cài, SHA256SUMS và chữ ký Ed25519.
+$ReleaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "EnVi-Installer/1.0" } -TimeoutSec 15
+$Tag = [string]$ReleaseInfo.tag_name
+if ($Tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
+    throw "Invalid release tag '$Tag'. Aborting safely."
+}
+$BaseUrl = "https://github.com/$Repo/releases/download/$Tag"
+Write-Host "==> Downloading $Archive, SHA256SUMS.txt & SHA256SUMS.sig ($Tag)..."
+Invoke-WebRequest -Uri "$BaseUrl/$Archive" -OutFile $TmpZip -UseBasicParsing -TimeoutSec 30
+Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.txt" -OutFile $TmpSums -UseBasicParsing -TimeoutSec 15
+Invoke-WebRequest -Uri "$BaseUrl/SHA256SUMS.sig" -OutFile $TmpSig -UseBasicParsing -TimeoutSec 15
+
+Write-Host "==> Verifying Ed25519 signature of SHA256SUMS.txt ($Tag)..."
+# Xác thực chữ ký Ed25519 thuần .NET (System.Numerics.BigInteger + SHA512), chạy trên mọi PowerShell 5.1+.
+Add-Type -ReferencedAssemblies System.Numerics -TypeDefinition @"
+using System;
+using System.Numerics;
+using System.Security.Cryptography;
+public static class EnViEd25519 {
+    private static readonly BigInteger P = (BigInteger.One << 255) - 19;
+    private static readonly BigInteger L = (BigInteger.One << 252) + BigInteger.Parse("27742317777372353535851937790883648493");
+    private static readonly BigInteger D = Mod(-121665 * BigInteger.ModPow(121666, P - 2, P));
+    private static readonly BigInteger I = BigInteger.ModPow(2, (P - 1) / 4, P);
+    private static BigInteger Mod(BigInteger x) { var r = x % P; return r.Sign < 0 ? r + P : r; }
+    private static BigInteger FromLe(byte[] b, int off, int len) {
+        var tmp = new byte[len + 1];
+        Array.Copy(b, off, tmp, 0, len);
+        return new BigInteger(tmp);
+    }
+    private static BigInteger[] Add(BigInteger[] p, BigInteger[] q) {
+        var a = Mod((p[1] - p[0]) * (q[1] - q[0]));
+        var b = Mod((p[1] + p[0]) * (q[1] + q[0]));
+        var c = Mod(2 * D * p[3] * q[3]);
+        var d = Mod(2 * p[2] * q[2]);
+        var e = Mod(b - a); var f = Mod(d - c); var g = Mod(d + c); var h = Mod(b + a);
+        return new[] { Mod(e * f), Mod(g * h), Mod(f * g), Mod(e * h) };
+    }
+    private static BigInteger[] Mul(BigInteger[] p, BigInteger n) {
+        var r = new[] { BigInteger.Zero, BigInteger.One, BigInteger.One, BigInteger.Zero };
+        var q = p;
+        while (n > 0) {
+            if (!n.IsEven) r = Add(r, q);
+            q = Add(q, q); n >>= 1;
+        }
+        return r;
+    }
+    private static BigInteger[] Dec(byte[] b, int off) {
+        var y = FromLe(b, off, 32) & ((BigInteger.One << 255) - 1);
+        if (y >= P) return null;
+        var y2 = Mod(y * y);
+        var x2 = Mod((y2 - 1) * BigInteger.ModPow(Mod(D * y2 + 1), P - 2, P));
+        var x = BigInteger.ModPow(x2, (P + 3) / 8, P);
+        if (Mod(x * x - x2) != 0) x = Mod(x * I);
+        if (Mod(x * x - x2) != 0) return null;
+        if ((x.IsEven ? 0 : 1) != ((b[off + 31] >> 7) & 1)) x = Mod(-x);
+        return new[] { x, y, BigInteger.One, Mod(x * y) };
+    }
+    public static bool Verify(byte[] pub, byte[] msg, byte[] sig) {
+        if (pub == null || pub.Length != 32 || sig == null || sig.Length != 64) return false;
+        var R = Dec(sig, 0); var A = Dec(pub, 0);
+        if (R == null || A == null) return false;
+        var S = FromLe(sig, 32, 32);
+        if (S >= L) return false;
+        var By = Mod(4 * BigInteger.ModPow(5, P - 2, P));
+        var Bx = BigInteger.Parse("15112221349535400772501151409588531511454012693041857206046113283949847762202");
+        var B = new[] { Bx, By, BigInteger.One, Mod(Bx * By) };
+        var hIn = new byte[64 + msg.Length];
+        Array.Copy(sig, 0, hIn, 0, 32);
+        Array.Copy(pub, 0, hIn, 32, 32);
+        Array.Copy(msg, 0, hIn, 64, msg.Length);
+        byte[] h;
+        using (var sha = SHA512.Create()) h = sha.ComputeHash(hIn);
+        var k = FromLe(h, 0, 64) % L;
+        var lhs = Mul(B, S);
+        var rhs = Add(R, Mul(A, k));
+        return Mod(lhs[0] * rhs[2] - rhs[0] * lhs[2]) == 0 && Mod(lhs[1] * rhs[2] - rhs[1] * lhs[2]) == 0;
+    }
+}
+"@
+[byte[]]$PubKey = @(0xef,0x96,0x4e,0x7c,0x6c,0x98,0x19,0x6f,0x79,0xa1,0x88,0x1e,0xba,0x29,0x1b,0x82,0x77,0x9a,0x37,0x32,0xb2,0x77,0xe3,0xdd,0x7c,0x6b,0xde,0x6f,0xf4,0x75,0xdb,0x1c)
+[byte[]]$PrefixBytes = [System.Text.Encoding]::UTF8.GetBytes("EnVi $Tag`n")
+[byte[]]$SumsBytes = [System.IO.File]::ReadAllBytes($TmpSums)
+[byte[]]$MsgBytes = New-Object byte[] ($PrefixBytes.Length + $SumsBytes.Length)
+[Array]::Copy($PrefixBytes, 0, $MsgBytes, 0, $PrefixBytes.Length)
+[Array]::Copy($SumsBytes, 0, $MsgBytes, $PrefixBytes.Length, $SumsBytes.Length)
+[byte[]]$SigBytes = [System.IO.File]::ReadAllBytes($TmpSig)
+if (-not [EnViEd25519]::Verify($PubKey, $MsgBytes, $SigBytes)) {
+    throw "Ed25519 signature verification FAILED for $Tag. Aborting safely."
+}
+Write-Host "Ed25519 signature OK ($Tag)"
 
 Write-Host "==> Verifying SHA-256 checksum..."
 $ExpectedLine = (Get-Content $TmpSums) | Where-Object { $_ -match "\s+\*?$([regex]::Escape($Archive))$" } | Select-Object -First 1
@@ -33,8 +121,9 @@ if ($ExpectedSha -ne $ActualSha) {
 Remove-Item -Force $TmpSums -ErrorAction SilentlyContinue
 Write-Host "SHA-256 OK ($ActualSha)"
 
-# Stop any existing EnVi.exe instance cleanly ONLY after archive integrity is verified
-Get-Process -Name "EV","VnKey","EnVi" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+# Chỉ dừng EnVi trong phiên người dùng hiện tại, không giết tiến trình của tài khoản khác trên máy dùng chung.
+$MySession = (Get-Process -Id $PID).SessionId
+Get-Process -Name "EV","VnKey","EnVi" -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $MySession } | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
 Write-Host "==> Extracting to $InstallDir..."

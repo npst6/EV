@@ -37,6 +37,18 @@ pub use linux_secret::{
     unseal_linux_private, LINUX_SEALED_PREFIX, LINUX_SECRET_KEY_LEN,
 };
 
+/// Tính chuỗi băm SHA-256 dạng hex chữ thường (64 ký tự) thuần Rust, không phụ thuộc ngoài.
+#[must_use]
+pub fn sha256_hex(data: &[u8]) -> String {
+    let digest = sha256(data);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
 /// Cấu hình chạy chung trên máy tính, đọc từ `config.json` (tự dự phòng `config.json.bak`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnViRuntimeConfig {
@@ -495,7 +507,9 @@ mod tests {
     #[test]
     fn hotkey_matching_covers_all_presets() {
         assert!(ToggleHotkey::AltZ.matches_key(false, true, false, b'z'));
-        assert!(ToggleHotkey::AltZ.matches_key(true, false, true, b'z'));
+        // AltZ không được cướp phím Redo Ctrl+Shift+Z trong VS Code / Figma / Chrome.
+        assert!(!ToggleHotkey::AltZ.matches_key(true, false, true, b'z'));
+        assert!(ToggleHotkey::CtrlShiftZ.matches_key(true, false, true, b'z'));
         assert!(!ToggleHotkey::AltZ.matches_key(true, true, false, b'z'));
         assert!(ToggleHotkey::CtrlShiftE.matches_key(true, false, true, b'e'));
         assert!(ToggleHotkey::CtrlAltE.matches_key(true, true, false, b'e'));

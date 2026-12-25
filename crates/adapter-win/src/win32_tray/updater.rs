@@ -215,32 +215,6 @@ fn pending_update_tag() -> String {
     UPDATE_TAG.lock().map(|t| t.clone()).unwrap_or_default()
 }
 
-fn run_powershell(script: &str) -> Result<String, String> {
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let out = std::process::Command::new("powershell.exe")
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            script,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("không chạy được powershell.exe: {e}"))?;
-    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-    if out.status.success() {
-        Ok(stdout)
-    } else {
-        let err: String = String::from_utf8_lossy(&out.stderr)
-            .chars()
-            .take(300)
-            .collect();
-        Err(err.replace(['\r', '\n'], " ").trim().to_owned())
-    }
-}
-
 fn write_update_log(line: &str) {
     if let Some(dir) = win_config_path().as_ref().and_then(|p| p.parent()) {
         let secs = std::time::SystemTime::now()
@@ -253,8 +227,9 @@ fn write_update_log(line: &str) {
     }
 }
 
-/// Lightweight native WinHTTP HTTPS GET (zero `powershell.exe` / .NET CLR overhead, <0.2 MB RAM).
-fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String, String> {
+/// Tải dữ liệu nhị phân HTTPS qua WinHTTP gốc (không gọi `powershell.exe`, không kéo CLR .NET,
+/// tự theo chuyển hướng HTTPS 302 của GitHub Releases).
+fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
     const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
     const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
     const INTERNET_DEFAULT_HTTPS_PORT: u16 = 443;
@@ -262,7 +237,7 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
     let w_host = to_wide_null(host);
     let w_verb = to_wide_null("GET");
     let w_path = to_wide_null(path);
-    // SAFETY: All WinHTTP handles are null-checked and closed deterministically before return.
+    // SAFETY: Mọi handle WinHTTP đều được kiểm tra khác null và đóng lại trước khi thoát hàm.
     unsafe {
         let h_sess = WinHttpOpen(
             agent.as_ptr(),
@@ -274,7 +249,7 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
         if h_sess.is_null() {
             return Err("WinHttpOpen failed".to_owned());
         }
-        let _ = WinHttpSetTimeouts(h_sess, 10_000, 10_000, 10_000, 15_000);
+        let _ = WinHttpSetTimeouts(h_sess, 10_000, 10_000, 15_000, 60_000);
         let h_conn = WinHttpConnect(h_sess, w_host.as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0);
         if h_conn.is_null() {
             let _ = WinHttpCloseHandle(h_sess);
@@ -297,8 +272,9 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
         let ok = WinHttpSendRequest(h_req, ptr::null(), 0, ptr::null(), 0, 0, 0) != 0
             && WinHttpReceiveResponse(h_req, ptr::null_mut()) != 0;
         let mut out = Vec::with_capacity(4096);
+        let mut truncated = false;
         if ok {
-            let mut chunk = [0u8; 4096];
+            let mut chunk = [0u8; 8192];
             loop {
                 let mut read: u32 = 0;
                 if WinHttpReadData(
@@ -311,11 +287,11 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
                 {
                     break;
                 }
-                let take = (read as usize).min(max_bytes.saturating_sub(out.len()));
-                out.extend_from_slice(&chunk[..take]);
-                if out.len() >= max_bytes {
+                if out.len().saturating_add(read as usize) > max_bytes {
+                    truncated = true;
                     break;
                 }
+                out.extend_from_slice(&chunk[..read as usize]);
             }
         }
         let _ = WinHttpCloseHandle(h_req);
@@ -324,8 +300,17 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
         if !ok {
             return Err("WinHttp request failed".to_owned());
         }
-        Ok(String::from_utf8_lossy(&out).into_owned())
+        if truncated {
+            return Err("tệp tải về vượt quá giới hạn kích thước cho phép".to_owned());
+        }
+        Ok(out)
     }
+}
+
+/// Tải văn bản UTF-8 qua WinHTTP gốc (0 tiến trình phụ).
+fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String, String> {
+    let bytes = winhttp_get_bytes(host, path, max_bytes)?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn extract_json_tag_name(body: &str) -> String {
@@ -439,25 +424,66 @@ fn spawn_manual_check() {
         .spawn(|| check_for_update(true));
 }
 
-/// Đọc SHA256SUMS và chữ ký vừa tải, đối chiếu với mã băm bộ cài.
-fn installer_is_signed(tag: &str, exe: &str, sha: &str) -> bool {
-    let Some(dir) = std::path::Path::new(exe).parent() else {
-        return false;
-    };
-    let (Ok(sums), Ok(sig)) = (
-        std::fs::read(dir.join("SHA256SUMS.txt")),
-        std::fs::read(dir.join("SHA256SUMS.sig")),
-    ) else {
-        return false;
-    };
-    envi_runtime::verify_update(
+/// Tải bộ cài + tệp băm + chữ ký Ed25519 bằng WinHTTP thuần (0 PowerShell), kiểm chữ ký
+/// ngay trong RAM rồi mới ghi `EnVi-Setup.exe` ra đĩa.
+fn download_and_verify_installer(tag: &str) -> Result<String, String> {
+    let base = format!("/npst6/EnVi/releases/download/{tag}");
+    let sums = winhttp_get_bytes("github.com", &format!("{base}/SHA256SUMS.txt"), 64 * 1024)?;
+    let sig = winhttp_get_bytes("github.com", &format!("{base}/SHA256SUMS.sig"), 4 * 1024)?;
+    let exe_bytes = winhttp_get_bytes(
+        "github.com",
+        &format!("{base}/EnVi-Setup.exe"),
+        32 * 1024 * 1024,
+    )?;
+    if exe_bytes.len() < 4096 {
+        return Err(tr("không tải được bộ cài", "the installer did not download").to_owned());
+    }
+    let sha_hex = envi_runtime::sha256_hex(&exe_bytes);
+    if !envi_runtime::verify_update(
         &envi_runtime::UPDATE_PUBLIC_KEY,
         tag,
         &sums,
         &sig,
         "EnVi-Setup.exe",
-        sha,
-    )
+        &sha_hex,
+    ) {
+        return Err(tr(
+            "chữ ký không hợp lệ, không cài",
+            "invalid signature, not installed",
+        )
+        .to_owned());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let unique = format!("{}-{stamp}", std::process::id());
+    let dir = std::env::var("ProgramFiles")
+        .ok()
+        .map(|p| {
+            std::path::PathBuf::from(p)
+                .join("EnVi")
+                .join("updates")
+                .join(&unique)
+        })
+        .filter(|d| std::fs::create_dir_all(d).is_ok())
+        .or_else(|| {
+            std::env::var("LOCALAPPDATA")
+                .ok()
+                .map(|p| {
+                    std::path::PathBuf::from(p)
+                        .join("EnVi")
+                        .join("updates")
+                        .join(&unique)
+                })
+                .filter(|d| std::fs::create_dir_all(d).is_ok())
+        })
+        .ok_or_else(|| {
+            tr("không tạo được thư mục tạm cập nhật", "could not create update folder").to_owned()
+        })?;
+    let exe_path = dir.join("EnVi-Setup.exe");
+    std::fs::write(&exe_path, &exe_bytes)
+        .map_err(|e| format!("{}: {e}", tr("không ghi được bộ cài", "could not save installer")))?;
+    Ok(exe_path.to_string_lossy().into_owned())
 }
 
 /// Thời gian từ lần bấm phím hay chuột gần nhất.
@@ -493,44 +519,7 @@ fn start_update_install(quiet: bool) {
                     notify(text);
                 }
             };
-            // `tag` is validated by `parse_semver_tag` (digits + dots only) before embedding.
-            let script = format!(
-                "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
-                [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12;\
-                $b='https://github.com/npst6/EnVi/releases/download/{tag}';\
-                $g=[guid]::NewGuid().ToString('N');\
-                $d=Join-Path $env:ProgramFiles \"EnVi\\updates\\$g\";\
-                try {{ New-Item -ItemType Directory -Force -Path $d | Out-Null }} catch {{\
-                $d=Join-Path $env:LOCALAPPDATA \"EnVi\\updates\\$g\";\
-                New-Item -ItemType Directory -Force -Path $d | Out-Null }};\
-                $exe=Join-Path $d 'EnVi-Setup.exe';$sums=Join-Path $d 'SHA256SUMS.txt';\
-                Invoke-WebRequest -UseBasicParsing -Uri \"$b/EnVi-Setup.exe\" -OutFile $exe -TimeoutSec 45;\
-                Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.txt\" -OutFile $sums -TimeoutSec 20;\
-                Invoke-WebRequest -UseBasicParsing -Uri \"$b/SHA256SUMS.sig\" -OutFile (Join-Path $d 'SHA256SUMS.sig') -TimeoutSec 20;\
-                Write-Output ('SHA=' + (Get-FileHash -Algorithm SHA256 $exe).Hash);\
-                Write-Output ('OK=' + $exe)"
-            );
-            let result = run_powershell(&script).and_then(|out| {
-                let value = |key| {
-                    out.lines()
-                        .find_map(|l| l.strip_prefix(key))
-                        .map(|v| v.trim().to_owned())
-                        .ok_or_else(|| {
-                            tr("không tải được bộ cài", "the installer did not download")
-                                .to_owned()
-                        })
-                };
-                let (exe, sha) = (value("OK=")?, value("SHA=")?);
-                if installer_is_signed(&tag, &exe, &sha) {
-                    Ok(exe)
-                } else {
-                    Err(tr(
-                        "chữ ký không hợp lệ, không cài",
-                        "invalid signature, not installed",
-                    )
-                    .to_owned())
-                }
-            });
+            let result = download_and_verify_installer(&tag);
             match result {
                 Ok(exe) => {
                     write_update_log(&format!("đã tải & xác thực {tag}, chạy bộ cài"));

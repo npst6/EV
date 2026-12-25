@@ -51,15 +51,10 @@ impl ToggleHotkey {
     }
 
     /// Kiểm tra phím vừa nhấn `(ctrl, alt, shift, ascii_lower)` có khớp phím tắt này không.
-    ///
-    /// Ghi chú: `AltZ` vẫn nhận thêm `Ctrl+Shift+Z` làm phím dự phòng trên Windows/Linux
-    /// để người dùng quen tay không bị hụt.
+    /// Mỗi tổ hợp khớp chính xác duy nhất phím của mình để không cướp Redo `Ctrl+Shift+Z`.
     pub fn matches_key(self, ctrl: bool, alt: bool, shift: bool, ascii_lower: u8) -> bool {
         match self {
-            Self::AltZ => {
-                (alt && !ctrl && !shift && ascii_lower == b'z')
-                    || (ctrl && shift && !alt && ascii_lower == b'z')
-            }
+            Self::AltZ => alt && !ctrl && !shift && ascii_lower == b'z',
             Self::CtrlShiftZ => ctrl && shift && !alt && ascii_lower == b'z',
             Self::CtrlShiftE => ctrl && shift && !alt && ascii_lower == b'e',
             Self::CtrlAltE => ctrl && alt && !shift && ascii_lower == b'e',

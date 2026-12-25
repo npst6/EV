@@ -84,6 +84,15 @@ fn doubled_onsets_and_short_consonants_expand() {
     assert_eq!(quick("mag thah tisk "), "mang thanh tích ");
 }
 
+/// Kiểm thử hồi quy gõ nhanh: `caks` -> `cách`, `FA` -> `PHA`, `banner` giữ nguyên tiếng Anh, `jif` -> `gì`.
+#[test]
+fn quick_typing_edge_cases_regression() {
+    assert_eq!(quick("caks "), "cách ");
+    assert_eq!(quick("FA "), "PHA ");
+    assert_eq!(quick("banner "), "banner ");
+    assert_eq!(quick("jif jinf JINF "), "gì gìn GÌN ");
+}
+
 #[test]
 fn quick_typing_leaves_ordinary_words_alone() {
     // Phụ âm cuối chỉ đổi khi ra âm tiết Việt thật; chữ đôi giữa từ giữ nguyên.

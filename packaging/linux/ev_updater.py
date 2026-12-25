@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import pathlib
+import platform
 import re
 import shutil
 import ssl
@@ -30,6 +31,15 @@ CHECK_DELAY_S = 5.0
 CHECK_INTERVAL_S = 1800.0
 IDLE_THRESHOLD_S = 30.0
 RETRY_BACKOFF_S = 600.0
+
+
+SUPPORTED_ARCHES = ("x86_64", "amd64")
+
+
+def is_supported_arch(machine: str | None = None) -> bool:
+    """Chỉ tự cập nhật gói Linux x86_64 trên máy cùng kiến trúc (tránh ghi đè nhầm bản ARM64)."""
+    arch = (machine if machine is not None else platform.machine()).strip().lower()
+    return arch in SUPPORTED_ARCHES
 
 
 def parse_version(tag: str) -> tuple[int, int, int] | None:
@@ -79,7 +89,10 @@ def log_update(line: str, home: pathlib.Path | None = None) -> None:
 def fetch_signed_release_tag(
     current_version: str,
     fetcher: Callable[[str], bytes | None] = _http_get,
+    machine: str | None = None,
 ) -> str | None:
+    if not is_supported_arch(machine):
+        return None
     raw = fetcher(f"https://api.github.com/repos/{REPO}/releases/latest")
     if not raw:
         return None
@@ -157,6 +170,7 @@ def _atomic_install(src: pathlib.Path, dst: pathlib.Path, mode: int) -> None:
 
 
 def install_extracted_release(src_dir: pathlib.Path, home: pathlib.Path) -> None:
+    """Cài đặt các tệp bản mới kèm cơ chế hoàn nguyên (rollback) nếu lỗi giữa chừng (ví dụ đĩa đầy)."""
     if not (src_dir / "ev-ime-daemon").is_file():
         raise FileNotFoundError("ev-ime-daemon missing from release archive")
     mapping = [
@@ -171,20 +185,58 @@ def install_extracted_release(src_dir: pathlib.Path, home: pathlib.Path) -> None
         ("io.github.npst6.EV.metainfo.xml", home / ".local/share/metainfo/io.github.npst6.EV.metainfo.xml", 0o644),
         ("ev.desktop", home / ".local/share/applications/ev.desktop", 0o644),
     ]
-    for rel, dst, mode in mapping:
-        cand = src_dir / rel
-        if cand.is_file():
+    backups: list[tuple[pathlib.Path, pathlib.Path]] = []
+    created_new: list[pathlib.Path] = []
+    try:
+        for rel, dst, mode in mapping:
+            cand = src_dir / rel
+            if not cand.is_file():
+                continue
+            if dst.is_file():
+                bak = dst.parent / f".{dst.name}.envi-bak.{os.getpid()}"
+                shutil.copy2(dst, bak)
+                backups.append((dst, bak))
+            else:
+                created_new.append(dst)
             _atomic_install(cand, dst, mode)
-    ev_xml = src_dir / "ev.xml"
-    if ev_xml.is_file():
-        xml_dst = home / ".local/share/ibus/component/ev.xml"
-        xml_dst.parent.mkdir(parents=True, exist_ok=True)
-        text = ev_xml.read_text(encoding="utf-8")
-        text = text.replace("/usr/libexec/ibus-engine-ev", str(home / ".local/bin/ibus-engine-ev"))
-        text = text.replace("/usr/share/icons/hicolor/256x256/apps/ev.png", str(home / ".local/share/icons/hicolor/256x256/apps/ev.png"))
-        tmp = xml_dst.parent / f".ev.xml.envi-new.{os.getpid()}"
-        tmp.write_text(text, encoding="utf-8")
-        os.replace(tmp, xml_dst)
+        ev_xml = src_dir / "ev.xml"
+        if ev_xml.is_file():
+            xml_dst = home / ".local/share/ibus/component/ev.xml"
+            xml_dst.parent.mkdir(parents=True, exist_ok=True)
+            if xml_dst.is_file():
+                bak = xml_dst.parent / f".ev.xml.envi-bak.{os.getpid()}"
+                shutil.copy2(xml_dst, bak)
+                backups.append((xml_dst, bak))
+            else:
+                created_new.append(xml_dst)
+            text = ev_xml.read_text(encoding="utf-8")
+            text = text.replace("/usr/libexec/ibus-engine-ev", str(home / ".local/bin/ibus-engine-ev"))
+            text = text.replace("/usr/share/icons/hicolor/256x256/apps/ev.png", str(home / ".local/share/icons/hicolor/256x256/apps/ev.png"))
+            tmp = xml_dst.parent / f".ev.xml.envi-new.{os.getpid()}"
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, xml_dst)
+    except Exception:
+        # Hoàn nguyên toàn bộ các tệp đã ghi đè để không bao giờ để lại bản cài dở dang.
+        for dst, bak in reversed(backups):
+            try:
+                if bak.is_file():
+                    os.replace(bak, dst)
+            except OSError:
+                pass
+        for dst in reversed(created_new):
+            try:
+                if dst.is_file():
+                    dst.unlink()
+            except OSError:
+                pass
+        raise
+    finally:
+        for _dst, bak in backups:
+            if bak.is_file():
+                try:
+                    bak.unlink()
+                except OSError:
+                    pass
 
 
 def perform_update(
@@ -194,8 +246,9 @@ def perform_update(
     fetcher: Callable[[str], bytes | None] = _http_get,
     verifier: Callable[[str, str, pathlib.Path, pathlib.Path, str], bool] = verify_signature,
     restart_ibus: bool = True,
+    machine: str | None = None,
 ) -> bool:
-    if parse_version(tag) is None:
+    if not is_supported_arch(machine) or parse_version(tag) is None:
         return False
     target_home = home or pathlib.Path.home()
     if not is_user_install_writable(target_home):
@@ -274,12 +327,15 @@ def self_test() -> None:
         "tag_name": "v0.2.0",
         "assets": [{"name": ARCHIVE_NAME}, {"name": "SHA256SUMS.txt"}, {"name": "SHA256SUMS.sig"}],
     }).encode()
-    assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json) == "v0.2.0"
+    assert is_supported_arch("x86_64")
+    assert not is_supported_arch("aarch64")
+    assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json, machine="x86_64") == "v0.2.0"
+    assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json, machine="aarch64") is None
     unsigned_json = json.dumps({
         "tag_name": "v0.2.0",
         "assets": [{"name": ARCHIVE_NAME}, {"name": "SHA256SUMS.txt"}],
     }).encode()
-    assert fetch_signed_release_tag("0.1.0", lambda _u: unsigned_json) is None
+    assert fetch_signed_release_tag("0.1.0", lambda _u: unsigned_json, machine="x86_64") is None
 
     with tempfile.TemporaryDirectory() as td:
         root = pathlib.Path(td)
@@ -307,17 +363,48 @@ def self_test() -> None:
         # Bad signature must NOT overwrite existing binaries.
         assert not perform_update(
             "v0.2.0", "ev-ime-daemon", home=fake_home,
-            fetcher=payloads.get, verifier=lambda *_a: False, restart_ibus=False,
+            fetcher=payloads.get, verifier=lambda *_a: False, restart_ibus=False, machine="x86_64",
+        )
+        assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "old"
+
+        # Unsupported arch must be skipped cleanly.
+        assert not perform_update(
+            "v0.2.0", "ev-ime-daemon", home=fake_home,
+            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False, machine="aarch64",
         )
         assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "old"
 
         # Valid signature atomically installs new binaries.
         assert perform_update(
             "v0.2.0", "ev-ime-daemon", home=fake_home,
-            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False,
+            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False, machine="x86_64",
         )
         assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "new-daemon"
         assert (fake_home / ".local/lib/ev-ime/ev_updater.py").read_text(encoding="utf-8") == "# new"
+
+        # Rollback: nếu lỗi xảy ra khi đang cài tệp thứ 2, tệp thứ 1 phải được hoàn nguyên về bản cũ.
+        rb_stage = root / "rb_stage"
+        rb_stage.mkdir()
+        (rb_stage / "ev-ime-daemon").write_text("v3-daemon", encoding="utf-8")
+        (rb_stage / "ibus-engine-ev").write_text("v3-engine", encoding="utf-8")
+        orig_atomic = _atomic_install
+
+        def _failing_on_engine(src: pathlib.Path, dst: pathlib.Path, mode: int) -> None:
+            if dst.name == "ibus-engine-ev":
+                raise OSError("simulated ENOSPC")
+            orig_atomic(src, dst, mode)
+
+        globals()["_atomic_install"] = _failing_on_engine
+        try:
+            try:
+                install_extracted_release(rb_stage, fake_home)
+                raise AssertionError("expected simulated ENOSPC")
+            except OSError:
+                pass
+        finally:
+            globals()["_atomic_install"] = orig_atomic
+        assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "new-daemon"
+        assert (fake_home / ".local/bin/ibus-engine-ev").read_text(encoding="utf-8") == "new-engine"
 
         # Traversal tar must be rejected.
         bad_tar = root / "bad.tar.gz"

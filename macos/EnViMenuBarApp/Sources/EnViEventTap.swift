@@ -9,6 +9,8 @@ import Darwin
 
 extension EnViMenuBarAppDelegate {
     func startEventTap(promptIfUntrusted: Bool) {
+        // Đã có tap đang hoạt động thì không khởi tạo chồng luồng thứ hai.
+        guard self.eventTap == nil else { return }
         // Áp thời hạn AX cho mọi phần tử: trình duyệt đơ không được treo menu khi đọc tiêu đề.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.05)
         if promptIfUntrusted {
@@ -55,7 +57,10 @@ extension EnViMenuBarAppDelegate {
 
         // Run CGEventTap on a dedicated user-interactive thread so AppKit UI, menu rebuilds,
         // or Accessibility IPC on the main thread can NEVER starve or time out keystroke capture.
+        let exitSem = DispatchSemaphore(value: 0)
+        self.tapExitSem = exitSem
         let thread = Thread { [weak self] in
+            defer { exitSem.signal() }
             guard let self = self else { return }
             let rl = CFRunLoopGetCurrent()
             self.tapRunLoop = rl
@@ -233,6 +238,7 @@ extension EnViMenuBarAppDelegate {
             _ = self.readTapState()
         }
         CFRunLoopTimerSetTolerance(timer, 1)
+        self.warmTimer = timer
         CFRunLoopAddTimer(loop, timer, .commonModes)
     }
 

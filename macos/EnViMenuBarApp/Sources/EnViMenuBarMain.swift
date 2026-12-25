@@ -79,6 +79,12 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     var probedGen: UInt64 = 0
     var tapThread: Thread?
     var tapRunLoop: CFRunLoop?
+    /// Bộ hẹn giờ giữ ấm RAM trên `tapRunLoop`, cần hủy trước khi dừng luồng cũ.
+    var warmTimer: CFRunLoopTimer?
+    /// Đèn hiệu báo `tapThread` cũ đã thoát hoàn toàn, chặn 2 luồng chạy chồng khi `reconnectTap`.
+    var tapExitSem: DispatchSemaphore?
+    /// Cờ chống gọi lồng `reconnectTap` trên luồng chính.
+    var isReconnectingTap = false
     var latencyActivity: NSObjectProtocol?
     var cachedBadgeImages: [String: NSImage] = [:]
     var config: EnViMenuConfig = EnViMenuConfig.load()
@@ -436,7 +442,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func reconnectTap(rebuild: Bool) {
-        guard let tap = eventTap, wasTrusted else { return }
+        guard let tap = eventTap, wasTrusted, !isReconnectingTap else { return }
         // Phím đã lọt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
         notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
         guard rebuild else {
@@ -444,12 +450,28 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             CGEvent.tapEnable(tap: tap, enable: true)
             return
         }
+        isReconnectingTap = true
+        defer { isReconnectingTap = false }
+        if let timer = warmTimer {
+            CFRunLoopTimerInvalidate(timer)
+            warmTimer = nil
+        }
         CFMachPortInvalidate(tap)
         if let listen = listenTap { CFMachPortInvalidate(listen) }
         listenTap = nil
         eventTap = nil
-        // Luồng cũ dừng hẳn, kéo theo bộ hẹn giờ của nó.
-        if let loop = tapRunLoop { CFRunLoopStop(loop) }
+        runLoopSource = nil
+        // Chờ luồng cũ thoát hẳn (tối đa 250 ms) trước khi mở luồng mới để không bao giờ chạy chồng 2 tapThread.
+        let prevSem = tapExitSem
+        tapExitSem = nil
+        if let loop = tapRunLoop {
+            tapRunLoop = nil
+            CFRunLoopStop(loop)
+        }
+        if let sem = prevSem {
+            _ = sem.wait(timeout: .now() + 0.25)
+        }
+        tapThread = nil
         startEventTap(promptIfUntrusted: false)
     }
 
