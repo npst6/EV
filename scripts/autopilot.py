@@ -145,7 +145,7 @@ def adversarial_shield_audit() -> tuple[list[tuple[str, bool, str]], list[str]]:
     check_contains("macOS Chrome Remote Desktop URL Shield", "macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Khôi phục nhận diện URL Chrome Remote Desktop.")
     check_contains("macOS RustDesk Bundle Shield", "crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "Thêm lại com.carriez.rustdesk.")
     check_contains("macOS Game Auto-Repeat Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Thêm lại bypass auto-repeat cho game/Press-and-Hold.")
-    check_contains("macOS Config Atomic Backup Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Khôi phục sao lưu config.json.bak 0600.")
+    check_contains("macOS Config Atomic Backup Shield", "macos/EnViMenuBarApp/Sources/EnViConfig.swift", "config.json.bak", "Khôi phục sao lưu config.json.bak 0600.")
     check_contains("macOS Clipboard Privacy Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Đánh dấu TransientType khi ghi Clipboard.")
     check_absent("Chromium ConcealedType Anti-Regression", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.ConcealedType", "Xóa ConcealedType để tránh Chromium chặn đọc clipboard.")
     check_contains("macOS Quiet Menu-Bar Startup", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "applicationShouldHandleReopen", "Giữ EnVi chạy gọn trên menu bar khi khởi động.")
