@@ -87,9 +87,11 @@ run_static_gates() {
     fi
     python3 packaging/linux/ev-settings --self-test >/dev/null
     python3 packaging/linux/ev_updater.py --self-test >/dev/null
+    python3 packaging/linux/test_linux_unit.py >/dev/null
     python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings \
         packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py \
-        packaging/linux/ev_updater.py scripts/autopilot.py scripts/check-lessons-guard.py \
+        packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py \
+        scripts/autopilot.py scripts/check-lessons-guard.py \
         scripts/check-layout.py scripts/release.py scripts/sign-release.py
     python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
 
