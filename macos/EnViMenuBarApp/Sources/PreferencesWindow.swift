@@ -29,7 +29,7 @@ struct EnViPrefsState: Equatable {
     var bypassApps: [String]
 }
 
-/// Zero-dependency bilingual (Vietnamese / English) helper following macOS locale by default.
+/// Bộ trợ giúp song ngữ Việt / Anh không phụ thuộc ngoài, mặc định theo ngôn ngữ macOS.
 enum EnViL10n {
     static func isEnglish(_ setting: String) -> Bool {
         switch setting {

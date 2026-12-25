@@ -3,13 +3,13 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `adapter-mac`: macOS Input Method Kit (IMK) adapter + Secure Event Input guard + panic-safe C-ABI bridge.
+//! `adapter-mac`: Tầng kết nối macOS (IMK / CGEventTap) + cảm biến Secure Event Input + cầu nối C-ABI chống panic.
 //!
-//! Architecture boundary:
-//! - `imk_controller` (`#[forbid(unsafe_code)]`): pure Rust IMK session controller translating
-//!   macOS `NSEvent` keycodes/modifiers & client bundle IDs into `ime-protocol` events and `MacImkDirective`s.
-//! - `secure_input`: isolated Carbon framework FFI calling `IsSecureEventInputEnabled()` on macOS.
-//! - `ffi`: panic-safe `extern "C"` bridge (`catch_unwind` + null-pointer guards) for Swift/ObjC `IMKInputController`.
+//! Phân tách ranh giới kiến trúc:
+//! - `imk_controller` (`#[forbid(unsafe_code)]`): bộ điều khiển phiên Rust thuần chuyển đổi
+//!   mã phím/phím bổ trợ `NSEvent` & mã ứng dụng sang sự kiện `ime-protocol` và chỉ thị `MacImkDirective`.
+//! - `secure_input`: FFI cô lập gọi `Carbon.framework::IsSecureEventInputEnabled()` trên macOS.
+//! - `ffi`: cầu nối `extern "C"` an toàn (`catch_unwind` + kiểm con trỏ NULL) cho Swift/ObjC.
 
 pub mod ffi;
 pub mod imk_controller;
