@@ -2,6 +2,17 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.37](https://github.com/npst6/EnVi/releases/tag/v1.0.37) — 2026-12-25
+
+- Tự cập nhật ngầm 3 OS, giao diện sắc nét và sửa lỗi bộ lõi (v1.0.37) (`b876a26`)
+- fix: sửa lỗi z xóa dấu + tiếng Anh, baroa và từ tiếng Anh có chữ đôi (`96c4857`)
+- docs: Việt hóa và bổ sung đầy đủ chú thích Windows, Linux và scripts (Đợt 3 & 4) (`9fa4a7b`)
+- docs: Việt hóa và bổ sung đầy đủ chú thích bản macOS (Đợt 2) (`b557d5f`)
+- docs: Việt hóa và bổ sung đầy đủ chú thích bộ lõi Rust (Đợt 1) (`f28da0e`)
+- fix: dọn sạch cảnh báo vàng Python và liên kết Markdown hỏng (`c1e7ca2`)
+- ui: làm sắc nét giao diện Cài đặt đồng bộ Mac, Windows và Linux (`ef51ebb`)
+- feat: tự cập nhật ngầm khi đang chạy trên cả Mac, Windows và Linux (`ac80978`)
+
 ## [v1.0.36](https://github.com/npst6/EnVi/releases/tag/v1.0.36) — 2026-12-25
 
 - Sửa lỗi giữ phím (v1.0.36) (`a6ab81a`)
@@ -103,9 +114,6 @@
 ## [v1.0.18](https://github.com/npst6/EnVi/releases/tag/v1.0.18) — 2026-12-24
 
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
-
-## [v1.0.17](https://github.com/npst6/EnVi/releases/tag/v1.0.17) — 2026-12-24
-
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
 - docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
 - fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
@@ -117,4 +125,3 @@
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
 - fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)
-- Bật kiểm tra biên dịch chéo Windows ngay tại macOS, tự động gộp PR Dependabot, cơ chế rollback cập nhật và gỡ cài đặt sạch macOS (`7c9ef74`)
