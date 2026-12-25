@@ -1,11 +1,11 @@
-# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.34`)
+# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.35`)
 
 *Tự động sinh ngày 2026-12-25 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.34` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.35` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `75` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `49` tệp | 0 `unwrap`/`panic` |
@@ -13,7 +13,10 @@
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `144.4 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Chạy ở chế độ chỉ kiểm toán (`--audit-only`).
+- Tự đồng bộ phiên bản `v1.0.35` & URL trên 15 manifest đa nền tảng
+- Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
+- Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
+- Đã sinh tự động `CHANGELOG.md` từ Git tags
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
 - **[TỆP DÀI]** `crates/core-ime/src/engine.rs` có 1573 dòng (>1400) — nên tách nhỏ module để dễ bảo trì.

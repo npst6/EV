@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.34](https://github.com/npst6/EnVi/releases/tag/v1.0.34) — 2026-12-24
+
+- v1.0.34: sửa bản Windows không build được sau khi đổi tên thành EnVi (v1.0.34) (`618bdbb`)
+- fix: đổi tên tệp manifest Windows theo tên EnVi (v1.0.33 build lỗi) (`b3d5192`)
+
 ## [v1.0.33](https://github.com/npst6/EnVi/releases/tag/v1.0.33) — 2026-12-24
 
 - v1.0.33: đổi tên thành EnVi, sửa gõ chập chờn và xóa nhầm chữ (v1.0.33) (`9c73b10`)
@@ -83,9 +88,6 @@
 
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
-
-## [v1.0.14](https://github.com/npst6/EnVi/releases/tag/v1.0.14) — 2026-12-24
-
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
@@ -96,5 +98,3 @@
 - Bổ sung Dependabot hàng tuần, tự sinh CHANGELOG.md và công cụ chẩn đoán 1 lệnh doctor.sh (`ab66681`)
 - Tự động đồng bộ phiên bản & link tải trực tiếp từ GitHub Releases trên website VnKey (`601c376`)
 - Bổ sung tự động hóa phát hành 1 lệnh (release.py), giám sát link tải hàng tuần (health-watch.yml) và pre-commit hook (`446d581`)
-- Hiển thị rõ số phiên bản (v1.0.9) trực tiếp trên các nút tải của website và tự động đồng bộ qua autopilot (`e327555`)
-- docs: tự động cập nhật README, phiên bản và thông tin dự án [skip ci] (`1907011`)
