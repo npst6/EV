@@ -6,9 +6,8 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
-| Mã hóa gõ tắt bằng khóa của Windows (DPAPI) | Bản Mac đã mã hóa, bản Windows còn để chữ thường | Đọc được tệp cũ, tệp mới không lộ chữ, mất khóa không mất gõ tắt |
 | Thanh địa chỉ tự gợi ý | Mac đã tự nhận, Windows còn phải bật tay | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome, Edge |
-| Cửa sổ Cài đặt gọn như bản Mac | Còn chữ khó hiểu và mục ít dùng | Có ảnh sáng, tối đã xem |
+| Dựng lại cửa sổ Cài đặt theo bố cục Mac | Đang là thiết kế khác hẳn: thẻ trên đầu, chỉ tiếng Việt, không chọn được Sáng / Tối, thiếu trang Thông tin | Đủ 5 trang, Việt / Anh, Sáng / Tối; CI chụp ảnh và đã xem từng ảnh |
 
 ## Dễ đọc, dễ bảo trì
 | Việc | Vì sao | Coi là xong khi |
@@ -35,6 +34,7 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 ## Bản Linux
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
+| Mã hóa gõ tắt trên đĩa | Mới chỉ khóa quyền tệp (0600), chưa mã hóa như Mac, Windows | Tệp không lộ chữ, không hiện hộp thoại |
 | Cửa sổ Cài đặt cùng kiểu với Mac, Windows | Còn giao diện cũ | Có ảnh sáng, tối đã xem |
 
 ## Để sau

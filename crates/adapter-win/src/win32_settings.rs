@@ -42,10 +42,8 @@ mod win32_ui {
     use std::ptr;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    use envi_runtime::{
-        format_macro_lines, load_config_with_backup, merge_macro_lines, parse_list_lines,
-        save_config_atomic, ToggleHotkey,
-    };
+    use crate::win32_secret;
+    use envi_runtime::{format_macro_lines, merge_macro_lines, parse_list_lines, ToggleHotkey};
     use ime_protocol::{InputMethod, RemoteCommitPolicy, TonePlacement};
 
     const WS_OVERLAPPED: u32 = 0x0000_0000;
@@ -1271,7 +1269,7 @@ mod win32_ui {
         let Some(path) = config_path() else {
             return;
         };
-        let mut rt = load_config_with_backup(&path);
+        let mut rt = win32_secret::load(&path);
         rt.engine.method = match ST_METHOD.load(Ordering::Relaxed) {
             1 => InputMethod::Vni,
             2 => InputMethod::Viqr,
@@ -1312,7 +1310,7 @@ mod win32_ui {
             rt.remote_hosts = parse_list_lines(&read_text(hwnd, IDC_HOSTS));
         }
 
-        if save_config_atomic(&path, &rt).is_ok() {
+        if win32_secret::save(&path, &rt).is_ok() {
             for id in [IDC_MACROS, IDC_APPS, IDC_HOSTS] {
                 let h = GetDlgItem(hwnd, id as i32);
                 if !h.is_null() {
@@ -1406,7 +1404,7 @@ mod win32_ui {
     /// Menu khay cũng sửa cấu hình: quay lại cửa sổ này thì đọc lại, không ghi đè bằng giá trị cũ.
     unsafe fn refresh_states(hwnd: *mut c_void) {
         if let Some(path) = config_path() {
-            load_states(&load_config_with_backup(&path));
+            load_states(&win32_secret::load(&path));
         }
         for &id in [TAB0_IDS, TAB1_IDS, TAB2_IDS, TAB3_IDS]
             .iter()
@@ -1458,7 +1456,7 @@ mod win32_ui {
         let dark = IS_DARK.load(Ordering::Relaxed);
 
         let rt = config_path()
-            .map(|p| load_config_with_backup(&p))
+            .map(|p| win32_secret::load(&p))
             .unwrap_or_default();
         load_states(&rt);
 

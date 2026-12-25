@@ -32,12 +32,10 @@ mod win32_impl {
 
     use std::sync::Mutex;
 
-    use envi_runtime::{
-        generate_synthetic_nonce, load_config_with_backup, save_config_atomic,
-        title_matches_remote_host, ToggleHotkey,
-    };
+    use envi_runtime::{generate_synthetic_nonce, title_matches_remote_host, ToggleHotkey};
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
+    use crate::win32_secret;
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
     /// Per-process random synthetic event nonce (initialized on startup via `envi_runtime`).
@@ -537,15 +535,10 @@ mod win32_impl {
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
         let rt = win_config_path()
-            .map(|p| load_config_with_backup(&p))
+            .map(|p| win32_secret::load(&p))
             .unwrap_or_default();
         QUIT_RIVALS.store(rt.quit_rivals, Ordering::Relaxed);
-        cfg.method = rt.engine.method;
-        cfg.tone_placement = rt.engine.tone_placement;
-        cfg.smart_restore = rt.engine.smart_restore;
-        cfg.auto_correct = rt.engine.auto_correct;
-        cfg.remote_policy = rt.engine.remote_policy;
-        cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
+        rt.apply_engine_settings(&mut cfg);
         LoadedWinConfig {
             cfg,
             toggle_hotkey: rt.toggle_hotkey,
@@ -2253,9 +2246,9 @@ mod win32_impl {
                                 st.current_cfg.method = st.method;
                                 st.session.set_config(st.current_cfg.clone());
                                 if let Some(path) = win_config_path() {
-                                    let mut rt = load_config_with_backup(&path);
+                                    let mut rt = win32_secret::load(&path);
                                     rt.engine.method = st.method;
-                                    let _ = save_config_atomic(&path, &rt);
+                                    let _ = win32_secret::save(&path, &rt);
                                 }
                             }
                         }
@@ -2530,6 +2523,9 @@ mod win32_impl {
                     let _ = CloseHandle(mutex);
                 }
                 return;
+            }
+            if let Some(path) = win_config_path() {
+                win32_secret::seal_old_file(&path);
             }
             let tb_name = to_wide_null("TaskbarCreated");
             TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(tb_name.as_ptr()), Ordering::Relaxed);

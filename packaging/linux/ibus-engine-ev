@@ -39,6 +39,9 @@ def spawn_daemon() -> subprocess.Popen[str]:
     )
 
 
+# Máy quá tải thì bộ lõi trả lời chậm chứ không hỏng. Trước đây chờ 50 ms rồi tắt nó, chữ ra thô.
+ANSWER_TIMEOUT_S = 0.6
+
 REMOTE_MARKERS = (
     "remmina",
     "xfreerdp",
@@ -199,18 +202,25 @@ def run_ibus_engine() -> None:
             try:
                 self._proc.stdin.write(line + "\n")
                 self._proc.stdin.flush()
-                ready, _, _ = select.select([self._proc.stdout], [], [], 0.05)
+                ready, _, _ = select.select([self._proc.stdout], [], [], ANSWER_TIMEOUT_S)
                 if not ready:
                     try:
                         self._proc.terminate()
                     except Exception:
                         pass
-                    self._proc = None
-                    return "PASS"
-                return self._proc.stdout.readline().rstrip("\r\n")
+                    return self._lost_daemon()
+                answer = self._proc.stdout.readline()
+                return answer.rstrip("\r\n") if answer else self._lost_daemon()
             except Exception:
-                self._proc = None
-                return "PASS"
+                return self._lost_daemon()
+
+        def _lost_daemon(self) -> str:
+            """Bộ lõi mất thì từ đang gõ chỉ còn ở đây: chốt ra màn hình rồi mới cho phím đi thẳng."""
+            self._proc = None
+            if self._preedit:
+                self.commit_text(IBus.Text.new_from_string(self._preedit))
+                self._clear_preedit()
+            return "PASS"
 
         def reload_config(self) -> None:
             self._send("RELOAD")

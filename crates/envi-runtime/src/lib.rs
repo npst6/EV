@@ -46,6 +46,23 @@ pub struct EnViRuntimeConfig {
     /// User-declared remote desktop host names (e.g. `MacBook`, `B660M`). A browser tab whose
     /// title (minus the browser suffix) equals one of these is treated as a remote session.
     pub remote_hosts: Vec<String>,
+    /// Phần riêng tư đã mã hóa bằng khóa của hệ điều hành (Windows); rỗng là chưa mã hóa hoặc đã mở.
+    pub sealed: String,
+}
+
+impl EnViRuntimeConfig {
+    /// Đưa cài đặt gõ vào bộ lõi. Mọi hệ điều hành gọi chung hàm này: 25/12/2026 Windows và Linux chép tay
+    /// từng dòng nên bỏ sót hai tính năng.
+    pub fn apply_engine_settings(&self, cfg: &mut LayoutConfig) {
+        cfg.method = self.engine.method;
+        cfg.tone_placement = self.engine.tone_placement;
+        cfg.smart_restore = self.engine.smart_restore;
+        cfg.auto_correct = self.engine.auto_correct;
+        cfg.auto_capitalize = self.engine.auto_capitalize;
+        cfg.quick_typing = self.engine.quick_typing;
+        cfg.remote_policy = self.engine.remote_policy;
+        cfg.w_standalone_u_horn = self.engine.w_standalone_u_horn;
+    }
 }
 
 impl Default for EnViRuntimeConfig {
@@ -62,6 +79,7 @@ impl Default for EnViRuntimeConfig {
             bypass_apps: Vec::new(),
             quit_rivals: true,
             remote_hosts: Vec::new(),
+            sealed: String::new(),
         }
     }
 }
@@ -388,6 +406,7 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     out.macros = parse_json_string_map(raw, "macros");
     out.bypass_apps = parse_json_string_array(raw, "bypassApps");
     out.remote_hosts = parse_json_string_array(raw, "remoteHosts");
+    out.sealed = parse_json_string(raw, "sealed").unwrap_or_default();
     out
 }
 
@@ -411,6 +430,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "macros",
     "bypassApps",
     "remoteHosts",
+    "sealed",
 ];
 
 /// Escape a string as a complete RFC-8259 JSON string literal (including surrounding quotes).
@@ -573,6 +593,9 @@ pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> 
         ("bypassApps".into(), list(&cfg.bypass_apps)),
         ("remoteHosts".into(), list(&cfg.remote_hosts)),
     ];
+    if !cfg.sealed.is_empty() {
+        entries.push(("sealed".into(), json_escape(&cfg.sealed)));
+    }
     if let Some(raw) = existing_raw {
         for (k, v) in top_level_entries(raw) {
             if !KNOWN_CONFIG_KEYS.contains(&k.as_str()) && !entries.iter().any(|(ek, _)| *ek == k) {
@@ -1006,6 +1029,20 @@ pub fn parse_json_string_array(raw: &str, key: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_engine_setting_in_the_file_reaches_the_engine() {
+        let rt = parse_config_json(
+            r#"{"method":1,"modernTone":0,"smartRestore":false,"autoCorrect":false,"autoCapitalize":true,"quickTyping":true,"remoteMode":1,"wStandaloneUHorn":false}"#,
+        );
+        let mut cfg = LayoutConfig::default();
+        rt.apply_engine_settings(&mut cfg);
+        assert_eq!(cfg.method, InputMethod::Vni);
+        assert_eq!(cfg.tone_placement, TonePlacement::Classic);
+        assert_eq!(cfg.remote_policy, RemoteCommitPolicy::LocalSafeCommit);
+        assert!(cfg.auto_capitalize && cfg.quick_typing);
+        assert!(!cfg.smart_restore && !cfg.auto_correct && !cfg.w_standalone_u_horn);
+    }
 
     #[test]
     fn parses_unicode_escapes_and_surrogates_in_macros() {

@@ -45,7 +45,7 @@ enum Runner {
         check("tep ban cu", read(old).stored.settings.macros, ["vn": "Việt Nam"])
         check("tep ban cu la chu thuong", StoredPrivateSettings.isPlain(old), true)
 
-        // Keychain bị khóa: không được mất gõ tắt cũ, kể cả khi người dùng thêm từ mới lúc đó.
+        // Chưa lấy được chìa khóa: không được mất gõ tắt cũ, kể cả khi người dùng thêm từ mới lúc đó.
         testKey = nil
         var blocked = read(saved)
         check("khoa thi chua thay", blocked.stored.settings.macros, [:])
@@ -64,6 +64,28 @@ enum Runner {
         testKey = mine
         check("tep bi sua thi tu choi", read(Data(broken)).stored.settings.isEmpty, true)
         check("rong thi khong ghi gi", text(write(File())), "{}")
+
+        // Chìa khóa ở tệp: cập nhật bản mới không được hỏi lại Keychain, và không được tự tạo chìa mới
+        // khi người dùng lỡ từ chối.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("envi-khoa-\(UUID().uuidString)")
+        let keyFile = folder.appendingPathComponent("EV/settings.key")
+        var asked = 0
+        let bytes: (SymmetricKey?) -> Data? = { $0?.withUnsafeBytes { Data($0) } }
+        check("tu choi thi chua co chia", bytes(SecretBox.loadOrCreateKey(at: keyFile) { .refused }), nil)
+        check("tu choi thi khong tao tep", FileManager.default.fileExists(atPath: keyFile.path), false)
+        let former = Data(repeating: 7, count: 32)
+        let moved = SecretBox.loadOrCreateKey(at: keyFile) { asked += 1; return .found(former) }
+        let later = SecretBox.loadOrCreateKey(at: keyFile) { asked += 1; return .refused }
+        check("lay lai chia cu", bytes(moved), former)
+        check("lan sau van chia do", bytes(later), former)
+        check("chi hoi mot lan", asked, 1)
+        let mode = (try? FileManager.default.attributesOfItem(atPath: keyFile.path))?[.posixPermissions] as? Int
+        check("chi chu may doc duoc", mode, 0o600)
+        try? FileManager.default.removeItem(at: folder)
+        let fresh = SecretBox.loadOrCreateKey(at: keyFile) { .none }
+        check("may moi tu tao chia", fresh != nil, true)
+        check("may moi nho chia", bytes(SecretBox.loadOrCreateKey(at: keyFile) { .refused }), bytes(fresh))
+        try? FileManager.default.removeItem(at: folder)
 
         print(failures == 0 ? "SECRET_OK" : "SECRET_FAILED \(failures)")
         exit(failures == 0 ? 0 : 1)

@@ -42,6 +42,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$LIB_ARM64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -58,6 +59,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$LIB_X64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -79,6 +81,7 @@ else
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$ROOT_DIR/target/release/libadapter_mac.a" \
         -framework Cocoa \

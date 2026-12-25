@@ -16,6 +16,8 @@ pub mod ffi;
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
 mod win32_focus;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod win32_secret;
 pub mod win32_settings;
 pub mod win32_tray;
 pub mod win_controller;

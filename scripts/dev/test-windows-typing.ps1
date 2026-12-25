@@ -150,6 +150,13 @@ function Send-Command([IntPtr]$Window, [int]$Id) {
     Start-Sleep -Milliseconds 700
 }
 function Read-Config { Get-Content $ConfigFile -Raw -Encoding utf8 | ConvertFrom-Json }
+# Phần riêng tư mã hóa bằng khóa của tài khoản Windows đang chạy.
+function Read-Private {
+    Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue
+    $bytes = [Convert]::FromHexString((Read-Config).sealed)
+    $plain = [Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, "CurrentUser")
+    [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json
+}
 
 function Test-Typing([string]$Where) {
     Expect "$Where, câu thường" "tieengs vieetj " "tiếng việt "
@@ -191,7 +198,9 @@ if ($Exe) {
     Send-Command ([Win]::Settings()) 2001
     Expect "Công tắc trong Cài đặt bật lại" "vieetj" "việt"
     Send-Command ([Win]::Settings()) 2004
-    Check "Lưu Cài đặt giữ gõ tắt nhiều dòng" ((Read-Config).macros.dc -match "`n")
+    Check "Lưu Cài đặt giữ gõ tắt nhiều dòng" ((Read-Private).macros.dc -match "`n")
+    $onDisk = Get-ChildItem $ConfigDir -File | ForEach-Object { Get-Content $_.FullName -Raw -Encoding utf8 }
+    Check "Gõ tắt trên đĩa không còn chữ thường" (-not ($onDisk -match "Nội"))
     Send-Command ([Win]::Tray()) 1003
     $before = (Read-Config).method
     Close-Window ([Win]::Settings())

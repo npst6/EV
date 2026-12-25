@@ -222,6 +222,12 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Đã bảo thoát, đang chờ: không tính thêm lượt cho cùng một tiến trình.
     private var quittingRivals: Set<pid_t> = []
     private var watchdogTicks = 0
+    private var deliveryWatch = KeyDeliveryWatch()
+    /// Mọi phím tap nhận được, kể cả phím sẽ cho đi thẳng. Giữ bởi `tapStateLock`.
+    private var keysDelivered: UInt64 = 0
+    /// App đang giữ bàn phím quá lâu; rỗng là không có.
+    private var keyboardHolder = ""
+    private var lastDeliveryNote = ""
     private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
     /// Chỉ luồng bắt phím dùng.
     private var typingWord = false
@@ -492,6 +498,12 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             )
             return
         }
+        if !keyboardHolder.isEmpty {
+            btn.image = makeWarningStatusBadge()
+            btn.imagePosition = .imageOnly
+            btn.toolTip = keyboardHeldText
+            return
+        }
         btn.image = makeStatusBarBadge(vietnamese: config.vietnameseEnabled)
         btn.imagePosition = .imageOnly
         let hk: String
@@ -505,6 +517,62 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         btn.toolTip = config.vietnameseEnabled
             ? EnViL10n.t(lang, vi: "EnVi: Tiếng Việt (\(hk) để đổi)", en: "EnVi: Vietnamese (\(hk) to toggle)")
             : EnViL10n.t(lang, vi: "EnVi: Tiếng Anh (\(hk) để đổi)", en: "EnVi: English (\(hk) to toggle)")
+    }
+
+    private var keyboardHeldText: String {
+        EnViL10n.t(
+            config.uiLanguage,
+            vi: "\(keyboardHolder) đang giữ bàn phím nên chưa gõ được tiếng Việt",
+            en: "\(keyboardHolder) is holding the keyboard, so Vietnamese typing is paused"
+        )
+    }
+
+    /// Chạy mỗi nhịp canh 3 giây trên luồng chính.
+    private func checkKeyDelivery() {
+        tapStateLock.lock()
+        let seen = keysDelivered
+        tapStateLock.unlock()
+        let verdict = deliveryWatch.check(
+            system: KeyDeliveryWatch.systemKeyCount(), seen: seen, secureOwner: KeyDeliveryWatch.secureInputOwner()
+        )
+        var note = ""
+        var holder = ""
+        switch verdict {
+        case .fine:
+            break
+        case .reconnect(let rebuild):
+            note = rebuild ? "phim-khong-toi-dung-lai" : "phim-khong-toi-bat-lai"
+            reconnectTap(rebuild: rebuild)
+        case .heldBy(let pid, let warn):
+            let name = KeyDeliveryWatch.appName(pid)
+            note = "nhap-bao-mat-boi-\(name)"
+            if warn { holder = name }
+        }
+        if !note.isEmpty, note != lastDeliveryNote { logEvent(note) }
+        lastDeliveryNote = note
+        if holder != keyboardHolder {
+            keyboardHolder = holder
+            updateStatusIcon()
+            rebuildMenu()
+        }
+    }
+
+    private func reconnectTap(rebuild: Bool) {
+        guard let tap = eventTap, wasTrusted else { return }
+        // Phím đã lọt không qua bộ lõi: quên từ dở để không sửa nhầm chữ.
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+        guard rebuild else {
+            CGEvent.tapEnable(tap: tap, enable: false)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            return
+        }
+        CFMachPortInvalidate(tap)
+        if let listen = listenTap { CFMachPortInvalidate(listen) }
+        listenTap = nil
+        eventTap = nil
+        // Luồng cũ dừng hẳn, kéo theo bộ hẹn giờ của nó.
+        if let loop = tapRunLoop { CFRunLoopStop(loop) }
+        startEventTap(promptIfUntrusted: false)
     }
 
     private func rebuildMenu() {
@@ -543,6 +611,12 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             )
             axItem.target = self
             menu.addItem(axItem)
+        }
+
+        if !keyboardHolder.isEmpty {
+            let heldItem = NSMenuItem(title: "⚠ \(keyboardHeldText)", action: nil, keyEquivalent: "")
+            heldItem.isEnabled = false
+            menu.addItem(heldItem)
         }
 
         if !rivals.isEmpty {
@@ -1113,6 +1187,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.watchdogTicks &+= 1
             // Bộ gõ khác có thể mở sẵn rồi mới được cấp quyền, nên thỉnh thoảng phải nhìn lại.
             if self.watchdogTicks % 10 == 1 { self.checkRivals() }
+            self.checkKeyDelivery()
             let trusted = AXIsProcessTrusted()
             if trusted != self.wasTrusted {
                 // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
@@ -1244,7 +1319,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// 20,2 / 21,2 MB của EnVi nằm ngoài RAM lúc người dùng gõ ra chữ thô. Mỗi 2 giây gõ thử một câu
     /// cố định trên bộ lõi phụ, ngay luồng bắt phím, để đường xử lý phím không bị đẩy ra.
     private func startKeepingWarm(on loop: CFRunLoop?) {
-        warmHandle = envi_mac_new(0, 1)
+        if warmHandle == nil { warmHandle = envi_mac_new(0, 1) }
         if let h = warmHandle { envi_mac_set_legacy_mode(h, 1) }
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 2, 2, 0, 0) { [weak self] _ in
             guard let self = self else { return }
@@ -1309,6 +1384,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         guard type == .keyDown else {
             return Unmanaged.passUnretained(event)
         }
+        tapStateLock.lock()
+        keysDelivered &+= 1
+        tapStateLock.unlock()
         pendingCtrlShiftToggle = false
         // Ignore our own synthetic injected events (zero infinite loops!)
         if event.getIntegerValueField(.eventSourceUserData) == ENVI_SYNTHETIC_TAG {
@@ -1472,6 +1550,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             // when `res.focus_epoch >= latestEpoch`.
             let latestEpoch = readTapState().focusEpoch
             if res.focus_epoch != 0 && latestEpoch != 0 && res.focus_epoch < latestEpoch {
+                logEvent("bo-chen-vi-doi-cua-so")
                 return Unmanaged.passUnretained(event)
             }
             if isCallbackTooLate {

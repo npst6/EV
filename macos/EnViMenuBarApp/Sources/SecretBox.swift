@@ -6,13 +6,23 @@ import Foundation
 import Security
 
 /// Gõ tắt và danh sách ứng dụng có thể chứa địa chỉ, số tài khoản, thói quen dùng máy: mã hóa AES-GCM
-/// trên đĩa. Khóa nằm trong Keychain nên chép riêng tệp cài đặt đi thì không đọc được.
+/// trên đĩa. Chìa khóa nằm ở tệp riêng chỉ chủ máy đọc được, nên chép mỗi tệp cài đặt đi thì không đọc được.
+///
+/// Trước đây chìa khóa ở Keychain. App chưa ký bằng tài khoản Apple Developer nên Keychain coi mỗi bản
+/// dựng là app lạ và hỏi lại sau mọi lần cập nhật (chủ dự án chốt chuyển ra tệp ngày 25/12/2026).
 enum SecretBox {
-    private static let service = "io.github.npst6.EV.settings-key"
-    private static let account = "v1"
+    /// `nil` khi chưa lấy được chìa khóa cũ, ví dụ người dùng từ chối hộp thoại Keychain.
+    static let key: SymmetricKey? = loadOrCreateKey(at: defaultKeyFile, oldKey: keychainKey)
 
-    /// `nil` khi Keychain bị khóa hoặc bị từ chối.
-    static let key: SymmetricKey? = loadOrCreateKey(service: service)
+    /// Chìa khóa cũ trong Keychain. "Không có" khác hẳn "bị từ chối": bị từ chối mà tạo chìa mới là mất
+    /// đường đọc dữ liệu cũ.
+    enum OldKey { case found(Data), none, refused }
+
+    private static var defaultKeyFile: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("EV/settings.key")
+    }
 
     static func seal(_ data: Data, with key: SymmetricKey) -> String? {
         (try? AES.GCM.seal(data, using: key))?.combined?.base64EncodedString()
@@ -23,25 +33,52 @@ enum SecretBox {
         return try? AES.GCM.open(box, using: key)
     }
 
-    static func loadOrCreateKey(service: String) -> SymmetricKey? {
+    static func loadOrCreateKey(at file: URL, oldKey: () -> OldKey) -> SymmetricKey? {
+        if let data = try? Data(contentsOf: file), data.count == 32 { return SymmetricKey(data: data) }
+        switch oldKey() {
+        case .refused:
+            return nil
+        case .found(let data):
+            // Không ghi được tệp thì lần sau hỏi lại Keychain, dữ liệu vẫn đọc được.
+            _ = store(data, at: file)
+            return SymmetricKey(data: data)
+        case .none:
+            let key = SymmetricKey(size: .bits256)
+            return store(key.withUnsafeBytes { Data($0) }, at: file) ? key : nil
+        }
+    }
+
+    /// Tạo tệp với quyền 0600 ngay từ đầu rồi mới đổi tên, để không lúc nào chìa khóa nằm ở tệp mở.
+    private static func store(_ data: Data, at file: URL) -> Bool {
+        let manager = FileManager.default
+        try? manager.createDirectory(
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let draft = file.appendingPathExtension("moi")
+        try? manager.removeItem(at: draft)
+        guard manager.createFile(atPath: draft.path, contents: data, attributes: [.posixPermissions: 0o600]),
+              rename(draft.path, file.path) == 0 else { return false }
+        return true
+    }
+
+    private static func keychainKey() -> OldKey {
+        var found: CFTypeRef?
         let query: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
-            kSecAttrService: service,
-            kSecAttrAccount: account,
+            kSecAttrService: "io.github.npst6.EV.settings-key",
+            kSecAttrAccount: "v1",
+            kSecReturnData: true,
         ]
-        var found: CFTypeRef?
-        let status = SecItemCopyMatching(query.merging([kSecReturnData: true]) { $1 } as CFDictionary, &found)
-        if status == errSecSuccess, let data = found as? Data, data.count == 32 {
-            return SymmetricKey(data: data)
+        switch SecItemCopyMatching(query as CFDictionary, &found) {
+        case errSecSuccess:
+            guard let data = found as? Data, data.count == 32 else { return .refused }
+            return .found(data)
+        case errSecItemNotFound:
+            return .none
+        default:
+            return .refused
         }
-        // Chỉ tạo khi chắc chắn chưa có: bị từ chối mà tạo khóa mới là mất đường đọc dữ liệu cũ.
-        guard status == errSecItemNotFound else { return nil }
-        let key = SymmetricKey(size: .bits256)
-        let item = query.merging([
-            kSecValueData: key.withUnsafeBytes { Data($0) },
-            kSecAttrLabel: "EnVi",
-        ]) { $1 }
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess ? key : nil
     }
 }
 
@@ -75,7 +112,7 @@ struct StoredPrivateSettings {
     private enum Key: String, CodingKey { case sealed, locked }
 
     var settings = PrivateSettings()
-    /// Bản mã hóa chưa mở được, ví dụ Keychain đang khóa: giữ nguyên để lần sau mở, không ghi đè.
+    /// Bản mã hóa chưa mở được, ví dụ chưa lấy được chìa khóa: giữ nguyên để lần sau mở, không ghi đè.
     var locked: String?
 
     init() {}

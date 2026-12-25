@@ -43,12 +43,7 @@ fn load_linux_config() -> LoadedLinuxConfig {
             )
         })
         .unwrap_or_default();
-    cfg.method = rt.engine.method;
-    cfg.tone_placement = rt.engine.tone_placement;
-    cfg.smart_restore = rt.engine.smart_restore;
-    cfg.auto_correct = rt.engine.auto_correct;
-    cfg.remote_policy = rt.engine.remote_policy;
-    cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
+    rt.apply_engine_settings(&mut cfg);
     LoadedLinuxConfig {
         cfg,
         enabled: rt.vietnamese_enabled,

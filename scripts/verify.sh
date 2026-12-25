@@ -66,6 +66,10 @@ if [ "$(uname)" = "Darwin" ]; then
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/CaretContext.swift \
         macos/EnViMenuBarApp/Tests/CaretContextTests.swift -o "$SUGGEST_DIR/thu-con-tro"
     "$SUGGEST_DIR/thu-con-tro"
+    echo "==> [5h] Phím hệ thống đếm được mà EnVi không nhận"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift \
+        macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift -o "$SUGGEST_DIR/thu-nhan-phim"
+    "$SUGGEST_DIR/thu-nhan-phim"
     echo "==> [5f] Cửa sổ Cài đặt: Việt / Anh, Sáng / Tối"
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift \
         macos/EnViMenuBarApp/Sources/SettingsViews.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SUGGEST_DIR/thu-cai-dat"
@@ -144,11 +148,17 @@ checks = [
     ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
     ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
-    ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
+    ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus bounded daemon read timeout"),
+    ("packaging/linux/ibus-engine-ev", "_lost_daemon", "Linux keeps the word being typed when the daemon dies"),
+    ("crates/adapter-win/src/win32_tray.rs", "apply_engine_settings", "Windows applies every engine setting"),
+    ("crates/adapter-linux/src/bin/ev-ime-daemon.rs", "apply_engine_settings", "Linux applies every engine setting"),
+    ("crates/adapter-win/src/win32_tray.rs", "hook_looks_dead", "Windows reconnects a dead keyboard hook"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "checkKeyDelivery", "macOS reconnects a deaf event tap"),
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
     ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
-    ("crates/adapter-win/src/win32_settings.rs", "save_config_atomic", "Windows Settings atomic config save"),
+    ("crates/adapter-win/src/win32_settings.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
+    ("crates/adapter-win/src/win32_secret.rs", "save_config_atomic", "Windows Settings atomic config save"),
     ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
     ("crates/adapter-win/src/win32_tray.rs", "envi_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
