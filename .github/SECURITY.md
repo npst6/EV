@@ -12,5 +12,5 @@
 
 ## Reporting a Vulnerability
 
-Please report security issues privately via email to **npst66@gmail.com** or through GitHub Security Advisories on `https://github.com/npst6/EnVi/security/advisories/new`.
+Please report security issues privately via email to **<npst66@gmail.com>** or through GitHub Security Advisories on `https://github.com/npst6/EnVi/security/advisories/new`.
 Do not open public issues for unpatched vulnerabilities.

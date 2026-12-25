@@ -3,6 +3,7 @@
 *Tự động sinh ngày 2026-12-26 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
+
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
 | Phiên bản hiện tại | `v1.0.39` | Đồng bộ 16 manifest |
@@ -13,12 +14,15 @@
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `170.1 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
+
 - Chạy ở chế độ chỉ kiểm toán (`--audit-only`).
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
+
 - **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH.
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
+
 | Trạng thái | Lá chắn | Vị trí |
 |---|---|---|
 | PASS | macOS AX 50ms Freeze Shield | `macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift` |
@@ -37,4 +41,5 @@
 | PASS | macOS Universal Binary Release | `.github/workflows/release.yml` |
 
 ## 5. Việc cần làm
+
 Xem `docs/guides/TASKS.md` (bảng việc duy nhất).

@@ -214,6 +214,7 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 *Tự động sinh ngày {today} bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
 ## 1. Chỉ số Sức khỏe Hệ thống
+
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
 | Phiên bản hiện tại | `v{metrics['version']}` | Đồng bộ 16 manifest |
@@ -224,17 +225,21 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `{metrics['wasm_kb']}` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
+
 {heal_md}
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
+
 {findings_md}
 
 ## 4. Bảng kiểm 14 Lá chắn Tình huống Xấu (Đa nền tảng)
+
 | Trạng thái | Lá chắn | Vị trí |
 |---|---|---|
 {shield_rows}
 
 ## 5. Việc cần làm
+
 Xem `docs/guides/TASKS.md` (bảng việc duy nhất).
 """
     (ROOT / "docs/guides/OPTIMIZATION_PROPOSALS.md").write_text(content, encoding="utf-8")
