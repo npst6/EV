@@ -100,3 +100,4 @@
 | 2026-12-25 | Linux: máy quá tải thì chữ ra thô, mất từ đang gõ | Chờ bộ lõi 50 ms rồi tắt nó, từ đang gõ dở bị bỏ. | Chờ 600 ms; mất bộ lõi thì chốt từ đang gõ. Sửa lỗi ở một hệ điều hành phải rà ngay hai hệ còn lại. |
 | 2026-12-25 | Cài đặt gõ có ở Mac nhưng Windows, Linux bỏ qua | Mỗi nơi chép tay từng dòng. | Dùng chung `apply_engine_settings`, có ca kiểm đủ từng cài đặt. |
 | 2026-12-25 | Gõ "viejt", "nguowfi" thiếu một phím ra "viẹt", "nguời", không tự sửa | Phần tự sửa chưa biết vần thiếu mũ, thiếu móc; bộ sinh từ điển nhận cả họ vần không có thật "uơi" (144 âm tiết). | Thêm luật "iê", "yê", "ươ" trước âm cuối; bỏ "uơi" ở bộ sinh. Thêm vần vào bộ sinh phải có từ thật làm chứng. |
+| 2026-12-25 | Cài đặt: thẻ ở trang dài hẹp hơn trang ngắn, đổi trang thấy mép nhảy | Bề rộng tính theo vùng cuộn; có chuột rời thì thanh cuộn chiếm chỗ. | Tính theo khung ngoài; ca kiểm đo mép mọi thẻ ở mọi trang. Chuẩn chung cho ba hệ điều hành ở `GIAO-DIEN.md`. |

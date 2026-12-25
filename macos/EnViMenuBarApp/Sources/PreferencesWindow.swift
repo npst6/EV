@@ -3,6 +3,7 @@
 
 import ApplicationServices
 import Cocoa
+import UniformTypeIdentifiers
 
 struct EnViPrefsState {
     var enabled: Bool
@@ -119,14 +120,12 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
 
     private var macroKeyField: NSTextField?
     private var macroValField: NSTextField?
-    private var macroTable: NSTableView?
-    private var macroEmptyLabel: NSTextField?
+    private var macroList: CardListView?
     private var sortedMacroKeys: [String] = []
 
     private var runningAppsPopUp: NSPopUpButton?
     private var runningBundleIds: [String] = []
-    private var bypassTable: NSTableView?
-    private var bypassEmptyLabel: NSTextField?
+    private var bypassList: CardListView?
     private var toastLabel: NSTextField?
     private var statusIconView: NSImageView?
     private var statusLabel: NSTextField?
@@ -262,32 +261,24 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
             detail.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
 
-        let sidebarBack = BackdropView(.sidebar)
-        detail.addSubview(sidebarBack)
+        let panel = SidebarPanel()
+        detail.addSubview(panel)
         let sidebar = buildSidebar()
-        detail.addSubview(sidebar)
-        let line = NSBox()
-        line.boxType = .separator
-        line.translatesAutoresizingMaskIntoConstraints = false
-        detail.addSubview(line)
+        panel.addSubview(sidebar)
         NSLayoutConstraint.activate([
-            sidebar.topAnchor.constraint(equalTo: detail.topAnchor, constant: 44),
-            sidebar.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -14),
-            sidebar.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 12),
-            sidebar.widthAnchor.constraint(equalToConstant: 168),
-            line.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 12),
-            line.topAnchor.constraint(equalTo: detail.topAnchor),
-            line.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
-            line.widthAnchor.constraint(equalToConstant: 1),
-            sidebarBack.topAnchor.constraint(equalTo: detail.topAnchor),
-            sidebarBack.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
-            sidebarBack.leadingAnchor.constraint(equalTo: detail.leadingAnchor),
-            sidebarBack.trailingAnchor.constraint(equalTo: line.leadingAnchor),
+            panel.topAnchor.constraint(equalTo: detail.topAnchor, constant: 8),
+            panel.bottomAnchor.constraint(equalTo: detail.bottomAnchor, constant: -8),
+            panel.leadingAnchor.constraint(equalTo: detail.leadingAnchor, constant: 8),
+            panel.widthAnchor.constraint(equalToConstant: 196),
+            sidebar.topAnchor.constraint(equalTo: panel.topAnchor, constant: 42),
+            sidebar.bottomAnchor.constraint(equalTo: panel.bottomAnchor, constant: -12),
+            sidebar.leadingAnchor.constraint(equalTo: panel.leadingAnchor, constant: 10),
+            sidebar.trailingAnchor.constraint(equalTo: panel.trailingAnchor, constant: -10),
         ])
 
         tabViews = [
             makeScrollPage(L("Gõ phím", "Typing"), buildGeneralPage()),
-            makeScrollPage(L("Gõ tắt", "Macros"), buildMacrosPage()),
+            makeScrollPage(L("Gõ tắt", "Shortcuts"), buildMacrosPage()),
             makeScrollPage(L("Ứng dụng", "Apps"), buildAppsPage()),
             makeScrollPage(L("Hệ thống", "System"), buildSystemPage()),
             makeScrollPage(L("Thông tin", "About"), buildAboutPage()),
@@ -299,7 +290,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
             NSLayoutConstraint.activate([
                 v.topAnchor.constraint(equalTo: detail.topAnchor, constant: 18),
                 v.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
-                v.leadingAnchor.constraint(equalTo: line.trailingAnchor),
+                v.leadingAnchor.constraint(equalTo: panel.trailingAnchor),
                 v.trailingAnchor.constraint(equalTo: detail.trailingAnchor),
             ])
         }
@@ -333,8 +324,9 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
             doc.widthAnchor.constraint(equalTo: scroll.contentView.widthAnchor),
             stack.topAnchor.constraint(equalTo: doc.topAnchor, constant: 8),
             stack.bottomAnchor.constraint(equalTo: doc.bottomAnchor, constant: -18),
-            stack.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: 22),
-            stack.trailingAnchor.constraint(equalTo: doc.trailingAnchor, constant: -22),
+            stack.leadingAnchor.constraint(equalTo: doc.leadingAnchor, constant: 24),
+            // Tính theo khung ngoài, không theo vùng cuộn: chuột rời làm thanh cuộn chiếm chỗ, thẻ hẹp đi.
+            stack.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -48),
             body.widthAnchor.constraint(equalTo: stack.widthAnchor),
         ])
         return scroll
@@ -374,7 +366,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
 
         let navSpecs: [(String, String, NSColor)] = [
             (L("Gõ phím", "Typing"), "keyboard.fill", .systemBlue),
-            (L("Gõ tắt", "Macros"), "text.badge.plus", .systemIndigo),
+            (L("Gõ tắt", "Shortcuts"), "text.badge.plus", .systemIndigo),
             (L("Ứng dụng", "Apps"), "app.badge.checkmark.fill", .systemGreen),
             (L("Hệ thống", "System"), "gearshape.fill", .systemGray),
             (L("Thông tin", "About"), "info.circle.fill", .systemTeal),
@@ -397,30 +389,41 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
     }
 
     private func buildAboutPage() -> NSView {
-        let page = NSStackView()
-        page.orientation = .vertical
-        page.alignment = .leading
-        page.spacing = 14
+        let page = makePage()
 
-        let save = NSButton(title: L("Lưu đoạn vừa gõ", "Save last typing"), target: self, action: #selector(saveTypingClicked))
-        save.bezelStyle = .rounded
+        let icon = NSImageView()
+        icon.image = NSApp.applicationIconImage
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        let name = NSTextField(labelWithString: "EnVi")
+        name.font = .systemFont(ofSize: 26, weight: .bold)
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
-        let verLabel = NSTextField(labelWithString: ver)
-        verLabel.textColor = .secondaryLabelColor
-        let card = makeCard(rows: [
-            makeRow(
-                title: L("Gặp lỗi gõ? (Ctrl+Option+L)", "Typing glitch? (Ctrl+Option+L)"),
-                subtitle: L("Lưu vài trăm phím gần nhất vào tệp trên máy, không gửi đi đâu", "Saves recent keys to a local file, never sent anywhere"),
-                control: save
-            ),
-            makeRow(
-                title: L("Phiên bản", "Version"),
-                subtitle: L("Mọi phím gõ chỉ xử lý trên máy này, không gửi đi đâu", "Keystrokes are processed on this Mac only, never sent anywhere"),
-                control: verLabel
-            ),
+        let version = NSTextField(labelWithString: L("Phiên bản \(ver)", "Version \(ver)"))
+        let privacy = NSTextField(labelWithString: L(
+            "Mọi phím gõ chỉ xử lý trên máy này, không gửi đi đâu.", "Keystrokes stay on this Mac and are never sent anywhere."
+        ))
+        for label in [version, privacy] {
+            label.font = .systemFont(ofSize: 12)
+            label.textColor = .secondaryLabelColor
+        }
+        let intro = NSStackView(views: [icon, name, version, privacy])
+        intro.orientation = .vertical
+        intro.spacing = 4
+        intro.setCustomSpacing(8, after: icon)
+        intro.setCustomSpacing(10, after: version)
+        intro.edgeInsets = NSEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 96),
+            icon.heightAnchor.constraint(equalToConstant: 96),
         ])
-        page.addArrangedSubview(card)
-        card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, nil, intro)
+
+        let save = NSButton(title: L("Lưu đoạn vừa gõ", "Save Last Typing"), target: self, action: #selector(saveTypingClicked))
+        save.bezelStyle = .rounded
+        addGroup(page, nil, makeCard(rows: [makeRow(
+            title: L("Gặp lỗi gõ? Bấm Control + Option + L", "Typing glitch? Press Control + Option + L"),
+            subtitle: L("Lưu vài trăm phím gần nhất vào tệp trên máy", "Saves recent keys to a file on this Mac"),
+            control: save
+        )]))
         return page
     }
 
@@ -433,6 +436,35 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         lbl.font = NSFont.systemFont(ofSize: 13, weight: .semibold)
         lbl.textColor = .labelColor
         return lbl
+    }
+
+    /// Tên nhóm và thẻ của nó, kèm vài nút nhỏ ở góc phải nếu có.
+    private func addGroup(_ page: NSStackView, _ title: String?, _ card: NSView, actions: [NSButton] = []) {
+        if let last = page.arrangedSubviews.last { page.setCustomSpacing(20, after: last) }
+        if let title {
+            let header = NSStackView(views: [makeSectionTitle(title), NSView()] + actions)
+            header.spacing = 6
+            page.addArrangedSubview(header)
+            header.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+            page.setCustomSpacing(8, after: header)
+        }
+        page.addArrangedSubview(card)
+        card.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+    }
+
+    private func makePage() -> NSStackView {
+        let page = NSStackView()
+        page.orientation = .vertical
+        page.alignment = .leading
+        page.spacing = 0
+        return page
+    }
+
+    private func makeSmallButton(_ title: String, _ action: Selector) -> NSButton {
+        let button = NSButton(title: title, target: self, action: action)
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        return button
     }
 
     private func makeSwitch(_ on: Bool) -> NSSwitch {
@@ -475,8 +507,8 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 NSLayoutConstraint.activate([
                     div.topAnchor.constraint(equalTo: divWrap.topAnchor),
                     div.bottomAnchor.constraint(equalTo: divWrap.bottomAnchor),
-                    div.leadingAnchor.constraint(equalTo: divWrap.leadingAnchor, constant: 12),
-                    div.trailingAnchor.constraint(equalTo: divWrap.trailingAnchor, constant: -12),
+                    div.leadingAnchor.constraint(equalTo: divWrap.leadingAnchor, constant: 14),
+                    div.trailingAnchor.constraint(equalTo: divWrap.trailingAnchor, constant: -14),
                 ])
                 stack.addArrangedSubview(divWrap)
                 divWrap.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
@@ -492,7 +524,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
     ) -> NSView {
         let container = AppleInteractiveRowView()
         container.translatesAutoresizingMaskIntoConstraints = false
-        let fixedH: CGFloat = subtitle == nil ? 40 : 52
+        let fixedH: CGFloat = subtitle == nil ? 42 : 52
         container.heightAnchor.constraint(equalToConstant: fixedH).isActive = true
         container.setContentHuggingPriority(.required, for: .vertical)
 
@@ -520,77 +552,65 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         container.addSubview(control)
 
         NSLayoutConstraint.activate([
-            textStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 12),
+            textStack.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 14),
             textStack.centerYAnchor.constraint(equalTo: container.centerYAnchor),
             textStack.trailingAnchor.constraint(lessThanOrEqualTo: control.leadingAnchor, constant: -14),
-            control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -12),
+            control.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -14),
             control.centerYAnchor.constraint(equalTo: container.centerYAnchor),
         ])
         return container
     }
 
-    private func makeTableCard(headerBar: NSView, table: NSTableView, emptyText: String, minHeight: CGFloat) -> (NSView, NSTextField) {
-        let holder = EnViGroupedCardView()
-        holder.translatesAutoresizingMaskIntoConstraints = false
-        holder.heightAnchor.constraint(greaterThanOrEqualToConstant: minHeight).isActive = true
-        holder.setContentHuggingPriority(.defaultLow, for: .vertical)
-
-        headerBar.translatesAutoresizingMaskIntoConstraints = false
-        let div = HairlineDivider()
-
-        let scroll = NSScrollView()
-        scroll.borderType = .noBorder
-        scroll.hasVerticalScroller = true
-        scroll.hasHorizontalScroller = false
-        scroll.scrollerStyle = .overlay
-        scroll.autohidesScrollers = true
-        scroll.verticalScroller?.controlSize = .mini
-        scroll.drawsBackground = false
-        scroll.backgroundColor = .clear
-        scroll.contentView.drawsBackground = false
-        scroll.documentView = table
-        scroll.translatesAutoresizingMaskIntoConstraints = false
-
-        let emptyLbl = NSTextField(labelWithString: emptyText)
-        emptyLbl.font = NSFont.systemFont(ofSize: 12)
-        emptyLbl.textColor = .tertiaryLabelColor
-        emptyLbl.alignment = .center
-        emptyLbl.translatesAutoresizingMaskIntoConstraints = false
-
-        holder.addSubview(headerBar)
-        holder.addSubview(div)
-        holder.addSubview(scroll)
-        holder.addSubview(emptyLbl)
-
+    /// Hàng chỉ có ô nhập và nút, trải hết bề ngang thẻ.
+    private func makeBarRow(_ content: NSView) -> NSView {
+        let row = NSView()
+        row.translatesAutoresizingMaskIntoConstraints = false
+        content.translatesAutoresizingMaskIntoConstraints = false
+        row.addSubview(content)
         NSLayoutConstraint.activate([
-            headerBar.topAnchor.constraint(equalTo: holder.topAnchor, constant: 8),
-            headerBar.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 12),
-            headerBar.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -12),
-
-            div.topAnchor.constraint(equalTo: headerBar.bottomAnchor, constant: 8),
-            div.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 12),
-            div.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -12),
-
-            scroll.topAnchor.constraint(equalTo: div.bottomAnchor, constant: 2),
-            scroll.bottomAnchor.constraint(equalTo: holder.bottomAnchor, constant: -4),
-            scroll.leadingAnchor.constraint(equalTo: holder.leadingAnchor, constant: 4),
-            scroll.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -4),
-
-            emptyLbl.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
-            emptyLbl.centerYAnchor.constraint(equalTo: scroll.centerYAnchor, constant: 8),
+            row.heightAnchor.constraint(equalToConstant: 46),
+            content.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 14),
+            content.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14),
+            content.centerYAnchor.constraint(equalTo: row.centerYAnchor),
         ])
-        return (holder, emptyLbl)
+        return row
+    }
+
+    /// Hàng đầu trang: ô biểu tượng lớn, tên đậm, công tắc cỡ thường.
+    private func makeHeroRow(title: String, subtitle: String, symbol: String, color: NSColor, control: NSView) -> NSView {
+        let row = NSView()
+        let tile = IconTile(symbol: symbol, color: color, title: title, size: 40)
+        let name = NSTextField(labelWithString: title)
+        name.font = .systemFont(ofSize: 15, weight: .semibold)
+        let note = NSTextField(labelWithString: subtitle)
+        note.font = .systemFont(ofSize: 12)
+        note.textColor = .secondaryLabelColor
+        let text = NSStackView(views: [name, note])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 2
+        control.setAccessibilityLabel(title)
+        for view in [row, text, control] { view.translatesAutoresizingMaskIntoConstraints = false }
+        [tile, text, control].forEach(row.addSubview)
+        NSLayoutConstraint.activate([
+            row.heightAnchor.constraint(equalToConstant: 68),
+            tile.leadingAnchor.constraint(equalTo: row.leadingAnchor, constant: 14),
+            tile.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            text.leadingAnchor.constraint(equalTo: tile.trailingAnchor, constant: 12),
+            text.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+            control.trailingAnchor.constraint(equalTo: row.trailingAnchor, constant: -14),
+            control.centerYAnchor.constraint(equalTo: row.centerYAnchor),
+        ])
+        return row
     }
 
     // MARK: - Pages
 
     private func buildGeneralPage() -> NSView {
-        let page = NSStackView()
-        page.orientation = .vertical
-        page.alignment = .leading
-        page.spacing = 14
+        let page = makePage()
 
         let enSw = makeSwitch(state.enabled)
+        enSw.controlSize = .regular
         self.enabledSwitch = enSw
 
         let seg = NSSegmentedControl(labels: ["Telex", "VNI", "VIQR"], trackingMode: .selectOne, target: self, action: #selector(generalChanged))
@@ -619,11 +639,6 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
 
         let card1 = makeCard(rows: [
             makeRow(
-                title: L("Bật gõ tiếng Việt", "Enable Vietnamese Input"),
-                subtitle: L("Nhớ riêng cho từng ứng dụng", "Remembered for each app"),
-                control: enSw
-            ),
-            makeRow(
                 title: L("Kiểu gõ", "Input Method"),
                 subtitle: L("Telex: aa → â, s → sắc · VNI: a6 → â, 1 → sắc", "Telex: aa → â, s → acute · VNI: a6 → â, 1 → acute"),
                 control: seg
@@ -639,9 +654,12 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 control: soundSw
             ),
         ])
-        page.addArrangedSubview(makeSectionTitle(L("Cơ bản", "Basics")))
-        page.addArrangedSubview(card1)
-        card1.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, nil, makeCard(rows: [makeHeroRow(
+            title: L("Gõ tiếng Việt", "Vietnamese Typing"),
+            subtitle: L("Nhớ riêng cho từng ứng dụng", "Remembered for each app"),
+            symbol: "keyboard.fill", color: .systemBlue, control: enSw
+        )]))
+        addGroup(page, L("Cơ bản", "Basics"), card1)
 
         let toneSw = makeSwitch(state.modernTone)
         self.modernToneSwitch = toneSw
@@ -714,20 +732,13 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 control: rmPop
             ),
         ])
-        page.addArrangedSubview(makeSectionTitle(L("Đặt dấu và chính tả", "Tones and spelling")))
-        page.addArrangedSubview(card2)
-        card2.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
-        page.addArrangedSubview(makeSectionTitle(L("Nâng cao", "Advanced")))
-        page.addArrangedSubview(advancedCard)
-        advancedCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, L("Đặt dấu và chính tả", "Tones and spelling"), card2)
+        addGroup(page, L("Nâng cao", "Advanced"), advancedCard)
         return page
     }
 
     private func buildMacrosPage() -> NSView {
-        let page = NSStackView()
-        page.orientation = .vertical
-        page.alignment = .leading
-        page.spacing = 14
+        let page = makePage()
 
         let mSw = makeSwitch(state.macroEnabled)
         self.macroEnabledSwitch = mSw
@@ -749,21 +760,11 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         addBtn.keyEquivalent = "\r"
         self.macroKeyField = kField; self.macroValField = vField
 
-        let addRow = NSView()
-        addRow.translatesAutoresizingMaskIntoConstraints = false
-        addRow.heightAnchor.constraint(equalToConstant: 44).isActive = true
         let addStack = NSStackView(views: [kField, vField, addBtn])
-        addStack.orientation = .horizontal
         addStack.spacing = 8
-        addStack.translatesAutoresizingMaskIntoConstraints = false
-        addRow.addSubview(addStack)
-        NSLayoutConstraint.activate([
-            addStack.leadingAnchor.constraint(equalTo: addRow.leadingAnchor, constant: 14),
-            addStack.trailingAnchor.constraint(equalTo: addRow.trailingAnchor, constant: -14),
-            addStack.centerYAnchor.constraint(equalTo: addRow.centerYAnchor),
-        ])
+        let addRow = makeBarRow(addStack)
 
-        let topCard = makeCard(rows: [
+        addGroup(page, nil, makeCard(rows: [
             makeRow(
                 title: L("Bật gõ tắt", "Text Shortcuts"),
                 subtitle: L("Gõ từ tắt rồi bấm phím cách", "Type a shortcut, then press Space"),
@@ -774,65 +775,22 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 subtitle: L("Chỉ thay từ tắt, không đặt dấu", "Expands shortcuts without adding tones"),
                 control: engSw
             ),
-            addRow,
-        ])
-        page.addArrangedSubview(topCard)
-        topCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
-
-        let table = NSTableView()
-        let c1 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("k")); c1.title = L("Từ tắt", "Shortcut"); c1.width = 120
-        let c2 = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("v")); c2.title = L("Nội dung thay thế", "Replacement"); c2.width = 360
-        table.addTableColumn(c1); table.addTableColumn(c2)
-        table.headerView = nil
-        table.style = .plain
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        table.usesAlternatingRowBackgroundColors = false
-        table.backgroundColor = .clear
-        table.rowHeight = 26
-        table.dataSource = self; table.delegate = self
-        self.macroTable = table
-
-        let listTitle = NSTextField(labelWithString: L("Danh sách từ gõ tắt", "Saved Macros"))
-        listTitle.font = NSFont.systemFont(ofSize: 12.5, weight: .semibold)
-        listTitle.textColor = .secondaryLabelColor
-        let delBtn = NSButton(title: L("Xóa mục chọn", "Delete Selected"), target: self, action: #selector(removeMacroClicked))
-        delBtn.bezelStyle = .rounded
-        delBtn.controlSize = .small
-        let impBtn = NSButton(title: L("Nhập…", "Import…"), target: self, action: #selector(importMacros))
-        let expBtn = NSButton(title: L("Xuất…", "Export…"), target: self, action: #selector(exportMacros))
-        for b in [impBtn, expBtn] { b.bezelStyle = .rounded; b.controlSize = .small }
-        let actions = NSStackView(views: [impBtn, expBtn, delBtn])
-        actions.spacing = 6
-        let hdrBar = NSView()
-        hdrBar.heightAnchor.constraint(equalToConstant: 24).isActive = true
-        listTitle.translatesAutoresizingMaskIntoConstraints = false
-        actions.translatesAutoresizingMaskIntoConstraints = false
-        hdrBar.addSubview(listTitle); hdrBar.addSubview(actions)
-        NSLayoutConstraint.activate([
-            listTitle.leadingAnchor.constraint(equalTo: hdrBar.leadingAnchor, constant: 2),
-            listTitle.centerYAnchor.constraint(equalTo: hdrBar.centerYAnchor),
-            actions.trailingAnchor.constraint(equalTo: hdrBar.trailingAnchor),
-            actions.centerYAnchor.constraint(equalTo: hdrBar.centerYAnchor),
-        ])
-
-        let (tblWrap, emptyLbl) = makeTableCard(
-            headerBar: hdrBar,
-            table: table,
-            emptyText: L("Chưa có từ gõ tắt — Nhập ở khung trên rồi bấm Thêm.", "No macros yet — Add one above."),
-            minHeight: 230
+        ]))
+        let list = CardListView(
+            emptyText: L("Chưa có từ gõ tắt. Nhập từ tắt và nội dung ở dưới rồi bấm Thêm.", "No shortcuts yet. Fill in the fields below, then click Add."),
+            rowHeight: 40, owner: self
         )
-        self.macroEmptyLabel = emptyLbl
-        emptyLbl.isHidden = !sortedMacroKeys.isEmpty
-        page.addArrangedSubview(tblWrap)
-        tblWrap.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        macroList = list
+        list.reload()
+        addGroup(page, L("Từ gõ tắt", "Saved Shortcuts"), makeCard(rows: [list, addRow]), actions: [
+            makeSmallButton(L("Nhập…", "Import…"), #selector(importMacros)),
+            makeSmallButton(L("Xuất…", "Export…"), #selector(exportMacros)),
+        ])
         return page
     }
 
     private func buildAppsPage() -> NSView {
-        let page = NSStackView()
-        page.orientation = .vertical
-        page.alignment = .leading
-        page.spacing = 14
+        let page = makePage()
 
         let appPop = NSPopUpButton(frame: .zero, pullsDown: false)
         let apps = NSWorkspace.shared.runningApplications
@@ -844,51 +802,30 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         }
         self.runningAppsPopUp = appPop
 
-        let addBtn = NSButton(title: L("Luôn gõ tiếng Anh", "Always English"), target: self, action: #selector(addBypassApp))
+        for (item, app) in zip(appPop.itemArray, apps) {
+            let icon = app.icon?.copy() as? NSImage
+            icon?.size = NSSize(width: 16, height: 16)
+            item.image = icon
+        }
+        let addBtn = NSButton(title: L("Thêm", "Add"), target: self, action: #selector(addBypassApp))
         addBtn.bezelStyle = .rounded
-        addBtn.bezelColor = .controlAccentColor
-        addBtn.controlSize = .small
-        let delBtn = NSButton(title: L("Xóa", "Remove"), target: self, action: #selector(removeBypassApp))
-        delBtn.bezelStyle = .rounded
-        delBtn.controlSize = .small
-        let pickStack = NSStackView(views: [appPop, addBtn, delBtn])
-        pickStack.orientation = .horizontal
-        pickStack.alignment = .centerY
-        pickStack.spacing = 8
-        pickStack.heightAnchor.constraint(equalToConstant: 28).isActive = true
-
-        let table = NSTableView()
-        let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("app"))
-        col.title = L("Ứng dụng luôn gõ tiếng Anh", "Always English")
-        col.width = 480
-        table.addTableColumn(col)
-        table.headerView = nil
-        table.style = .plain
-        table.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
-        table.usesAlternatingRowBackgroundColors = false
-        table.backgroundColor = .clear
-        table.rowHeight = 26
-        table.dataSource = self; table.delegate = self
-        self.bypassTable = table
-
-        let (tblWrap, emptyLbl) = makeTableCard(
-            headerBar: pickStack,
-            table: table,
-            emptyText: L("Chọn ứng dụng ở trên để luôn gõ tiếng Anh. Ô mật khẩu đã tự bỏ qua.", "Pick an app above to always type English. Password fields are skipped automatically."),
-            minHeight: 420
+        appPop.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let pick = NSStackView(views: [appPop, addBtn])
+        pick.distribution = .fill
+        addBtn.setContentHuggingPriority(.required, for: .horizontal)
+        pick.spacing = 8
+        let list = CardListView(
+            emptyText: L("Chưa chọn ứng dụng nào. Ô mật khẩu luôn được tự bỏ qua.", "No apps yet. Password fields are always skipped."),
+            rowHeight: 44, owner: self
         )
-        self.bypassEmptyLabel = emptyLbl
-        emptyLbl.isHidden = !state.bypassApps.isEmpty
-        page.addArrangedSubview(tblWrap)
-        tblWrap.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        bypassList = list
+        list.reload()
+        addGroup(page, L("Luôn gõ tiếng Anh trong", "Always type English in"), makeCard(rows: [list, makeBarRow(pick)]))
         return page
     }
 
     private func buildSystemPage() -> NSView {
-        let page = NSStackView()
-        page.orientation = .vertical
-        page.alignment = .leading
-        page.spacing = 10
+        let page = makePage()
 
         // Card 1: Appearance & Language (defaults to System)
         let appSeg = NSSegmentedControl(
@@ -930,8 +867,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 control: langPop
             ),
         ])
-        page.addArrangedSubview(appearanceCard)
-        appearanceCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, nil, appearanceCard)
 
         // Card 2: System integration
         let loginSw = makeSwitch(state.launchAtLogin)
@@ -973,8 +909,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 control: updCtrl
             ),
         ])
-        page.addArrangedSubview(sysCard)
-        sysCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, nil, sysCard)
 
         // Card 3: Clipboard charset tools
         let b1 = NSButton(title: "Uni → TCVN3", target: self, action: #selector(convUniToTcvn3)); b1.bezelStyle = .rounded
@@ -986,8 +921,8 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         let toolCard = makeCard(rows: [
             makeRow(title: L("Chuyển bảng mã chữ đã chép", "Convert Copied Text"), control: convStack),
         ])
-        page.addArrangedSubview(toolCard)
-        toolCard.widthAnchor.constraint(equalTo: page.widthAnchor).isActive = true
+        addGroup(page, nil, toolCard)
+        page.setCustomSpacing(12, after: toolCard)
 
         let toast = NSTextField(labelWithString: "")
         toast.font = NSFont.systemFont(ofSize: 12, weight: .medium)
@@ -1013,7 +948,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
                 } else {
                     v.alphaValue = 0.0
                     NSAnimationContext.runAnimationGroup { ctx in
-                        ctx.duration = 0.14
+                        ctx.duration = 0.12
                         ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
                         v.animator().alphaValue = 1.0
                     }
@@ -1073,8 +1008,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         sortedMacroKeys = state.macros.keys.sorted()
         macroKeyField?.stringValue = ""
         macroValField?.stringValue = ""
-        macroTable?.reloadData()
-        macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
+        macroList?.reload()
         onApply?(state)
     }
 
@@ -1111,8 +1045,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         // Từ trùng lấy theo tệp nhập vào.
         state.macros.merge(incoming) { _, new in new }
         sortedMacroKeys = state.macros.keys.sorted()
-        macroTable?.reloadData()
-        macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
+        macroList?.reload()
         onApply?(state)
     }
 
@@ -1127,12 +1060,10 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         }
     }
 
-    @objc private func removeMacroClicked() {
-        guard let row = macroTable?.selectedRow, row >= 0, row < sortedMacroKeys.count else { return }
-        state.macros.removeValue(forKey: sortedMacroKeys[row])
+    private func removeMacro(_ key: String) {
+        state.macros.removeValue(forKey: key)
         sortedMacroKeys = state.macros.keys.sorted()
-        macroTable?.reloadData()
-        macroEmptyLabel?.isHidden = !sortedMacroKeys.isEmpty
+        macroList?.reload()
         onApply?(state)
     }
 
@@ -1141,17 +1072,14 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         let bid = runningBundleIds[idx]
         if !state.bypassApps.contains(bid) {
             state.bypassApps.append(bid)
-            bypassTable?.reloadData()
-            bypassEmptyLabel?.isHidden = !state.bypassApps.isEmpty
+            bypassList?.reload()
             onApply?(state)
         }
     }
 
-    @objc private func removeBypassApp() {
-        guard let row = bypassTable?.selectedRow, row >= 0, row < state.bypassApps.count else { return }
-        state.bypassApps.remove(at: row)
-        bypassTable?.reloadData()
-        bypassEmptyLabel?.isHidden = !state.bypassApps.isEmpty
+    private func removeBypassApp(_ id: String) {
+        state.bypassApps.removeAll { $0 == id }
+        bypassList?.reload()
         onApply?(state)
     }
 
@@ -1193,24 +1121,43 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
     // MARK: - TableView
 
     func numberOfRows(in tableView: NSTableView) -> Int {
-        if tableView === macroTable { return sortedMacroKeys.count }
-        if tableView === bypassTable { return state.bypassApps.count }
-        return 0
+        tableView === bypassList?.table ? state.bypassApps.count : tableView === macroList?.table ? sortedMacroKeys.count : 0
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        // Dưới danh sách luôn còn hàng nhập, thẻ đã tự kẻ đường ngăn trước hàng đó.
+        let view = CardListRowView()
+        view.isLast = row == tableView.numberOfRows - 1
+        return view
     }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let cell = NSTextField(labelWithString: "")
-        cell.font = NSFont.systemFont(ofSize: 12.5)
-        cell.lineBreakMode = .byTruncatingTail
-        if tableView === macroTable {
-            let k = sortedMacroKeys[row]
-            cell.stringValue = (tableColumn?.identifier.rawValue == "k") ? k : (state.macros[k] ?? "")
-        } else if tableView === bypassTable {
-            let id = state.bypassApps[row]
-            // App đã gỡ thì không còn tên, đành hiện mã.
-            let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)
-            cell.stringValue = url.map { FileManager.default.displayName(atPath: $0.path) } ?? id
+        let removeLabel = L("Xóa", "Remove")
+        if tableView === macroList?.table {
+            let key = sortedMacroKeys[row]
+            return CardListCell(icon: nil, title: key, detail: state.macros[key] ?? "", removeLabel: removeLabel) { [weak self] in
+                self?.removeMacro(key)
+            }
         }
-        return cell
+        let id = state.bypassApps[row]
+        // App đã gỡ thì không còn tên và biểu tượng, đành hiện mã.
+        let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.path
+        return CardListCell(
+            icon: path.map(NSWorkspace.shared.icon(forFile:)) ?? NSWorkspace.shared.icon(for: .applicationBundle),
+            title: path.map(FileManager.default.displayName(atPath:)) ?? id,
+            detail: "", removeLabel: removeLabel
+        ) { [weak self] in self?.removeBypassApp(id) }
+    }
+
+    /// Phím Delete xóa mục đang chọn.
+    override func keyDown(with event: NSEvent) {
+        guard event.keyCode == 51 || event.keyCode == 117 else { return super.keyDown(with: event) }
+        if let row = macroList?.table.selectedRow, row >= 0, window?.firstResponder === macroList?.table {
+            removeMacro(sortedMacroKeys[row])
+        } else if let row = bypassList?.table.selectedRow, row >= 0, window?.firstResponder === bypassList?.table {
+            removeBypassApp(state.bypassApps[row])
+        } else {
+            super.keyDown(with: event)
+        }
     }
 }

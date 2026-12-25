@@ -72,7 +72,8 @@ if [ "$(uname)" = "Darwin" ]; then
     "$SUGGEST_DIR/thu-nhan-phim"
     echo "==> [5f] Cửa sổ Cài đặt: Việt / Anh, Sáng / Tối"
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift \
-        macos/EnViMenuBarApp/Sources/SettingsViews.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SUGGEST_DIR/thu-cai-dat"
+        macos/EnViMenuBarApp/Sources/SettingsViews.swift macos/EnViMenuBarApp/Sources/SettingsLists.swift \
+        macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SUGGEST_DIR/thu-cai-dat"
     "$SUGGEST_DIR/thu-cai-dat"
 fi
 

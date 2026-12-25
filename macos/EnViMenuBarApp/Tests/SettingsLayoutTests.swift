@@ -47,6 +47,8 @@ enum Runner {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         let shots = CommandLine.arguments.dropFirst().first
+        if shots != nil { drawAsActiveWindow() }
+        NSApp.applicationIconImage = NSImage(contentsOfFile: "macos/EnViMenuBarApp/Assets/AppIcon-1024.png")
         for lang in ["vi", "en"] {
             for mode in [UInt8(1), 2] {
                 let name = "\(lang)-\(mode == 1 ? "sang" : "toi")"
@@ -63,6 +65,17 @@ enum Runner {
                     RunLoop.current.run(until: Date().addingTimeInterval(0.15))
                     if content.bounds.size != NSSize(width: 820, height: 580) {
                         failures.insert("\(name) trang \(tab): cửa sổ thành \(content.bounds.size)")
+                    }
+                    // Thẻ phải thẳng mép giữa mọi trang, kể cả khi thanh cuộn chiếm chỗ.
+                    for card in visibleViews(content).compactMap({ $0 as? EnViGroupedCardView }) {
+                        let box = card.convert(card.bounds, to: content)
+                        if abs(box.minX - 228) > 0.5 || abs(box.width - 568) > 0.5 {
+                            failures.insert("\(name) trang \(tab): thẻ lệch, x \(box.minX) rộng \(box.width)")
+                        }
+                    }
+                    for cell in visibleViews(content).compactMap({ $0 as? CardListCell }) {
+                        let left = cell.convert(cell.bounds, to: content).minX
+                        if abs(left - 228) > 0.5 { failures.insert("\(name) trang \(tab): hàng danh sách thụt lệch, x \(left)") }
                     }
                     for view in visibleViews(content) {
                         guard let label = text(of: view), !label.isEmpty else { continue }
@@ -81,6 +94,15 @@ enum Runner {
         failures.sorted().forEach { print("FAIL \($0)") }
         if !failures.isEmpty { exit(1) }
         print("SETTINGS_OK")
+    }
+
+    /// Cửa sổ chụp nằm ngầm nên công tắc vẽ màu xám. Khi chụp thì báo là cửa sổ đang dùng để thấy màu thật.
+    static func drawAsActiveWindow() {
+        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
+        for name in ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance", "_hasActiveControls"] {
+            guard let method = class_getInstanceMethod(NSWindow.self, NSSelectorFromString(name)) else { continue }
+            method_setImplementation(method, imp_implementationWithBlock(yes))
+        }
     }
 
     static func save(_ view: NSView, _ mode: UInt8, _ path: String) {

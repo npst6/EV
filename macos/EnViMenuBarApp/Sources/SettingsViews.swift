@@ -92,28 +92,87 @@ final class BackdropView: NSVisualEffectView {
     required init?(coder: NSCoder) { nil }
 }
 
+/// Cột trái là một tấm nổi bo góc, thấy mờ màn hình phía sau, như các app của macOS mới.
+final class SidebarPanel: NSView {
+    private let blur = NSVisualEffectView()
+    private static let radius: CGFloat = 16
+
+    init() {
+        super.init(frame: .zero)
+        wantsLayer = true
+        translatesAutoresizingMaskIntoConstraints = false
+        blur.material = .sidebar
+        blur.blendingMode = .behindWindow
+        blur.state = .followsWindowActiveState
+        blur.maskImage = Self.mask
+        blur.autoresizingMask = [.width, .height]
+        addSubview(blur)
+        layer?.cornerRadius = Self.radius
+        layer?.cornerCurve = .continuous
+        layer?.borderWidth = 1
+        layer?.shadowOpacity = 1
+        layer?.shadowRadius = 6
+        layer?.shadowOffset = CGSize(width: 0, height: -1)
+        layer?.masksToBounds = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    /// Nền mờ xuyên cửa sổ không theo bo góc của lớp, phải cắt bằng ảnh co giãn được.
+    private static let mask: NSImage = {
+        let side = radius * 2 + 1
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+            return true
+        }
+        image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+        image.resizingMode = .stretch
+        return image
+    }()
+
+    override func layout() {
+        super.layout()
+        layer?.shadowPath = CGPath(roundedRect: bounds, cornerWidth: Self.radius, cornerHeight: Self.radius, transform: nil)
+        paint()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        paint()
+    }
+
+    private func paint() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            layer?.borderColor = NSColor(white: isDark ? 1 : 0, alpha: isDark ? 0.1 : 0.06).cgColor
+            layer?.shadowColor = NSColor(white: 0, alpha: isDark ? 0.35 : 0.1).cgColor
+        }
+    }
+}
+
 /// Ô màu có biểu tượng trắng, sáng ở trên đậm dần xuống như Cài đặt hệ thống.
 final class IconTile: NSView {
     private let gradient = CAGradientLayer()
     private let color: NSColor
 
-    init(symbol: String, color: NSColor, title: String) {
+    init(symbol: String, color: NSColor, title: String, size: CGFloat = 22) {
         self.color = color
         super.init(frame: .zero)
         wantsLayer = true
         translatesAutoresizingMaskIntoConstraints = false
-        gradient.cornerRadius = 6
+        gradient.cornerRadius = size * 0.27
         gradient.cornerCurve = .continuous
         layer?.addSublayer(gradient)
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)?
-            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+            .withSymbolConfiguration(.init(pointSize: size * 0.54, weight: .medium))
         icon.contentTintColor = .white
         icon.translatesAutoresizingMaskIntoConstraints = false
         addSubview(icon)
         NSLayoutConstraint.activate([
-            widthAnchor.constraint(equalToConstant: 22),
-            heightAnchor.constraint(equalToConstant: 22),
+            widthAnchor.constraint(equalToConstant: size),
+            heightAnchor.constraint(equalToConstant: size),
             icon.centerXAnchor.constraint(equalTo: centerXAnchor),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -185,7 +244,7 @@ final class AppleSidebarRow: NSControl {
         self.target = target
         self.action = action
         self.wantsLayer = true
-        self.layer?.cornerRadius = 7
+        self.layer?.cornerRadius = 8
         self.layer?.cornerCurve = .continuous
         self.translatesAutoresizingMaskIntoConstraints = false
         self.heightAnchor.constraint(equalToConstant: 32).isActive = true
