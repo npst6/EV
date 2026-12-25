@@ -64,7 +64,30 @@ fn apply_linux_macros(session: &mut LinuxSession, macros: &BTreeMap<String, Stri
     }
 }
 
+fn verify_update_files(
+    public_key: &[u8; 32],
+    tag: &str,
+    sums_path: &str,
+    sig_path: &str,
+    asset: &str,
+    actual_sha: &str,
+) -> bool {
+    let (Ok(sums), Ok(sig)) = (std::fs::read(sums_path), std::fs::read(sig_path)) else {
+        return false;
+    };
+    envi_runtime::verify_update(public_key, tag, &sums, &sig, asset, actual_sha)
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--verify-update") {
+        let ok = matches!(
+            args.as_slice(),
+            [_, _, tag, sums, sig, asset, sha]
+                if verify_update_files(&envi_runtime::UPDATE_PUBLIC_KEY, tag, sums, sig, asset, sha)
+        );
+        std::process::exit(if ok { 0 } else { 1 });
+    }
     let loaded = load_linux_config();
     let mut vietnamese_enabled = loaded.enabled;
     let mut bypass_apps = loaded.bypass_apps;
@@ -201,5 +224,67 @@ fn main() {
             }
         }
         let _ = out.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::verify_update_files;
+
+    const TEST_KEY: [u8; 32] = [
+        0x19, 0x2d, 0x14, 0xda, 0xb5, 0xd5, 0x03, 0xa0, 0x54, 0x50, 0xd5, 0x4a, 0x9d, 0xfa, 0xfc,
+        0x4b, 0x10, 0x7b, 0x15, 0x49, 0x05, 0x44, 0xf0, 0xc6, 0x02, 0xf5, 0x97, 0x90, 0x23, 0x50,
+        0x8f, 0xef,
+    ];
+    const TEST_SIG: [u8; 64] = [
+        0xd2, 0xf9, 0xeb, 0x6b, 0x6f, 0x78, 0x35, 0xf2, 0x70, 0x2d, 0xad, 0x0d, 0x32, 0x43, 0x76,
+        0x9b, 0x2b, 0x47, 0xd3, 0x38, 0xa3, 0xa3, 0xe0, 0xd0, 0x5d, 0xaa, 0x09, 0xd5, 0x24, 0xaf,
+        0xa2, 0xe3, 0x2c, 0xa4, 0x68, 0xb3, 0x3b, 0x6a, 0xe9, 0x27, 0x7f, 0xec, 0x13, 0xc5, 0x0e,
+        0x30, 0xdb, 0x68, 0xf1, 0x0a, 0x92, 0x72, 0x01, 0x34, 0x8c, 0x2a, 0x06, 0x15, 0xe3, 0x61,
+        0xb6, 0x8c, 0x1f, 0x05,
+    ];
+
+    #[test]
+    fn verify_update_files_accepts_signed_and_rejects_tampered() {
+        let dir = std::env::temp_dir().join(format!("envi-daemon-upd-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let sums = dir.join("SHA256SUMS.txt");
+        let sig = dir.join("SHA256SUMS.sig");
+        let sums_body = format!(
+            "{}  EnVi-Setup.exe\n{}  EnVi-macos-arm64.dmg\n",
+            "a".repeat(64),
+            "b".repeat(64)
+        );
+        let written = std::fs::write(&sums, sums_body.as_bytes()).is_ok()
+            && std::fs::write(&sig, TEST_SIG).is_ok();
+        assert!(written);
+        let (Some(sums_s), Some(sig_s)) = (sums.to_str(), sig.to_str()) else {
+            return;
+        };
+        assert!(verify_update_files(
+            &TEST_KEY,
+            "v9.9.9",
+            sums_s,
+            sig_s,
+            "EnVi-Setup.exe",
+            &"a".repeat(64),
+        ));
+        assert!(!verify_update_files(
+            &TEST_KEY,
+            "v9.9.9",
+            sums_s,
+            sig_s,
+            "EnVi-Setup.exe",
+            &"c".repeat(64),
+        ));
+        assert!(!verify_update_files(
+            &TEST_KEY,
+            "v9.9.10",
+            sums_s,
+            sig_s,
+            "EnVi-Setup.exe",
+            &"a".repeat(64),
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

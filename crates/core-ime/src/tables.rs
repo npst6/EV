@@ -4,11 +4,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Vietnamese vowel, diacritic, tone tables, and orthographic tone placement rules.
+//! Bảng nguyên âm, dấu phụ, thanh điệu và quy tắc đặt dấu chính tả tiếng Việt.
 
 use ime_protocol::TonePlacement;
 
-/// 6 Vietnamese tones (including level / ngang).
+/// 6 thanh điệu tiếng Việt (kể cả thanh ngang).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum Tone {
@@ -20,7 +20,7 @@ pub enum Tone {
     Dot = 5,   // nặng
 }
 
-/// 12 Vietnamese vowel bases (including modified vowels `ă, â, ê, ô, ơ, ư`).
+/// 12 nguyên âm gốc tiếng Việt (gồm cả nguyên âm có mũ/móc `ă, â, ê, ô, ơ, ư`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum VowelBase {
@@ -39,6 +39,7 @@ pub enum VowelBase {
 }
 
 impl VowelBase {
+    /// Trả về `true` nếu nguyên âm đã mang mũ, trăng hoặc móc (`ă, â, ê, ô, ơ, ư`).
     #[must_use]
     pub const fn has_diacritic(self) -> bool {
         matches!(
@@ -47,6 +48,7 @@ impl VowelBase {
         )
     }
 
+    /// Quy nguyên âm về chữ cái ASCII thường không dấu tương ứng (`a, e, i, o, u, y`).
     #[must_use]
     pub const fn to_ascii_lower(self) -> char {
         match self {
@@ -60,7 +62,7 @@ impl VowelBase {
     }
 }
 
-/// Lowercase 12×6 vowel-tone matrix: `[VowelBase][Tone]`.
+/// Ma trận 12×6 nguyên âm thường theo `[VowelBase][Tone]`.
 const VOWEL_LOWER: [[char; 6]; 12] = [
     ['a', 'á', 'à', 'ả', 'ã', 'ạ'],
     ['ă', 'ắ', 'ằ', 'ẳ', 'ẵ', 'ặ'],
@@ -76,7 +78,7 @@ const VOWEL_LOWER: [[char; 6]; 12] = [
     ['y', 'ý', 'ỳ', 'ỷ', 'ỹ', 'ỵ'],
 ];
 
-/// Uppercase 12×6 vowel-tone matrix: `[VowelBase][Tone]`.
+/// Ma trận 12×6 nguyên âm hoa theo `[VowelBase][Tone]`.
 const VOWEL_UPPER: [[char; 6]; 12] = [
     ['A', 'Á', 'À', 'Ả', 'Ã', 'Ạ'],
     ['Ă', 'Ắ', 'Ằ', 'Ẳ', 'Ẵ', 'Ặ'],
@@ -92,7 +94,7 @@ const VOWEL_UPPER: [[char; 6]; 12] = [
     ['Y', 'Ý', 'Ỳ', 'Ỷ', 'Ỹ', 'Ỵ'],
 ];
 
-/// Decompose a character into `(VowelBase, Tone, is_upper)` if it is a Vietnamese vowel.
+/// Tách một ký tự nguyên âm tiếng Việt thành `(VowelBase, Tone, is_upper)`.
 #[must_use]
 pub fn decompose_vowel(ch: char) -> Option<(VowelBase, Tone, bool)> {
     const BASES: [VowelBase; 12] = [
@@ -130,7 +132,7 @@ pub fn decompose_vowel(ch: char) -> Option<(VowelBase, Tone, bool)> {
     None
 }
 
-/// Compose `(VowelBase, Tone, is_upper)` back into a single precomposed NFC character.
+/// Ghép `(VowelBase, Tone, is_upper)` lại thành một ký tự Unicode dựng sẵn (NFC).
 #[must_use]
 pub const fn compose_vowel(base: VowelBase, tone: Tone, is_upper: bool) -> char {
     if is_upper {
@@ -140,7 +142,7 @@ pub const fn compose_vowel(base: VowelBase, tone: Tone, is_upper: bool) -> char 
     }
 }
 
-/// Toggle `d`/`D` <-> `đ`/`Đ`.
+/// Đảo qua lại giữa `d`/`D` và `đ`/`Đ`.
 #[must_use]
 pub const fn toggle_d_stroke(ch: char) -> Option<char> {
     match ch {
@@ -152,26 +154,27 @@ pub const fn toggle_d_stroke(ch: char) -> Option<char> {
     }
 }
 
+/// Kiểm tra ký tự có phải nguyên âm tiếng Việt hay không.
 #[must_use]
 pub fn is_vietnamese_vowel(ch: char) -> bool {
     decompose_vowel(ch).is_some()
 }
 
-/// Fast, zero-table alphabetic check for ASCII + Vietnamese letters (avoids pulling ~100KB std Unicode tables).
+/// Kiểm tra nhanh chữ cái ASCII + tiếng Việt không cần kéo bảng Unicode lớn (~100 KB của `std`).
 #[inline]
 #[must_use]
 pub fn is_vn_alpha(ch: char) -> bool {
     ch.is_ascii_alphabetic() || matches!(ch, 'đ' | 'Đ') || decompose_vowel(ch).is_some()
 }
 
-/// Fast, zero-table uppercase check for ASCII + Vietnamese letters.
+/// Kiểm tra nhanh chữ hoa cho ASCII + tiếng Việt.
 #[inline]
 #[must_use]
 pub fn is_vn_upper(ch: char) -> bool {
     ch.is_ascii_uppercase() || ch == 'Đ' || decompose_vowel(ch).is_some_and(|(_, _, u)| u)
 }
 
-/// Fast, zero-table lowercase conversion for ASCII + Vietnamese letters.
+/// Chuyển nhanh một ký tự ASCII / tiếng Việt sang chữ thường.
 #[inline]
 #[must_use]
 pub fn vn_to_lower_char(ch: char) -> char {
@@ -186,7 +189,7 @@ pub fn vn_to_lower_char(ch: char) -> char {
     }
 }
 
-/// Fast, zero-table uppercase conversion for ASCII + Vietnamese letters.
+/// Chuyển nhanh một ký tự ASCII / tiếng Việt sang chữ hoa.
 #[inline]
 #[must_use]
 pub fn vn_to_upper_char(ch: char) -> char {
@@ -201,24 +204,21 @@ pub fn vn_to_upper_char(ch: char) -> char {
     }
 }
 
+/// Chuyển cả chuỗi tiếng Việt sang chữ thường.
 #[must_use]
 pub fn vn_to_lower(s: &str) -> String {
     s.chars().map(vn_to_lower_char).collect()
 }
 
+/// Chuyển cả chuỗi tiếng Việt sang chữ hoa.
 #[must_use]
 pub fn vn_to_upper(s: &str) -> String {
     s.chars().map(vn_to_upper_char).collect()
 }
 
-/// Find the indices of nucleus vowels in `chars`, accurately handling `qu` and `gi` onsets.
+/// Tìm vị trí các nguyên âm chính trong `chars`, xử lý đúng phụ âm đầu `qu` và `gi`.
 ///
-/// Examples:
-/// - `"qua"` -> `qu` is onset, nucleus is `['a']` (index 2) -> `quả`, `quá`.
-/// - `"gia"` -> `gi` is onset, nucleus is `['a']` (index 2) -> `giá`, `già`.
-/// - `"gi"` / `"gin"` -> no vowel after `i`, so `i` IS the nucleus (index 1) -> `gì`, `gìn`.
-/// - `"quy"` -> `qu` is onset, nucleus is `['y']` (index 2) -> `quý`.
-/// - `"quyen"` -> `qu` is onset, nucleus is `['y', 'e']` (indices 2, 3) -> `quyển`.
+/// Ví dụ: `"qua"` → `['a']`, `"gia"` → `['a']`, `"gì"` → `['i']`, `"quý"` → `['y']`, `"quyển"` → `['y', 'e']`.
 #[must_use]
 pub fn find_vowel_nucleus_indices(chars: &[char]) -> Vec<usize> {
     let mut raw: Vec<usize> = chars
@@ -243,8 +243,8 @@ pub fn find_vowel_nucleus_indices(chars: &[char]) -> Vec<usize> {
     raw
 }
 
-/// Select the target vowel index for tone placement according to Vietnamese orthography
-/// and the user's `TonePlacement` (`Modern` `hòa/thúy` vs `Classic` `hoà/thuý`).
+/// Chọn chỉ số nguyên âm nhận dấu thanh theo quy tắc chính tả tiếng Việt
+/// và tùy chọn `TonePlacement` (`Modern` kiểu mới `hoà/thuý` hay `Classic` kiểu cũ `hòa/thúy`).
 #[must_use]
 pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<usize> {
     let vowels = find_vowel_nucleus_indices(chars);
@@ -255,8 +255,7 @@ pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<us
         return Some(vowels[0]);
     }
 
-    // Rule 1: If any vowel in the nucleus carries a hat/horn/breve (`ê, ơ, ô, ă, â, ư`),
-    // prefer it (for `ươ` pair, Vietnamese places the tone on `ơ`; for `uyê`/`iêu`/`ươi`, picks `ê`/`ơ`).
+    // Luật 1: ưu tiên nguyên âm đã mang mũ/móc/trăng (`ê, ơ, ô, ă, â, ư`); cặp `ươ` luôn đặt dấu lên `ơ`.
     if vowels.len() >= 2 {
         for pair in vowels.windows(2) {
             let b0 = decompose_vowel(chars[pair[0]]).map(|(b, _, _)| b);
@@ -274,21 +273,19 @@ pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<us
         }
     }
 
-    // Rule 2: Triphthong (3 vowels like `oai`, `uyê`, `ươi`, `iêu`) -> middle vowel.
+    // Luật 2: nguyên âm ba (`oai`, `uyê`, `ươi`, `iêu`) → đặt dấu vào nguyên âm giữa.
     if vowels.len() >= 3 {
         return Some(vowels[1]);
     }
 
-    // Rule 3: Diphthong (2 plain vowels):
-    // If there is a final consonant after the 2nd vowel (closed syllable, e.g., `hoàn`, `toán`, `tiến`, `tuấn`),
-    // tone ALWAYS goes on the 2nd vowel.
+    // Luật 3: nguyên âm đôi có phụ âm cuối (âm tiết khép như `hoàn`, `toán`, `tiến`) → luôn đặt vào nguyên âm thứ hai.
     let &last_vowel_idx = vowels.last()?;
     let has_coda = last_vowel_idx + 1 < chars.len();
     if has_coda {
         return Some(vowels[1]);
     }
 
-    // Open diphthong (`oa`, `oe`, `uy` vs `ai`, `ao`, `au`, `ay`, `eo`, `ia`, `iu`, `oi`, `ua`, `ui`, `ưu`):
+    // Nguyên âm đôi mở (`oa`, `oe`, `uy` so với `ai`, `ao`, `au`, `ay`, `eo`, `ia`, `iu`, `oi`, `ua`, `ui`, `ưu`):
     let a0 = decompose_vowel(chars[vowels[0]]).map(|(b, _, _)| b.to_ascii_lower());
     let a1 = decompose_vowel(chars[vowels[1]]).map(|(b, _, _)| b.to_ascii_lower());
     let is_oa_oe_uy = matches!(
@@ -297,11 +294,11 @@ pub fn select_tone_target(chars: &[char], placement: TonePlacement) -> Option<us
     );
     if is_oa_oe_uy {
         return match placement {
-            TonePlacement::Modern => Some(vowels[1]), // hòa, khỏe, thúy
-            TonePlacement::Classic => Some(vowels[0]), // hoà, khoẻ, thuý
+            TonePlacement::Modern => Some(vowels[1]), // hoà, khoẻ, thuý
+            TonePlacement::Classic => Some(vowels[0]), // hòa, khỏe, thúy
         };
     }
 
-    // Other open diphthongs (`mái`, `sáo`, `bàu`, `túi`, `mùa`, `kìa`) -> 1st vowel.
+    // Các vần mở còn lại (`mái`, `sáo`, `bàu`, `túi`, `mùa`, `kìa`) → đặt dấu vào nguyên âm thứ nhất.
     Some(vowels[0])
 }

@@ -4,16 +4,16 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Smart Restore heuristics: detect English words, code identifiers, URLs,
-//! and impossible Vietnamese consonant clusters so the engine restores raw ASCII cleanly.
+//! Bộ suy luận Smart Restore: nhận diện từ tiếng Anh, mã nguồn, URL và cụm phụ âm
+//! không thể có trong tiếng Việt để khôi phục chuỗi ASCII gốc gọn gàng.
 
 use crate::en_dict_generated::is_common_english_exception;
 use crate::tables::{decompose_vowel, is_vietnamese_vowel, is_vn_alpha, vn_to_lower, VowelBase};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
-/// Unambiguous English/tech words that NEVER collide with any real everyday Vietnamese syllable.
-/// Valid Vietnamese syllables (`lát`, `rét`, `sót`, `lít`, `hót`, `mót`, `cót`, `bét`, `tét`,
-/// `rút`, `trê`) ALWAYS take priority when typing Vietnamese (matching classic IME behavior).
+/// Danh sách từ tiếng Anh/kỹ thuật rõ ràng không bao giờ trùng âm tiết tiếng Việt thông dụng.
+/// Các âm tiết Việt thật (`lát`, `rét`, `sót`, `lít`, `hót`, `mót`, `cót`, `bét`, `tét`, `rút`, `trê`)
+/// luôn được ưu tiên giữ tiếng Việt.
 const EXACT_EN_PRIORITY: &[&str] = &[
     "asap", "aws", "beep", "core", "css", "erp", "eur", "for", "git", "jsx", "jwt", "more", "port",
     "pos", "raw", "soon", "sort", "sos", "sql", "ssh", "true", "tsx", "use", "user", "usr", "ux",
@@ -49,24 +49,24 @@ pub fn is_code_word_in_editor(raw_ascii: &str, app_id: &str) -> bool {
         && CODE_EDITORS.iter().any(|editor| app.starts_with(editor))
 }
 
-/// Invalid ASCII letters that never appear in standard Vietnamese syllables.
+/// Các chữ cái ASCII không bao giờ xuất hiện trong âm tiết tiếng Việt chuẩn.
 const NON_VIETNAMESE_LETTERS: [char; 4] = ['f', 'j', 'w', 'z'];
 
-/// Common English / code onset clusters that cannot start a Vietnamese syllable.
+/// Các cụm phụ âm đầu phổ biến trong tiếng Anh/mã nguồn không thể mở đầu từ tiếng Việt.
 const NON_VN_ONSETS: [&str; 16] = [
     "bl", "br", "cl", "cr", "dr", "fl", "fr", "gl", "gr", "pl", "pr", "sc", "sh", "sk", "sl", "st",
 ];
 
-/// Returns `true` if the raw ASCII buffer looks like a non-Vietnamese token
-/// (URL, code identifier, or invalid consonant cluster) that should be restored to raw ASCII.
+/// Trả về `true` nếu bộ đệm thô có dấu hiệu là từ phi tiếng Việt (URL, định danh mã nguồn,
+/// cụm phụ âm bất hợp lệ) cần khôi phục nguyên văn ASCII.
 #[must_use]
 pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     if raw_ascii.len() < 2 {
         return false;
     }
 
-    // 1. URL / email / file path / CLI flags / code symbols
-    // Check `rendered` for `.` so VIQR nặng tone (`.`, e.g. `Vie^t.` -> `Việt`) is never false-restored.
+    // 1. Địa chỉ web / email / đường dẫn tệp / cờ CLI / ký hiệu mã nguồn.
+    // Kiểm dấu `.` trên `rendered` để không khôi phục nhầm dấu nặng VIQR (`Vie^t.` → `Việt`).
     if raw_ascii.contains("://")
         || raw_ascii.contains('@')
         || raw_ascii.contains('_')
@@ -80,8 +80,8 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         return true;
     }
 
-    // 2. camelCase or unconsumed digits mixed into identifier (e.g., `useState`, `v2test`, `http2`).
-    // Never false-trigger camelCase on valid Vietnamese syllables or 2-letter diacritics (`dD`->`đ`, `dDi`->`đi`, `aA`->`â`).
+    // 2. Kiểu viết camelCase hoặc chữ lẫn số (`useState`, `v2test`, `http2`).
+    // Không bắt nhầm âm tiết Việt hợp lệ hoặc cặp đánh dấu 2 ký tự (`dD`→`đ`, `aA`→`â`).
     if (raw_ascii.len() >= 3 || rendered.chars().count() >= 2)
         && !is_valid_vietnamese_syllable(rendered)
     {
@@ -99,7 +99,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     }
 
     let lower_rendered = vn_to_lower(rendered);
-    // 3. Rendered syllable still contains `f`, `j`, `w`, `z`
+    // 3. Chữ sau khi dựng vẫn còn chứa `f`, `j`, `w`, `z`.
     if lower_rendered
         .chars()
         .any(|c| NON_VIETNAMESE_LETTERS.contains(&c))
@@ -107,7 +107,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         return true;
     }
 
-    // 4. Impossible onset cluster at start of rendered word
+    // 4. Cụm phụ âm đầu không tồn tại trong tiếng Việt.
     if NON_VN_ONSETS
         .iter()
         .any(|prefix| lower_rendered.starts_with(prefix))
@@ -115,7 +115,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         return true;
     }
 
-    // 5. Three or more consecutive consonants in rendered word (excluding valid `ngh`)
+    // 5. Từ 3 phụ âm liên tiếp trở lên (ngoại trừ cụm hợp lệ `ngh`).
     let mut cons_run = 0usize;
     let mut run_buf = String::new();
     for ch in lower_rendered.chars() {
@@ -131,8 +131,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
-    // 6. Monosyllabic Vietnamese phonotactics: a single Vietnamese word NEVER has two separate
-    //    vowel nuclei divided by consonant(s) (`V + C+ + V`, e.g., `antigravity`, `apple`, `focus`, `window`).
+    // 6. Ngữ âm đơn tiết tiếng Việt: một âm tiết không bao giờ có 2 cụm nguyên âm tách nhau bởi phụ âm (`V + C+ + V`).
     let mut vowel_groups = 0usize;
     let mut in_vowel_group = false;
     let mut last_vowel_pos: Option<usize> = None;
@@ -152,11 +151,8 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         return true;
     }
 
-    // 7. Impossible Vietnamese coda after the vowel nucleus:
-    //    In Vietnamese, the ONLY valid codas are `c`, `ch`, `m`, `n`, `ng`, `nh`, `p`, `t`.
-    //    So any 1st coda consonant outside `{c, m, n, p, t}` (e.g., `push` -> `púh`, `log`, `web`, `dev`, `all`, `add`)
-    //    or any 2+ consonant coda outside `{ch, ng, nh}` (`build`, `world`, `link`, `sync`, `check`, `stack`)
-    //    can never end a Vietnamese syllable.
+    // 7. Phụ âm cuối bất hợp lệ sau cụm nguyên âm chính:
+    //    Tiếng Việt chỉ có các âm cuối `c`, `ch`, `m`, `n`, `ng`, `nh`, `p`, `t`.
     if let Some(v_end) = last_vowel_pos {
         let coda: String = lower_chars[v_end + 1..]
             .iter()
@@ -167,8 +163,7 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         let lower_raw_tail = raw_ascii.to_ascii_lowercase();
         let is_en_sh_th =
             coda == "h" && (lower_raw_tail.ends_with("sh") || lower_raw_tail.ends_with("th"));
-        // Allow unambiguous Vietnamese fast-typing transposed/doubled codas (`địhn`, `khôgn`, `cáhc`, `tấtt`, `đượcc`)
-        // to pass through to `autocorrect_vietnamese_word` on Space instead of reverting to raw ASCII.
+        // Cho phép các lỗi đảo/lặp âm cuối tiếng Việt (`địhn`, `khôgn`, `tấtt`) đi tới bộ tự sửa ở dấu cách.
         let is_recoverable_vn_typo = has_vn_diacritic
             && !is_en_sh_th
             && matches!(
@@ -201,13 +196,8 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
-    // 8. Impossible Vietnamese vowel bigrams (never occur in any Vietnamese syllable, even mid-typing):
-    //    `ae` (`case`, `base`, `care`), `ea` (`read`, `team`, `near`), `ee` (`here`, `there`),
-    //    `ou` (`house`, `mouse`, `out`, `our`, `group`), `ey` (`key`, `they`), `oy` (`boy`, `deploy`),
-    //    `ii`, `yy`, `iy`, `yi`.
-    //    Note: plain `uu` is intentionally allowed mid-word so free-order Telex/VNI `uuw` / `luuw` /
-    //    `cuuws` / `cuusw` / `uu7` can form `ưu` / `lưu` / `cứu`; English `uu` words (`vacuum`, `continuum`)
-    //    carry no Vietnamese diacritics and are still restored cleanly on word boundary.
+    // 8. Các cặp nguyên âm không thể xuất hiện trong tiếng Việt (`ae`, `ea`, `ee`, `ou`, `ey`, `oy`, `ii`, `yy`, `iy`, `yi`).
+    //    Riêng `uu` được chừa lại giữa từ để gõ tự do `luuw`/`cuuws` → `lưu`/`cứu`.
     for (i, win) in lower_chars.windows(2).enumerate() {
         if let (Some((b0, _, _)), Some((b1, _, _))) =
             (decompose_vowel(win[0]), decompose_vowel(win[1]))
@@ -239,9 +229,8 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
     false
 }
 
-/// Exact boundary-only lookup against the offline English/tech Bloom filter (`O(1)`).
-/// Valid Vietnamese syllables are mathematically shielded from Bloom false positives,
-/// except for the tiny curated `EXACT_EN_PRIORITY` tech-word list.
+/// Tra cứu ranh giới từ trong bộ lọc Bloom tiếng Anh/kỹ thuật offline (`O(1)`).
+/// Mọi âm tiết tiếng Việt hợp lệ đều được bảo vệ khỏi nhận nhầm, trừ danh sách `EXACT_EN_PRIORITY`.
 #[must_use]
 pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
     if raw_ascii.len() < 2 || !raw_ascii.is_ascii() {

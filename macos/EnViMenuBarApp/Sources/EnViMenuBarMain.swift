@@ -253,8 +253,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var wasTrusted = true
     /// Người dùng vừa tự bấm kiểm tra / cài: kết quả phải hiện ra kể cả khi cửa sổ cài đặt đóng.
     private var updateNeedsAnswer = false
-    /// Bản đã tự cài thử trong lượt chạy này; hỏng thì chờ lần mở sau, không tải lại liên tục.
-    private var autoTriedTag = ""
+    /// Mốc sớm nhất được tự thử cài lại nếu lần trước lỗi mạng (tránh khóa vĩnh viễn một bản).
+    private var autoRetryAfter = Date.distantPast
     private var autoUpdateTimer: Timer?
     private var prefsWindow: EnViPreferencesWindowController?
     private var activeBundleId: String = ""
@@ -365,17 +365,17 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !config.launchAtLogin, isLaunchAtLoginEnabled() { setLaunchAtLogin(false) }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
-        // Always-on silent background auto-update: check 5s after launch and every 6 hours
-        // (with 5-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
+        // Always-on silent background auto-update: check 5s after launch and every 30 minutes
+        // (with 3-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
         config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.checkForUpdates(silent: true)
         }
         autoUpdateTimer?.invalidate()
-        let updTimer = Timer.scheduledTimer(withTimeInterval: 21_600, repeats: true) { [weak self] _ in
+        let updTimer = Timer.scheduledTimer(withTimeInterval: 1_800, repeats: true) { [weak self] _ in
             self?.checkForUpdates(silent: true)
         }
-        updTimer.tolerance = 300
+        updTimer.tolerance = 180
         autoUpdateTimer = updTimer
         // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
@@ -889,8 +889,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         recallTextSoon()
     }
 
-    /// Publish an immutable snapshot of UI/focus flags for lock-protected reads on `tapThread`
-    /// (eliminates Swift String/Dictionary data races between `main` and `tapThread`).
+    /// Xuất bản bản chụp bất biến các cờ UI/focus để luồng bắt phím `tapThread` đọc an toàn dưới khóa
+    /// (loại bỏ hoàn toàn tranh chấp dữ liệu String/Dictionary giữa luồng chính và `tapThread`).
     private func publishTapState() {
         tapStateLock.lock()
         let snap = TapStateSnapshot(
@@ -922,8 +922,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return snap
     }
 
-    /// Detect if macOS built-in Vietnamese IME (`com.apple.inputmethod.VietnameseIM*`) is selected
-    /// so EnVi yields automatically (`PassThrough` 0us) instead of colliding locally.
+    /// Kiểm tra bộ gõ tiếng Việt có sẵn của macOS (`com.apple.inputmethod.VietnameseIM*`) có đang bật không
+    /// để EnVi tự động nhường (`PassThrough` 0 µs), tránh xung đột ngay trên máy.
     private func refreshMacInputSourceState() {
         var builtinVn = false
         if let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue(),
@@ -939,8 +939,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Ultra-fast (<0.2ms) title-only check so the very first keystroke after switching to a known
-    /// Chrome Remote Desktop window (e.g. `B660M`) is protected immediately before the async URL scan finishes.
+    /// Kiểm tra siêu nhanh (<0,2 ms) theo tiêu đề cửa sổ để ngay phím đầu tiên sau khi chuyển sang
+    /// cửa sổ điều khiển từ xa đã biết (vd `B660M`) được bảo vệ trước khi luồng quét URL chạy xong.
     private func quickCheckBrowserTitle(pid: pid_t) -> (Bool, String) {
         let appElem = AXUIElementCreateApplication(pid)
         // Strict 50ms IPC cap: a frozen/beachballing Chrome can NEVER hang EnVi's main thread or CGEventTap.
@@ -1649,8 +1649,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return length > 0
     }
 
-    /// Map macOS virtual `kVK_ANSI_*` keycode to ASCII scalar when a remote desktop host
-    /// (Chrome Remote Desktop / RustDesk / AnyDesk / VNC) injects a CGEvent without `unicodeString`.
+    /// Ánh xạ mã phím ảo `kVK_ANSI_*` của macOS sang ký tự ASCII khi ứng dụng điều khiển từ xa
+    /// (Chrome Remote Desktop / RustDesk / AnyDesk / VNC) phát sự kiện `CGEvent` không kèm `unicodeString`.
     private static func fallbackAsciiScalar(keyCode: UInt16, upper: Bool) -> UInt32 {
         let lower: UInt32? = switch keyCode {
         case 0x00: 97  // a
@@ -1949,6 +1949,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.async {
                 self.isCheckingUpdates = false
                 if hasDmg && self.isNewerVersion(tagName, than: currentVer) {
+                    if self.pendingUpdateTag != tagName {
+                        self.autoRetryAfter = .distantPast
+                    }
                     self.pendingUpdateTag = tagName
                     self.rebuildMenu()
                     if silent {
@@ -1991,14 +1994,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }
 
-    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay một phút để không cắt
-    /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị.
+    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay 30 giây để không cắt
+    /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị. Hỏng tạm thời thì 10 phút sau thử lại.
     private func installUpdateWhenIdle() {
-        guard !pendingUpdateTag.isEmpty, autoTriedTag != pendingUpdateTag, !isUpdating, prefsWindow == nil,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 60,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 60,
+        guard !pendingUpdateTag.isEmpty, Date() >= autoRetryAfter, !isUpdating, prefsWindow == nil,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 30,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 30,
               isAppWritable else { return }
-        autoTriedTag = pendingUpdateTag
+        autoRetryAfter = Date().addingTimeInterval(600)
         updateNeedsAnswer = false
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }
@@ -2010,9 +2013,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             && (!fm.fileExists(atPath: appPath) || fm.isWritableFile(atPath: appPath))
     }
 
-    /// If `/Applications/EnVi.app` (or `/Applications`) is not writable by this user (e.g. it was
-    /// installed by root), take ownership once via the standard macOS admin password dialog so this
-    /// and all future one-click updates can replace the app without further prompts.
+    /// Nếu `/Applications/EnVi.app` (hoặc `/Applications`) không ghi được bằng quyền hiện tại (vd từng cài bằng root),
+    /// xin quyền quản trị đúng một lần để lần này và mọi lần tự cập nhật sau thay app không cần hỏi lại.
     private func ensureAppIsUpdatable() -> Bool {
         let fm = FileManager.default
         let appPath = "/Applications/EnVi.app"

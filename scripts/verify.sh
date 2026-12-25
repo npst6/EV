@@ -118,6 +118,7 @@ if git grep -i -w -E "(unikey|evkey|openkey|gboard|labankey|vietkey)" -- ':!*.wa
     exit 1
 fi
 echo "CLEAN_OK"
+python3 packaging/linux/ev_updater.py --self-test
 python3 scripts/check-layout.py
 
 echo "==> [9/10] Resource Size Budget Gate (dicts <= 300 KB, WASM <= 450 KB)"

@@ -914,18 +914,18 @@ mod win32_impl {
             .spawn(|| {
                 std::thread::sleep(std::time::Duration::from_secs(5));
                 loop {
-                    if pending_update_tag().is_empty() {
+                    if UPDATE_BUSY.load(Ordering::Relaxed) == 0 {
                         check_for_update(false);
                     }
                     // Tự cài, không hỏi (anh Tùng chốt 25/12/2026). Chưa có quyền quản trị thì Windows sẽ bật
                     // hộp hỏi, nên để người dùng tự bấm trong menu.
                     if !pending_update_tag().is_empty() && settings::is_admin() {
-                        while idle_ms() < 60_000 {
-                            std::thread::sleep(std::time::Duration::from_secs(15));
+                        while idle_ms() < 30_000 {
+                            std::thread::sleep(std::time::Duration::from_secs(10));
                         }
                         start_update_install(true);
                     }
-                    std::thread::sleep(std::time::Duration::from_secs(21_600));
+                    std::thread::sleep(std::time::Duration::from_secs(1_800));
                 }
             });
     }

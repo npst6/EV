@@ -30,7 +30,9 @@ Hệ thống xám 8E8E93 / 98989D · Thông tin lam 00C3D0 / 00D2E0. Màu chuy�
 - Cột trái: tấm nổi cách mép cửa sổ 8, rộng 196, bo 16. Mục cao 32, bo 8, cách nhau 2; ô biểu tượng 22, bo 6.
 - Nội dung: lề trái 24, lề phải 24, bề rộng thẻ **như nhau ở mọi trang** dù có thanh cuộn hay không.
 - Tên trang 22 đậm. Tên nhóm 13 nửa đậm, cách thẻ 8; nhóm cách nhóm 20.
-- Thẻ bo 12, không viền, không bóng. Hàng cao 52 (có dòng phụ) hoặc 42; lề trong 14; kẻ thụt 14 hai bên.
+- Thẻ bo 12, viền mảnh 1px (đen 6% sáng / trắng 8% tối), không bóng. Hàng cao 52 (có dòng phụ) hoặc 42; lề trong 14; kẻ thụt 14 hai bên.
+- Cột trái và nút phụ có viền mảnh cùng tông; ô biểu tượng có viền sáng mảnh bên trong để không chìm vào thanh chọn xanh.
+- Thanh chọn phân đoạn (Telex/VNI/VIQR, Sáng/Tối): rãnh bo 8 lót 2, mục đang chọn nổi khối trắng (sáng) hoặc xám sáng `#48484A` (tối) với chữ nửa đậm.
 - Chữ hàng 13 thường; dòng phụ 11. Công tắc 38 × 22. Nút cao 24, bo 7. Ô nhập cao 26, bo 7.
 
 ## Trang

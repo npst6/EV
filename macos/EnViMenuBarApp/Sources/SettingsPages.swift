@@ -93,6 +93,11 @@ private struct SymbolTile: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background(color.gradient, in: RoundedRectangle(cornerRadius: size * 0.25, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.25, style: .continuous)
+                    .strokeBorder(.white.opacity(0.24), lineWidth: 0.5)
+            )
+            .shadow(color: color.opacity(0.22), radius: 2, y: 1)
             .accessibilityHidden(true)
     }
 }
@@ -125,14 +130,15 @@ private struct TypingPage: View {
             if !model.isTrusted { permissionSection }
             Section {
                 Toggle(isOn: $model.state.enabled) {
-                    HStack(spacing: 10) {
-                        SymbolTile(symbol: "keyboard.fill", color: .blue, size: 32)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(model.L("Gõ tiếng Việt", "Vietnamese Typing"))
+                    HStack(spacing: 12) {
+                        SymbolTile(symbol: "keyboard.fill", color: .blue, size: 38)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.L("Gõ tiếng Việt", "Vietnamese Typing")).font(.headline)
                             Text(model.L("Nhớ riêng cho từng ứng dụng", "Remembered for each app"))
                                 .font(.subheadline).foregroundStyle(.secondary)
                         }
                     }
+                    .padding(.vertical, 3)
                 }
                 Picker(selection: $model.state.method) {
                     Text("Telex").tag(UInt8(0))
@@ -278,11 +284,11 @@ private struct ShortcutsPage: View {
                 ForEach(model.state.macros.keys.sorted(), id: \.self) { key in
                     LabeledContent {
                         HStack(spacing: 10) {
-                            Text(model.state.macros[key] ?? "").lineLimit(2)
+                            Text(model.state.macros[key] ?? "").foregroundStyle(.secondary).lineLimit(2)
                             RemoveButton(label: model.L("Xóa", "Remove")) { model.state.macros.removeValue(forKey: key) }
                         }
                     } label: {
-                        Text(key)
+                        Text(key).font(.body.weight(.semibold))
                     }
                 }
             } header: {
@@ -426,7 +432,9 @@ private struct SystemPage: View {
             } header: {
                 Text(model.L("Chuyển bảng mã đoạn vừa chép", "Convert Copied Text"))
             } footer: {
-                Text(model.notice.isEmpty ? " " : model.notice).frame(maxWidth: .infinity, alignment: .leading)
+                if !model.notice.isEmpty {
+                    Text(model.notice).frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
     }
@@ -446,11 +454,24 @@ private struct AboutPage: View {
                     Text(model.L("Bấm Control + Option + L ngay lúc đó cũng được", "Or press Control + Option + L right away"))
                 }
             } header: {
-                VStack(spacing: 4) {
-                    Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
+                VStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 96, height: 96)
+                        .shadow(color: .black.opacity(0.14), radius: 10, y: 4)
                     Text("EnVi").font(.title.bold())
-                    Text(model.L("Mọi phím gõ chỉ xử lý trên máy này, không gửi đi đâu.", "Keystrokes stay on this Mac and are never sent anywhere."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    Text("v\(version)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(.quaternary, in: Capsule())
+                    Label(
+                        model.L("Mọi phím gõ chỉ xử lý trên máy này, không gửi đi đâu.", "Keystrokes stay on this Mac and are never sent anywhere."),
+                        systemImage: "lock.shield.fill"
+                    )
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 12)

@@ -3,18 +3,16 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! macOS Secure Event Input detection via Apple Carbon HIToolbox (`IsSecureEventInputEnabled`).
+//! Phát hiện khóa bàn phím (Secure Event Input) trên macOS qua Apple Carbon HIToolbox (`IsSecureEventInputEnabled`).
 //!
-//! Target SDK assumption: macOS 10.15+ (Apple Silicon / Intel) `Carbon.framework` (HIToolbox).
-//! Linking and execution are verified on the local macOS host via `cargo test`; live password-field
-//! GUI prompt interception inside an installed `.app` InputMethod bundle remains `UNVERIFIED_ON_HOST`.
+//! Hỗ trợ macOS 10.15+ (Apple Silicon / Intel) với `Carbon.framework`.
 
-/// Abstraction for Secure Event Input detection so `MacImkSession` is 100% unit-testable.
+/// Giao diện trừu tượng phát hiện Secure Event Input giúp `MacImkSession` kiểm thử đơn vị 100%.
 pub trait SecureInputDetector: std::fmt::Debug {
     fn is_secure_input_enabled(&self) -> bool;
 }
 
-/// Real macOS detector calling `Carbon.framework::IsSecureEventInputEnabled()`.
+/// Cảm biến thật trên macOS gọi `Carbon.framework::IsSecureEventInputEnabled()`.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct MacCarbonSecureInput;
 
@@ -27,8 +25,7 @@ impl SecureInputDetector for MacCarbonSecureInput {
 #[cfg(target_os = "macos")]
 #[link(name = "Carbon", kind = "framework")]
 extern "C" {
-    /// Apple HIToolbox API: `Boolean IsSecureEventInputEnabled(void);`
-    /// `Boolean` in macOS Carbon (`MacTypes.h`) is `unsigned char` (`u8`), where `0 == false`.
+    /// API của Apple HIToolbox: `Boolean IsSecureEventInputEnabled(void);` (`0 == false`).
     fn IsSecureEventInputEnabled() -> u8;
 }
 
@@ -40,9 +37,8 @@ mod mac_cache {
     use std::time::Instant;
 
     static START: OnceLock<Instant> = OnceLock::new();
-    /// Single-word atomic packing `(timestamp_ms << 1) | active_bit` with Acquire/Release
-    /// ordering so Apple Silicon (ARM64) can never observe a torn/reordered `(ts, val)` pair.
-    /// Value `0` means invalidated / uninitialized.
+    /// Biến nguyên tử đơn từ đóng gói `(timestamp_ms << 1) | active_bit` theo thứ tự Acquire/Release
+    /// để Apple Silicon (ARM64) không bao giờ đọc phải cặp `(thời điểm, cờ)` bị xé nửa. `0` = chưa có cache.
     static PACKED_STATE: AtomicU64 = AtomicU64::new(0);
 
     pub fn invalidate() {
@@ -58,8 +54,8 @@ mod mac_cache {
                 return (packed & 1) != 0;
             }
         }
-        // SAFETY: `IsSecureEventInputEnabled` is a thread-safe, side-effect-free Carbon HIToolbox
-        // C function taking no arguments and returning a `Boolean` (`u8`: 0 = false, non-zero = true).
+        // SAFETY: `IsSecureEventInputEnabled` là hàm C không tham số, không tác dụng phụ và an toàn đa luồng
+        // của Carbon HIToolbox, trả về `Boolean` (`u8`: 0 = tắt, khác 0 = đang bật).
         let active = unsafe { super::IsSecureEventInputEnabled() != 0 };
         let ts = now_ms.max(1) & ((1u64 << 63) - 1);
         PACKED_STATE.store((ts << 1) | u64::from(active), Ordering::Release);
@@ -67,15 +63,14 @@ mod mac_cache {
     }
 }
 
-/// Immediately invalidate the cached Secure Event Input state (call on focus change, `Tab`,
-/// `Enter`, or mouse click so password fields never experience a 100ms stale-cache window).
+/// Xóa ngay bộ nhớ đệm trạng thái Secure Event Input (gọi khi đổi cửa sổ, nhấn `Tab`, `Enter` hoặc click chuột
+/// để ô mật khẩu không bị dính cửa sổ đệm cũ 100ms).
 pub fn invalidate_secure_input_cache() {
     #[cfg(target_os = "macos")]
     mac_cache::invalidate();
 }
 
-/// Returns `true` when macOS Secure Event Input is active (password fields, Terminal Secure Keyboard Entry,
-/// sudo prompts, Keychain/1Password dialogs). Uses a single-word Acquire/Release atomic cache.
+/// Trả về `true` khi macOS đang bật Secure Event Input (ô mật khẩu, Terminal Secure Entry, sudo, Keychain).
 #[must_use]
 #[allow(unsafe_code)]
 pub fn is_secure_event_input_enabled() -> bool {

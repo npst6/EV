@@ -4,14 +4,13 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![allow(unsafe_code)]
 
-//! Panic-safe C-ABI FFI bridge for linking `adapter-mac` into a Swift / Objective-C
-//! macOS `IMKInputController` bundle (`libadapter_mac.a` / `libadapter_mac.dylib`).
+//! Cầu nối C-ABI chống panic để liên kết `adapter-mac` vào ứng dụng Swift/Objective-C
+//! trên macOS (`libadapter_mac.a` / `libadapter_mac.dylib`).
 //!
-//! Safety guarantees:
-//! - Every `extern "C"` entry point wraps execution in `std::panic::catch_unwind` so a Rust
-//!   panic can NEVER unwind across FFI into Objective-C/Swift.
-//! - All raw pointer parameters are null-checked before dereferencing.
-//! - Strings returned to C/Swift MUST be freed via `envi_mac_free_string`.
+//! Đảm bảo an toàn:
+//! - Mọi điểm vào `extern "C"` đều bọc `std::panic::catch_unwind` để panic Rust không bao giờ tràn qua FFI.
+//! - Mọi con trỏ thô đều được kiểm NULL trước khi giải tham chiếu.
+//! - Chuỗi trả về cho C/Swift bắt buộc giải phóng qua `envi_mac_free_string`.
 
 use std::ffi::{c_char, CStr, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -56,8 +55,8 @@ pub unsafe extern "C" fn envi_mac_verify_update(
     u8::from(ok.unwrap_or(false))
 }
 
-/// Opaque session handle owned by Swift/ObjC `IMKInputController`.
-/// Interior `Mutex` guarantees zero `&mut` aliasing UB even if host threads call concurrently.
+/// Tay cầm phiên kín (opaque handle) do tầng Swift/ObjC nắm giữ.
+/// `Mutex` bên trong ngăn hoàn toàn lỗi trùng tham chiếu `&mut` ngay cả khi gọi đa luồng.
 #[derive(Debug)]
 pub struct EnViMacHandle {
     session: Mutex<MacImkSession>,
@@ -71,7 +70,7 @@ impl EnViMacHandle {
     }
 }
 
-/// C-ABI directive kind returned by `envi_mac_handle_key`.
+/// Loại chỉ thị C-ABI do `envi_mac_handle_key` trả về.
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnViMacActionKind {
@@ -83,12 +82,12 @@ pub enum EnViMacActionKind {
     YieldToApp = 5,
 }
 
-/// C-ABI result struct returned by `envi_mac_handle_key` and `envi_mac_report_conflict`.
+/// Cấu trúc kết quả C-ABI trả về từ `envi_mac_handle_key` và `envi_mac_report_conflict`.
 #[repr(C)]
 #[derive(Debug)]
 pub struct EnViMacResult {
     pub kind: EnViMacActionKind,
-    /// Heap-allocated UTF-8 NUL-terminated string (or NULL). Caller MUST free via `envi_mac_free_string`.
+    /// Chuỗi UTF-8 kết thúc NUL cấp phát trên heap (hoặc NULL). Bên gọi phải giải phóng bằng `envi_mac_free_string`.
     pub text_utf8: *mut c_char,
     pub backspaces: usize,
     pub cursor_chars: usize,
@@ -110,7 +109,7 @@ impl EnViMacResult {
 }
 
 fn to_c_string_ptr(text: &str) -> *mut c_char {
-    // Strip interior NUL bytes defensively so `CString::new` never fails on arbitrary input.
+    // Lọc bỏ byte NUL nằm giữa chuỗi để `CString::new` không bao giờ thất bại.
     let sanitized: String = text.chars().filter(|&c| c != '\0').collect();
     match CString::new(sanitized) {
         Ok(cstr) => cstr.into_raw(),
@@ -174,9 +173,7 @@ fn directive_to_ffi(directive: MacImkDirective) -> EnViMacResult {
     }
 }
 
-/// Create a new macOS IMK session.
-/// `method`: 0 = Telex, 1 = VNI, 2 = VIQR.
-/// `modern_tone`: non-zero = Modern (`hoà`), 0 = Classic (`hòa`).
+/// Tạo một phiên gõ macOS mới (`method`: 0=Telex, 1=VNI, 2=VIQR; `modern_tone`: khác 0=kiểu mới, 0=kiểu cũ).
 #[no_mangle]
 pub extern "C" fn envi_mac_new(method: u8, modern_tone: u8) -> *mut EnViMacHandle {
     let res = catch_unwind(|| {
@@ -200,53 +197,50 @@ pub extern "C" fn envi_mac_new(method: u8, modern_tone: u8) -> *mut EnViMacHandl
     res.unwrap_or(ptr::null_mut())
 }
 
-/// Destroy a session created by `envi_mac_new`. Safe to call with NULL.
+/// Hủy phiên đã tạo bởi `envi_mac_new`. An toàn khi truyền NULL.
 ///
 /// # Safety
-/// `handle` must be either NULL or a valid pointer previously returned by `envi_mac_new`
-/// that has not yet been freed, with no concurrent access from another thread.
+/// `handle` phải là NULL hoặc con trỏ hợp lệ từ `envi_mac_new` chưa bị giải phóng và không còn luồng nào dùng.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_free(handle: *mut EnViMacHandle) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` was allocated by `Box::into_raw` in `envi_mac_new`
-        // and caller transfers exclusive ownership back to Rust for deallocation.
+        // SAFETY: `handle` được cấp phát bằng `Box::into_raw` trong `envi_mac_new` và nay trả lại Rust giải phóng.
         unsafe {
             drop(Box::from_raw(handle));
         }
     }));
 }
 
-/// Enable or disable controlled `LegacyInject` mode (for Menu-Bar `CGEventTap` host).
+/// Bật/tắt chế độ `LegacyInject` có kiểm soát (cho ứng dụng thanh menu `CGEventTap`).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new`.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_legacy_mode(handle: *mut EnViMacHandle, enabled: u8) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| s.set_legacy_inject_mode(enabled != 0));
     }));
 }
 
-/// Update input method (`0 = Telex`, `1 = VNI`, `2 = VIQR`), tone placement (`0 = Classic`, non-zero = Modern),
-/// and Smart Restore (`0 = off`, non-zero = on).
+/// Bật/tắt Smart Restore (`0` = tắt, khác 0 = bật).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_smart_restore(handle: *mut EnViMacHandle, enabled: u8) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| {
             let mut cfg = s.engine().config().clone();
@@ -256,11 +250,11 @@ pub unsafe extern "C" fn envi_mac_set_smart_restore(handle: *mut EnViMacHandle, 
     }));
 }
 
-/// Convert Vietnamese text charset (`0 = Unicode->TCVN3`, `1 = TCVN3->Unicode`, `2 = Unicode->VNI Windows`).
-/// Caller MUST free returned string via `envi_mac_free_string`.
+/// Chuyển đổi bảng mã tiếng Việt (`0` = Unicode→TCVN3, `1` = TCVN3→Unicode, `2` = Unicode→VNI Windows).
+/// Bên gọi phải giải phóng chuỗi trả về qua `envi_mac_free_string`.
 ///
 /// # Safety
-/// `text_utf8` must be NULL or a valid NUL-terminated UTF-8 string.
+/// `text_utf8` phải là NULL hoặc chuỗi C UTF-8 kết thúc NUL hợp lệ.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_convert_charset(
     text_utf8: *const c_char,
@@ -270,7 +264,7 @@ pub unsafe extern "C" fn envi_mac_convert_charset(
         return ptr::null_mut();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null NUL-terminated C string.
+        // SAFETY: Chuỗi C đã kiểm khác NULL và kết thúc bằng NUL.
         let input = unsafe { CStr::from_ptr(text_utf8) }.to_string_lossy();
         let converted = core_ime::transform_vietnamese_text(&input, mode);
         to_c_string_ptr(&converted)
@@ -278,10 +272,10 @@ pub unsafe extern "C" fn envi_mac_convert_charset(
     res.unwrap_or(ptr::null_mut())
 }
 
-/// Update input method (`0 = Telex`, `1 = VNI`, `2 = VIQR`) and tone placement (`0 = Classic`, non-zero = Modern).
+/// Cập nhật kiểu gõ (`0`=Telex, `1`=VNI, `2`=VIQR) và kiểu đặt dấu (`0`=cũ, khác 0=mới).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_config(
     handle: *mut EnViMacHandle,
@@ -292,7 +286,7 @@ pub unsafe extern "C" fn envi_mac_set_config(
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         let input_method = match method {
             1 => InputMethod::Vni,
@@ -313,17 +307,17 @@ pub unsafe extern "C" fn envi_mac_set_config(
     }));
 }
 
-/// Set Remote Desktop / VM commit policy (`0` = PassThroughToRemote, `1` = LocalSafeCommit).
+/// Đặt chính sách gõ khi điều khiển máy khác (`0` = để máy kia gõ, `1` = gõ từ máy này).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_remote_policy(handle: *mut EnViMacHandle, policy: u8) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| {
             let mut cfg = s.engine().config().clone();
@@ -337,17 +331,17 @@ pub unsafe extern "C" fn envi_mac_set_remote_policy(handle: *mut EnViMacHandle, 
     }));
 }
 
-/// Enable or disable deterministic Vietnamese fast-typing Auto-Correct (`0` = off, non-zero = on).
+/// Bật/tắt tự sửa lỗi gõ nhanh tiếng Việt (`0` = tắt, khác 0 = bật).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_auto_correct(handle: *mut EnViMacHandle, enabled: u8) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| {
             let mut cfg = s.engine().config().clone();
@@ -464,29 +458,27 @@ pub unsafe extern "C" fn envi_mac_is_key_slip(
     .unwrap_or(0)
 }
 
-/// Free a UTF-8 string returned inside `EnViMacResult::text_utf8`. Safe to call with NULL.
+/// Giải phóng chuỗi UTF-8 trả về trong `EnViMacResult::text_utf8`. An toàn khi truyền NULL.
 ///
 /// # Safety
-/// `ptr_str` must be either NULL or a pointer previously returned in `EnViMacResult::text_utf8`
-/// that has not yet been freed.
+/// `ptr_str` phải là NULL hoặc con trỏ từng trả về từ `to_c_string_ptr` chưa bị giải phóng.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_free_string(ptr_str: *mut c_char) {
     if ptr_str.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `ptr_str` was created by `CString::into_raw` inside `to_c_string_ptr`.
+        // SAFETY: `ptr_str` được tạo bởi `CString::into_raw` trong `to_c_string_ptr`.
         unsafe {
             drop(CString::from_raw(ptr_str));
         }
     }));
 }
 
-/// Notify the session that the active macOS client or focus changed; returns new `focus_epoch`.
+/// Báo cho phiên biết ứng dụng hoặc ô nhập đang chọn đã thay đổi; trả về `focus_epoch` mới.
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
-/// Non-null `bundle_id_utf8` / `client_class_utf8` must be valid NUL-terminated C strings.
+/// `handle` phải là NULL hoặc con trỏ sống từ `envi_mac_new`; chuỗi khác NULL phải kết thúc NUL.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_focus_changed(
     handle: *mut EnViMacHandle,
@@ -497,12 +489,12 @@ pub unsafe extern "C" fn envi_mac_focus_changed(
         return 0;
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         let bundle = if bundle_id_utf8.is_null() {
             ""
         } else {
-            // SAFETY: Non-null NUL-terminated C string valid for the duration of this call.
+            // SAFETY: Chuỗi C đã kiểm khác NULL và hợp lệ trong suốt lời gọi.
             unsafe { CStr::from_ptr(bundle_id_utf8) }
                 .to_str()
                 .unwrap_or("")
@@ -510,7 +502,7 @@ pub unsafe extern "C" fn envi_mac_focus_changed(
         let class_name = if client_class_utf8.is_null() {
             ""
         } else {
-            // SAFETY: Non-null NUL-terminated C string valid for the duration of this call.
+            // SAFETY: Chuỗi C đã kiểm khác NULL và hợp lệ trong suốt lời gọi.
             unsafe { CStr::from_ptr(client_class_utf8) }
                 .to_str()
                 .unwrap_or("")
@@ -520,11 +512,10 @@ pub unsafe extern "C" fn envi_mac_focus_changed(
     res.unwrap_or(0)
 }
 
-/// Process a macOS `NSEvent` keystroke.
-/// `unicode_scalar`: Unicode code point (0 if none).
+/// Xử lý một phím bấm macOS (`unicode_scalar`: mã Unicode hoặc 0 nếu không có ký tự in được).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_handle_key(
     handle: *mut EnViMacHandle,
@@ -539,7 +530,7 @@ pub unsafe extern "C" fn envi_mac_handle_key(
         return EnViMacResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         let unicode_char = if unicode_scalar == 0 {
             None
@@ -559,10 +550,10 @@ pub unsafe extern "C" fn envi_mac_handle_key(
     res.unwrap_or_else(|_| EnViMacResult::pass_through())
 }
 
-/// Report a client conflict (`1 = PreeditOverlap`, `2 = DuplicateChar`, `3 = SwallowedTone`).
+/// Báo xung đột từ ứng dụng đích (`1` = chồng gạch chân, `2` = lặp chữ, `3` = nuốt dấu).
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_report_conflict(
     handle: *mut EnViMacHandle,
@@ -572,7 +563,7 @@ pub unsafe extern "C" fn envi_mac_report_conflict(
         return EnViMacResult::pass_through();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access on the IMK main thread.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         let signal = match conflict_code {
             1 => ConflictSignal::PreeditOverlap,
@@ -585,11 +576,11 @@ pub unsafe extern "C" fn envi_mac_report_conflict(
     res.unwrap_or_else(|_| EnViMacResult::pass_through())
 }
 
-/// Export redacted ring-buffer diagnostics as JSON (`NULL` on invalid handle).
-/// Caller MUST free returned string via `envi_mac_free_string`.
+/// Xuất nhật ký chẩn đoán đã che ký tự dạng JSON (`NULL` nếu handle không hợp lệ).
+/// Bên gọi phải giải phóng chuỗi trả về qua `envi_mac_free_string`.
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_export_diagnostics_json(
     handle: *mut EnViMacHandle,
@@ -598,7 +589,7 @@ pub unsafe extern "C" fn envi_mac_export_diagnostics_json(
         return ptr::null_mut();
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: `handle` is non-null with exclusive single-thread IMK access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         to_c_string_ptr(&h.with_session(|s| s.export_diagnostics_json()))
     }));
@@ -632,11 +623,11 @@ pub unsafe extern "C" fn envi_mac_take_typing_report(handle: *mut EnViMacHandle)
     res.unwrap_or(ptr::null_mut())
 }
 
-/// Add an offline macro (`trigger` -> `replacement`) bounded by `max_dict_bytes`.
-/// Returns `1` on success, `0` on failure / RAM limit exceeded.
+/// Thêm một từ gõ tắt offline (`trigger` → `replacement`) trong giới hạn RAM `max_dict_bytes`.
+/// Trả về `1` khi thành công, `0` nếu lỗi hoặc vượt trần RAM.
 ///
 /// # Safety
-/// `handle` must be NULL or live; `trigger_utf8` and `replacement_utf8` must be valid NUL-terminated strings.
+/// `handle` phải là NULL hoặc con trỏ sống; `trigger_utf8` và `replacement_utf8` phải kết thúc NUL.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_add_macro(
     handle: *mut EnViMacHandle,
@@ -647,7 +638,7 @@ pub unsafe extern "C" fn envi_mac_add_macro(
         return 0;
     }
     let res = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle and NUL-terminated C strings.
+        // SAFETY: Handle và các chuỗi C đều đã kiểm khác NULL, kết thúc NUL.
         let h = unsafe { &*handle };
         let trigger = unsafe { CStr::from_ptr(trigger_utf8) }
             .to_string_lossy()
@@ -663,33 +654,33 @@ pub unsafe extern "C" fn envi_mac_add_macro(
     res.unwrap_or(0)
 }
 
-/// Clear all macros from the live engine so deleted entries take effect immediately.
+/// Xóa toàn bộ từ gõ tắt đang nạp trong bộ lõi để thay đổi có hiệu lực ngay.
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_clear_macros(handle: *mut EnViMacHandle) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| s.engine_mut().dictionary_mut().clear());
     }));
 }
 
-/// Enable or disable Telex extended standalone `w` -> `ư`.
+/// Bật/tắt chế độ Telex mở rộng `w` đứng riêng → `ư`.
 ///
 /// # Safety
-/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `handle` phải là NULL hoặc con trỏ sống hợp lệ từ `envi_mac_new`.
 #[no_mangle]
 pub unsafe extern "C" fn envi_mac_set_w_standalone_u_horn(handle: *mut EnViMacHandle, enabled: u8) {
     if handle.is_null() {
         return;
     }
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        // SAFETY: Non-null live handle with exclusive single-thread access.
+        // SAFETY: Con trỏ đã kiểm khác NULL và được bảo vệ bằng Mutex bên trong.
         let h = unsafe { &*handle };
         h.with_session(|s| {
             let mut cfg = s.engine().config().clone();
