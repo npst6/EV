@@ -14,7 +14,7 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 |---|---|---|
 | Tách `win32_tray.rs` theo việc: hook, khay, cập nhật, clipboard | Khoảng 2.900 dòng, khó tìm và khó sửa | Mỗi tệp dưới 800 dòng, hành vi không đổi |
 | Tách `EnViMenuBarMain.swift`: cấu hình, bắt phím, menu, cập nhật | Khoảng 2.400 dòng | Như trên |
-| Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |
+| Tách `envi-runtime/src/lib.rs` | Trên 1.300 dòng | Dưới 800 dòng, hành vi không đổi |
 
 Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi. Xong tệp nào thì hạ trần của tệp đó trong `scripts/check-layout.py`.
 

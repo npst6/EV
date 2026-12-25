@@ -41,7 +41,7 @@ echo "==> Running 7-mutant suite across core-ime (engine + smart_restore + autoc
 test_mutant "crates/core-ime/src/engine.rs" "backspace_cap_guard" "if backspaces > self.config.max_backspaces_cap {" "if false && backspaces > self.config.max_backspaces_cap {"
 test_mutant "crates/core-ime/src/engine.rs" "secure_input_passthrough" "if focus.is_secure_input" "if false && focus.is_secure_input"
 test_mutant "crates/core-ime/src/engine.rs" "epoch_mismatch_guard" "else if event.epoch.focus_epoch != focus.focus_epoch {" "else if false && event.epoch.focus_epoch != focus.focus_epoch {"
-test_mutant "crates/core-ime/src/engine.rs" "intervening_vowel_khoeo_guard" "if impossible {" "if false && impossible {"
+test_mutant "crates/core-ime/src/engine/transform.rs" "intervening_vowel_khoeo_guard" "if impossible {" "if false && impossible {"
 test_mutant "crates/core-ime/src/smart_restore.rs" "smart_restore_multi_syllable_guard" "if vowel_groups >= 2 {" "if false && vowel_groups >= 2 {"
 test_mutant "crates/core-ime/src/smart_restore.rs" "smart_restore_valid_vn_protection" "if is_valid_vietnamese_syllable(rendered) {" "if false && is_valid_vietnamese_syllable(rendered) {"
 test_mutant "crates/core-ime/src/autocorrect.rs" "autocorrect_case_preserve_guard" "if is_vn_upper(template) {" "if false && is_vn_upper(template) {"
