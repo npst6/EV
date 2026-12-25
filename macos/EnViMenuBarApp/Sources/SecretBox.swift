@@ -134,36 +134,49 @@ struct StoredPrivateSettings {
     private enum Key: String, CodingKey { case sealed, locked }
 
     var settings = PrivateSettings()
-    /// Bản mã hóa chưa mở được, ví dụ chưa lấy được chìa khóa: giữ nguyên để lần sau mở, không ghi đè.
+    /// Bản mã hóa chưa mở được (giữ cả 2 trường nếu cùng tồn tại lúc chưa có chìa khóa để không bao giờ mất).
     var locked: String?
+    private var preservedSealed: String?
 
     init() {}
 
     init(from decoder: Decoder, key: @autoclosure () -> SymmetricKey?) throws {
         let c = try decoder.container(keyedBy: Key.self)
-        let blobs = try [Key.sealed, .locked].compactMap { try c.decodeIfPresent(String.self, forKey: $0) }
+        let sealedBlob = try c.decodeIfPresent(String.self, forKey: .sealed)
+        let lockedBlob = try c.decodeIfPresent(String.self, forKey: .locked)
         // Tệp của bản cũ để chữ thường.
         settings = try PrivateSettings(from: decoder)
-        guard !blobs.isEmpty else { return }
+        guard sealedBlob != nil || lockedBlob != nil else { return }
         let key = key()
-        for blob in blobs {
+        var unopened: [String] = []
+        for blob in [sealedBlob, lockedBlob].compactMap({ $0 }) {
             if let key = key, let data = SecretBox.open(blob, with: key),
                let opened = try? JSONDecoder().decode(PrivateSettings.self, from: data) {
                 settings.fill(from: opened)
             } else {
-                locked = blob
+                unopened.append(blob)
             }
+        }
+        if let first = unopened.first {
+            locked = first
+        }
+        if unopened.count > 1 {
+            preservedSealed = unopened[1]
         }
     }
 
     func encode(to encoder: Encoder, key: @autoclosure () -> SymmetricKey?) throws {
         var c = encoder.container(keyedBy: Key.self)
         try c.encodeIfPresent(locked, forKey: .locked)
-        guard !settings.isEmpty else { return }
+        if settings.isEmpty {
+            try c.encodeIfPresent(preservedSealed, forKey: .sealed)
+            return
+        }
         if let key = key(), let blob = SecretBox.seal(try JSONEncoder().encode(settings), with: key) {
             try c.encode(blob, forKey: .sealed)
         } else {
-            // Không có khóa thì thà để chữ thường (tệp chỉ chủ máy đọc được) còn hơn mất gõ tắt.
+            // Không có khóa thì giữ lại khối mã hóa chưa mở được nếu có, và ghi phần mới bằng chữ thường.
+            try c.encodeIfPresent(preservedSealed, forKey: .sealed)
             try settings.encode(to: encoder)
         }
     }

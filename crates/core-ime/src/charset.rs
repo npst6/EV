@@ -615,7 +615,8 @@ pub fn invert_case_vietnamese(input: &str) -> String {
 }
 
 /// Tự nhận diện bảng mã cũ (VNI Windows / TCVN3) hoặc NFD tổ hợp rồi đổi về Unicode NFC.
-/// Giữ nguyên nếu chuỗi đã là Unicode NFC chuẩn (kể cả tiếng Việt chỉ có dấu Latin-1 như `bà có cá, cô bé`).
+/// Giữ nguyên nếu chuỗi đã là Unicode NFC chuẩn (kể cả tiếng Việt chỉ có dấu Latin-1 như `bà có cá, cô bé`
+/// hay tiếng Pháp `hôtel`), đồng thời nhận diện chính xác cả chuỗi TCVN3 chỉ dùng dải `0xC6..=0xFE` (`tiếng việt`).
 #[must_use]
 pub fn auto_to_unicode(input: &str) -> String {
     let nfc = normalize_vietnamese_nfd_to_nfc(input);
@@ -624,6 +625,7 @@ pub fn auto_to_unicode(input: &str) -> String {
     if nfc.chars().any(is_strict_vietnamese_unicode) {
         return nfc;
     }
+    let orig_syllables = count_valid_non_ascii_vn_syllables(&nfc);
     let from_vni = if looks_like_vni_windows(&nfc) {
         vni_windows_to_unicode(&nfc)
     } else {
@@ -634,13 +636,25 @@ pub fn auto_to_unicode(input: &str) -> String {
     } else {
         nfc.clone()
     };
-    let vni_score = if from_vni != nfc {
-        score_vietnamese_unicode(&from_vni)
+    let vni_syllables = if from_vni != nfc {
+        count_valid_non_ascii_vn_syllables(&from_vni)
     } else {
         0
     };
-    let tcvn3_score = if from_tcvn3 != nfc {
-        score_vietnamese_unicode(&from_tcvn3)
+    let tcvn3_syllables = if from_tcvn3 != nfc {
+        count_valid_non_ascii_vn_syllables(&from_tcvn3)
+    } else {
+        0
+    };
+    // Nếu bản gốc đã là tiếng Việt Latin-1 hợp lệ (`bà có cá, cô bé`) và không có bản chuyển nào
+    // tạo ra nhiều âm tiết Việt hợp lệ hơn, giữ nguyên bản gốc.
+    let vni_score = if from_vni != nfc && vni_syllables > orig_syllables {
+        vni_syllables * 10 + score_vietnamese_unicode(&from_vni)
+    } else {
+        0
+    };
+    let tcvn3_score = if from_tcvn3 != nfc && tcvn3_syllables > orig_syllables {
+        tcvn3_syllables * 10 + score_vietnamese_unicode(&from_tcvn3)
     } else {
         0
     };
@@ -651,6 +665,17 @@ pub fn auto_to_unicode(input: &str) -> String {
     } else {
         nfc
     }
+}
+
+/// Đếm số từ chứa ký tự ngoài ASCII tạo thành âm tiết tiếng Việt hợp lệ trong từ điển.
+fn count_valid_non_ascii_vn_syllables(s: &str) -> usize {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| {
+            !w.is_empty()
+                && !w.is_ascii()
+                && crate::vn_dict_generated::is_valid_vietnamese_syllable(w)
+        })
+        .count()
 }
 
 /// Kiểm tra chuỗi có dấu hiệu VNI Windows (nguyên âm ASCII ghép dấu hoặc `ö`/`ñ`).
@@ -667,11 +692,9 @@ fn looks_like_vni_windows(s: &str) -> bool {
     false
 }
 
-/// Kiểm tra nhanh chuỗi có byte thuộc vùng mã riêng của TCVN3 (`0xA1..=0xAE`, `0xB5..=0xBE`).
+/// Kiểm tra nhanh chuỗi có byte thuộc vùng mã TCVN3 (`0xA1..=0xFE`, gồm cả `ế=0xD5`, `ệ=0xD6`, `ộ=0xE9`...).
 fn looks_like_tcvn3(s: &str) -> bool {
-    s.chars().any(|ch| {
-        ('\u{00A1}'..='\u{00AE}').contains(&ch) || ('\u{00B5}'..='\u{00BE}').contains(&ch)
-    })
+    s.chars().any(|ch| ('\u{00A1}'..='\u{00FE}').contains(&ch))
 }
 
 #[inline]
@@ -735,64 +758,5 @@ pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
         8 => invert_case_vietnamese(input),
         9 => auto_to_unicode(input),
         _ => input.to_owned(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn auto_to_unicode_detects_tcvn3_vni_nfd_and_preserves_unicode() {
-        let sample = "Tiếng Việt đẹp lắm";
-        assert_eq!(auto_to_unicode(sample), sample);
-        let tcvn3 = unicode_to_tcvn3(sample);
-        assert_eq!(auto_to_unicode(&tcvn3), sample);
-        let vni = unicode_to_vni_windows(sample);
-        assert_eq!(auto_to_unicode(&vni), sample);
-        assert_eq!(auto_to_unicode("hello world 123"), "hello world 123");
-        assert_eq!(transform_vietnamese_text(&vni, 9), sample);
-    }
-
-    #[test]
-    fn vni_windows_round_trips_full_vietnamese_pangram() {
-        let sample = "Tiếng Việt ĐẸP lắm! Ăn ở, ươm mầm, khuya khoắt, ĐÀ NẴNG — 123";
-        let vni = unicode_to_vni_windows(sample);
-        assert_ne!(vni, sample);
-        assert_eq!(vni_windows_to_unicode(&vni), sample);
-    }
-
-    #[test]
-    fn strip_diacritics_and_case_transforms_work_on_vietnamese() {
-        assert_eq!(
-            strip_vietnamese_diacritics("Tiếng Việt Đà Nẵng 123"),
-            "Tieng Viet Da Nang 123"
-        );
-        assert_eq!(
-            to_uppercase_vietnamese("tiếng việt đệ nhất"),
-            "TIẾNG VIỆT ĐỆ NHẤT"
-        );
-        assert_eq!(
-            to_lowercase_vietnamese("TIẾNG VIỆT ĐỆ NHẤT"),
-            "tiếng việt đệ nhất"
-        );
-        assert_eq!(
-            to_title_case_vietnamese("tiếng VIỆT đà nẵng"),
-            "Tiếng Việt Đà Nẵng"
-        );
-        assert_eq!(invert_case_vietnamese("Tiếng Việt"), "tIẾNG vIỆT");
-        assert_eq!(transform_vietnamese_text("Đà Nẵng", 4), "Da Nang");
-    }
-
-    #[test]
-    fn tcvn3_round_trips_y_dot_and_nfd_preserves_foreign_combining() {
-        let word = "kỵ tỵ mỵ lỵ";
-        assert_eq!(tcvn3_to_unicode(&unicode_to_tcvn3(word)), word);
-        // `i` + U+0302 (`î`) không phải nguyên âm tiếng Việt nên phải giữ nguyên dấu tổ hợp.
-        let foreign = "i\u{0302} u\u{0302}";
-        assert_eq!(normalize_vietnamese_nfd_to_nfc(foreign), foreign);
-        // Tiếng Việt chỉ dùng dấu Latin-1 (`à/á/ó/ô/é`) và tiếng Pháp không được biến thành VNI Windows.
-        assert_eq!(auto_to_unicode("bà có cá, cô bé"), "bà có cá, cô bé");
-        assert_eq!(auto_to_unicode("hôtel"), "hôtel");
     }
 }

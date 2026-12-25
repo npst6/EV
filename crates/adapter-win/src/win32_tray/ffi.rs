@@ -265,6 +265,14 @@ extern "system" {
         dw_context: usize,
     ) -> i32;
     fn WinHttpReceiveResponse(h_request: *mut c_void, lp_reserved: *mut c_void) -> i32;
+    fn WinHttpQueryHeaders(
+        h_request: *mut c_void,
+        dw_info_level: u32,
+        pwsz_name: *const u16,
+        lp_buffer: *mut c_void,
+        lpdw_buffer_length: *mut u32,
+        lpdw_index: *mut u32,
+    ) -> i32;
     fn WinHttpReadData(
         h_request: *mut c_void,
         lp_buffer: *mut c_void,

@@ -160,6 +160,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
         // Reset composing word cleanly on any Ctrl+* shortcut (Ctrl+V/Z/A/X/Backspace)
         // so pasting or undoing never leaves stale characters in the buffer.
         if ctrl && !alt {
+            crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
@@ -175,6 +176,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
         // Dedicated Numpad digits (`VK_NUMPAD0..=VK_NUMPAD9`, 0x60..=0x69) must always pass
         // through as raw numbers so Excel/calculator input never turns into VNI tone marks.
         if (0x60..=0x69).contains(&kb.vk_code) {
+            crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
@@ -200,6 +202,8 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 | VK_NEXT
                 | VK_DELETE
         ) {
+            crate::win32_focus::clear_caret_text();
+            crate::win32_focus::check_again();
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {

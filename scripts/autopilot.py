@@ -53,6 +53,7 @@ def auto_heal() -> list[str]:
     ver = read_version()
     ver_targets = [
         ("docs/index.html", r'"softwareVersion":\s*"[0-9]+\.[0-9]+\.[0-9]+"', f'"softwareVersion": "{ver}"'),
+        ("docs/index.html", r'EnVi v[0-9]+\.[0-9]+\.[0-9]+', f'EnVi v{ver}'),
         ("docs/index.html", r'envi_wasm\.wasm\?v=[0-9]+\.[0-9]+\.[0-9]+', f'envi_wasm.wasm?v={ver}'),
         ("docs/index.html", r'\(v[0-9]+\.[0-9]+\.[0-9]+\)', f'(v{ver})'),
         ("docs/index.html", r'Phiên bản mới nhất: v[0-9]+\.[0-9]+\.[0-9]+', f'Phiên bản mới nhất: v{ver}'),

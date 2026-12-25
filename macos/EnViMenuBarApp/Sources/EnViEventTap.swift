@@ -60,7 +60,13 @@ extension EnViMenuBarAppDelegate {
         let exitSem = DispatchSemaphore(value: 0)
         self.tapExitSem = exitSem
         let thread = Thread { [weak self] in
-            defer { exitSem.signal() }
+            // Bộ lõi giữ ấm thuộc quyền sở hữu độc quyền của đúng luồng này; tự giải phóng
+            // sau khi CFRunLoopRun() thoát nên tuyệt đối không bao giờ UAF hay race giữa 2 luồng.
+            let localWarm = envi_mac_new(0, 1)
+            defer {
+                if let h = localWarm { envi_mac_free(h) }
+                exitSem.signal()
+            }
             guard let self = self else { return }
             let rl = CFRunLoopGetCurrent()
             self.tapRunLoop = rl
@@ -68,7 +74,7 @@ extension EnViMenuBarAppDelegate {
             CGEvent.tapEnable(tap: tap, enable: true)
             Self.makeThreadRealtime()
             self.startListenTap(on: rl)
-            self.startKeepingWarm(on: rl)
+            self.startKeepingWarm(on: rl, warmHandle: localWarm)
             CFRunLoopRun()
         }
         thread.name = "io.github.npst6.ev.event-tap"
@@ -222,13 +228,12 @@ extension EnViMenuBarAppDelegate {
     /// Máy thiếu RAM thì macOS đẩy app ít chạy ra ổ cứng; phím kế tiếp phải chờ nạp lại. Đo 25/12/2026:
     /// 20,2 / 21,2 MB của EnVi nằm ngoài RAM lúc người dùng gõ ra chữ thô. Mỗi 2 giây gõ thử một câu
     /// cố định trên bộ lõi phụ, ngay luồng bắt phím, để đường xử lý phím không bị đẩy ra.
-    func startKeepingWarm(on loop: CFRunLoop?) {
-        if warmHandle == nil { warmHandle = envi_mac_new(0, 1) }
+    func startKeepingWarm(on loop: CFRunLoop?, warmHandle: OpaquePointer?) {
         if let h = warmHandle { envi_mac_set_legacy_mode(h, 1) }
         let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 2, 2, 0, 0) { [weak self] _ in
             guard let self = self else { return }
             self.reviveTapIfDisabled()
-            guard let h = self.warmHandle else { return }
+            guard let h = warmHandle else { return }
             for scalar in "nguwowfi ddawngj test ".unicodeScalars {
                 let res = envi_mac_handle_key(h, scalar == " " ? 49 : 0, 0, scalar.value, 0, 0, 0)
                 if res.text_utf8 != nil { envi_mac_free_string(res.text_utf8) }

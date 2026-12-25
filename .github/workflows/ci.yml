@@ -40,11 +40,12 @@ jobs:
             echo "ERROR: Network/telemetry dependency detected!"
             exit 1
           fi
-      - name: Validate XML manifests & Python scripts
+      - name: Validate XML manifests, Python scripts & 14 Autopilot shields
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
           python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py
           python3 scripts/check-layout.py
+          python3 scripts/autopilot.py --audit-only
 
   # 2. Core IME, Replay Harness, WebAssembly & Mutation Invariants (~35s)
   core-and-mutation:

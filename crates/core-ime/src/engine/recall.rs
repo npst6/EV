@@ -188,6 +188,28 @@ impl EnViEngine {
             return ImeAction::PassThrough;
         }
 
+        // Composition mode: nếu từ được mở lại từ `recall_active_word` (chỉ có 1 mốc lịch sử mà dài > 1 ký tự),
+        // chỉ xóa đúng 1 ký tự cuối và dời dấu thanh thay vì xóa trắng cả từ.
+        if focus.commit_mode == CommitMode::Composition
+            && self.history.len() <= 1
+            && self.rendered.chars().count() > 1
+        {
+            let _ = self.rendered.pop();
+            let mut chars: Vec<char> = self.rendered.chars().collect();
+            self.relocate_existing_tone(&mut chars);
+            self.rendered = chars.into_iter().collect();
+            self.raw_ascii = keys_for(&self.rendered, self.config.method);
+            self.reverted_raw = self.reverted_raw && self.rendered.is_ascii();
+            self.history.clear();
+            self.push_snapshot();
+            self.retyped = (!self.reverted_raw).then(String::new);
+            return ImeAction::UpdatePreedit {
+                cursor_chars: self.rendered.chars().count(),
+                text: self.rendered.clone(),
+                epoch: event.epoch,
+            };
+        }
+
         // Composition mode: pop current snapshot and restore exact prior snapshot (0 backspaces).
         let _ = self.history.pop();
         if let Some(mut last) = self.history.last().cloned() {

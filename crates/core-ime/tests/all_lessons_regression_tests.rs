@@ -608,3 +608,60 @@ fn out_of_order_seq_within_same_epoch_is_ignored() {
     ));
     assert_eq!(engine.current_rendered(), "ca");
 }
+
+/// Kiểm thử hồi quy Tầng 4: `auto_to_unicode` chuyển chuẩn TCVN3 ở dải `0xC6..=0xFE` (`tiếng việt`),
+/// giữ nguyên Latin-1 (`bà có cá, cô bé`) & tiếng Pháp (`hôtel`); VNI `d99` -> `d9`, VIQR `ddd` -> `dd`;
+/// `recall_active_word` + Backspace ở chế độ `Composition` chỉ xóa 1 ký tự cuối thay vì xóa cả từ.
+#[test]
+fn tier4_tcvn3_auto_vni_viqr_undo_and_composition_recall_backspace() {
+    use core_ime::charset::auto_to_unicode;
+    use core_ime::unicode_to_tcvn3;
+    for sample in ["tiếng việt", "học sinh", "những", "một tiếng việt", "tốt"] {
+        let tcvn3 = unicode_to_tcvn3(sample);
+        assert_eq!(auto_to_unicode(&tcvn3), sample, "tcvn3 sample={sample}");
+    }
+    assert_eq!(auto_to_unicode("mét"), "mét");
+    assert_eq!(auto_to_unicode("bà có cá, cô bé"), "bà có cá, cô bé");
+    assert_eq!(auto_to_unicode("hôtel"), "hôtel");
+
+    // VNI `d99` -> `d9` và VIQR `ddd` -> `dd`.
+    let mut vni = EnViEngine::new(LayoutConfig {
+        method: InputMethod::Vni,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(
+        type_sequence(&mut vni, "d99 ", CommitMode::LegacyInject),
+        "d9 "
+    );
+    let mut viqr = EnViEngine::new(LayoutConfig {
+        method: InputMethod::Viqr,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(
+        type_sequence(&mut viqr, "ddd ", CommitMode::LegacyInject),
+        "dd "
+    );
+
+    // `recall_active_word` + Backspace trong `Composition` chỉ xóa 1 ký tự cuối (`chào` -> `chà`).
+    let mut comp = EnViEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::Composition,
+        ..FocusContext::default()
+    };
+    comp.recall_active_word("chào");
+    let bs = InputEvent {
+        epoch: EpochToken::new(1, 1),
+        timestamp_ms: 10,
+        rtt_ms: 1,
+        scan_code: 0,
+        virtual_key: 0,
+        key: KeyCode::Backspace,
+        modifiers: KeyModifiers::default(),
+        is_synthetic: false,
+    };
+    assert!(matches!(
+        comp.process_event(&focus, &bs),
+        ImeAction::UpdatePreedit { ref text, .. } if text == "chà"
+    ));
+}

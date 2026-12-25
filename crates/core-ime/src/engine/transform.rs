@@ -240,7 +240,7 @@ impl EnViEngine {
                 }
                 false
             }
-            '9' => self.apply_d_stroke_toggle(chars),
+            '9' => self.apply_d_stroke(chars, ch, skip_smart_restore),
             _ => false,
         }
     }
@@ -264,19 +264,9 @@ impl EnViEngine {
             }
             '+' => self.apply_horn_only(chars),
             '(' => self.apply_breve_only(chars),
-            'd' | 'D' => self.apply_d_stroke_toggle(chars),
+            'd' | 'D' => self.apply_d_stroke(chars, ch, skip_smart_restore),
             _ => false,
         }
-    }
-
-    fn apply_d_stroke_toggle(&self, chars: &mut [char]) -> bool {
-        if let Some(&first) = chars.first() {
-            if let Some(toggled) = toggle_d_stroke(first) {
-                chars[0] = toggled;
-                return true;
-            }
-        }
-        false
     }
 
     fn apply_d_stroke(
@@ -719,7 +709,7 @@ pub(super) fn quick_onset(raw: &str, next: char) -> Option<String> {
     Some(onset.to_owned())
 }
 
-/// `g`/`h`/`k` cuối từ → `ng`/`nh`/`ch`, CHỈ khi kết quả là âm tiết Việt còn bản gõ thì không.
+/// `g`/`h`/`k` (kể cả chữ HOA `G`/`H`/`K`) cuối từ → `ng`/`nh`/`ch`, CHỈ khi kết quả là âm tiết Việt còn bản gõ thì không.
 pub(super) fn quick_coda(word: &str) -> Option<String> {
     if is_valid_vietnamese_syllable(word) {
         return None;
@@ -731,8 +721,11 @@ pub(super) fn quick_coda(word: &str) -> Option<String> {
     }
     let full = match last {
         'g' => "ng",
+        'G' => "NG",
         'h' => "nh",
+        'H' => "NH",
         'k' => "ch",
+        'K' => "CH",
         _ => return None,
     };
     let candidate = chars.into_iter().chain(full.chars()).collect::<String>();
@@ -740,7 +733,7 @@ pub(super) fn quick_coda(word: &str) -> Option<String> {
 }
 
 /// Kiểm tra từ đang gõ có tiềm năng hoàn thành bằng `quick_coda` sau khi thêm dấu thanh hay không
-/// (ví dụ `cak` chưa có dấu nên `cach` chưa hợp lệ, nhưng sắp gõ `s`/`j` thành `cách`/`cạch`).
+/// (ví dụ `cak`/`CAK` chưa có dấu nên `cach` chưa hợp lệ, nhưng sắp gõ `s`/`j` thành `cách`/`cạch`).
 pub(super) fn has_quick_coda_potential(word: &str) -> bool {
     if quick_coda(word).is_some() {
         return true;
@@ -749,7 +742,7 @@ pub(super) fn has_quick_coda_potential(word: &str) -> bool {
     let Some(last) = chars.pop() else {
         return false;
     };
-    if last != 'k' {
+    if !matches!(last, 'k' | 'K') {
         return false;
     }
     let Some(&v) = chars.last() else {
@@ -758,12 +751,13 @@ pub(super) fn has_quick_coda_potential(word: &str) -> bool {
     let Some((base, Tone::None, upper)) = decompose_vowel(v) else {
         return false;
     };
+    let coda = if last == 'K' { "CH" } else { "ch" };
     for tone in [Tone::Acute, Tone::Dot] {
         let mut trial = chars.clone();
         if let Some(slot) = trial.last_mut() {
             *slot = compose_vowel(base, tone, upper);
         }
-        let candidate: String = trial.into_iter().chain("ch".chars()).collect();
+        let candidate: String = trial.into_iter().chain(coda.chars()).collect();
         if is_valid_vietnamese_syllable(&candidate) {
             return true;
         }

@@ -142,7 +142,8 @@ pub(crate) fn take_caret_text(window: usize) -> Option<String> {
     Some(std::mem::take(&mut guard.1))
 }
 
-fn clear_caret_text() {
+/// Xóa ngay đoạn chữ trước con trỏ khi người dùng bấm phím điều hướng, `Ctrl+*` hoặc đổi cửa sổ.
+pub(crate) fn clear_caret_text() {
     if let Ok(mut guard) = CARET_BEFORE.lock() {
         guard.0 = 0;
         guard.1.clear();
@@ -344,6 +345,12 @@ unsafe fn look_at_focus(automation: *mut c_void) {
         return;
     }
     let Some(state) = page_of(automation, element) else {
+        // Nếu trước đó đang ở thanh địa chỉ mà nay UIA không xác định được trang (iframe/canvas/quá sâu),
+        // phải xóa trạng thái thanh địa chỉ để không bật nhầm xóa gợi ý trong Google Docs / Notion.
+        let prev = PAGE.load(Ordering::Relaxed);
+        if prev >> 32 == window && (prev & 3) == PAGE_ADDRESS_BAR {
+            PAGE.store(0, Ordering::Relaxed);
+        }
         return;
     };
     if GetForegroundWindow() as u64 & 0xffff_ffff == window {

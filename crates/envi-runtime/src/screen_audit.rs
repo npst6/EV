@@ -61,14 +61,29 @@ impl ScreenAuditEvent {
 }
 
 /// Tách từ cuối cùng ngay sát trước con trỏ trong đoạn văn bản đọc từ màn hình (chỉ dùng tạm trong RAM).
+/// Hỗ trợ dấu câu đứng cuối (`"tiếng."`) và giữ nguyên dấu tổ hợp NFD (`\u{0300}..\u{036F}`) trên macOS.
 fn trailing_word(screen_before_caret: &str) -> &str {
-    let trimmed = screen_before_caret.trim_end_matches([' ', '\t', '\r', '\n']);
+    let trimmed = screen_before_caret.trim_end_matches(|c: char| {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '.' | ',' | ';' | ':' | '!' | '?' | ')' | ']' | '"' | '\''
+            )
+    });
+    let is_word_char = |c: char| c.is_alphanumeric() || ('\u{0300}'..='\u{036F}').contains(&c);
     let start = trimmed
         .char_indices()
         .rev()
-        .find(|(_, c)| !c.is_alphanumeric())
+        .find(|(_, c)| !is_word_char(*c))
         .map_or(0, |(idx, c)| idx + c.len_utf8());
     &trimmed[start..]
+}
+
+/// Đếm số ký tự nền (bỏ qua dấu tổ hợp NFD `\u{0300}..\u{036F}`) để so độ dài đúng trên macOS.
+fn base_char_count(s: &str) -> usize {
+    s.chars()
+        .filter(|c| !('\u{0300}'..='\u{036F}').contains(c))
+        .count()
 }
 
 /// So sánh chữ EnVi định gõ (`expected_word`) với chữ thực tế đứng trước con trỏ (`screen_before_caret`)
@@ -80,7 +95,7 @@ pub fn compare_screen_word(expected_word: &str, screen_before_caret: &str) -> Op
         return None;
     }
     let actual = trailing_word(screen_before_caret);
-    if actual.is_empty() || actual.chars().count() > 80 {
+    if actual.is_empty() || actual.chars().count() > 96 {
         return None;
     }
     if actual == expected {
@@ -90,8 +105,15 @@ pub fn compare_screen_word(expected_word: &str, screen_before_caret: &str) -> Op
     if actual.to_lowercase() == expected.to_lowercase() {
         return None;
     }
-    let exp_len = expected.chars().count();
-    let act_len = actual.chars().count();
+    let exp_len = base_char_count(expected);
+    let act_len = base_char_count(actual);
+    // Nếu chuỗi màn hình dùng NFD có dấu tổ hợp với cùng số ký tự nền, không báo động giả.
+    let actual_has_nfd = actual
+        .chars()
+        .any(|c| ('\u{0300}'..='\u{036F}').contains(&c));
+    if actual_has_nfd && act_len == exp_len {
+        return None;
+    }
 
     if !expected.is_ascii() && actual.is_ascii() {
         return Some(MismatchKind::DiacriticLost);
@@ -183,8 +205,11 @@ mod tests {
     #[test]
     fn classifies_diacritic_lost_duplicated_dropped_and_exact_match() {
         assert_eq!(compare_screen_word("tiếng", "xin chào tiếng "), None);
+        assert_eq!(compare_screen_word("tiếng", "xin chào tiếng."), None);
+        // NFD trên macOS (e + ^ + sắc) cùng độ dài nền không được báo động giả.
+        assert_eq!(compare_screen_word("tiếng", "tie\u{0302}\u{0301}ng "), None);
         assert_eq!(
-            compare_screen_word("tiếng", "xin chào tiengs "),
+            compare_screen_word("tiếng", "xin chào tiengs."),
             Some(MismatchKind::DiacriticLost)
         );
         assert_eq!(

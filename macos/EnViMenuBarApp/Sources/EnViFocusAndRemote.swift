@@ -380,12 +380,14 @@ extension EnViMenuBarAppDelegate {
 
     func attachWindowTitleNotification(obs: AXObserver, pid: pid_t) {
         let appElem = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appElem, 0.05)
         var winObj: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
-              let winElem = winObj else {
+              let winElem = winObj,
+              CFGetTypeID(winElem) == AXUIElementGetTypeID() else {
             return
         }
-        let axWin = winElem as! AXUIElement
+        let axWin = unsafeBitCast(winElem, to: AXUIElement.self)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         if let prevWin = axObservedWindow {
             AXObserverRemoveNotification(obs, prevWin, kAXTitleChangedNotification as CFString)

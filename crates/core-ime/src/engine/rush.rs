@@ -82,6 +82,8 @@ impl EnViEngine {
             };
             Some((self.compose(&keys)?, keys, next))
         };
+        let method = self.config.method;
+        let now_lower = now.to_ascii_lowercase();
         let early = Pace::rolled(self.pace.after_space)
             .then(|| {
                 let (key, rest) = now.split_at(1);
@@ -90,13 +92,18 @@ impl EnViEngine {
             .flatten()
             .filter(|(_, _, next)| {
                 // Từ trước đã có dấu mà nhận thêm phím dấu là đổi dấu của người dùng ("thấy frown").
-                let retones = is_toned(&previous.rendered) && now.starts_with(TONE_KEYS);
+                let retones =
+                    is_toned(&previous.rendered) && now_lower.starts_with(tone_keys_for(method));
                 if retones {
                     return false;
                 }
-                let english = ENGLISH_ONSETS.iter().any(|onset| now.starts_with(onset));
+                let english = ENGLISH_ONSETS
+                    .iter()
+                    .any(|onset| now_lower.starts_with(onset));
                 both_broken
-                    || (!english && (is_marked(next) || is_stray_tone(&previous.rendered, now)))
+                    || (!english
+                        && (is_marked(next)
+                            || is_stray_tone(method, &previous.rendered, &now_lower)))
             });
         let late = || {
             if !Pace::rolled(self.pace.before_space) || is_known_word(before) {
@@ -148,8 +155,9 @@ impl EnViEngine {
             if crate::vn_dict_generated::is_common_pair(&pair) {
                 return Some((first, second));
             }
+            let method = self.config.method;
             let honest =
-                |word: &str, keys: &str| !is_marked(word) || marks_are_typed_together(keys);
+                |word: &str, keys: &str| !is_marked(word) || marks_are_typed_together(method, keys);
             if honest(&first, a) && honest(&second, b) && !ENGLISH_TAILS.contains(&b) {
                 ways.push((first, second));
             }
@@ -230,33 +238,46 @@ fn is_marked(word: &str) -> bool {
     bare(word).chars().any(|c| "ăâđêôơư".contains(c))
 }
 
-const TONE_KEYS: [char; 5] = ['s', 'f', 'r', 'x', 'j'];
+fn tone_keys_for(method: InputMethod) -> &'static [char] {
+    match method {
+        InputMethod::Telex => &['s', 'f', 'r', 'x', 'j'],
+        InputMethod::Vni => &['1', '2', '3', '4', '5'],
+        InputMethod::Viqr => &['\'', '`', '?', '~', '.'],
+    }
+}
 
 fn is_toned(word: &str) -> bool {
     word.chars()
         .any(|c| matches!(decompose_vowel(c), Some((_, tone, _)) if tone != Tone::None))
 }
 
-/// Mũ, móc, đ phải gõ liền hai phím: "manage" có hai chữ "a" cách nhau, không phải "mâng e".
-fn marks_are_typed_together(keys: &str) -> bool {
+/// Mũ, móc, đ phải gõ liền hai phím theo đúng kiểu gõ đang bật (`Telex`/`VNI`/`VIQR`).
+fn marks_are_typed_together(method: InputMethod, keys: &str) -> bool {
     let lower = keys.to_ascii_lowercase();
-    ["aa", "ee", "oo", "aw", "ow", "uw", "dd"]
-        .iter()
-        .any(|pair| lower.contains(pair))
+    match method {
+        InputMethod::Telex => ["aa", "ee", "oo", "aw", "ow", "uw", "dd"]
+            .iter()
+            .any(|pair| lower.contains(pair)),
+        InputMethod::Vni => lower.chars().any(|c| matches!(c, '6' | '7' | '8' | '9')),
+        InputMethod::Viqr => {
+            lower.contains("dd") || lower.chars().any(|c| matches!(c, '^' | '+' | '('))
+        }
+    }
 }
 
 /// Phím dấu rơi sang đầu từ sau: "viêt jnam". Các cặp hay mở đầu từ tiếng Anh thì không tính.
-fn is_stray_tone(previous: &str, now: &str) -> bool {
-    let mut keys = now.chars();
+fn is_stray_tone(method: InputMethod, previous: &str, now_lower: &str) -> bool {
+    let mut keys = now_lower.chars();
     let (key, next) = (keys.next(), keys.next());
-    let odd_pair = next.is_some_and(|n| !is_vietnamese_vowel(n))
+    let odd_pair = method == InputMethod::Telex
+        && next.is_some_and(|n| !is_vietnamese_vowel(n))
         && match key {
             Some('j' | 'r' | 'x') => true,
             Some('s') => next.is_some_and(|n| !"chklmnpqtw".contains(n)),
             Some('f') => next.is_some_and(|n| !"lr".contains(n)),
             _ => false,
         };
-    odd_pair || (now.starts_with(TONE_KEYS) && is_marked(previous))
+    odd_pair || (now_lower.starts_with(tone_keys_for(method)) && is_marked(previous))
 }
 
 /// Chữ không dấu thanh + số thanh, để "hòa" và "hoà" là một. Phải khớp `pair_key` trong sync-dictionaries.py.

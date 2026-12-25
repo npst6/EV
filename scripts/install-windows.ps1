@@ -15,9 +15,15 @@ $TmpSums = Join-Path $WorkTmp "SHA256SUMS.txt"
 $TmpSig = Join-Path $WorkTmp "SHA256SUMS.sig"
 
 try {
-# Chốt đúng tag mới nhất trước khi tải để tránh lệch giữa gói cài, SHA256SUMS và chữ ký Ed25519.
-$ReleaseInfo = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ "User-Agent" = "EnVi-Installer/1.0" } -TimeoutSec 15
-$Tag = [string]$ReleaseInfo.tag_name
+# Chốt đúng tag mới nhất qua chuyển hướng releases/latest (không dính giới hạn 60 req/giờ của api.github.com).
+$Req = [System.Net.HttpWebRequest]::Create("https://github.com/$Repo/releases/latest")
+$Req.AllowAutoRedirect = $true
+$Req.Timeout = 15000
+$Req.UserAgent = "EnVi-Installer/1.0"
+$Resp = $Req.GetResponse()
+$FinalUrl = $Resp.ResponseUri.AbsoluteUri
+$Resp.Close()
+$Tag = ($FinalUrl.TrimEnd('/') -split '/')[-1]
 if ($Tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') {
     throw "Invalid release tag '$Tag'. Aborting safely."
 }
@@ -69,6 +75,7 @@ public static class EnViEd25519 {
         var x = BigInteger.ModPow(x2, (P + 3) / 8, P);
         if (Mod(x * x - x2) != 0) x = Mod(x * I);
         if (Mod(x * x - x2) != 0) return null;
+        if (x.IsZero && ((b[off + 31] >> 7) & 1) == 1) return null;
         if ((x.IsEven ? 0 : 1) != ((b[off + 31] >> 7) & 1)) x = Mod(-x);
         return new[] { x, y, BigInteger.One, Mod(x * y) };
     }
@@ -171,9 +178,11 @@ if (Test-Path $ExePath) {
     $AdminTaskRegistered = $false
     if ($IsAdmin) {
         try {
+            $InteractiveUser = (Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).UserName
+            if (-not $InteractiveUser) { $InteractiveUser = $env:USERNAME }
             $Action = New-ScheduledTaskAction -Execute $ExePath -WorkingDirectory $InstallDir
-            $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-            $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
+            $Trigger = New-ScheduledTaskTrigger -AtLogOn -User $InteractiveUser
+            $Principal = New-ScheduledTaskPrincipal -UserId $InteractiveUser -LogonType Interactive -RunLevel Highest
             $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
             Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
             Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EnVi" -ErrorAction SilentlyContinue

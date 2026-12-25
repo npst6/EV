@@ -861,7 +861,7 @@
         <a href="#try" data-i18n="nav_try">Gõ thử</a>
         <a href="#download" data-i18n="nav_dl_nav">Tải về</a>
         <a href="#features" data-i18n="nav_feat">Tính năng</a>
-        <a href="#advantages">Ưu điểm</a>
+        <a href="#advantages" data-i18n="nav_adv">Ưu điểm</a>
         <a href="#donate" data-i18n="nav_donate">Ủng hộ</a>
         <a href="https://github.com/npst6/EnVi" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
@@ -1004,9 +1004,9 @@
         </div>
 
         <div class="card">
-          <div class="metric">197.394</div>
-          <h3 data-i18n="c3_h">Từ điển Anh–Việt O(1) chỉ 251 KB</h3>
-          <p data-i18n="c3_p">Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 20.760 âm tiết Tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.</p>
+          <div class="metric">198.261</div>
+          <h3 data-i18n="c3_h">Từ điển Anh–Việt O(1) chỉ 253 KB</h3>
+          <p data-i18n="c3_p">Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 21.473 âm tiết Tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.</p>
         </div>
 
         <div class="card">
@@ -1019,15 +1019,15 @@
 
     <section id="advantages">
       <div class="sec-head">
-        <div class="eyebrow">Khác biệt thực chiến</div>
-        <h2>Những ưu điểm mà bộ gõ phổ thông chưa có.</h2>
+        <div class="eyebrow" data-i18n="adv_eye">Khác biệt thực chiến</div>
+        <h2 data-i18n="adv_h2">Những ưu điểm mà bộ gõ phổ thông chưa có.</h2>
       </div>
       <table class="adv-table" aria-label="So sánh EnVi với bộ gõ truyền thống">
         <thead>
           <tr>
-            <th>Khả năng thực chiến</th>
+            <th data-i18n="adv_c1">Khả năng thực chiến</th>
             <th>EnVi (Rust)</th>
-            <th>Bộ gõ truyền thống</th>
+            <th data-i18n="adv_c3">Bộ gõ truyền thống</th>
           </tr>
         </thead>
         <tbody>
@@ -1157,7 +1157,7 @@
     const I18N = {
       vi: {
         doc_title: "EnVi — Bộ gõ Tiếng Việt viết bằng Rust cho macOS, Windows, Linux",
-        nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_donate: "Ủng hộ", nav_cta: "Tải miễn phí",
+        nav_try: "Gõ thử", nav_dl_nav: "Tải về", nav_feat: "Tính năng", nav_adv: "Ưu điểm", nav_donate: "Ủng hộ", nav_cta: "Tải miễn phí",
         h1_a: "Gõ tiếng Việt.", h1_b: "Nhanh, chuẩn, siêu nhẹ.",
         hero_sub: "Bộ gõ tiếng Việt mã nguồn mở cho macOS, Windows & Linux — gõ mượt trong mọi ứng dụng, thông minh và 100% ngoại tuyến.",
         cta_try: "Gõ thử trực tiếp", demo_title: "Gõ thử trực tiếp (Rust WebAssembly)",
@@ -1167,7 +1167,7 @@
         dl_sub: "Đầy đủ 100% tính năng trên cả macOS, Windows và Linux — không cần cấu hình phức tạp.",
         d_mac: "Bản Universal chạy cả chip Apple Silicon (M1–M4) và Intel. Kéo vào Applications là dùng ngay.",
         d_win: "1 tệp duy nhất cho cả Windows 64-bit & 32-bit (Win 10/11). Tự cài, tạo biểu tượng và khởi động cùng máy.",
-        d_lin: "Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 & Wayland), hỗ trợ đầy đủ 4 tab cài đặt.",
+        d_lin: "Gói cài .deb cho Ubuntu / Debian / Mint (IBus X11 & Wayland), hỗ trợ đầy đủ 5 tab cài đặt.",
         b_mac: "Tải EnVi-macos.dmg (v1.0.38)", b_win: "Tải EnVi-Setup.exe (v1.0.38)", b_lin: "Tải EnVi-linux.deb (v1.0.38)",
         cli_sum: "Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾",
         f_eye: "Tính năng & Bảo mật", f_h2: "Thiết kế để không còn lỗi vặt.",
@@ -1176,9 +1176,11 @@
         c2_h: "Riêng tư tuyệt đối, 0 Telemetry",
         c2_p: "Không thư viện mạng, tự nhường ở ô mật khẩu, sao lưu nguyên tử config.json.bak quyền 0600.",
         c3_h: "Từ điển Anh–Việt O(1) chỉ 253 KB",
-        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 21.627 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
+        c3_p: "Smart Restore giữ nguyên từ tiếng Anh, URL, biến code và lệnh CLI; đồng thời bảo vệ chuẩn xác 21.473 âm tiết tiếng Việt cùng Gõ tắt (Macro) đồng bộ 3 OS.",
         c4_h: "Mượt mà trên mọi phiên điều khiển từ xa",
         c4_p: "Tự nhận diện Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, noVNC trên macOS, Windows, Linux & Android để nhường quyền 0ms, không bao giờ kẹt chữ.",
+        adv_eye: "Khác biệt thực chiến", adv_h2: "Những ưu điểm mà bộ gõ phổ thông chưa có.",
+        adv_c1: "Khả năng thực chiến", adv_c3: "Bộ gõ truyền thống",
         dn_eye: "Ủng hộ dự án mã nguồn mở", dn_h2: "Đồng hành cùng EnVi.",
         dn_h3: "Mời tác giả một ly cà phê ☕",
         dn_p: "EnVi hoàn toàn miễn phí, không quảng cáo và mở mã nguồn dưới giấy phép MIT / Apache-2.0. Mọi đóng góp đều giúp duy trì phát triển đa nền tảng và chứng chỉ ký số.",
@@ -1187,7 +1189,7 @@
       },
       en: {
         doc_title: "EnVi — Cross-Platform Vietnamese Input Method Written in Rust",
-        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_donate: "Donate", nav_cta: "Free Download",
+        nav_try: "Playground", nav_dl_nav: "Download", nav_feat: "Features", nav_adv: "Advantages", nav_donate: "Donate", nav_cta: "Free Download",
         h1_a: "Vietnamese Input.", h1_b: "Fast, pure, effortless.",
         hero_sub: "Open-source Vietnamese IME for macOS, Windows & Linux — fast, natural, and 100% offline in every app.",
         cta_try: "Try Live Demo", demo_title: "Live Playground (Rust WebAssembly)",
@@ -1197,7 +1199,7 @@
         dl_sub: "100% feature parity across macOS, Windows, and Linux — zero setup friction.",
         d_mac: "Universal binary for Apple Silicon (M1–M4) & Intel Macs. Drag to Applications and start typing.",
         d_win: "Single Universal installer for 64-bit & 32-bit Windows 10/11. Auto-starts and runs quietly in the system tray.",
-        d_lin: "Native .deb package for Ubuntu / Debian / Mint (IBus X11 & Wayland) with full 4-tab Settings.",
+        d_lin: "Native .deb package for Ubuntu / Debian / Mint (IBus X11 & Wayland) with full 5-tab Settings.",
         b_mac: "Download EnVi-macos.dmg (v1.0.38)", b_win: "Download EnVi-Setup.exe (v1.0.38)", b_lin: "Download EnVi-linux.deb (v1.0.38)",
         cli_sum: "Install via Terminal / PowerShell (SHA-256 verified) ▾",
         f_eye: "Features & Security", f_h2: "Engineered for zero glitches.",
@@ -1206,9 +1208,11 @@
         c2_h: "100% Offline, Zero Telemetry",
         c2_p: "Zero network crates, typing is left untouched in password fields, and atomic 0600 config.json.bak recovery.",
         c3_h: "198,261-Word O(1) Dictionary in 253 KB",
-        c3_p: "Smart Restore preserves English, URLs, and code while protecting 21,627 Vietnamese syllables plus synced Macros across all 3 OSes.",
+        c3_p: "Smart Restore preserves English, URLs, and code while protecting 21,473 Vietnamese syllables plus synced Macros across all 3 OSes.",
         c4_h: "Automatic 4-OS Remote Desktop Shield",
         c4_p: "Auto-detects Chrome Remote Desktop, RustDesk, AnyDesk, TeamViewer, RDP, and noVNC across macOS, Windows, Linux & Android for 0ms handoff.",
+        adv_eye: "Real-World Edge", adv_h2: "Capabilities ordinary IMEs lack.",
+        adv_c1: "Capability", adv_c3: "Traditional IMEs",
         dn_eye: "Support Open Source", dn_h2: "Back EnVi Development.",
         dn_h3: "Buy the author a coffee ☕",
         dn_p: "EnVi is 100% free, ad-free, and open-source under MIT / Apache-2.0. Your support helps fund cross-platform maintenance and official code-signing certificates.",
@@ -1351,7 +1355,7 @@
       .catch(() => { wasmStatus.textContent = I18N[lang].wasm_off; });
 
     demoInput.addEventListener("keydown", (e) => {
-      if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!wasmExports || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
       // Only intercept desktop end-of-text typing on reasonably sized text (<=2048 chars);
       // long pasted documents, mid-text edits, or mobile keyboards use O(1) active-word transform.
       const atEnd = demoInput.selectionStart === demoInput.value.length
@@ -1373,19 +1377,25 @@
       }
     });
 
-    demoInput.addEventListener("input", () => {
+    demoInput.addEventListener("input", (e) => {
       if (!wasmExports) return;
+      // Không biến đổi lại văn bản vừa dán (paste) để giữ nguyên tiếng Anh/Việt gốc.
+      if (e && e.inputType && e.inputType.startsWith("insertFromPaste")) {
+        rawBuffer = demoInput.value;
+        return;
+      }
       const cur = demoInput.value;
       const pos = demoInput.selectionStart ?? cur.length;
-      // Mobile virtual keyboard or mid-text edit: transform the active word right before the caret
       const before = cur.slice(0, pos);
       const after = cur.slice(pos);
-      const m = before.match(/([A-Za-z0-9\u00C0-\u1EF9]+)$/);
+      // Trên bàn phím di động hoặc sửa giữa đoạn: nếu vừa gõ khoảng trắng thì chốt từ đứng ngay trước đó.
+      const m = before.match(/([A-Za-z0-9\u00C0-\u1EF9]+)(\s?)$/);
       if (m && m[1]) {
         const word = m[1];
-        const prefix = before.slice(0, before.length - word.length);
-        const transformed = runRustEngine(word);
-        if (transformed !== word) {
+        const ws = m[2] || "";
+        const prefix = before.slice(0, before.length - word.length - ws.length);
+        const transformed = runRustEngine(word + ws);
+        if (transformed !== word + ws) {
           demoInput.value = prefix + transformed + after;
           const nextPos = prefix.length + transformed.length;
           demoInput.setSelectionRange(nextPos, nextPos);
