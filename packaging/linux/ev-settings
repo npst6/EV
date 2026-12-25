@@ -1,318 +1,153 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
-"""Full 4-Tab Bilingual (VI/EN) Linux Settings GUI for EnVi (~/.config/ev/config.json, atomic 0600 save + backup)."""
+"""Cửa sổ Cài đặt EnVi trên Linux (GTK 3), dựng theo docs/guides/GIAO-DIEN.md.
+
+  ev-settings                     mở cửa sổ
+  ev-settings --self-test         kiểm phần dữ liệu, không cần màn hình
+  ev-settings --screenshot DIR    chụp 5 trang × vi/en × sáng/tối (dùng HOME tạm)
+"""
 
 from __future__ import annotations
 
-import json
-import locale
 import os
 import pathlib
-import shutil
-import ssl
-import subprocess
-import urllib.request
-import webbrowser
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+import sys
 
-CFG_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json"
-BAK_PATH = pathlib.Path.home() / ".config" / "ev" / "config.json.bak"
-ICON_PATH = pathlib.Path.home() / ".local" / "share" / "icons" / "hicolor" / "256x256" / "apps" / "ev.png"
-DEFAULTS = {
-    "method": 0,
-    "modernTone": 1,
-    "vietnameseEnabled": True,
-    "smartRestore": True,
-    "autoCorrect": True,
-    "macroEnabled": True,
-    "remoteMode": 0,
-    "uiLanguage": "auto",
-    "macros": {},
-    "bypassApps": [],
-}
+sys.dont_write_bytecode = True
+_HERE = pathlib.Path(__file__).resolve().parent
+# Chạy từ kho mã: mô-đun nằm cạnh. Đã cài: nằm ở ../lib/ev-ime (cả /usr lẫn ~/.local).
+sys.path[:0] = [str(_HERE), str(_HERE.parent / "lib" / "ev-ime")]
+
+import ev_settings_data as data  # noqa: E402
+
+GTK_HELP = (
+    "EnVi: cần GTK 3 cho Python để mở Cài đặt / GTK 3 for Python is required.\n"
+    "  Debian, Ubuntu: sudo apt install python3-gi gir1.2-gtk-3.0\n"
+    "  Fedora:         sudo dnf install python3-gobject gtk3\n"
+    "  Arch:           sudo pacman -S python-gobject gtk3"
+)
 
 
-def load_cfg() -> dict:
-    cfg = dict(DEFAULTS)
-    cfg["macros"] = {}
-    cfg["bypassApps"] = []
-    src = CFG_PATH if CFG_PATH.exists() else (BAK_PATH if BAK_PATH.exists() else None)
-    if src:
+def self_test() -> None:
+    import json
+    import re
+    import tempfile
+
+    def check(ok: bool, what: str) -> None:
+        if not ok:
+            raise SystemExit(f"FAIL: ev-settings self-test: {what}")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        store = data.Store(data.config_path(pathlib.Path(tmp)))
+        store.path.parent.mkdir(parents=True)
+        first = {"futureKey": {"a": [1, "x"]}, "sealed": "abc", "toggleHotkey": "opt+z", "method": 1}
+        store.path.write_text(json.dumps(first), encoding="utf-8")
+        method = data.TYPING_GROUPS[0][1][0]
+        data.set_value(store, method, 2)
+        saved = json.loads(store.path.read_text(encoding="utf-8"))
+        check(saved == {**first, "method": 2}, "đổi một khóa phải giữ nguyên khóa khác")
+        check(json.loads(store.backup.read_text(encoding="utf-8")) == first, "sao lưu bản trước")
+        for path in (store.path, store.backup):
+            check(path.stat().st_mode & 0o777 == 0o600, f"quyền 0600: {path.name}")
+        check(not list(store.path.parent.glob("*.tmp")), "không để lại tệp tạm")
+
+        store.path.write_text("{hong", encoding="utf-8")
+        check(store.load() == first, "tệp hỏng thì đọc bản sao lưu")
+        data.set_value(store, data.ENABLED, False)
+        check(json.loads(store.backup.read_text(encoding="utf-8")) == first, "tệp hỏng không đè bản sao lưu")
+        check(store.load() == {**first, "vietnameseEnabled": False}, "ghi tiếp từ bản sao lưu")
+
+        for row in data.ALL_ROWS:
+            values = (True, False) if row.kind == "switch" else range(len(row.options))
+            for value in values:
+                data.set_value(store, row, value)
+                check(data.value_of(store.load(), row) == value, f"ghi rồi đọc lại {row.key}={value}")
+        check(store.load()["futureKey"] == first["futureKey"], "khóa lạ còn sau mọi lần ghi")
+        tone = next(r for r in data.ALL_ROWS if r.key == "modernTone")
+        data.set_value(store, tone, False)
+        check(store.load()["modernTone"] == 0, "modernTone là số như bộ lõi đọc")
+        check(data.value_of({"method": 9}, method) == 0, "giá trị lạ về mặc định")
+
+        data.add_macros(store, {"vn": "Việt Nam", "hn": "Hà Nội"})
+        data.remove_macro(store, "hn")
+        check(data.macros_of(store.load()) == {"vn": "Việt Nam"}, "thêm và xóa gõ tắt")
+        sample = "# ghi chú\nvn: Việt Nam\n\nkhong-co-hai-cham\nurl:https://vidu.test\n"
+        parsed = data.parse_macros(sample)
+        check(parsed == {"vn": "Việt Nam", "url": "https://vidu.test"}, "đọc tệp gõ tắt")
+        check(data.parse_macros(data.format_macros(parsed)) == parsed, "xuất rồi nhập lại")
+        data.set_bypass(store, "Code", True)
+        data.set_bypass(store, "code", True)
+        check(data.bypass_of(store.load()) == ["code"], "danh sách app không trùng")
+        data.set_bypass(store, "CODE", False)
+        check(data.bypass_of(store.load()) == [], "xóa app")
         try:
-            loaded = json.loads(src.read_text(encoding="utf-8"))
-            cfg.update(loaded)
-            if not isinstance(cfg.get("macros"), dict):
-                cfg["macros"] = {}
-            if not isinstance(cfg.get("bypassApps"), list):
-                cfg["bypassApps"] = []
-        except Exception:
+            data.add_macros(store, {"to": "x" * data.MAX_CONFIG_BYTES})
+            check(False, "không được ghi quá 1 MB")
+        except ValueError:
             pass
-    return cfg
+
+    check(data.is_english("auto", {"LANG": "en_US.UTF-8"}), "ngôn ngữ theo máy: en")
+    check(not data.is_english("auto", {"LANG": "vi_VN.UTF-8"}), "ngôn ngữ theo máy: vi")
+    check([p[0] for p in data.PAGES] == ["typing", "macros", "apps", "system", "about"], "đủ 5 trang")
+    pairs = list(data.TEXT.values()) + [r.title for r in data.ALL_ROWS]
+    pairs += [r.subtitle for r in data.ALL_ROWS if r.subtitle]
+    check(all(vi and en for vi, en in pairs), "đủ chữ Việt và Anh")
+
+    fake = {
+        ("xprop", "-root", "_NET_CLIENT_LIST"): "_NET_CLIENT_LIST(WINDOW): window id # 0x1, 0x2",
+        ("xprop", "-id", "0x1", "WM_CLASS"): 'WM_CLASS(STRING) = "code", "Code"',
+        ("xprop", "-id", "0x2", "WM_CLASS"): 'WM_CLASS(STRING) = "x", "Ung Dung Thu"',
+    }
+    apps = data.running_apps({"DISPLAY": ":0"}, lambda args: fake.get(tuple(args), ""))
+    check(apps == ["Code", "Ung-Dung-Thu"], f"app đang mở: {apps}")
+    check(data.detection_limited({"XDG_SESSION_TYPE": "wayland"}), "Wayland thường thì phải báo giới hạn")
+
+    pattern = data.reload_command(1000)[-1]
+    check(re.search(pattern, "python3 /usr/libexec/ibus-engine-ev --ibus") is not None, "tìm đúng bộ gõ")
+    check(re.search(pattern, "vim packaging/linux/ibus-engine-ev") is None, "không đụng tiến trình khác")
+
+    # Chỉ kiểm được khi chạy từ kho mã: số phiên bản và bảng màu không được lệch nguồn gốc.
+    root = _HERE.parent.parent
+    if (root / "Cargo.toml").is_file():
+        cargo = (root / "Cargo.toml").read_text(encoding="utf-8")
+        check(f'version = "{data.VERSION}"' in cargo, "VERSION lệch Cargo.toml")
+        spec = (root / "docs" / "guides" / "GIAO-DIEN.md").read_text(encoding="utf-8").upper()
+        for name, shades in data.PALETTE.items():
+            for shade in shades:
+                if shade.startswith("#"):
+                    check(shade[1:] in spec, f"màu {name} {shade} không có trong GIAO-DIEN.md")
+    print("ev-settings self-test: PASS")
 
 
-def is_english(lang: str) -> bool:
-    if lang == "en":
-        return True
-    if lang == "vi":
-        return False
-    sys_lang = (os.environ.get("LANG") or locale.getlocale()[0] or "vi").lower()
-    return not sys_lang.startswith("vi")
+def main(argv: list[str]) -> int:
+    if "--self-test" in argv:
+        self_test()
+        return 0
+    try:
+        import gi
 
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
+        import ev_settings_gtk
+    except (ImportError, ValueError) as exc:
+        message = f"{GTK_HELP}\n({exc})"
+        sys.stderr.write(message + "\n")
+        # Mở từ menu thì không ai thấy stderr.
+        import shutil
+        import subprocess
 
-def main() -> None:
-    cfg = load_cfg()
-    en = is_english(str(cfg.get("uiLanguage", "auto")))
-    t = lambda vi, en_s: en_s if en else vi
-
-    root = tk.Tk()
-    root.title(t("Cài đặt EnVi", "EnVi Settings"))
-    root.geometry("500x430")
-    root.resizable(False, False)
-    if ICON_PATH.exists():
-        try:
-            root.iconphoto(True, tk.PhotoImage(file=str(ICON_PATH)))
-        except Exception:
-            pass
-
-    outer = ttk.Frame(root, padding=14)
-    outer.pack(fill="both", expand=True)
-
-    nb = ttk.Notebook(outer)
-    nb.pack(fill="both", expand=True)
-
-    # --- Tab 1: General ---
-    tab_gen = ttk.Frame(nb, padding=14)
-    nb.add(tab_gen, text=t("Cơ bản", "General"))
-
-    enabled_var = tk.BooleanVar(value=bool(cfg["vietnameseEnabled"]))
-    modern_var = tk.BooleanVar(value=bool(cfg["modernTone"]))
-    smart_var = tk.BooleanVar(value=bool(cfg["smartRestore"]))
-    ac_var = tk.BooleanVar(value=bool(cfg["autoCorrect"]))
-    methods = ["Telex", "VNI", "VIQR"]
-    method_var = tk.StringVar(value=methods[min(int(cfg["method"]), 2)])
-
-    ttk.Checkbutton(tab_gen, text=t("Bật gõ Tiếng Việt", "Enable Vietnamese Input"), variable=enabled_var).grid(
-        row=0, column=0, columnspan=2, sticky="w", pady=6
-    )
-    ttk.Label(tab_gen, text=t("Kiểu gõ:", "Input Method:")).grid(row=1, column=0, sticky="w", pady=8)
-    ttk.Combobox(tab_gen, textvariable=method_var, values=methods, state="readonly", width=26).grid(
-        row=1, column=1, sticky="e", pady=8
-    )
-    ttk.Checkbutton(
-        tab_gen, text=t("Đặt dấu kiểu mới (hoà, khoẻ, thuý)", "Modern tone placement (hoà, khoẻ, thuý)"), variable=modern_var
-    ).grid(row=2, column=0, columnspan=2, sticky="w", pady=5)
-    ttk.Checkbutton(
-        tab_gen, text=t("Smart Restore (176.634 từ Tiếng Anh & code)", "Smart Restore (176,634 English & code words)"), variable=smart_var
-    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=5)
-    ttk.Checkbutton(
-        tab_gen, text=t("Tự động sửa lỗi chính tả (21.627 âm tiết)", "Vietnamese Auto-Correct (21,627 syllables)"), variable=ac_var
-    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=5)
-    remote_opts = [
-        t("Tự nhường máy từ xa (Mặc định)", "Yield to remote IME (Default)"),
-        t("Gõ trực tiếp từ máy này", "Type directly from here"),
-    ]
-    remote_var = tk.StringVar(value=remote_opts[1 if int(cfg.get("remoteMode", 0)) == 1 else 0])
-    ttk.Label(tab_gen, text=t("Điều khiển từ xa:", "Remote Desktop:")).grid(row=5, column=0, sticky="w", pady=8)
-    ttk.Combobox(tab_gen, textvariable=remote_var, values=remote_opts, state="readonly", width=26).grid(
-        row=5, column=1, sticky="e", pady=8
-    )
-    ttk.Label(
-        tab_gen,
-        text=t(
-            "Chọn 'Gõ trực tiếp' nếu máy từ xa chưa cài bộ gõ tiếng Việt.",
-            "Choose 'Type directly' if the remote PC has no Vietnamese IME.",
-        ),
-        foreground="gray",
-    ).grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
-
-    # --- Tab 2: Macros ---
-    tab_mac = ttk.Frame(nb, padding=14)
-    nb.add(tab_mac, text=t("Gõ tắt", "Macros"))
-
-    macro_var = tk.BooleanVar(value=bool(cfg["macroEnabled"]))
-    ttk.Checkbutton(tab_mac, text=t("Bật tính năng Gõ tắt (Macro)", "Enable Text Expansion (Macros)"), variable=macro_var).pack(
-        anchor="w", pady=(0, 6)
-    )
-    macros_dict: dict[str, str] = dict(cfg["macros"])
-    lb_mac = tk.Listbox(tab_mac, height=9)
-    lb_mac.pack(fill="both", expand=True)
-
-    def refresh_macros() -> None:
-        lb_mac.delete(0, tk.END)
-        for k, v in sorted(macros_dict.items()):
-            lb_mac.insert(tk.END, f"{k} -> {v}")
-
-    refresh_macros()
-    mac_row = ttk.Frame(tab_mac)
-    mac_row.pack(fill="x", pady=(8, 0))
-    ent_k = ttk.Entry(mac_row, width=12)
-    ent_k.pack(side="left", padx=(0, 6))
-    ent_v = ttk.Entry(mac_row)
-    ent_v.pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-    def add_macro() -> None:
-        k, v = ent_k.get().strip(), ent_v.get().strip()
-        if k and v:
-            macros_dict[k] = v
-            ent_k.delete(0, tk.END)
-            ent_v.delete(0, tk.END)
-            refresh_macros()
-
-    def del_macro() -> None:
-        sel = lb_mac.curselection()
-        if sel:
-            k = lb_mac.get(sel[0]).split(" -> ", 1)[0]
-            macros_dict.pop(k, None)
-            refresh_macros()
-
-    ttk.Button(mac_row, text=t("Thêm", "Add"), width=6, command=add_macro).pack(side="left", padx=(0, 4))
-    ttk.Button(mac_row, text=t("Xóa", "Del"), width=5, command=del_macro).pack(side="left")
-
-    # --- Tab 3: Bypass Apps ---
-    tab_app = ttk.Frame(nb, padding=14)
-    nb.add(tab_app, text=t("Ứng dụng", "Apps"))
-    ttk.Label(tab_app, text=t("Ứng dụng luôn gõ Tiếng Anh (VD: code, rustdesk):", "Apps that always pass through English:")).pack(
-        anchor="w", pady=(0, 6)
-    )
-    bypass_list: list[str] = list(cfg["bypassApps"])
-    lb_app = tk.Listbox(tab_app, height=9)
-    lb_app.pack(fill="both", expand=True)
-
-    def refresh_apps() -> None:
-        lb_app.delete(0, tk.END)
-        for a in bypass_list:
-            lb_app.insert(tk.END, a)
-
-    refresh_apps()
-    app_row = ttk.Frame(tab_app)
-    app_row.pack(fill="x", pady=(8, 0))
-    ent_app = ttk.Entry(app_row)
-    ent_app.pack(side="left", fill="x", expand=True, padx=(0, 6))
-
-    def add_app() -> None:
-        a = ent_app.get().strip()
-        if a and a not in bypass_list:
-            bypass_list.append(a)
-            ent_app.delete(0, tk.END)
-            refresh_apps()
-
-    def del_app() -> None:
-        sel = lb_app.curselection()
-        if sel:
-            bypass_list.pop(sel[0])
-            refresh_apps()
-
-    ttk.Button(app_row, text=t("Thêm", "Add"), width=6, command=add_app).pack(side="left", padx=(0, 4))
-    ttk.Button(app_row, text=t("Xóa", "Del"), width=5, command=del_app).pack(side="left")
-
-    # --- Tab 4: System ---
-    tab_sys = ttk.Frame(nb, padding=14)
-    nb.add(tab_sys, text=t("Hệ thống", "System"))
-
-    langs = [t("Theo hệ điều hành", "Follow System"), "Tiếng Việt", "English"]
-    lang_idx = 1 if cfg.get("uiLanguage") == "vi" else (2 if cfg.get("uiLanguage") == "en" else 0)
-    lang_var = tk.StringVar(value=langs[lang_idx])
-
-    ttk.Label(tab_sys, text=t("Ngôn ngữ ứng dụng:", "App Language:")).grid(row=0, column=0, sticky="w", pady=8)
-    ttk.Combobox(tab_sys, textvariable=lang_var, values=langs, state="readonly", width=26).grid(row=0, column=1, sticky="e", pady=8)
-
-    status_var = tk.StringVar(value="")
-
-    def check_update() -> None:
-        status_var.set(t("Đang kiểm tra cập nhật…", "Checking for updates…"))
-        root.update_idletasks()
-        try:
-            req = urllib.request.Request(
-                "https://api.github.com/repos/npst6/EnVi/releases/latest",
-                headers={"User-Agent": "EnVi-AutoUpdater"},
-            )
-            tls_ctx = ssl.create_default_context()
-            tls_ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            with urllib.request.urlopen(req, timeout=8, context=tls_ctx) as resp:
-                tag = str(json.loads(resp.read().decode("utf-8")).get("tag_name", "")).strip()
-            import re
-            if re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+$", tag):
-                status_var.set(t(f"Đang cập nhật im lặng lên {tag}…", f"Silently updating to {tag}…"))
-                subprocess.Popen(
-                    ["/bin/bash", "-c", f"curl --proto '=https' --tlsv1.2 -fsSL https://raw.githubusercontent.com/npst6/EnVi/{tag}/scripts/install-linux.sh | bash"]
-                )
-            else:
-                status_var.set(t("Không xác định được phiên bản mới.", "Could not verify latest release tag."))
-        except Exception:
-            status_var.set(t("Không kết nối được GitHub.", "Could not reach GitHub."))
-            webbrowser.open("https://github.com/npst6/EnVi/releases/latest")
-
-    ttk.Button(tab_sys, text=t("Kiểm tra cập nhật (TLS 1.2 + SHA-256)…", "Check for Updates (TLS 1.2 + SHA-256)…"), command=check_update).grid(
-        row=1, column=0, columnspan=2, sticky="ew", pady=(14, 6)
-    )
-
-    def export_cfg() -> None:
-        dst = filedialog.asksaveasfilename(defaultextension=".json", initialfile="ev-config.json", filetypes=[("JSON", "*.json")])
-        if dst:
-            pathlib.Path(dst).write_text(json.dumps(load_cfg(), indent=2, ensure_ascii=False), encoding="utf-8")
-            status_var.set(t("✓ Đã xuất file cấu hình.", "✓ Config exported."))
-
-    def import_cfg() -> None:
-        src = filedialog.askopenfilename(filetypes=[("JSON", "*.json")])
-        if src:
-            try:
-                data = json.loads(pathlib.Path(src).read_text(encoding="utf-8"))
-                if not isinstance(data, dict):
-                    raise ValueError("invalid")
-                CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
-                if CFG_PATH.exists():
-                    shutil.copy2(CFG_PATH, BAK_PATH)
-                    os.chmod(BAK_PATH, 0o600)
-                tmp = CFG_PATH.with_suffix(".json.tmp")
-                tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-                os.chmod(tmp, 0o600)
-                os.replace(tmp, CFG_PATH)
-                subprocess.run(["pkill", "-USR1", "-f", "ibus-engine-ev"], check=False)
-                status_var.set(t("✓ Đã nhập & áp dụng cấu hình.", "✓ Config imported & applied."))
-            except Exception:
-                status_var.set(t("⚠ File JSON không hợp lệ.", "⚠ Invalid JSON file."))
-
-    io_row = ttk.Frame(tab_sys)
-    io_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(6, 4))
-    ttk.Button(io_row, text=t("Xuất cấu hình (.json)…", "Export Config…"), command=export_cfg).pack(side="left", expand=True, fill="x", padx=(0, 4))
-    ttk.Button(io_row, text=t("Nhập cấu hình (.json)…", "Import Config…"), command=import_cfg).pack(side="left", expand=True, fill="x", padx=(4, 0))
-
-    def save() -> None:
-        CFG_PATH.parent.mkdir(parents=True, exist_ok=True)
-        li = langs.index(lang_var.get())
-        out = {
-            "vietnameseEnabled": enabled_var.get(),
-            "method": methods.index(method_var.get()),
-            "modernTone": 1 if modern_var.get() else 0,
-            "smartRestore": smart_var.get(),
-            "autoCorrect": ac_var.get(),
-            "macroEnabled": macro_var.get(),
-            "remoteMode": remote_opts.index(remote_var.get()),
-            "uiLanguage": "vi" if li == 1 else ("en" if li == 2 else "auto"),
-            "macros": macros_dict,
-            "bypassApps": bypass_list,
-        }
-        if CFG_PATH.exists():
-            shutil.copy2(CFG_PATH, BAK_PATH)
-            os.chmod(BAK_PATH, 0o600)
-        tmp = CFG_PATH.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, CFG_PATH)
-        subprocess.run(["pkill", "-USR1", "-f", "ibus-engine-ev"], check=False)
-        status_var.set(t("✓ Đã lưu & áp dụng cấu hình EnVi.", "✓ EnVi settings saved & applied."))
-
-    foot = ttk.Frame(outer)
-    foot.pack(fill="x", pady=(10, 0))
-    ttk.Label(foot, textvariable=status_var, foreground="#2e7d32").pack(side="left")
-    ttk.Button(foot, text=t("Lưu cài đặt", "Save Settings"), command=save).pack(side="right")
-
-    root.bind("<Escape>", lambda _e: root.destroy())
-    root.bind("<Control-s>", lambda _e: save())
-    root.mainloop()
+        if shutil.which("notify-send"):
+            subprocess.run(["notify-send", "EnVi", message], check=False)
+        return 1
+    if "--screenshot" in argv:
+        where = argv.index("--screenshot") + 1
+        if where >= len(argv):
+            sys.stderr.write("--screenshot DIR\n")
+            return 2
+        return ev_settings_gtk.screenshot(pathlib.Path(argv[where]))
+    return ev_settings_gtk.run()
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

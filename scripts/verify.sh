@@ -41,6 +41,9 @@ if grep -rnE 'reqwest|hyper|tokio|ureq|curl|telemetry|sentry' Cargo.toml crates/
     exit 1
 fi
 
+echo "==> [4b] Cửa sổ Cài đặt Linux: phần dữ liệu (không cần màn hình)"
+python3 packaging/linux/ev-settings --self-test
+
 echo "==> [5/8] Validate Store XML manifests"
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml'); print('XML_OK')"
 
