@@ -258,7 +258,7 @@ fn marks_are_typed_together(method: InputMethod, keys: &str) -> bool {
         InputMethod::Telex => ["aa", "ee", "oo", "aw", "ow", "uw", "dd"]
             .iter()
             .any(|pair| lower.contains(pair)),
-        InputMethod::Vni => lower.chars().any(|c| matches!(c, '6' | '7' | '8' | '9')),
+        InputMethod::Vni => lower.chars().any(|c| matches!(c, '6'..='9')),
         InputMethod::Viqr => {
             lower.contains("dd") || lower.chars().any(|c| matches!(c, '^' | '+' | '('))
         }
