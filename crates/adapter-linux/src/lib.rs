@@ -184,6 +184,16 @@ impl LinuxSession {
         }
     }
 
+    /// Mở lại từ đứng trước con trỏ (đọc từ IBus surrounding-text / AT-SPI) để sửa dấu giữa từ cũ.
+    /// Tuyệt đối bỏ qua khi đang ở ô mật khẩu hoặc phiên điều khiển từ xa.
+    pub fn recall_word(&mut self, word: &str) -> bool {
+        if self.focus.is_secure_input || self.focus.is_remote_session {
+            return false;
+        }
+        self.engine.recall_active_word(word);
+        !self.engine.current_rendered().is_empty()
+    }
+
     pub fn process_key(&mut self, ev: &LinuxKeyEvent) -> LinuxDirective {
         // Bỏ qua sự kiện thả phím (IBus/fcitx5 gửi cả nhấn lẫn thả).
         if ev.is_release {

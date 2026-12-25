@@ -29,9 +29,3 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
 - Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.
 - fcitx5 trên Linux.
-
-## Bộ lõi
-| Việc | Vì sao | Coi là xong khi |
-|---|---|---|
-| Click vào giữa từ cũ rồi sửa dấu trên Windows, Linux | Bản Mac đã đọc lại chữ trước con trỏ, hai bản kia chưa | Đọc được qua UI Automation / AT-SPI, bỏ ô mật khẩu |
-| Tự đối chiếu chữ trên màn hình với chữ EnVi định gõ | Bắt lỗi mà không cần người dùng báo | Chỉ so trong RAM, chỉ ghi loại lỗi, giờ, tên app; không ghi chữ nào |

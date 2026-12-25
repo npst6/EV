@@ -9,13 +9,16 @@ use std::ffi::c_void;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 static PASSWORD: AtomicBool = AtomicBool::new(false);
 static WATCH_PAGE: AtomicBool = AtomicBool::new(false);
 /// Cửa sổ đã xem (32 bit cao) và kết quả. Cửa sổ khác thì kết quả không còn giá trị.
 static PAGE: AtomicU64 = AtomicU64::new(0);
+/// Đoạn chữ ngắn ngay trước con trỏ (kèm mã cửa sổ) để hỗ trợ click vào giữa từ cũ rồi sửa dấu.
+/// Tuyệt đối không lưu khi ô đang chọn là ô mật khẩu; tự xóa ngay sau một lần đọc.
+static CARET_BEFORE: Mutex<(u64, String)> = Mutex::new((0, String::new()));
 const PAGE_LOCAL: u64 = 1;
 const PAGE_REMOTE: u64 = 2;
 /// Thanh địa chỉ trình duyệt (`CONTROL_EDIT` không nằm trong `CONTROL_DOCUMENT`).
@@ -43,8 +46,19 @@ const GET_FOCUSED_ELEMENT: usize = 8;
 const GET_CONTROL_VIEW_WALKER: usize = 14;
 const WALKER_GET_PARENT: usize = 3;
 const GET_CURRENT_PROPERTY: usize = 10;
+const GET_CURRENT_PATTERN: usize = 16;
 const GET_CURRENT_CONTROL_TYPE: usize = 21;
 const GET_CURRENT_IS_PASSWORD: usize = 35;
+
+// Vtable slots của IUIAutomationTextPattern / TextRangeArray / TextRange (UIAutomationClient.h).
+const PATTERN_TEXT: i32 = 10_014;
+const TEXT_GET_SELECTION: usize = 5;
+const RANGE_ARRAY_GET_LENGTH: usize = 3;
+const RANGE_ARRAY_GET_ELEMENT: usize = 4;
+const RANGE_GET_TEXT: usize = 12;
+const RANGE_MOVE_ENDPOINT_BY_UNIT: usize = 14;
+const ENDPOINT_START: i32 = 0;
+const TEXT_UNIT_CHARACTER: i32 = 0;
 
 const PROPERTY_VALUE: i32 = 30_045;
 const CONTROL_EDIT: i32 = 50_004;
@@ -75,6 +89,7 @@ extern "system" {
 #[link(name = "oleaut32")]
 extern "system" {
     fn SysStringLen(text: *const u16) -> u32;
+    fn SysFreeString(text: *const u16);
     fn VariantClear(value: *mut Variant) -> i32;
 }
 
@@ -88,6 +103,10 @@ type GetElement = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i3
 type GetInt = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
 type GetParent = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> i32;
 type GetProperty = unsafe extern "system" fn(*mut c_void, i32, *mut Variant) -> i32;
+type GetPattern = unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32;
+type GetRangeElement = unsafe extern "system" fn(*mut c_void, i32, *mut *mut c_void) -> i32;
+type GetRangeText = unsafe extern "system" fn(*mut c_void, i32, *mut *const u16) -> i32;
+type MoveEndpoint = unsafe extern "system" fn(*mut c_void, i32, i32, i32, *mut i32) -> i32;
 
 /// Ô đang nhận phím là ô mật khẩu.
 pub(crate) fn is_password() -> bool {
@@ -110,6 +129,24 @@ pub(crate) fn page_is_remote(window: usize) -> Option<bool> {
 pub(crate) fn is_address_bar(window: usize) -> Option<bool> {
     let page = PAGE.load(Ordering::Relaxed);
     (page != 0 && page >> 32 == window as u64 & 0xffff_ffff).then_some(page & 3 == PAGE_ADDRESS_BAR)
+}
+
+/// Lấy (và xóa ngay khỏi bộ đệm) đoạn chữ đứng trước con trỏ của đúng cửa sổ `window`.
+pub(crate) fn take_caret_text(window: usize) -> Option<String> {
+    let mut guard = CARET_BEFORE.lock().ok()?;
+    let target = window as u64 & 0xffff_ffff;
+    if guard.0 != target || guard.1.is_empty() {
+        return None;
+    }
+    guard.0 = 0;
+    Some(std::mem::take(&mut guard.1))
+}
+
+fn clear_caret_text() {
+    if let Ok(mut guard) = CARET_BEFORE.lock() {
+        guard.0 = 0;
+        guard.1.clear();
+    }
 }
 
 /// Nhờ luồng nền xem lại ô đang nhận phím. Không chờ; nhiều lần gọi dồn dập gộp làm một.
@@ -208,6 +245,68 @@ impl Element {
             text.filter(|t| !t.is_empty())
         }
     }
+    /// Đọc tối đa 64 ký tự ngay trước con trỏ thông qua `IUIAutomationTextPattern`.
+    /// Chỉ đọc khi vùng chọn rỗng (con trỏ đang đứng một chỗ, không bôi đen).
+    ///
+    /// # Safety
+    /// `self.0` là `IUIAutomationElement` hợp lệ và KHÔNG phải ô mật khẩu.
+    unsafe fn text_before_caret(&self) -> Option<String> {
+        let mut pat_raw = ptr::null_mut();
+        let get_pat: GetPattern = std::mem::transmute(method(self.0, GET_CURRENT_PATTERN));
+        if get_pat(self.0, PATTERN_TEXT, &mut pat_raw) < 0 {
+            return None;
+        }
+        let pat = Element::new(pat_raw)?;
+        let mut arr_raw = ptr::null_mut();
+        let get_sel: GetElement = std::mem::transmute(method(pat.0, TEXT_GET_SELECTION));
+        if get_sel(pat.0, &mut arr_raw) < 0 {
+            return None;
+        }
+        let arr = Element::new(arr_raw)?;
+        let mut len = 0i32;
+        let get_len: GetInt = std::mem::transmute(method(arr.0, RANGE_ARRAY_GET_LENGTH));
+        if get_len(arr.0, &mut len) < 0 || len <= 0 {
+            return None;
+        }
+        let mut range_raw = ptr::null_mut();
+        let get_elem: GetRangeElement = std::mem::transmute(method(arr.0, RANGE_ARRAY_GET_ELEMENT));
+        if get_elem(arr.0, 0, &mut range_raw) < 0 {
+            return None;
+        }
+        let range = Element::new(range_raw)?;
+        let get_text: GetRangeText = std::mem::transmute(method(range.0, RANGE_GET_TEXT));
+        // Nếu người dùng đang bôi đen chữ thì không nhớ từ cũ để tránh ghi đè ngoài ý muốn.
+        let mut sel_bstr: *const u16 = ptr::null();
+        if get_text(range.0, 1, &mut sel_bstr) >= 0 && !sel_bstr.is_null() {
+            let sel_len = SysStringLen(sel_bstr);
+            SysFreeString(sel_bstr);
+            if sel_len > 0 {
+                return None;
+            }
+        }
+        let move_ep: MoveEndpoint =
+            std::mem::transmute(method(range.0, RANGE_MOVE_ENDPOINT_BY_UNIT));
+        let mut moved = 0i32;
+        if move_ep(
+            range.0,
+            ENDPOINT_START,
+            TEXT_UNIT_CHARACTER,
+            -64,
+            &mut moved,
+        ) < 0
+            || moved == 0
+        {
+            return None;
+        }
+        let mut bstr: *const u16 = ptr::null();
+        if get_text(range.0, 128, &mut bstr) < 0 || bstr.is_null() {
+            return None;
+        }
+        let u16_len = SysStringLen(bstr) as usize;
+        let text = String::from_utf16_lossy(std::slice::from_raw_parts(bstr, u16_len));
+        SysFreeString(bstr);
+        (!text.is_empty()).then_some(text)
+    }
 }
 
 /// # Safety
@@ -219,6 +318,7 @@ unsafe fn look_at_focus(automation: *mut c_void) {
     let ok = get_focused(automation, &mut raw) >= 0;
     let Some(element) = Element::new(raw).filter(|_| ok) else {
         PASSWORD.store(false, Ordering::Relaxed);
+        clear_caret_text();
         return;
     };
     let is_pw = element.int(GET_CURRENT_IS_PASSWORD) != 0;
@@ -227,6 +327,18 @@ unsafe fn look_at_focus(automation: *mut c_void) {
         PASSWORD.store(is_pw, Ordering::Relaxed);
     } else {
         return;
+    }
+    if is_pw {
+        clear_caret_text();
+    } else if let Some(before) = element.text_before_caret() {
+        if GetForegroundWindow() as u64 & 0xffff_ffff == window {
+            if let Ok(mut guard) = CARET_BEFORE.lock() {
+                guard.0 = window;
+                guard.1 = before;
+            }
+        }
+    } else {
+        clear_caret_text();
     }
     if !WATCH_PAGE.load(Ordering::Relaxed) {
         return;

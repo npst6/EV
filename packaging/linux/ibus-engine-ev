@@ -134,6 +134,20 @@ def read_atspi_context() -> tuple[str, str]:
     return ("", "")
 
 
+def extract_word_before_caret(text: str, cursor_pos: int, anchor_pos: int) -> str:
+    """Tách từ chữ cái ngay sát trước con trỏ từ chuỗi surrounding-text.
+    Trả rỗng nếu đang bôi đen (`cursor_pos != anchor_pos`) hoặc con trỏ không đứng sát chữ cái."""
+    if not text or cursor_pos != anchor_pos or cursor_pos <= 0:
+        return ""
+    prefix = text[: min(cursor_pos, len(text))]
+    end = len(prefix)
+    start = end
+    while start > 0 and prefix[start - 1].isalnum():
+        start -= 1
+    word = prefix[start:end]
+    return word if 1 <= len(word) <= 64 else ""
+
+
 def load_toggle_hotkey() -> str:
     """Đọc phím tắt chuyển V/E từ `~/.config/ev/config.json` (mặc định `ctrl+shift`)."""
     cfg_path = os.path.expanduser("~/.config/ev/config.json")
@@ -324,6 +338,9 @@ def run_self_test() -> None:
     assert not matches_toggle_hotkey("alt+z", "z", True, False, True)
     assert matches_toggle_hotkey("ctrl+shift+z", "z", True, False, True)
     assert matches_toggle_hotkey("ctrl+shift+e", "e", True, False, True)
+    assert extract_word_before_caret("xin chao ban", 8, 8) == "chao"
+    assert extract_word_before_caret("xin chao ban", 8, 4) == ""
+    assert extract_word_before_caret("xin chao ", 9, 9) == ""
 
     proc = spawn_daemon()
     assert proc.stdin and proc.stdout
@@ -370,6 +387,7 @@ def run_ibus_engine() -> None:
             self._preedit = ""
             self._app_token = "ibus"
             self._is_remote = False
+            self._is_password = False
             self._vn_enabled = True
             self._toggle_hotkey = load_toggle_hotkey()
             self._held = HeldKey()
@@ -441,13 +459,36 @@ def run_ibus_engine() -> None:
 
         def do_focus_in(self) -> None:
             self._clear_preedit()
+            self._is_password = False
             self._app_token, self._is_remote = detect_linux_remote_session()
             self._send(f"FOCUS {self._app_token} 0 {1 if self._is_remote else 0}")
 
         def do_set_content_type(self, purpose: int, _hints: int) -> None:
             is_pw = purpose in (IBus.InputPurpose.PASSWORD, IBus.InputPurpose.PIN)
+            self._is_password = is_pw
             self._clear_preedit()
             self._send(f"FOCUS {self._app_token} {1 if is_pw else 0} {1 if self._is_remote else 0}")
+
+        def _try_recall_surrounding_word(self) -> bool:
+            """Kéo từ đứng ngay trước con trỏ vào preedit khi ứng dụng hỗ trợ `SURROUNDING_TEXT`
+            (tuyệt đối bỏ qua ô mật khẩu và phiên điều khiển từ xa)."""
+            if self._preedit or self._is_password or self._is_remote or not self._vn_enabled:
+                return False
+            if not (self.client_capabilities & IBus.Capabilite.SURROUNDING_TEXT):
+                return False
+            try:
+                surr_text, cursor_pos, anchor_pos = self.get_surrounding_text()
+                raw = surr_text.get_text() if surr_text else ""
+                word = extract_word_before_caret(raw, cursor_pos, anchor_pos)
+                if not word:
+                    return False
+                if self._send(f"RECALL {word}") != "OK":
+                    return False
+                self.delete_surrounding_text(-len(word), len(word))
+                self._preedit = word
+                return True
+            except Exception:
+                return False
 
         def do_focus_out(self) -> None:
             # Chốt chữ đang gõ dở trước khi mất tiêu điểm để click sang ô khác không mất chữ.
@@ -529,6 +570,9 @@ def run_ibus_engine() -> None:
                     return False
                 if self._held.is_slip(keycode, time.monotonic()) and uni.isalnum() and not self._is_remote:
                     return True
+                # Nếu vừa click vào giữa từ cũ (preedit rỗng) và gõ phím chữ/dấu, mở từ đó ra để sửa dấu.
+                if not self._preedit and uni.isalnum():
+                    self._try_recall_surrounding_word()
                 resp = self._send(f"CHAR {uni}")
 
             if resp.startswith("PREEDIT|"):

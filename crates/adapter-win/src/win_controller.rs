@@ -214,6 +214,15 @@ impl<P: WinOsProbe> WinSession<P> {
         self.engine.reset_word();
     }
 
+    /// Nạp đoạn chữ đứng trước con trỏ (đọc từ UIA) để người dùng click vào giữa từ cũ rồi xóa/sửa dấu.
+    /// Tuyệt đối bỏ qua khi đang ở ô mật khẩu hoặc phiên điều khiển từ xa.
+    pub fn recall_text_before_caret(&mut self, text: &str) {
+        if self.focus.is_secure_input || self.focus.is_remote_session {
+            return;
+        }
+        self.engine.recall_text_before_caret(text);
+    }
+
     /// Cập nhật nóng kiểu gõ / kiểu đặt dấu / chính sách điều khiển từ xa.
     pub fn set_config(&mut self, config: LayoutConfig) {
         self.engine.reset_word();

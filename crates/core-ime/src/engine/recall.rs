@@ -51,6 +51,23 @@ impl EnViEngine {
         }
     }
 
+    /// Mở trực tiếp một từ cũ vào vùng soạn thảo (preedit) cho chế độ `Composition` (IBus/Linux)
+    /// sau khi ứng dụng đã gỡ từ cũ bằng `delete_surrounding_text`.
+    pub fn recall_active_word(&mut self, word: &str) {
+        if word.is_empty()
+            || word.chars().count() > MAX_WORD_CHARS
+            || !word.chars().all(char::is_alphanumeric)
+            || self.config.macros_only
+        {
+            return;
+        }
+        self.reset_word();
+        self.raw_ascii = keys_for(word, self.config.method);
+        self.rendered = word.to_owned();
+        self.push_snapshot();
+        self.retyped = Some(String::new());
+    }
+
     /// Mở từ có sẵn ra sửa khi người dùng xóa vào nó, bỏ nó đi khi con trỏ đã qua chỗ khác.
     pub(super) fn settle_touching_word(&mut self, key: KeyCode) {
         if self.touching.is_none() {
