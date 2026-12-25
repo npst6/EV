@@ -300,6 +300,10 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     }
 
     /// Update input method / tone placement / remote policy live.
+    pub fn recall_text_before_caret(&mut self, text: &str) {
+        self.engine.recall_text_before_caret(text);
+    }
+
     /// App Mac gọi lại hàm này mỗi lần tab trình duyệt đổi tiêu đề: cấu hình không đổi thì phải giữ từ
     /// đang gõ, nếu không `tieengs` ra `tiêngs`.
     pub fn set_config(&mut self, config: LayoutConfig) {

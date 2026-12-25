@@ -259,56 +259,50 @@ mod win32_ui {
         seg_active_border: u32,
         toggle_off: u32,
         knob: u32,
-        tile_alpha: u8,
-        shadow_alpha: u8,
     }
 
     fn current_theme() -> Theme {
         if IS_DARK.load(Ordering::Relaxed) {
             Theme {
-                bg: rgb(0x1C, 0x1C, 0x1E),
-                card: rgb(0x26, 0x26, 0x2A),
-                row_hover: rgb(0x2F, 0x2F, 0x35),
-                border: rgb(0x3A, 0x3A, 0x42),
-                divider: rgb(0x33, 0x33, 0x3A),
-                input_bg: rgb(0x1E, 0x1E, 0x22),
-                text: rgb(0xF5, 0xF5, 0xF7),
-                muted: rgb(0x9A, 0x9F, 0xAA),
+                bg: rgb(0x1E, 0x1E, 0x1E),
+                card: rgb(0x28, 0x28, 0x28),
+                row_hover: rgb(0x31, 0x31, 0x31),
+                border: rgb(0x28, 0x28, 0x28),
+                divider: rgb(0x3A, 0x3A, 0x3A),
+                input_bg: rgb(0x1E, 0x1E, 0x1E),
+                text: rgb(0xF2, 0xF2, 0xF2),
+                muted: rgb(0xA0, 0xA0, 0xA5),
                 accent: rgb(0x0A, 0x84, 0xFF),
                 accent_hover: rgb(0x2E, 0x96, 0xFF),
                 accent_press: rgb(0x00, 0x6E, 0xDE),
                 green: rgb(0x30, 0xD1, 0x58),
-                badge_red: rgb(0xE8, 0x3E, 0x3A),
-                seg_track: rgb(0x2B, 0x2B, 0x31),
-                seg_active: rgb(0x43, 0x43, 0x4B),
-                seg_active_border: rgb(0x56, 0x56, 0x60),
-                toggle_off: rgb(0x46, 0x46, 0x4D),
+                badge_red: rgb(0xFF, 0x42, 0x45),
+                seg_track: rgb(0x36, 0x36, 0x36),
+                seg_active: rgb(0x5E, 0x5E, 0x60),
+                seg_active_border: rgb(0x5E, 0x5E, 0x60),
+                toggle_off: rgb(0x48, 0x48, 0x4A),
                 knob: rgb(0xFF, 0xFF, 0xFF),
-                tile_alpha: 54,
-                shadow_alpha: 65,
             }
         } else {
             Theme {
-                bg: rgb(0xF5, 0xF5, 0xF7),
-                card: rgb(0xFF, 0xFF, 0xFF),
-                row_hover: rgb(0xF7, 0xF8, 0xFB),
-                border: rgb(0xE2, 0xE5, 0xED),
-                divider: rgb(0xEE, 0xF0, 0xF5),
-                input_bg: rgb(0xF8, 0xF9, 0xFB),
+                bg: rgb(0xFF, 0xFF, 0xFF),
+                card: rgb(0xF7, 0xF7, 0xF7),
+                row_hover: rgb(0xF0, 0xF0, 0xF0),
+                border: rgb(0xF7, 0xF7, 0xF7),
+                divider: rgb(0xE6, 0xE6, 0xE6),
+                input_bg: rgb(0xFF, 0xFF, 0xFF),
                 text: rgb(0x1D, 0x1D, 0x1F),
-                muted: rgb(0x6E, 0x73, 0x7F),
-                accent: rgb(0x00, 0x71, 0xE3),
-                accent_hover: rgb(0x00, 0x7C, 0xF5),
-                accent_press: rgb(0x00, 0x5B, 0xB5),
-                green: rgb(0x28, 0xA7, 0x45),
-                badge_red: rgb(0xE5, 0x39, 0x35),
-                seg_track: rgb(0xE8, 0xEA, 0xF0),
+                muted: rgb(0x6E, 0x6E, 0x73),
+                accent: rgb(0x00, 0x7A, 0xFF),
+                accent_hover: rgb(0x1A, 0x88, 0xFF),
+                accent_press: rgb(0x00, 0x62, 0xCC),
+                green: rgb(0x34, 0xC7, 0x59),
+                badge_red: rgb(0xFF, 0x38, 0x3C),
+                seg_track: rgb(0xE8, 0xE8, 0xE9),
                 seg_active: rgb(0xFF, 0xFF, 0xFF),
-                seg_active_border: rgb(0xD5, 0xDA, 0xE3),
-                toggle_off: rgb(0xCC, 0xD1, 0xDA),
+                seg_active_border: rgb(0xDA, 0xDA, 0xDC),
+                toggle_off: rgb(0xD9, 0xD9, 0xDB),
                 knob: rgb(0xFF, 0xFF, 0xFF),
-                tile_alpha: 34,
-                shadow_alpha: 16,
             }
         }
     }
@@ -672,15 +666,7 @@ mod win32_ui {
     unsafe fn draw_card(hdc: *mut c_void, rect: (i32, i32, i32, i32)) {
         let t = current_theme();
         let (x, y, w, h) = rect;
-        aa_round_rect_alpha(
-            hdc,
-            (x, y + sc(2), w, h),
-            scf(13.0),
-            rgb(0, 0, 0),
-            t.shadow_alpha,
-            None,
-        );
-        aa_round_rect(hdc, (x, y, w, h), scf(13.0), t.card, Some(t.border));
+        aa_round_rect(hdc, (x, y, w, h), scf(12.0), t.card, None);
     }
 
     #[derive(Clone, Copy)]
@@ -700,11 +686,11 @@ mod win32_ui {
         Clipboard,
     }
 
-    /// Crisp anti-aliased GDI+ vector icon inside a 15%-tint Apple pastel squircle (SF Symbols parity).
+    /// Ô màu đậm, biểu tượng trắng như Cài đặt hệ thống của macOS; bản Mac và Linux dùng cùng bảng màu.
     unsafe fn draw_vector_tile(hdc: *mut c_void, x: i32, y: i32, kind: IconKind, tint: u32) {
-        let t = current_theme();
         let s = sc(26);
-        aa_round_rect_alpha(hdc, (x, y, s, s), scf(7.5), tint, t.tile_alpha, None);
+        let glyph = rgb(0xFF, 0xFF, 0xFF);
+        aa_round_rect(hdc, (x, y, s, s), scf(7.0), tint, None);
 
         if let Some(ch) = match kind {
             IconKind::ToneChar => Some("ă"),
@@ -714,7 +700,7 @@ mod win32_ui {
             let f = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
             let old = SelectObject(hdc, f);
             let _ = SetBkMode(hdc, TRANSPARENT);
-            let _ = SetTextColor(hdc, tint);
+            let _ = SetTextColor(hdc, glyph);
             let mut rc = RECT {
                 left: x,
                 top: y - sc(1),
@@ -741,7 +727,7 @@ mod win32_ui {
         let _ = GdipSetPixelOffsetMode(g, 2);
         let mut pen: *mut c_void = ptr::null_mut();
         let stroke = scf(1.65);
-        if GdipCreatePen1(rgb_to_argb(tint, 255), stroke, 2, &mut pen) != 0 || pen.is_null() {
+        if GdipCreatePen1(rgb_to_argb(glyph, 255), stroke, 2, &mut pen) != 0 || pen.is_null() {
             let _ = GdipDeleteGraphics(g);
             return;
         }
@@ -1268,15 +1254,15 @@ mod win32_ui {
 
     fn toggle_badge(id: usize) -> (IconKind, u32) {
         match id {
-            IDC_ENABLED => (IconKind::Power, rgb(0x28, 0xA7, 0x45)),
-            IDC_MODERN => (IconKind::ToneChar, rgb(0x0D, 0x94, 0x88)),
-            IDC_SMART => (IconKind::Sparkle, rgb(0xEA, 0x58, 0x0C)),
-            IDC_AUTOCORR => (IconKind::Check, rgb(0x00, 0x71, 0xE3)),
-            IDC_W_UHORN => (IconKind::UHornChar, rgb(0x08, 0x91, 0xB2)),
-            IDC_FIX_AUTO => (IconKind::Globe, rgb(0x16, 0xA3, 0x4A)),
-            IDC_QUIT_RIVALS => (IconKind::Shield, rgb(0x63, 0x66, 0xF1)),
-            IDC_MACRO_EN => (IconKind::MacroLines, rgb(0x63, 0x66, 0xF1)),
-            _ => (IconKind::Check, rgb(0x6B, 0x72, 0x80)),
+            IDC_ENABLED => (IconKind::Power, rgb(0x34, 0xC7, 0x59)),
+            IDC_MODERN => (IconKind::ToneChar, rgb(0x00, 0xC3, 0xD0)),
+            IDC_SMART => (IconKind::Sparkle, rgb(0xFF, 0x8D, 0x28)),
+            IDC_AUTOCORR => (IconKind::Check, rgb(0x00, 0x88, 0xFF)),
+            IDC_W_UHORN => (IconKind::UHornChar, rgb(0x00, 0xC3, 0xD0)),
+            IDC_FIX_AUTO => (IconKind::Globe, rgb(0x34, 0xC7, 0x59)),
+            IDC_QUIT_RIVALS => (IconKind::Shield, rgb(0x61, 0x55, 0xF5)),
+            IDC_MACRO_EN => (IconKind::MacroLines, rgb(0x61, 0x55, 0xF5)),
+            _ => (IconKind::Check, rgb(0x8E, 0x8E, 0x93)),
         }
     }
 
@@ -1823,7 +1809,7 @@ mod win32_ui {
                     sc(36),
                     sc(126),
                     IconKind::Keyboard,
-                    rgb(0x00, 0x71, 0xE3),
+                    rgb(0x00, 0x88, 0xFF),
                 );
                 draw_row_text(
                     hdc,
@@ -1847,7 +1833,7 @@ mod win32_ui {
                     sc(36),
                     sc(170),
                     IconKind::Shortcut,
-                    rgb(0x63, 0x66, 0xF1),
+                    rgb(0x61, 0x55, 0xF5),
                 );
                 draw_row_text(hdc, sc(74), sc(162), sc(390), "Phím tắt chuyển V ↔ E", None);
 
@@ -1859,7 +1845,7 @@ mod win32_ui {
                     sc(36),
                     sc(466),
                     IconKind::Monitor,
-                    rgb(0x93, 0x33, 0xEA),
+                    rgb(0xCB, 0x30, 0xE0),
                 );
                 draw_row_text(
                     hdc,
@@ -1914,7 +1900,7 @@ mod win32_ui {
                     sc(36),
                     sc(78),
                     IconKind::Refresh,
-                    rgb(0x00, 0x71, 0xE3),
+                    rgb(0x00, 0x88, 0xFF),
                 );
                 draw_row_text(
                     hdc,
@@ -1930,7 +1916,7 @@ mod win32_ui {
                     sc(36),
                     sc(128),
                     IconKind::Shield,
-                    rgb(0x28, 0xA7, 0x45),
+                    rgb(0x34, 0xC7, 0x59),
                 );
                 draw_row_text(
                     hdc,
@@ -1949,7 +1935,7 @@ mod win32_ui {
                     sc(36),
                     sc(245),
                     IconKind::Clipboard,
-                    rgb(0x6E, 0x73, 0x7F),
+                    rgb(0x8E, 0x8E, 0x93),
                 );
                 draw_row_text(hdc, sc(74), sc(237), sc(322), "Chuyển mã Clipboard", None);
             }

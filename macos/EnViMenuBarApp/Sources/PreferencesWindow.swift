@@ -56,233 +56,6 @@ enum EnViL10n {
     }
 }
 
-/// EnVi grouped card: continuous squircle (10pt), frosted surface,
-/// crisp specular rim, and clean corner clipping (zero subview poke-out or double-border glitch).
-private final class EnViGroupedCardView: NSView {
-    override var wantsUpdateLayer: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    override func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-            layer?.backgroundColor = (isDark
-                ? NSColor(calibratedRed: 0.165, green: 0.17, blue: 0.19, alpha: 0.88)
-                : NSColor(calibratedWhite: 1.0, alpha: 0.96)
-            ).cgColor
-            layer?.borderWidth = highContrast ? 1.5 : (isDark ? 0.85 : 0.9)
-            layer?.borderColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: highContrast ? 0.38 : 0.14)
-                : NSColor(calibratedWhite: 0.0, alpha: highContrast ? 0.32 : 0.075)
-            ).cgColor
-        }
-    }
-}
-
-/// Interactive row container with subtle hover feedback.
-private final class AppleInteractiveRowView: NSView {
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet { updateHover() }
-    }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        layer?.cornerRadius = 10
-        layer?.cornerCurve = .continuous
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let ta = trackingArea { removeTrackingArea(ta) }
-        let ta = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(ta)
-        trackingArea = ta
-    }
-
-    override func mouseEntered(with event: NSEvent) { isHovered = true }
-    override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateHover() }
-
-    private func updateHover() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.backgroundColor = isHovered
-                ? NSColor.labelColor.withAlphaComponent(isDark ? 0.045 : 0.03).cgColor
-                : NSColor.clear.cgColor
-        }
-    }
-}
-
-/// Gốc toạ độ ở trên để nội dung cuộn bắt đầu từ đầu trang.
-private final class FlippedView: NSView {
-    override var isFlipped: Bool { true }
-}
-
-/// Pure native translucent backdrop (clean macOS Sequoia System Settings material).
-private final class AppleDetailCanvasView: NSVisualEffectView {
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        material = .underWindowBackground
-        blendingMode = .behindWindow
-        state = .active
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-}
-
-/// Đường kẻ dày trọn 1 điểm: dày nửa điểm thì màn hình thường vẽ dòng có dòng không.
-private final class HairlineDivider: NSView {
-    override var wantsUpdateLayer: Bool { true }
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        wantsLayer = true
-        translatesAutoresizingMaskIntoConstraints = false
-        heightAnchor.constraint(equalToConstant: 1).isActive = true
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    override func updateLayer() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            layer?.backgroundColor = (isDark
-                ? NSColor(calibratedWhite: 1.0, alpha: 0.09)
-                : NSColor(calibratedWhite: 0.0, alpha: 0.08)
-            ).cgColor
-        }
-    }
-}
-
-/// Mục ở cột trái, theo kiểu Cài đặt hệ thống: ô màu, biểu tượng trắng, mục đang chọn tô màu nhấn.
-private final class AppleSidebarRow: NSControl {
-    let indexTag: Int
-    private let iconView = NSImageView()
-    private let iconBox = NSView()
-    private let titleLabel = NSTextField(labelWithString: "")
-    private var trackingArea: NSTrackingArea?
-    private var isHovered = false {
-        didSet { needsDisplay = true; updateAppearance() }
-    }
-    var isSelectedItem = false {
-        didSet { needsDisplay = true; updateAppearance() }
-    }
-    private let badgeColor: NSColor
-
-    init(title: String, symbol: String, badgeColor: NSColor, tag: Int, target: AnyObject?, action: Selector?) {
-        self.indexTag = tag
-        self.badgeColor = badgeColor
-        super.init(frame: .zero)
-        self.target = target
-        self.action = action
-        self.wantsLayer = true
-        self.layer?.cornerRadius = 7
-        self.layer?.cornerCurve = .continuous
-        self.translatesAutoresizingMaskIntoConstraints = false
-        self.heightAnchor.constraint(equalToConstant: 32).isActive = true
-        self.setAccessibilityElement(true)
-        self.setAccessibilityRole(.radioButton)
-        self.setAccessibilityTitle(title)
-
-        if let sym = NSImage(systemSymbolName: symbol, accessibilityDescription: title) {
-            let cfg = NSImage.SymbolConfiguration(pointSize: 11, weight: .medium)
-            iconView.image = sym.withSymbolConfiguration(cfg)
-        }
-        iconView.contentTintColor = .white
-        iconBox.wantsLayer = true
-        iconBox.layer?.cornerRadius = 5.5
-        iconBox.layer?.cornerCurve = .continuous
-        iconBox.translatesAutoresizingMaskIntoConstraints = false
-        iconView.translatesAutoresizingMaskIntoConstraints = false
-
-        titleLabel.stringValue = title
-        titleLabel.font = NSFont.systemFont(ofSize: 13)
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.translatesAutoresizingMaskIntoConstraints = false
-
-        iconBox.addSubview(iconView)
-        addSubview(iconBox)
-        addSubview(titleLabel)
-
-        NSLayoutConstraint.activate([
-            iconBox.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 7),
-            iconBox.centerYAnchor.constraint(equalTo: centerYAnchor),
-            iconBox.widthAnchor.constraint(equalToConstant: 20),
-            iconBox.heightAnchor.constraint(equalToConstant: 20),
-            iconView.centerXAnchor.constraint(equalTo: iconBox.centerXAnchor),
-            iconView.centerYAnchor.constraint(equalTo: iconBox.centerYAnchor),
-            titleLabel.leadingAnchor.constraint(equalTo: iconBox.trailingAnchor, constant: 7),
-            titleLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -11),
-            titleLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-        ])
-        updateAppearance()
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { nil }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        if let ta = trackingArea { removeTrackingArea(ta) }
-        let ta = NSTrackingArea(
-            rect: bounds,
-            options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        )
-        addTrackingArea(ta)
-        trackingArea = ta
-    }
-
-    override func mouseEntered(with event: NSEvent) { isHovered = true }
-    override func mouseExited(with event: NSEvent) { isHovered = false }
-    override func mouseDown(with event: NSEvent) { _ = accessibilityPerformPress() }
-
-    override func accessibilityPerformPress() -> Bool {
-        guard let act = action else { return false }
-        return NSApp.sendAction(act, to: target, from: self)
-    }
-
-    override func accessibilityValue() -> Any? { isSelectedItem ? 1 : 0 }
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        updateAppearance()
-    }
-
-    private func updateAppearance() {
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            iconBox.layer?.backgroundColor = badgeColor.cgColor
-            titleLabel.textColor = isSelectedItem ? .alternateSelectedControlTextColor : .labelColor
-            layer?.backgroundColor = isSelectedItem
-                ? NSColor.selectedContentBackgroundColor.cgColor
-                : (isHovered ? NSColor.labelColor.withAlphaComponent(0.06).cgColor : NSColor.clear.cgColor)
-        }
-    }
-}
-
 /// Custom NSWindow enabling standard macOS shortcuts (⌘1-⌘4 switch tabs, ⌘W / Esc close).
 private final class EnViSettingsWindow: NSWindow {
     var onSelectTab: ((Int) -> Void)?
@@ -383,7 +156,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         self.sortedMacroKeys = state.macros.keys.sorted()
 
         let win = EnViSettingsWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 780, height: 580),
+            contentRect: NSRect(x: 0, y: 0, width: 820, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
@@ -454,7 +227,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         statusLabel?.stringValue = trusted
             ? L("Đang hoạt động", "Active")
             : L("Chờ cấp quyền", "Needs Access")
-        statusLabel?.textColor = trusted ? .systemGreen : .systemOrange
+        statusLabel?.textColor = trusted ? .secondaryLabelColor : .systemOrange
         let symName = trusted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
         if let sym = NSImage(systemSymbolName: symName, accessibilityDescription: nil) {
             let cfg = NSImage.SymbolConfiguration(pointSize: 10.5, weight: .semibold)
@@ -478,9 +251,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
     private func buildWindow() {
         guard let content = window?.contentView else { return }
 
-        // Single unified seamless translucent canvas (ZERO vertical divider line!)
-        let detail = AppleDetailCanvasView()
-        detail.translatesAutoresizingMaskIntoConstraints = false
+        let detail = BackdropView(.windowBackground)
         content.addSubview(detail)
         self.detailContainer = detail
 
@@ -491,6 +262,8 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
             detail.trailingAnchor.constraint(equalTo: content.trailingAnchor),
         ])
 
+        let sidebarBack = BackdropView(.sidebar)
+        detail.addSubview(sidebarBack)
         let sidebar = buildSidebar()
         detail.addSubview(sidebar)
         let line = NSBox()
@@ -506,6 +279,10 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
             line.topAnchor.constraint(equalTo: detail.topAnchor),
             line.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
             line.widthAnchor.constraint(equalToConstant: 1),
+            sidebarBack.topAnchor.constraint(equalTo: detail.topAnchor),
+            sidebarBack.bottomAnchor.constraint(equalTo: detail.bottomAnchor),
+            sidebarBack.leadingAnchor.constraint(equalTo: detail.leadingAnchor),
+            sidebarBack.trailingAnchor.constraint(equalTo: line.leadingAnchor),
         ])
 
         tabViews = [

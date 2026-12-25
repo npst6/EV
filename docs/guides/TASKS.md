@@ -16,7 +16,7 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Tách `win32_tray.rs` theo việc: hook, khay, cập nhật, clipboard | Khoảng 2.900 dòng, khó tìm và khó sửa | Mỗi tệp dưới 800 dòng, hành vi không đổi |
 | Tách `win32_settings.rs`: vẽ, trạng thái, sự kiện | Khoảng 2.600 dòng | Như trên |
 | Tách `EnViMenuBarMain.swift`: cấu hình, bắt phím, menu, cập nhật | Khoảng 2.400 dòng | Như trên |
-| Tách `PreferencesWindow.swift` theo trang | Khoảng 1.400 dòng | Như trên |
+| Tách `PreferencesWindow.swift` theo trang | Khoảng 1.200 dòng | Như trên |
 | Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |
 
 Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi. Xong tệp nào thì hạ trần của tệp đó trong `scripts/check-layout.py`.
@@ -32,6 +32,11 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 |---|---|---|
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
 
+## Bản Linux
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Cửa sổ Cài đặt cùng kiểu với Mac, Windows | Còn giao diện cũ | Có ảnh sáng, tối đã xem |
+
 ## Để sau
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
 - Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.
@@ -41,4 +46,5 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Bấm `z` xóa dấu rồi gõ tiếp từ tiếng Anh | `ermz` hiện "em", gõ `ail` thành "ermzail" | Ra "email", mà `quartz` vẫn đúng |
-| Click vào giữa từ cũ rồi sửa dấu | EnVi chỉ nhớ những từ vừa gõ, bấm chuột hay mũi tên là quên | Đọc được từ trước con trỏ qua Trợ năng / UI Automation ở app cho phép |
+| Click vào giữa từ cũ rồi sửa dấu trên Windows, Linux | Bản Mac đã đọc lại chữ trước con trỏ, hai bản kia chưa | Đọc được qua UI Automation / AT-SPI, bỏ ô mật khẩu |
+| Tự đối chiếu chữ trên màn hình với chữ EnVi định gõ | Bắt lỗi mà không cần người dùng báo | Chỉ so trong RAM, chỉ ghi loại lỗi, giờ, tên app; không ghi chữ nào |

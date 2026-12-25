@@ -153,7 +153,9 @@ impl Typist {
 }
 
 /// Phím kế tiếp để màn hình tiến tới câu đích, hoặc `None` nếu phải xóa bớt.
-fn next_keys(screen: &[char], goal: &[char], vni: bool) -> Option<Vec<char>> {
+/// `habit`: vừa xóa xong, người dùng gõ lại nguyên đuôi phím quen tay ("việ" + "tj"), không để ý dấu
+/// còn sẵn trên màn hình (25/12: "gõ xong xóa xong gõ tiếp vẫn lỗi").
+fn next_keys(screen: &[char], goal: &[char], vni: bool, habit: bool) -> Option<Vec<char>> {
     if screen.len() > goal.len() {
         return None;
     }
@@ -191,7 +193,11 @@ fn next_keys(screen: &[char], goal: &[char], vni: bool) -> Option<Vec<char>> {
         out.push(base);
         out.extend(mark);
     }
-    if tone != seen_tone {
+    let retypes = habit && seen.len() < word.len();
+    if retypes {
+        out.extend(seen.last().and_then(|&c| letter(plain(c).0, vni).1));
+    }
+    if tone != seen_tone || retypes {
         out.extend(tone_key(tone, vni));
     }
     // Hết từ thì gõ luôn dấu cách / dấu câu đứng sau.
@@ -209,7 +215,8 @@ fn write_message(
     let goal: Vec<char> = goal.chars().collect();
     let mut t = Typist::new(config);
     for _ in 0..4000 {
-        let Some(plan) = next_keys(&t.screen, &goal, vni) else {
+        let habit = slips > 0 && t.log.ends_with('<') && rng.below(2) == 0;
+        let Some(plan) = next_keys(&t.screen, &goal, vni, habit) else {
             if t.screen.is_empty() {
                 break;
             }

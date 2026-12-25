@@ -30,6 +30,11 @@ use crate::tables::{
 };
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
+mod recall;
+mod rush;
+
+use recall::{has_horn_before_breve, keys_for};
+
 /// Hard cap on tracked word length to prevent unbounded memory/backspace growth.
 pub const MAX_WORD_CHARS: usize = 64;
 /// Số ký tự ngăn cách tối đa còn xóa lùi qua mà vẫn nhớ lại được từ.
@@ -112,6 +117,12 @@ pub struct EnViEngine {
     /// (mục rỗng = dấu cách thừa). Xóa lùi tới đâu nhớ lại tới đó, nhờ vậy sửa được cả câu dài.
     committed: Vec<WordSnapshot>,
     sentence: Sentence,
+    pace: rush::Pace,
+    /// Có giá trị từ lúc xóa vào một từ còn dấu tới hết từ đó: các phím dấu đã được gõ lại một lần.
+    retyped: Option<String>,
+    /// Từ có sẵn trên màn hình nằm sát ngay trước chỗ đang gõ, chưa đụng tới. Chỉ mở ra sửa khi người
+    /// dùng xóa vào nó; gõ dính thêm chữ thì không tự đổi từ cũ.
+    touching: Option<String>,
     /// Có giá trị khi vừa nhớ lại một từ đã bị dấu cách sửa; dùng ở phím chữ kế tiếp.
     resume: Option<(String, bool)>,
     bypassed_apps: BTreeSet<String>,
@@ -132,6 +143,9 @@ impl EnViEngine {
             rendered: String::with_capacity(MAX_WORD_CHARS),
             reverted_raw: false,
             committed: Vec::with_capacity(MAX_RECALL_WORDS),
+            pace: rush::Pace::default(),
+            retyped: None,
+            touching: None,
             resume: None,
             sentence: Sentence::Inside,
             bypassed_apps: BTreeSet::new(),
@@ -254,6 +268,10 @@ impl EnViEngine {
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
         self.resume = None;
+        self.retyped = None;
+        if let Some(mut word) = self.touching.take() {
+            zeroize_string(&mut word);
+        }
         for mut last in self.committed.drain(..) {
             zeroize_string(&mut last.raw_ascii);
             zeroize_string(&mut last.rendered);
@@ -264,6 +282,7 @@ impl EnViEngine {
     fn clear_active_word(&mut self) {
         self.sentence = Sentence::Inside;
         self.resume = None;
+        self.retyped = None;
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
             zeroize_string(&mut snap.rendered);
@@ -381,12 +400,15 @@ impl EnViEngine {
             _ => None,
         };
         let next = self.sentence.after(event.key);
+        self.settle_touching_word(event.key);
         let action = match capital {
             Some(upper) => self.type_capital(focus, event, upper),
             None => self.dispatch(focus, event),
         };
         // Gán sau khi xử lý: `reset_word` bên trong (Enter, từ mới) không được xóa mất trạng thái câu.
         self.sentence = next;
+        let starts_word = self.raw_ascii.len() == 1;
+        self.pace.tick(event.key, event.timestamp_ms, starts_word);
         action
     }
 
@@ -437,112 +459,6 @@ impl EnViEngine {
         self.emit_delta(focus, event, &prev)
     }
 
-    fn handle_backspace(&mut self, focus: &FocusContext, event: &InputEvent) -> ImeAction {
-        if self.rendered.is_empty() {
-            // Backspace này xóa một ký tự ngăn cách: nhớ lại từ đứng trước nó để sửa tiếp.
-            if let Some(mut prev_word) = self.committed.pop().filter(|w| !w.rendered.is_empty()) {
-                self.raw_ascii = std::mem::take(&mut prev_word.raw_ascii);
-                self.rendered = std::mem::take(&mut prev_word.rendered);
-                self.reverted_raw = prev_word.reverted_raw;
-                self.resume = prev_word.unfinished.take().filter(|(composed, _)| {
-                    self.rendered == self.raw_ascii
-                        || unhorn_open_uo(composed.clone()) == self.rendered
-                });
-                // Dấu cách đã sửa chữ gõ thừa / đảo (`thuwownn` → "thươn"): gõ tiếp từ chữ đang thấy,
-                // không quay lại chuỗi phím sai, nếu không cả từ thành chữ thô (25/12).
-                if self.resume.is_none() && self.rendered != self.raw_ascii && !self.reverted_raw {
-                    self.raw_ascii = keys_for(&self.rendered, self.config.method);
-                }
-                self.push_snapshot();
-            }
-            return ImeAction::PassThrough;
-        }
-
-        self.resume = None;
-        if focus.commit_mode == CommitMode::LegacyInject {
-            // In LegacyInject (macOS CGEventTap / Windows hook), ALWAYS let the OS delete
-            // exactly 1 trailing visible character natively via `PassThrough` (0 synthetic backspaces!).
-            // Preserve ASCII `raw_ascii` from snapshot history when available so Smart Restore,
-            // RevertRaw, and Macros keep working after pressing Backspace mid-word.
-            // Phím vừa xóa chính là phím gõ nhầm làm cả từ bị trả về chữ thô: lấy lại chữ Việt
-            // trước đó, nếu không từ này kẹt ở "tiếng Anh" tới hết (25/12).
-            // Trừ vài từ mượn: ở đó người dùng chỉ muốn xóa một chữ.
-            if let Some(before) = self.snapshot_before_auto_restore().filter(|_| {
-                let seen = self.rendered.to_lowercase();
-                // Đang xóa dở một từ trong danh sách (`vonfr`) cũng tính.
-                seen.len() < 4 || !DELETES_LITERALLY.iter().any(|w| w.starts_with(&seen))
-            }) {
-                self.history.pop();
-                let on_screen = std::mem::replace(&mut self.rendered, before.rendered.clone());
-                self.raw_ascii = before.raw_ascii.clone();
-                self.reverted_raw = false;
-                return self.emit_legacy_replace_text(event, &on_screen, before.rendered.clone());
-            }
-            let on_screen = self.rendered.clone();
-            let _ = self.rendered.pop();
-            if self.rendered.is_empty() {
-                self.clear_active_word();
-                return ImeAction::PassThrough;
-            }
-            // Bớt một chữ thì chỗ đặt dấu đổi theo: "laóp" còn "láo", không phải "laó" (25/12).
-            let mut chars: Vec<char> = self.rendered.chars().collect();
-            self.relocate_existing_tone(&mut chars);
-            let settled: String = chars.into_iter().collect();
-            let tone_moved = settled != self.rendered;
-            self.rendered = settled;
-            if let Some(pos) = self
-                .history
-                .iter()
-                .rposition(|s| s.rendered == self.rendered)
-            {
-                // Giữ các mốc cũ hơn: gõ nhầm hai, ba phím vẫn lùi được về chữ Việt.
-                self.history.truncate(pos + 1);
-                if let Some(seen) = self.history.last() {
-                    self.raw_ascii = seen.raw_ascii.clone();
-                    self.reverted_raw = seen.reverted_raw;
-                }
-            } else {
-                // Không có mốc nào đúng chữ đang hiện: suy chuỗi phím từ chính chữ đó. Trước đây
-                // đoán theo độ dài nên phím kế tiếp mất dấu / dư chữ / nhảy tiếng Anh (25/12).
-                self.raw_ascii = keys_for(&self.rendered, self.config.method);
-                self.reverted_raw = self.reverted_raw && self.rendered.is_ascii();
-                self.history.clear();
-                self.push_snapshot();
-            }
-            // If user deleted the typo that triggered Smart Restore, unlock Vietnamese typing cleanly.
-            if self.reverted_raw && !should_smart_restore(&self.raw_ascii, &self.rendered) {
-                self.reverted_raw = false;
-            }
-            if tone_moved {
-                return self.emit_legacy_replace_text(event, &on_screen, self.rendered.clone());
-            }
-            return ImeAction::PassThrough;
-        }
-
-        // Composition mode: pop current snapshot and restore exact prior snapshot (0 backspaces).
-        let _ = self.history.pop();
-        if let Some(mut last) = self.history.last().cloned() {
-            self.raw_ascii = std::mem::take(&mut last.raw_ascii);
-            self.rendered = std::mem::take(&mut last.rendered);
-            self.reverted_raw = last.reverted_raw;
-        } else {
-            self.clear_active_word();
-        }
-
-        match focus.commit_mode {
-            CommitMode::Composition => ImeAction::UpdatePreedit {
-                cursor_chars: self.rendered.chars().count(),
-                text: self.rendered.clone(),
-                epoch: event.epoch,
-            },
-            // In SafeCommit, buffered characters have NOT been sent to the remote PC yet,
-            // so popping a buffered char MUST swallow Backspace locally (`NoOp`) instead of
-            // deleting the previous committed word on the remote screen!
-            CommitMode::SafeCommit => ImeAction::NoOp,
-            CommitMode::LegacyInject | CommitMode::PassThrough => ImeAction::PassThrough,
-        }
-    }
-
     /// Dòng đang gõ đã có chữ Việt: đang chat / ghi chú chứ không phải viết code.
     fn line_has_vietnamese(&self) -> bool {
         self.committed.iter().any(|w| !w.rendered.is_ascii())
@@ -552,10 +468,14 @@ impl EnViEngine {
         if self.rendered.is_empty() {
             // Thêm một dấu cách / dấu câu sau từ đã chốt (24/12): con trỏ không còn sát từ đó,
             // nhớ lại sẽ làm phím sau xóa lấn vào dấu cách của người dùng.
-            if is_recallable_separator(event.key) && !self.committed.is_empty() {
+            let touching = self.touching.take();
+            if is_recallable_separator(event.key)
+                && (touching.is_some() || !self.committed.is_empty())
+            {
+                let word = touching.unwrap_or_default();
                 self.remember(WordSnapshot {
-                    raw_ascii: String::new(),
-                    rendered: String::new(),
+                    raw_ascii: keys_for(&word, self.config.method),
+                    rendered: word,
                     reverted_raw: false,
                     unfinished: None,
                 });
@@ -580,9 +500,23 @@ impl EnViEngine {
                 final_text = full;
             }
         }
+        let untangled = (is_recallable_separator(event.key)
+            && focus.commit_mode == CommitMode::LegacyInject
+            && final_text == self.rendered)
+            .then(|| self.untangle_rush())
+            .flatten();
+        if let Some((previous, text)) = untangled {
+            return self.replace_untangled(event, previous, &text);
+        }
         if final_text == self.rendered {
+            // Bỏ dấu giữa chừng ("sorry", "worry") vẫn còn chữ méo thì cũng trả về; chữ đã thô mà là
+            // một từ khác ("of" gõ bằng "off") thì để nguyên.
+            let may_restore = !self.reverted_raw
+                || !self.rendered.is_ascii()
+                || self.raw_ascii.len() >= self.rendered.len() + 2
+                || self.raw_ascii.eq_ignore_ascii_case("sorry");
             if self.config.smart_restore
-                && !self.reverted_raw
+                && may_restore
                 && (is_english_exception_word(&self.raw_ascii, &self.rendered)
                     || (is_code_word_in_editor(&self.raw_ascii, &focus.app_id)
                         && !self.line_has_vietnamese()))
@@ -729,7 +663,29 @@ impl EnViEngine {
             }
         } else {
             let mut skip_smart_restore = false;
+            let before_key = self.rendered.clone();
             let transformed = self.apply_key_to_rendered(ch, &mut skip_smart_restore);
+            // "việt" xóa "t" rồi gõ lại "tj" theo thói quen: dấu còn sẵn, phím này là muốn có dấu chứ
+            // không phải bỏ dấu, nếu không ra "viêtj" (25/12). Bấm thêm lần nữa thì vẫn bỏ được.
+            let lost_stroke = |c: char, plain: char| {
+                before_key.contains(c)
+                    && !self.rendered.contains(c)
+                    && self.rendered.contains(plain)
+            };
+            let undone = transformed
+                && (self.reverted_raw
+                    || lost_stroke('đ', 'd')
+                    || lost_stroke('Đ', 'D')
+                    || has_horn_before_breve(&self.rendered));
+            if let Some(seen) = self.retyped.as_mut().filter(|_| undone) {
+                if !seen.contains(ch) {
+                    seen.push(ch);
+                    self.raw_ascii.pop();
+                    self.rendered = before_key;
+                    self.reverted_raw = false;
+                    return self.emit_delta(focus, event, &prev_rendered);
+                }
+            }
             if !transformed {
                 self.rendered.push(ch);
                 // Free-order typing ("gõ dấu tự do"): when a new vowel or coda consonant is appended
@@ -792,33 +748,6 @@ impl EnViEngine {
             }
         }
         false
-    }
-
-    fn remember(&mut self, word: WordSnapshot) {
-        if self.committed.len() >= MAX_RECALL_WORDS {
-            self.committed.remove(0);
-        }
-        self.committed.push(word);
-    }
-
-    /// `WordSnapshot` tự xóa trắng RAM khi bị hủy.
-    fn forget_committed(&mut self) {
-        self.committed.clear();
-    }
-
-    /// Mốc ngay trước khi phím cuối làm Smart Restore tự trả cả từ về chữ thô.
-    fn snapshot_before_auto_restore(&self) -> Option<WordSnapshot> {
-        let [.., before, last] = self.history.as_slice() else {
-            return None;
-        };
-        let restored_by_last_key = last.reverted_raw
-            && !before.reverted_raw
-            && last.rendered == self.rendered
-            && last.raw_ascii == self.rendered
-            && !before.rendered.is_ascii()
-            && last.raw_ascii.len() == before.raw_ascii.len() + 1
-            && last.raw_ascii.starts_with(&before.raw_ascii);
-        restored_by_last_key.then(|| before.clone())
     }
 
     fn push_snapshot(&mut self) {
@@ -1478,10 +1407,6 @@ fn is_recallable_separator(key: KeyCode) -> bool {
     )
 }
 
-/// Từ mượn bị trả về chữ thô ngay giữa chừng (`canx` = "cãn" rồi `i` → "canxi"): xóa chữ cuối chỉ
-/// được mất đúng chữ đó, không dựng lại tiếng Việt.
-const DELETES_LITERALLY: [&str; 6] = ["canxi", "natri", "urani", "mangan", "vonfram", "pascan"];
-
 /// `cc`→`ch`… ở đầu từ; `nn`→`ng` cả sau nguyên âm.
 fn quick_double(rendered: &str, ch: char) -> Option<char> {
     let mut back = rendered.chars().rev();
@@ -1540,52 +1465,4 @@ fn quick_coda(word: &str) -> Option<String> {
     };
     let candidate = chars.into_iter().chain(full.chars()).collect::<String>();
     is_valid_vietnamese_syllable(&candidate).then_some(candidate)
-}
-
-/// Chuỗi phím gõ lại được đúng chữ đang hiện (dấu thanh gõ sau cùng).
-fn keys_for(text: &str, method: InputMethod) -> String {
-    let pick = |telex: &'static str, vni: &'static str, viqr: &'static str| match method {
-        InputMethod::Telex => telex,
-        InputMethod::Vni => vni,
-        InputMethod::Viqr => viqr,
-    };
-    let mut keys = String::with_capacity(text.len());
-    let mut tone_key = "";
-    for ch in text.chars() {
-        if ch == 'đ' || ch == 'Đ' {
-            keys.push(if ch == 'đ' { 'd' } else { 'D' });
-            keys.push_str(pick("d", "9", "d"));
-            continue;
-        }
-        let Some((base, tone, upper)) = decompose_vowel(ch) else {
-            keys.push(ch);
-            continue;
-        };
-        let plain = compose_vowel(base, Tone::None, false);
-        let (letter, mark) = match plain {
-            'ă' => ('a', pick("w", "8", "(")),
-            'â' => ('a', pick("a", "6", "^")),
-            'ê' => ('e', pick("e", "6", "^")),
-            'ô' => ('o', pick("o", "6", "^")),
-            'ơ' => ('o', pick("w", "7", "+")),
-            'ư' => ('u', pick("w", "7", "+")),
-            other => (other, ""),
-        };
-        keys.push(if upper {
-            letter.to_ascii_uppercase()
-        } else {
-            letter
-        });
-        keys.push_str(mark);
-        match tone {
-            Tone::None => {}
-            Tone::Acute => tone_key = pick("s", "1", "'"),
-            Tone::Grave => tone_key = pick("f", "2", "`"),
-            Tone::Hook => tone_key = pick("r", "3", "?"),
-            Tone::Tilde => tone_key = pick("x", "4", "~"),
-            Tone::Dot => tone_key = pick("j", "5", "."),
-        }
-    }
-    keys.push_str(tone_key);
-    keys
 }

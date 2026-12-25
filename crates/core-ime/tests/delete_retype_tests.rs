@@ -329,3 +329,87 @@ fn any_word_can_be_deleted_and_retyped_into_any_other() {
     }
     report("đổi sang từ khác", runs, &bad);
 }
+
+/// Bấm chuột, phím mũi tên, đổi cửa sổ: bộ lõi quên hết (`quen_ngu_canh`), rồi được đọc lại chữ trước con trỏ.
+fn after_losing_context(on_screen: &str, keys: &str) -> String {
+    let mut typist = Typist::new();
+    typist.screen = on_screen.chars().collect();
+    typist.eng.reset_word();
+    typist.eng.recall_text_before_caret(on_screen);
+    typist.type_all(keys);
+    typist.text()
+}
+
+#[test]
+fn deleting_into_an_old_word_after_a_click_keeps_vietnamese() {
+    for (screen, keys, want) in [
+        ("em đi việt", "<tj", "em đi việt"),
+        ("việt", "<<eetj", "việt"),
+        ("tiêng", "<<ngs", "tiếng"),
+        ("chào anh ", "<<<<<s", "cháo"),
+        ("anh gõ chữ, ", "<<<uwx", "anh gõ chữ"),
+        ("dòng một\nhai", "<if", "dòng một\nhài"),
+        ("xong 😀 thê", "<ees", "xong 😀 thế"),
+        // Gõ dính ngay sau từ cũ mà không xóa: từ cũ không được đổi.
+        ("hoa", "s", "hoas"),
+        ("việt", "x<<tj", "việt"),
+        ("thu", " as<as", "thu á"),
+        ("off", "<fice ", "office "),
+        ("hello wor", "<rld ", "hello world "),
+    ] {
+        assert_eq!(
+            after_losing_context(screen, keys),
+            want,
+            "{screen:?} + {keys:?}"
+        );
+    }
+}
+
+#[test]
+fn every_syllable_survives_click_delete_and_retype() {
+    let mut wrong = Vec::new();
+    for word in syllables() {
+        let chars: Vec<char> = word.chars().collect();
+        for cut in 1..=chars.len().min(3) {
+            let left = &chars[..chars.len() - cut];
+            let Some(rest) = keys_to_reach(left, &chars) else {
+                continue;
+            };
+            // Vài vần hiếm ("buơ") gõ thẳng cũng không ra: không phải lỗi của việc xóa.
+            if typed(&format!("{}{rest}", keys(left))) != *word {
+                continue;
+            }
+            let got = after_losing_context(word, &format!("{}{rest}", "<".repeat(cut)));
+            if got != *word {
+                wrong.push(format!("{word} -{cut} +{rest} = {got}"));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} sai: {:?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(20)]
+    );
+}
+
+/// Dấu còn sẵn mà gõ lại phím dấu theo thói quen thì giữ dấu; bấm thêm lần nữa mới là bỏ dấu.
+#[test]
+fn retyping_the_tail_out_of_habit_keeps_the_tone() {
+    for (keys, want) in [
+        ("vieetj<tj ", "việt "),
+        ("vieejt<tj ", "việt "),
+        ("vieetj <<tj ", "việt "),
+        ("vietej<tej ", "việt "),
+        ("dduowngf<<ngf ", "đường "),
+        ("duongwfd<<ngwfd", "đường"),
+        ("tieengs<<ngs ", "tiếng "),
+        ("hoaf<f", "hò"),
+        ("vieetj<tjj", "viêtj"),
+        // Không xóa thì hai lần phím dấu vẫn là bỏ dấu như cũ.
+        ("vieetjj", "viêtj"),
+        ("ass", "as"),
+    ] {
+        assert_eq!(typed(keys), want, "{keys}");
+    }
+}

@@ -62,6 +62,14 @@ if [ "$(uname)" = "Darwin" ]; then
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RemoteTab.swift \
         macos/EnViMenuBarApp/Tests/RemoteTabTests.swift -o "$SUGGEST_DIR/thu-tu-xa"
     "$SUGGEST_DIR/thu-tu-xa"
+    echo "==> [5g] Đọc chữ trước con trỏ"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/CaretContext.swift \
+        macos/EnViMenuBarApp/Tests/CaretContextTests.swift -o "$SUGGEST_DIR/thu-con-tro"
+    "$SUGGEST_DIR/thu-con-tro"
+    echo "==> [5f] Cửa sổ Cài đặt: Việt / Anh, Sáng / Tối"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift \
+        macos/EnViMenuBarApp/Sources/SettingsViews.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SUGGEST_DIR/thu-cai-dat"
+    "$SUGGEST_DIR/thu-cai-dat"
 fi
 
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"

@@ -157,6 +157,17 @@ function Test-Typing([string]$Where) {
     Expect "$Where, ươ" "nguwowif" "người"
     Expect "$Where, xóa lùi rồi gõ lại" "hoom nayf<<<nay" "hôm nay"
     Expect "$Where, gõ nhanh" "hoom nay trowif ddepj quas " "hôm nay trời đẹp quá " 12
+    Expect "$Where, xóa rồi gõ lại phím dấu theo thói quen" "vieetj<tj dduowngf<<ngf " "việt đường "
+    # Mạng giật thì phần mềm điều khiển từ xa dồn cả câu tới một lượt.
+    Expect "$Where, phím dồn một lượt" ("hoom nay trowif ddepj quas " * 3) ("hôm nay trời đẹp quá " * 3) 0
+    # Máy quá tải: mọi nhân đều bận mà không được dính chữ, mất dấu.
+    $busy = 1..([Environment]::ProcessorCount * 2) | ForEach-Object {
+        Start-Process powershell -ArgumentList '-NoProfile', '-Command', 'while ($true) {}' -WindowStyle Hidden -PassThru
+    }
+    Start-Sleep -Seconds 2
+    try {
+        Expect "$Where, máy quá tải" ("hoom nay trowif ddepj quas " * 3) ("hôm nay trời đẹp quá " * 3) 12
+    } finally { $busy | Stop-Process -Force -ErrorAction SilentlyContinue }
 }
 
 if ($Exe) {

@@ -259,6 +259,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var knownRemoteTitles: Set<String> = []
     private var lastLocalTab = (key: "", at: Date.distantPast)
     private var lastRemoteCheck = Date.distantPast
+    /// Hai số đếm này do `engineLock` giữ.
+    private var recallRequest: UInt64 = 0
+    private var keysSeen: UInt64 = 0
+    /// Esc, Home, End, Page Up / Down, xóa tới, bốn mũi tên.
+    private static let caretKeys: Set<UInt16> = [53, 115, 119, 116, 121, 117, 123, 124, 125, 126]
     private var axObserver: AXObserver?
     private var axObservedPid: pid_t = 0
     private var axObservedWindow: AXUIElement?
@@ -677,11 +682,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
             self.checkRivals()
         }
-        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.caretMayHaveMoved() }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .leftMouseUp]
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] event in
+            // Nhả chuột mới biết là đặt con trỏ hay bôi đen.
+            if event.type == .leftMouseUp { self?.recallTextSoon() } else { self?.caretMayHaveMoved() }
+        }
         // Bộ nghe toàn cục không thấy chuột bấm trong cửa sổ của chính EnVi.
         ownMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
-            self?.caretMayHaveMoved()
+            if event.type != .leftMouseUp { self?.caretMayHaveMoved() }
             return event
         }
     }
@@ -770,6 +778,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         attachBrowserTitleObserverIfNeeded(bundleId: bundleId)
         publishTapState()
         notifyRustFocus(bundleId: bundleId, isRemoteBrowser: isRemoteBrowserCached)
+        recallTextSoon()
     }
 
     /// Publish an immutable snapshot of UI/focus flags for lock-protected reads on `tapThread`
@@ -848,9 +857,39 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return config.remoteMode == 1 ? 1 : 0
     }
 
+    /// Con trỏ vừa nhảy chỗ: chờ app dời xong rồi đọc chữ trước nó cho bộ lõi. Đọc hai lần phải giống
+    /// nhau (app chậm còn báo chỗ cũ), và bỏ nếu trong lúc đó đã có phím mới.
+    private func recallTextSoon() {
+        let snap = readTapState()
+        guard snap.vietnameseEnabled, !snap.isBypassApp, !snap.isMacBuiltinVnActive, !snap.isRemoteBrowser,
+              !snap.isNativeRemote, CaretContext.isReadable(snap.activeBundleId) else { return }
+        engineLock.lock()
+        recallRequest &+= 1
+        let (request, keys) = (recallRequest, keysSeen)
+        engineLock.unlock()
+        let isCurrent: () -> Bool = { [weak self] in
+            guard let self = self else { return false }
+            self.engineLock.lock()
+            defer { self.engineLock.unlock() }
+            return self.recallRequest == request && self.keysSeen == keys
+        }
+        suggestionQueue.asyncAfter(deadline: .now() + 0.06) { [weak self] in
+            guard isCurrent(), let first = CaretContext.textBeforeCaret() else { return }
+            self?.suggestionQueue.asyncAfter(deadline: .now() + 0.05) {
+                guard isCurrent(), CaretContext.textBeforeCaret() == first, let self = self else { return }
+                self.engineLock.lock()
+                defer { self.engineLock.unlock() }
+                guard self.recallRequest == request, self.keysSeen == keys, let h = self.handle else { return }
+                first.withCString { envi_mac_recall_text(h, $0) }
+            }
+        }
+    }
+
     private func notifyRustFocus(bundleId: String, isRemoteBrowser: Bool) {
         var newEpoch: UInt64 = 0
         engineLock.lock()
+        // Bộ lõi vừa quên: lần đọc đang dở là của chỗ cũ.
+        recallRequest &+= 1
         if let h = handle {
             envi_mac_set_remote_policy(h, effectiveRemoteMode())
             let effectiveBundle = isRemoteBrowser ? "com.google.Chrome.remotedesktop" : bundleId
@@ -894,7 +933,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             || lower.hasPrefix("com.microsoft.edgemac.app.")
     }
 
-    private func refreshRemoteBrowserAsync(attempt: Int = 0) {
+    private func refreshRemoteBrowserAsync(attempt: Int = 0, confirmed: Bool = false) {
         let bundle = activeBundleId
         let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
         guard pid > 0, isBrowserBundle(bundle) else {
@@ -911,6 +950,15 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     guard attempt < 5 else { return }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3 * pow(2, Double(attempt))) {
                         self.refreshRemoteBrowserAsync(attempt: attempt + 1)
+                    }
+                    return
+                }
+                // Nhật ký 25/12: đang điều khiển từ xa mà trang báo "không phải" rồi "phải" trong một giây;
+                // lúc đó cả hai máy cùng bỏ dấu, chữ dính và mất dấu. Rời phiên phải thấy hai lần liền.
+                if kind == .local, self.isRemoteBrowserCached, !confirmed {
+                    self.remoteCheckQueue.async { self.lastLocalTab = ("", .distantPast) }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        self.refreshRemoteBrowserAsync(confirmed: true)
                     }
                     return
                 }
@@ -1403,8 +1451,10 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let tsMs = UInt64(event.timestamp / 1_000_000)
         engineLock.lock()
+        keysSeen &+= 1
         let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         engineLock.unlock()
+        if isCmd || isCtrl || isOpt || Self.caretKeys.contains(keyCode) { recallTextSoon() }
         defer {
             if res.text_utf8 != nil {
                 envi_mac_free_string(res.text_utf8)
@@ -1625,52 +1675,24 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
         }
-        // Fast batched FIFO injection: pack up to 16 UTF-16 units into ONE atomic CGEvent
-        // (macOS supports up to 20 per event), cutting WindowServer + Remote Desktop + Electron
-        // IPC roundtrips by 3x-4x vs per-scalar posting while preserving newlines & surrogate pairs.
+        // Mỗi sự kiện chỉ mang một chữ. Gói nhiều chữ thì Chromium báo phím 229 và khung dòng lệnh trong
+        // các IDE đọc lại ô nhập bằng hẹn giờ: máy bận là gửi trùng ("winấnanxasuanxasu", 25/12).
         _ = isLowPower
-        var chunk: [UniChar] = []
-        chunk.reserveCapacity(16)
-        func flushChunk() {
-            guard !chunk.isEmpty else { return }
-            var units = chunk
-            chunk.removeAll(keepingCapacity: true)
-            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0x2A, keyDown: false) {
-                down.flags = []
-                up.flags = []
-                down.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
-                up.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
-                down.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-                up.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
-                down.tapPostEvent(proxy)
-                up.tapPostEvent(proxy)
-            }
-        }
-        for scalar in text.unicodeScalars {
-            if scalar == "\n" {
-                flushChunk()
-                if let letDown = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: true),
-                   let letUp = CGEvent(keyboardEventSource: src, virtualKey: 0x24, keyDown: false) {
-                    // Shift+Return: trong khung chat, Return trần sẽ gửi đi tin nhắn đang soạn dở.
-                    letDown.flags = .maskShift
-                    letUp.flags = .maskShift
-                    letDown.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
-                    letUp.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
-                    letDown.tapPostEvent(proxy)
-                    letUp.tapPostEvent(proxy)
+        for units in InjectedText.events(text) {
+            let isNewline = units == [0x0A]
+            var units = units
+            for isDown in [true, false] {
+                guard let item = CGEvent(keyboardEventSource: src, virtualKey: isNewline ? 0x24 : 0x2A, keyDown: isDown)
+                else { continue }
+                // Shift+Return: trong khung chat, Return trần sẽ gửi đi tin nhắn đang soạn dở.
+                item.flags = isNewline ? .maskShift : []
+                item.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
+                if !isNewline {
+                    item.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
                 }
-                continue
-            }
-            let uCount = scalar.utf16.count
-            if chunk.count + uCount > 16 {
-                flushChunk()
-            }
-            for unit in scalar.utf16 {
-                chunk.append(unit)
+                item.tapPostEvent(proxy)
             }
         }
-        flushChunk()
     }
 
     private static let nativeRemoteKeywords: [String] = [
