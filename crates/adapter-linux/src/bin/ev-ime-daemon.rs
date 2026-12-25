@@ -107,6 +107,9 @@ fn main() {
     let mut vietnamese_enabled = loaded.enabled;
     let mut bypass_apps = loaded.bypass_apps;
     let mut active_app_bypassed = false;
+    // Ghi nhớ trạng thái tiêu điểm hiện tại (app, ô mật khẩu, phiên từ xa) để lệnh RELOAD
+    // không bao giờ xóa mất bảo vệ ô mật khẩu hay trạng thái điều khiển từ xa.
+    let mut last_focus: Option<(String, bool, bool)> = None;
     let mut session = LinuxSession::new(
         loaded.cfg,
         LinuxImeFrontend::IBus,
@@ -149,6 +152,10 @@ fn main() {
                 LinuxDisplayServer::Wayland,
             );
             apply_linux_macros(&mut session, &reloaded.macros);
+            if let Some((ref app, pw, remote)) = last_focus {
+                active_app_bypassed = bypass_apps.iter().any(|b| b.eq_ignore_ascii_case(app));
+                let _ = session.on_focus_in(app, pw, remote);
+            }
             let _ = writeln!(out, "OK");
             let _ = out.flush();
             continue;
@@ -164,6 +171,7 @@ fn main() {
             let app = parts.next().unwrap_or("unknown");
             let pw = parts.next().unwrap_or("0") == "1";
             let remote = parts.next().unwrap_or("0") == "1";
+            last_focus = Some((app.to_owned(), pw, remote));
             active_app_bypassed = bypass_apps.iter().any(|b| b.eq_ignore_ascii_case(app));
             let ep = session.on_focus_in(app, pw, remote);
             let _ = writeln!(out, "EPOCH|{ep}");

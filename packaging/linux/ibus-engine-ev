@@ -264,9 +264,32 @@ def run_ibus_engine() -> None:
             except Exception:
                 return self._lost_daemon()
 
+        def _reap_daemon(self) -> None:
+            """Dọn gọn tiến trình con và đóng ống dẫn để không rò tiến trình ma (zombie) hay FD."""
+            proc = self._proc
+            self._proc = None
+            if proc is None:
+                return
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=0.2)
+                    except Exception:
+                        proc.kill()
+                        proc.wait(timeout=0.2)
+            except Exception:
+                pass
+            for stream in (proc.stdin, proc.stdout):
+                if stream is not None:
+                    try:
+                        stream.close()
+                    except Exception:
+                        pass
+
         def _lost_daemon(self) -> str:
             """Bộ lõi mất thì từ đang gõ chỉ còn ở đây: chốt ra màn hình rồi mới cho phím đi thẳng."""
-            self._proc = None
+            self._reap_daemon()
             if self._preedit:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
                 self._clear_preedit()
@@ -291,6 +314,9 @@ def run_ibus_engine() -> None:
             self._send(f"FOCUS {self._app_token} {1 if is_pw else 0} {1 if self._is_remote else 0}")
 
         def do_focus_out(self) -> None:
+            # Chốt chữ đang gõ dở trước khi mất tiêu điểm để click sang ô khác không mất chữ.
+            if self._preedit:
+                self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
             self._send("RESET")
 
@@ -299,18 +325,15 @@ def run_ibus_engine() -> None:
             self._send("RESET")
 
         def do_disable(self) -> None:
+            if self._preedit:
+                self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
             self._send("RESET")
 
         def do_destroy(self) -> None:
             if self in active_engines:
                 active_engines.remove(self)
-            if self._proc is not None and self._proc.poll() is None:
-                try:
-                    self._proc.terminate()
-                except Exception:
-                    pass
-                self._proc = None
+            self._reap_daemon()
             super().do_destroy()
 
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
@@ -380,9 +403,15 @@ def run_ibus_engine() -> None:
                 return True
             return False
 
-    def _on_sigusr1(_signum: int, _frame: object) -> None:
+    def _reload_all_engines() -> bool:
         for eng in list(active_engines):
             eng.reload_config()
+        return False
+
+    def _on_sigusr1(_signum: int, _frame: object) -> None:
+        # Đẩy việc RELOAD vào vòng lặp GLib thay vì gọi đồng bộ trong signal handler
+        # để không xen ngang giữa lệnh CHAR trên cùng ống dẫn stdin/stdout.
+        GLib.idle_add(_reload_all_engines)
 
     signal.signal(signal.SIGUSR1, _on_sigusr1)
 

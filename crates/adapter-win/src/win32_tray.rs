@@ -474,6 +474,7 @@ mod win32_impl {
     #[link(name = "kernel32")]
     extern "system" {
         fn GetTickCount() -> u32;
+        fn GlobalSize(h_mem: *mut c_void) -> usize;
     }
 
     struct HostState {
@@ -573,13 +574,19 @@ mod win32_impl {
             let mut too_large = false;
             const MAX_CLIP_U16: usize = 2_000_000;
             if !h_data.is_null() {
+                let raw_bytes = GlobalSize(h_data);
+                let max_u16 = (raw_bytes / size_of::<u16>()).min(MAX_CLIP_U16);
                 let ptr_u16 = GlobalLock(h_data).cast::<u16>();
                 if !ptr_u16.is_null() {
                     let mut len = 0usize;
-                    while len < MAX_CLIP_U16 && *ptr_u16.add(len) != 0 {
+                    while len < max_u16 && *ptr_u16.add(len) != 0 {
                         len += 1;
                     }
-                    if len == MAX_CLIP_U16 && *ptr_u16.add(len) != 0 {
+                    if len == MAX_CLIP_U16
+                        && max_u16 == MAX_CLIP_U16
+                        && raw_bytes / size_of::<u16>() > MAX_CLIP_U16
+                        && *ptr_u16.add(len) != 0
+                    {
                         too_large = true;
                     } else {
                         let slice = std::slice::from_raw_parts(ptr_u16, len);
@@ -1865,9 +1872,15 @@ mod win32_impl {
                 let uni_char = if kb.vk_code == VK_PACKET {
                     char::from_u32(kb.scan_code)
                 } else {
-                    let from_to_uni = unsafe {
+                    let (from_to_uni, is_dead_key) = unsafe {
                         if shift {
                             key_state[VK_SHIFT as usize] |= 0x80;
+                        }
+                        if ctrl {
+                            key_state[VK_CONTROL as usize] |= 0x80;
+                        }
+                        if alt {
+                            key_state[VK_MENU as usize] |= 0x80;
                         }
                         if caps_on {
                             key_state[VK_CAPITAL as usize] |= 0x01;
@@ -1883,25 +1896,31 @@ mod win32_impl {
                             GetKeyboardLayout(GetWindowThreadProcessId(fg, ptr::null_mut())),
                         );
                         if n == 1 {
-                            char::from_u32(u32::from(uni_buf[0]))
+                            (char::from_u32(u32::from(uni_buf[0])), false)
                         } else {
-                            None
+                            (None, n < 0)
                         }
                     };
-                    from_to_uni.or_else(|| {
-                        if (0x41..=0x5A).contains(&kb.vk_code) {
-                            let base = (kb.vk_code as u8) as char;
-                            Some(if shift ^ caps_on {
-                                base
+                    if is_dead_key {
+                        None
+                    } else {
+                        from_to_uni.or_else(|| {
+                            if ctrl || alt {
+                                None
+                            } else if (0x41..=0x5A).contains(&kb.vk_code) {
+                                let base = (kb.vk_code as u8) as char;
+                                Some(if shift ^ caps_on {
+                                    base
+                                } else {
+                                    base.to_ascii_lowercase()
+                                })
+                            } else if (0x30..=0x39).contains(&kb.vk_code) && !shift {
+                                Some((kb.vk_code as u8) as char)
                             } else {
-                                base.to_ascii_lowercase()
-                            })
-                        } else if (0x30..=0x39).contains(&kb.vk_code) && !shift {
-                            Some((kb.vk_code as u8) as char)
-                        } else {
-                            None
-                        }
-                    })
+                                None
+                            }
+                        })
+                    }
                 };
 
                 // Phím giữ lì = KEYDOWN mới khi chưa thấy KEYUP. Không đoán theo thời gian:

@@ -110,6 +110,14 @@ def self_test() -> None:
         check("Sài Gòn" not in migrated_raw and "Alacritty" not in migrated_raw, "lưu lại phải tự mã hóa cấu hình cũ")
         check(data.macros_of(legacy_store.load()) == {"sg": "Sài Gòn"}, "sau khi mã hóa vẫn đọc đủ gõ tắt cũ")
         check(data.bypass_of(legacy_store.load()) == ["Alacritty"], "sau khi mã hóa vẫn đọc đủ app cũ")
+        # Nếu mất tệp khóa, đổi một cài đặt khác KHÔNG được xóa khối `sealed` cũ.
+        old_sealed = json.loads(legacy_store.path.read_text(encoding="utf-8"))["sealed"]
+        legacy_store.key_path.unlink()
+        data.set_value(legacy_store, data.ENABLED, False)
+        check(
+            json.loads(legacy_store.path.read_text(encoding="utf-8")).get("sealed") == old_sealed,
+            "mất khóa không được ghi đè mất khối sealed cũ",
+        )
         try:
             data.add_macros(store, {"to": "x" * data.MAX_CONFIG_BYTES})
             check(False, "không được ghi quá 1 MB")

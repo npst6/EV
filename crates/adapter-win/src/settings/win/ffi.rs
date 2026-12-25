@@ -382,6 +382,7 @@ extern "system" {
     pub fn GdipFillPath(graphics: Handle, brush: Handle, path: Handle) -> i32;
     pub fn GdipDrawPath(graphics: Handle, pen: Handle, path: Handle) -> i32;
     pub fn GdipLoadImageFromStream(stream: Handle, image: *mut Handle) -> i32;
+    pub fn GdipDisposeImage(image: Handle) -> i32;
     pub fn GdipDrawImageRect(
         graphics: Handle,
         image: Handle,

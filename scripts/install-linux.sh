@@ -75,7 +75,12 @@ fi
 if command -v gsettings >/dev/null 2>&1; then
     CUR_SOURCES="$(gsettings get org.gnome.desktop.input-sources sources 2>/dev/null || true)"
     if [ -n "$CUR_SOURCES" ] && ! echo "$CUR_SOURCES" | grep -q "ev-telex"; then
-        NEW_SOURCES="$(echo "$CUR_SOURCES" | sed "s/]$/, ('ibus', 'ev-telex')]/")"
+        # Tránh tạo cú pháp GVariant lỗi `[, ('ibus', 'ev-telex')]` khi danh sách nguồn nhập đang rỗng.
+        if echo "$CUR_SOURCES" | grep -q '\[\]'; then
+            NEW_SOURCES="[('ibus', 'ev-telex')]"
+        else
+            NEW_SOURCES="$(echo "$CUR_SOURCES" | sed "s/]$/, ('ibus', 'ev-telex')]/")"
+        fi
         gsettings set org.gnome.desktop.input-sources sources "$NEW_SOURCES" 2>/dev/null || true
     fi
 fi

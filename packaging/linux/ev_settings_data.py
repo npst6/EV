@@ -14,7 +14,6 @@ import os
 import pathlib
 import re
 import secrets
-import shutil
 import subprocess
 import tempfile
 from dataclasses import dataclass
@@ -351,12 +350,15 @@ class Store:
 
     def update(self, change) -> dict:
         data = self.load()
-        had_v1 = isinstance(data.get("sealed"), str) and data["sealed"].startswith(SEALED_PREFIX)
+        raw_sealed = data.get("sealed")
+        had_v1 = isinstance(raw_sealed, str) and raw_sealed.startswith(SEALED_PREFIX)
+        # Nếu tệp có khối `v1:` nhưng không mở được (thiếu hoặc sai `secret.key`),
+        # giữ nguyên khối cũ khi người dùng chỉ sửa cài đặt khác để tránh xóa mất gõ tắt.
+        unreadable_v1 = had_v1 and ("macros" not in data and "bypassApps" not in data)
         change(data)
         disk_data = dict(data)
-        # Chỉ mã hóa khi đã dùng định dạng v1 hoặc dữ liệu có đụng tới macros / bypassApps,
-        # để không ghi đè khóa `sealed` của định dạng lạ từ nền tảng khác.
-        if had_v1 or "macros" in data or "bypassApps" in data:
+        touched_private = "macros" in data or "bypassApps" in data
+        if (had_v1 and not unreadable_v1) or touched_private:
             key = _load_or_create_secret_key(self.key_path)
             sealed_val = seal_private(key, macros_of(data), bypass_of(data))
             disk_data["sealed"] = sealed_val
@@ -371,10 +373,9 @@ class Store:
             if _read_dict(self.path) is not None:
                 _write_private(self.backup, self.path.read_bytes())
             else:
-                # Tệp hỏng: cất riêng để còn cứu, không để nó đè bản sao lưu tốt.
+                # Tệp hỏng: cất riêng với quyền 0600 ngay từ đầu để không đè bản sao lưu tốt.
                 broken = self.path.with_name(self.path.name + ".hong")
-                shutil.copyfile(self.path, broken)
-                os.chmod(broken, 0o600)
+                _write_private(broken, self.path.read_bytes())
         _write_private(self.path, payload)
         return data
 
