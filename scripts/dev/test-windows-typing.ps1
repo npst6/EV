@@ -243,7 +243,9 @@ if ($Exe) {
         }
     }
     $server.Kill()
-    $envi = Get-Process EnVi
+    $envi = Get-Process EnVi -ErrorAction SilentlyContinue
+    Check "EnVi không sập giữa chừng" ($null -ne $envi)
+    if (-not $envi) { exit 1 }
     Write-Host ("SO    RAM {0:N1} MB, CPU {1:N2} giây cho cả bài" -f ($envi.PrivateMemorySize64 / 1MB), $envi.CPU)
     Stop-EnVi
 }

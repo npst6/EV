@@ -87,3 +87,4 @@
 | 2026-12-25 | Bảng ở biểu tượng EnVi quá nhiều mục | Mỗi tính năng thêm một dòng, kể cả việc đã tự chạy. | Bảng chỉ còn Việt/Anh, Kiểu gõ, Chuyển mã, Cài đặt, Thoát; cảnh báo chỉ hiện khi cần người dùng làm gì đó. |
 | 2026-12-25 | Lỡ tay một chữ rồi xóa thì dấu nằm sai chỗ (`laó`, `baĩ`, `saò`) | Backspace để máy tự xóa một chữ, không đặt lại dấu cho phần còn lại. | Sau khi xóa thì đặt lại chỗ của dấu. Ca `delete_retype_tests.rs` quét mọi âm tiết. |
 | 2026-12-25 | Gõ đúp chữ cuối, bấm cách, xóa cách rồi gõ tiếp thì cả từ thành chữ thô (`thuwownngr`) | Nhớ lại chuỗi phím sai thay vì chữ đã được sửa trên màn hình. | Gõ tiếp từ chữ đang thấy. Ca `human_typing_tests.rs` giả người gõ cả tin nhắn, lỡ tay rồi xóa. |
+| 2026-12-25 | Windows: bản thử sập khi hỏi địa chỉ trang, mọi app ra phím thô | `bool::then_some(Self(ptr))` dựng `Self` cả khi con trỏ rỗng, `Drop` gọi vào con trỏ rỗng. | Dùng `then(\|\| ...)`. Bài gõ thật kiểm EnVi còn chạy sau cả bài. |

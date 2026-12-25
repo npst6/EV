@@ -165,7 +165,8 @@ impl Drop for Element {
 
 impl Element {
     fn new(object: *mut c_void) -> Option<Self> {
-        (!object.is_null()).then_some(Self(object))
+        // Không dùng `then_some`: nó dựng `Self` cả khi con trỏ rỗng, rồi hủy và làm sập app (25/12).
+        (!object.is_null()).then(|| Self(object))
     }
 
     /// # Safety
