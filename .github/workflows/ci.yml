@@ -182,11 +182,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: llvm-tools-preview
+          components: clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
       - name: Test & build adapter-win + EnVi.exe (with Windows llvm-cov summary)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
@@ -227,6 +229,8 @@ jobs:
       - name: Verify EnVi.exe self-test & MSVC EnViTsfDll.cpp
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           ./target/release/EnVi.exe --self-test
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $vcVars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -find "VC\Auxiliary\Build\vcvars64.bat" | Select-Object -First 1
