@@ -13,9 +13,7 @@
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `170.1 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
-- Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
-- Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`
-- Đã sinh tự động `CHANGELOG.md` từ Git tags
+- Chạy ở chế độ chỉ kiểm toán (`--audit-only`).
 
 ## 3. Phát hiện Bất thường (Tự động rà soát)
 - **0 phát hiện nghiêm trọng** — Toàn bộ 14 lá chắn tình huống xấu và chuẩn kích thước đều XANH.

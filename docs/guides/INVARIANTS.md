@@ -1,6 +1,7 @@
 # EnVi Global Invariants & Hard Limits
 
 ## 1. Safety Invariants (Never Violate)
+
 1. **Zero Panic Across FFI:** Every `extern "C"` entry point wraps execution in `std::panic::catch_unwind` and checks every pointer for `NULL`.
 2. **Zero `unwrap`/`expect`/`panic` in Runtime:** Enforced at compile time via `[workspace.lints.clippy]` and verified in CI (`security-invariants`).
 3. **Epoch Monotonicity:** OS adapters MUST bump `focus_epoch` on every focus/window/caret/client change. Stale events (`event.epoch.focus_epoch != focus.focus_epoch`) MUST trigger `ResetWord` and emit **0 backspaces**.
@@ -11,6 +12,7 @@
 8. **100% Offline:** Zero network crates, zero telemetry, `RedactedRingBuffer` masks keystrokes (`'*'`) by default.
 
 ## 2. Quality Gates
+
 - **Red-Before-Fix:** Reproduce every bug with a failing test before fixing.
 - **No Coverage Theater:** Tests must assert exact output strings, `focus_epoch`, `backspaces` bounds, and `ResetReason` — never weak `is_ok()`-only assertions.
 - **3-OS CI Gate:** Every commit to `main` must pass `ubuntu-latest`, `macos-latest`, `windows-latest`, and `Privacy & Strict Rust Invariants`.
