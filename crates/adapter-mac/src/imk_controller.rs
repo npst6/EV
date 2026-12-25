@@ -4,12 +4,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Pure-Rust macOS Input Method Kit (IMK) session controller.
+//! Bộ điều khiển phiên macOS thuần Rust (không `unsafe`).
 //!
-//! Zero `unsafe` code: translates macOS `NSEvent` keyCode + modifier flags + client bundle ID
-//! into `ime_protocol` events, enforces `focus_epoch` monotonicity on client/view transitions,
-//! auto-switches to `SafeCommit` for known remote-desktop apps, and yields immediately when
-//! macOS Secure Event Input is active.
+//! Chuyển đổi mã phím `NSEvent` + cờ phím bổ trợ + mã ứng dụng sang sự kiện `ime_protocol`,
+//! giữ `focus_epoch` tăng đơn điệu khi đổi cửa sổ/ô nhập, tự xử lý ứng dụng điều khiển từ xa
+//! và nhường ngay khi macOS bật Secure Event Input.
 
 use core_ime::EnViEngine;
 use ime_protocol::{
@@ -19,7 +18,7 @@ use ime_protocol::{
 
 use crate::secure_input::{MacCarbonSecureInput, SecureInputDetector};
 
-/// Standard macOS virtual key codes (`HIToolbox/Events.h`).
+/// Mã phím vật lý chuẩn của macOS (`HIToolbox/Events.h`).
 pub const KVK_ANSI_Z: u16 = 0x06;
 pub const KVK_RETURN: u16 = 0x24;
 pub const KVK_TAB: u16 = 0x30;
@@ -36,13 +35,13 @@ pub const KVK_END: u16 = 0x77;
 pub const KVK_PAGE_UP: u16 = 0x74;
 pub const KVK_PAGE_DOWN: u16 = 0x79;
 
-/// Standard `NSEventModifierFlags` bitmasks (AppKit).
+/// Mặt nạ bit cờ phím bổ trợ chuẩn `NSEventModifierFlags` (AppKit).
 pub const NS_MOD_SHIFT: u64 = 1 << 17;
 pub const NS_MOD_CONTROL: u64 = 1 << 18;
 pub const NS_MOD_OPTION: u64 = 1 << 19;
 pub const NS_MOD_COMMAND: u64 = 1 << 20;
 
-/// Known macOS remote-desktop / VM / screen-share client bundle IDs.
+/// Danh sách mã ứng dụng (bundle ID) các trình điều khiển từ xa / máy ảo trên macOS.
 const REMOTE_DESKTOP_BUNDLES: [&str; 24] = [
     "com.microsoft.rdc.macos",
     "com.microsoft.rdc.osx",
@@ -70,7 +69,7 @@ const REMOTE_DESKTOP_BUNDLES: [&str; 24] = [
     "com.oray.sunlogin.macclient",
 ];
 
-/// Substring keywords catching renamed/regional/PWA remote-desktop bundle IDs (e.g. `com.carriez.rustdesk`).
+/// Từ khóa con để bắt thêm các biến thể/bản đổi tên ứng dụng điều khiển từ xa.
 const REMOTE_DESKTOP_BUNDLE_KEYWORDS: [&str; 15] = [
     "rustdesk",
     "anydesk",
@@ -89,7 +88,7 @@ const REMOTE_DESKTOP_BUNDLE_KEYWORDS: [&str; 15] = [
     "sunlogin",
 ];
 
-/// Returns `true` if `bundle_id` belongs to a known remote desktop / VM / screen-share client.
+/// Trả về `true` nếu `bundle_id` thuộc một ứng dụng điều khiển từ xa / máy ảo đã biết.
 #[must_use]
 pub fn is_remote_desktop_bundle(bundle_id: &str) -> bool {
     if REMOTE_DESKTOP_BUNDLES
@@ -104,43 +103,43 @@ pub fn is_remote_desktop_bundle(bundle_id: &str) -> bool {
         .any(|kw| lower.contains(kw))
 }
 
-/// Normalized macOS keystroke passed from `IMKInputController::handleEvent(_:client:)`.
+/// Sự kiện phím macOS đã chuẩn hóa gửi từ tầng Swift vào bộ lõi Rust.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MacKeyEvent {
     pub key_code: u16,
     pub modifier_flags: u64,
-    /// First Unicode scalar from `NSEvent.characters` (if any).
+    /// Ký tự Unicode đầu tiên trích từ `NSEvent.characters` (nếu có).
     pub unicode_char: Option<char>,
     pub timestamp_ms: u64,
     pub rtt_ms: u32,
     pub is_synthetic: bool,
 }
 
-/// Concrete directive for the Swift/ObjC `IMKInputController` host to execute on `IMKTextInput`.
+/// Chỉ thị cụ thể để tầng Swift trên macOS thực thi lên ô nhập hiện tại.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MacImkDirective {
-    /// Return `false` from `handleEvent` so macOS / target app processes the keystroke natively.
+    /// Trả `false` để macOS / ứng dụng đích tự nhận phím thô.
     PassThrough,
-    /// Return `true` from `handleEvent` without mutating client text.
+    /// Nuốt phím mà không thay đổi chữ trên màn hình.
     HandledNoOp,
-    /// Call `client.setMarkedText(text, selectionRange: (cursor_chars, 0), replacementRange: NSNotFound)`.
+    /// Cập nhật chuỗi gạch chân (marked text) tại chỗ.
     SetMarkedText {
         text: String,
         cursor_chars: usize,
         epoch: EpochToken,
     },
-    /// Call `client.insertText(text, replacementRange: NSNotFound)` (clears marked text atomically).
+    /// Gửi `backspaces` phím xóa lùi rồi chèn chuỗi `text` Unicode.
     InsertText {
         backspaces: usize,
         text: String,
         epoch: EpochToken,
     },
-    /// Call `client.setMarkedText("", ...)` / clear composition without injecting text.
+    /// Xóa chuỗi gạch chân / bộ đệm mà không chèn chữ mới.
     UnmarkText {
         reason: ResetReason,
         epoch: EpochToken,
     },
-    /// Auto-yielded or bypassed for this app; clear composition and return `false` (`PassThrough`).
+    /// Tự nhường hoặc bỏ qua cho ứng dụng này; xóa bộ đệm và trả `PassThrough`.
     YieldToApp {
         bundle_id: String,
         reason: ResetReason,
@@ -148,7 +147,7 @@ pub enum MacImkDirective {
     },
 }
 
-/// Translate macOS `NSEvent` modifiers into `ime_protocol::KeyModifiers`.
+/// Chuyển cờ phím bổ trợ `NSEvent` của macOS sang `ime_protocol::KeyModifiers`.
 #[must_use]
 pub const fn translate_mac_modifiers(flags: u64) -> KeyModifiers {
     KeyModifiers {
@@ -159,16 +158,16 @@ pub const fn translate_mac_modifiers(flags: u64) -> KeyModifiers {
     }
 }
 
-/// Translate macOS `kVK_*` keyCode + `NSEvent.characters` into `ime_protocol::KeyCode`.
+/// Chuyển mã phím `kVK_*` + `NSEvent.characters` sang `ime_protocol::KeyCode`.
 #[must_use]
 pub fn translate_mac_key(
     key_code: u16,
     modifiers: KeyModifiers,
     unicode_char: Option<char>,
 ) -> KeyCode {
-    // Instant hotkeys:
-    // - Ctrl+Option+Z -> RevertRaw (match both physical keycode `0x06` and `'z'` because macOS Option+Z yields `Ω`)
-    // - Ctrl+Option+Esc -> PanicReset
+    // Phím tắt tức thì:
+    // - Ctrl+Option+Z → RevertRaw (bắt cả mã vật lý `0x06` lẫn `'z'` vì Option+Z trên macOS ra `Ω`)
+    // - Ctrl+Option+Esc → PanicReset
     if modifiers.ctrl && modifiers.alt && !modifiers.meta {
         if key_code == KVK_ESCAPE {
             return KeyCode::HotkeyPanicReset;
@@ -198,7 +197,7 @@ pub fn translate_mac_key(
     }
 }
 
-/// Stateful macOS IMK session wrapping `EnViEngine` and a `SecureInputDetector`.
+/// Phiên gõ macOS có trạng thái, bọc `EnViEngine` và cảm biến `SecureInputDetector`.
 #[derive(Debug)]
 pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
     engine: EnViEngine,
@@ -239,8 +238,8 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         }
     }
 
-    /// Enable controlled `LegacyInject` mode for macOS Menu-Bar `CGEventTap` host
-    /// (still guarded by `focus_epoch`, `max_backspaces_cap`, `Carbon::IsSecureEventInputEnabled`, and RDP `SafeCommit`).
+    /// Bật chế độ `LegacyInject` có kiểm soát cho ứng dụng thanh menu `CGEventTap`
+    /// (vẫn được bảo vệ bởi `focus_epoch`, `max_backspaces_cap`, `IsSecureEventInputEnabled` và chế độ từ xa).
     pub fn set_legacy_inject_mode(&mut self, enabled: bool) {
         self.prefer_legacy_inject = enabled;
         if !self.focus.is_remote_session {
@@ -282,7 +281,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         &mut self.engine
     }
 
-    /// Export redacted diagnostics from `RedactedRingBuffer` as offline JSON (zero raw text).
+    /// Xuất nhật ký chẩn đoán đã che ký tự từ `RedactedRingBuffer` dạng JSON offline (không lộ chữ thật).
     #[must_use]
     pub fn export_diagnostics_json(&self) -> String {
         let entries = self.engine.diagnostic_snapshot();
@@ -306,7 +305,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         out
     }
 
-    /// Update input method / tone placement / remote policy live.
+    /// Nạp lại từ nằm sát trước con trỏ (khi người dùng click vào giữa từ cũ để sửa dấu).
     pub fn recall_text_before_caret(&mut self, text: &str) {
         self.engine.recall_text_before_caret(text);
     }
@@ -333,8 +332,8 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         }
     }
 
-    /// Called on `IMKInputController::activateServer(_:)` / client switch / mouse caret move.
-    /// Monotonically bumps `focus_epoch` and resets any uncommitted syllable cleanly.
+    /// Gọi khi đổi ứng dụng / đổi ô nhập / click chuột dời con trỏ:
+    /// tăng đơn điệu `focus_epoch` và xóa sạch âm tiết đang dở.
     pub fn on_focus_changed(&mut self, bundle_id: &str, client_class: &str) -> u64 {
         crate::secure_input::invalidate_secure_input_cache();
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
@@ -372,8 +371,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         self.focus.focus_epoch
     }
 
-    /// Called on `IMKInputController::commitComposition(_:)` or `deactivateServer(_:)`.
-    /// Returns any buffered preedit text that should be flushed via `insertText`, then resets.
+    /// Gọi khi chốt phiên hoặc rời ứng dụng: trả về chữ đang gạch chân (nếu có) rồi đặt lại bộ đệm.
     pub fn flush_and_deactivate(&mut self) -> Option<String> {
         let pending = self.engine.current_rendered().to_owned();
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
@@ -385,14 +383,14 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         }
     }
 
-    /// Handle a single macOS key-down event from `IMKInputController::handleEvent(_:client:)`.
+    /// Xử lý một sự kiện nhấn phím trên macOS gửi từ tầng Swift.
     pub fn handle_key(&mut self, event: &MacKeyEvent) -> MacImkDirective {
         let modifiers = translate_mac_modifiers(event.modifier_flags);
         let key = translate_mac_key(event.key_code, modifiers, event.unicode_char);
         if matches!(key, KeyCode::Tab | KeyCode::Enter | KeyCode::Escape) {
             crate::secure_input::invalidate_secure_input_cache();
         }
-        // Re-check macOS Secure Event Input on every keystroke (password field may activate mid-app).
+        // Kiểm lại Secure Event Input ở mọi phím (ô mật khẩu có thể bật lên giữa phiên gõ).
         self.focus.is_secure_input = self.secure_detector.is_secure_input_enabled();
 
         let seq = self.next_seq;
@@ -462,7 +460,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
         self.typing_log.clear();
     }
 
-    /// Report an IMK client conflict (e.g. Electron/Chrome canvas preedit overlap or duplicate char).
+    /// Ghi nhận xung đột từ ứng dụng đích (chồng gạch chân, lặp chữ) để tự nhường quyền gõ.
     pub fn report_conflict(&mut self, signal: ConflictSignal) -> MacImkDirective {
         let seq = self.next_seq;
         self.next_seq = self.next_seq.saturating_add(1);
