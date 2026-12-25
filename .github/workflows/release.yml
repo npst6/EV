@@ -124,8 +124,6 @@ jobs:
           targets: x86_64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
       - name: Build adapter-linux release & ev-ime-daemon
-        env:
-          RUSTFLAGS: "-C target-feature=+sse4.2,+popcnt"
         run: cargo build --release -p adapter-linux --bins --lib
       - name: Stage Linux tarball & Debian .deb package
         run: |

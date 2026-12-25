@@ -19,7 +19,13 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEY = pathlib.Path.home() / ".vnkey-signing" / "update.key"
 REPO = "npst6/EnVi"
-REQUIRED = ("EnVi-Setup.exe", "EnVi-macos-arm64.dmg")
+# Bắt buộc đủ cả 3 nền tảng trước khi ký phát hành để không bao giờ ký thiếu bản Linux.
+REQUIRED = (
+    "EnVi-Setup.exe",
+    "EnVi-macos-arm64.dmg",
+    "EnVi-linux-x86_64.tar.gz",
+    "EnVi-linux-x86_64.deb",
+)
 
 
 def out(*cmd: str) -> bytes:
@@ -64,7 +70,10 @@ def main() -> int:
         sums = (work / "SHA256SUMS.txt").read_bytes()
         listed = set()
         for line in sums.decode().splitlines():
-            digest, name = line.split(maxsplit=1)
+            stripped = line.strip()
+            if not stripped:
+                continue
+            digest, name = stripped.split(maxsplit=1)
             name = pathlib.Path(name.lstrip("*")).name
             if hashlib.sha256((work / name).read_bytes()).hexdigest() != digest.lower():
                 sys.exit(f"Mã băm của {name} không khớp, không ký.")
