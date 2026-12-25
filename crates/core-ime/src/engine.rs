@@ -23,6 +23,7 @@ use crate::autocorrect::autocorrect_vietnamese_word;
 use crate::dictionary::BoundedDictionary;
 use crate::smart_restore::{
     is_code_word_in_editor, is_english_exception_word, should_smart_restore,
+    swallowed_english_double,
 };
 use crate::tables::{
     compose_vowel, decompose_vowel, find_vowel_nucleus_indices, is_vietnamese_vowel,
@@ -35,8 +36,8 @@ mod rush;
 mod transform;
 
 use transform::{
-    has_english_double_tone_key_before_vowel, has_quick_coda_potential, is_recallable_separator,
-    quick_coda, quick_double, quick_onset, unhorn_open_uo, Sentence,
+    has_quick_coda_potential, is_recallable_separator, quick_coda, quick_double, quick_onset,
+    unhorn_open_uo, Sentence,
 };
 
 use recall::{has_horn_before_breve, keys_for};
@@ -531,14 +532,7 @@ impl EnViEngine {
                 final_text = self.raw_ascii.clone();
             } else if self.config.smart_restore
                 && self.reverted_raw
-                && self.rendered != self.raw_ascii
-                && self.raw_ascii.is_ascii()
-                && self.rendered.is_ascii()
-                && self.raw_ascii.len() >= 4
-                && self.raw_ascii.len() == self.rendered.len() + 1
-                && (has_english_double_tone_key_before_vowel(&self.raw_ascii)
-                    || (!crate::en_dict_generated::is_common_english_exception(&self.rendered)
-                        && crate::en_dict_generated::is_common_english_exception(&self.raw_ascii)))
+                && swallowed_english_double(&self.raw_ascii, &self.rendered)
             {
                 // Khôi phục từ tiếng Anh có chữ đôi bị hoàn tác dấu Telex nuốt 1 chữ (`pass`, `buffer`, `error`, `coffee`, `message`…).
                 final_text = self.raw_ascii.clone();

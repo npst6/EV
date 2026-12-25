@@ -665,3 +665,44 @@ fn tier4_tcvn3_auto_vni_viqr_undo_and_composition_recall_backspace() {
         ImeAction::UpdatePreedit { ref text, .. } if text == "chà"
     ));
 }
+
+/// Chữ đôi Telex bị hoàn tác (26/12): "pass." ra "pas." vì dấu nối dính vào từ; "offline", "offshore",
+/// "affront" mất một chữ "f". "off" -> "of" là hoàn tác cố ý nên giữ nguyên.
+#[test]
+fn doubled_letter_english_survives_connectors_and_off_compounds() {
+    for (typed, want) in [
+        ("pass. ", "pass. "),
+        ("pass: ", "pass: "),
+        ("pass.com ", "pass.com "),
+        ("pass-x ", "pass-x "),
+        ("pass_id ", "pass_id "),
+        ("pass@a.vn ", "pass@a.vn "),
+        ("pass123 ", "pass123 "),
+        ("offline ", "offline "),
+        ("Offline. ", "Offline. "),
+        ("offload ", "offload "),
+        ("offloading ", "offloading "),
+        ("offside ", "offside "),
+        ("offsite ", "offsite "),
+        ("offshore ", "offshore "),
+        ("offstage ", "offstage "),
+        ("offscreen ", "offscreen "),
+        ("offroad ", "offroad "),
+        ("offpeak ", "offpeak "),
+        ("affront ", "affront "),
+        // Không được đổi các ca hoàn tác cố ý và chữ Việt.
+        ("off ", "of "),
+        ("off. ", "of. "),
+        ("offten ", "often "),
+        ("ass ", "as "),
+        ("ddax. ", "đã. "),
+        ("cas. ", "cá. "),
+    ] {
+        let mut engine = EnViEngine::new(LayoutConfig::default());
+        assert_eq!(
+            type_sequence(&mut engine, typed, CommitMode::LegacyInject),
+            want,
+            "{typed}"
+        );
+    }
+}
