@@ -13,29 +13,26 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           toolchain: stable
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-      - run: cargo build --release -p adapter-win --bins
-      - shell: pwsh
-        run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
-      - if: always()
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Build adapter-win release & EnVi.exe (x64 + x86)
         run: |
-          gh release download v1.0.35 -p EnVi-Setup.exe
-          ./scripts/dev/test-windows-typing.ps1 -Setup EnVi-Setup.exe
-  cu:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release download v1.0.34 -p EnVi-windows-x64.zip -p EnVi-Setup.exe
-          Expand-Archive EnVi-windows-x64.zip cu
-          ./scripts/dev/test-windows-typing.ps1 -Exe (Get-ChildItem cu -Recurse -Filter EnVi.exe)[0].FullName
-      - if: always()
+          cargo build --release --target x86_64-pc-windows-msvc -p adapter-win --bins --lib
+          cargo build --release --target i686-pc-windows-msvc -p adapter-win --bins --lib
+      - name: Stage Windows release archives & Universal EnVi-Setup.exe
         shell: pwsh
-        run: ./scripts/dev/test-windows-typing.ps1 -Setup EnVi-Setup.exe
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/EnVi-windows-x64, dist/EnVi-windows-x86 | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x64/
+          Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x64/
+          Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
+          Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x86/
+          Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
+          Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          iscc "/DENVI_VERSION=$ver" packaging/windows/EnVi.iss
+      - name: Gõ phím thật và cài thử
+        shell: pwsh
+        run: |
+          ./scripts/dev/test-windows-typing.ps1 -Exe target/x86_64-pc-windows-msvc/release/EnVi.exe
+          ./scripts/dev/test-windows-typing.ps1 -Setup dist/EnVi-Setup.exe

@@ -90,7 +90,7 @@ mod win32_ui {
 
     // Tray command IDs (must match `win32_tray.rs`)
     const IDM_ELEVATE: usize = 1007;
-    const IDM_TOGGLE: usize = 1001;
+    const IDM_TOGGLE_ALL: usize = 1025;
     const IDM_RELOAD: usize = 1008;
     const IDM_CLIP_TCVN3: usize = 1010;
     const IDM_CLIP_TO_UNI: usize = 1011;
@@ -1219,7 +1219,7 @@ mod win32_ui {
             IDC_ENABLED => Some((
                 &ST_ENABLED,
                 "Bật gõ tiếng Việt",
-                "Tự động ghi nhớ trạng thái V/E theo từng ứng dụng",
+                "Áp dụng cho mọi ứng dụng. Phím chuyển chỉ đổi ứng dụng đang gõ",
                 true,
             )),
             IDC_MODERN => Some((
@@ -2429,7 +2429,7 @@ mod win32_ui {
                 if id == IDC_ENABLED {
                     let tray = TRAY_HWND.load(Ordering::Relaxed) as *mut c_void;
                     if !tray.is_null() {
-                        let _ = PostMessageW(tray, WM_COMMAND, IDM_TOGGLE, 0);
+                        let _ = PostMessageW(tray, WM_COMMAND, IDM_TOGGLE_ALL, 0);
                     }
                     return 0;
                 }

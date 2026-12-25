@@ -221,13 +221,10 @@ if ($Exe) {
         foreach ($type in "text", "password") {
             Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$type autofocus oninput=""document.title='THU['+this.value+']'"">"
             $url = "file:///" + ($page -replace '\\', '/')
-            Open-Target $browsers[$name] @("--no-first-run", "--no-default-browser-check", "--user-data-dir=$Work\$name", "--app=$url")
+            Open-Target $browsers[$name] @("--no-first-run", "--no-default-browser-check", "--user-data-dir=$Work\$name-$type", "--app=$url")
             Start-Sleep -Seconds 2
             if ($type -eq "text") { Test-Typing $name } else {
-                # Lỗ hổng đã biết, ghi trong docs/guides/TASKS.md: báo ra nhưng chưa chặn.
-                $got = Typed "vieetj"
-                $mark = if ($got -ceq "vieetj") { "DAT  " } else { "BIET " }
-                Write-Host "$mark $name, ô mật khẩu ra '$got'"
+                Expect "$name, ô mật khẩu ra phím thô" "vieetj" "vieetj"
             }
             Close-Target
         }
@@ -240,7 +237,9 @@ if ($Setup) {
     Check "Cài đặt xong" ($install.WaitForExit(120000) -and $install.ExitCode -eq 0)
     $app = Join-Path $env:ProgramFiles "EnVi\EnVi.exe"
     Check "Cài xong EnVi tự chạy" (Wait-Until { [Win]::Tray() -ne [IntPtr]::Zero })
-    $task = Get-ScheduledTask "EnVi-AutoStart"
+    $task = Get-ScheduledTask "EnVi-AutoStart" -ErrorAction SilentlyContinue
+    Check "Có mục tự khởi động" ($null -ne $task)
+    if (-not $task) { exit 1 }
     Check "Tự khởi động đúng app" ($task.Actions[0].Execute.Trim('"') -eq $app) $task.Actions[0].Execute
     Check "Chạy cả khi dùng pin" (-not $task.Settings.DisallowStartIfOnBatteries -and -not $task.Settings.StopIfGoingOnBatteries)
     Check "Không tự dừng sau 72 giờ" ($task.Settings.ExecutionTimeLimit -eq "PT0S") $task.Settings.ExecutionTimeLimit

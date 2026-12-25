@@ -70,9 +70,9 @@ Filename: "schtasks.exe"; Parameters: "/delete /tn ""EV-AutoStart"" /f"; Flags: 
 Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v EV /f"; Flags: runhidden
 Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v EnVi /f"; Flags: runhidden
 ; Always register Admin Auto-Start on Windows logon (RunLevel Highest = full Admin, zero UAC prompt at boot)
-Filename: "schtasks.exe"; Parameters: "/create /tn ""EnVi-AutoStart"" /tr """"""{app}\EnVi.exe"""""" /sc onlogon /rl highest /f"; Flags: runhidden
-; schtasks mặc định không chạy khi dùng pin và tự dừng sau 72 giờ: gỡ các giới hạn đó.
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Set-ScheduledTask -TaskName 'EnVi-AutoStart' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0))"""; Flags: runhidden
+; Không dùng schtasks: lệnh /tr với đường dẫn có dấu cách từng hỏng mà không báo, máy không tự mở EnVi (25/12).
+; Bỏ luôn giới hạn mặc định: không chạy khi dùng pin, tự dừng sau 72 giờ.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$u = [Security.Principal.WindowsIdentity]::GetCurrent().Name; Register-ScheduledTask -TaskName 'EnVi-AutoStart' -Force -Action (New-ScheduledTaskAction -Execute '{app}\EnVi.exe') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0))"""; Flags: runhidden
 ; Launch EnVi immediately with Admin privileges (zero extra clicks)
 Filename: "{app}\EnVi.exe"; Flags: nowait
 

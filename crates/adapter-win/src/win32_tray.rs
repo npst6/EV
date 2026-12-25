@@ -115,6 +115,7 @@ mod win32_impl {
     const IDM_CLIP_INVERT: usize = 1022;
     const IDM_CLIP_AUTO_UNI: usize = 1023;
     const IDM_QUIT_RIVALS: usize = 1024;
+    const IDM_TOGGLE_ALL: usize = 1025;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -489,8 +490,8 @@ mod win32_impl {
         hicon_e: *mut c_void,
         last_fg_hwnd: u64,
         last_proc_name: String,
-        /// App người dùng gõ gần nhất, không tính cửa sổ Cài đặt của EnVi.
-        last_user_app: String,
+        /// Trạng thái của app chưa được nhớ riêng.
+        default_enabled: bool,
         last_fg_is_browser: bool,
         last_fg_title: String,
         last_title_check_ms: u32,
@@ -517,7 +518,6 @@ mod win32_impl {
 
     struct LoadedWinConfig {
         cfg: LayoutConfig,
-        enabled: bool,
         toggle_hotkey: ToggleHotkey,
         fix_autocomplete: bool,
         macros: BTreeMap<String, String>,
@@ -546,7 +546,6 @@ mod win32_impl {
         cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
         LoadedWinConfig {
             cfg,
-            enabled: rt.vietnamese_enabled,
             toggle_hotkey: rt.toggle_hotkey,
             fix_autocomplete: rt.fix_autocomplete,
             // Macros stay saved in `config.json` when disabled; only the engine dictionary is cleared.
@@ -1340,7 +1339,6 @@ mod win32_impl {
     }
 
     fn update_tray_tip(state: &HostState) {
-        crate::win32_settings::show_enabled(state.vietnamese_enabled);
         let mut nid = NOTIFYICONDATAW {
             cb_size: size_of::<NOTIFYICONDATAW>() as u32,
             h_wnd: state.hwnd,
@@ -1867,6 +1865,7 @@ mod win32_impl {
                     if !proc_name.is_empty() {
                         let enabled = envi_runtime::vietnamese_for_app(
                             st.per_app_enabled.get(&proc_name).copied(),
+                            st.default_enabled,
                         );
                         if st.vietnamese_enabled != enabled {
                             st.vietnamese_enabled = enabled;
@@ -1878,7 +1877,7 @@ mod win32_impl {
                         .bypass_apps
                         .iter()
                         .any(|b| b.eq_ignore_ascii_case(&proc_name));
-                    remember_app(st, proc_name);
+                    st.last_proc_name = proc_name;
                     st.last_fg_title.clear();
                 }
 
@@ -1897,6 +1896,8 @@ mod win32_impl {
                         String::new()
                     };
                     if hwnd_changed || (!cur_title.is_empty() && cur_title != st.last_fg_title) {
+                        // Trang vừa đổi có thể tự đặt con trỏ vào ô mật khẩu.
+                        crate::win32_password::check_again();
                         let trimmed_title = cur_title.trim();
                         let direct_remote = st.last_fg_is_browser
                             && envi_runtime::title_is_remote_session(trimmed_title);
@@ -1929,6 +1930,13 @@ mod win32_impl {
                 // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
                 // Vietnamese is OFF, app is bypassed, or we are yielding to a remote desktop tab!
                 if !st.vietnamese_enabled || st.last_fg_bypassed {
+                    return false;
+                }
+                if matches!(kb.vk_code as u16, VK_TAB | VK_RETURN) || hwnd_changed {
+                    crate::win32_password::check_again();
+                }
+                if crate::win32_password::focused() {
+                    st.session.reset_word();
                     return false;
                 }
                 if st.last_fg_remote
@@ -2088,28 +2096,31 @@ mod win32_impl {
         // SAFETY: GetForegroundWindow không nhận con trỏ; HWND rỗng được xử lý ở hàm đọc tên.
         let proc_name = foreground_process_name(unsafe { GetForegroundWindow() });
         if !proc_name.is_empty() && proc_name != st.last_proc_name {
-            st.vietnamese_enabled =
-                envi_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
-            remember_app(st, proc_name);
+            st.vietnamese_enabled = envi_runtime::vietnamese_for_app(
+                st.per_app_enabled.get(&proc_name).copied(),
+                st.default_enabled,
+            );
+            st.last_proc_name = proc_name;
         }
     }
 
-    fn remember_app(st: &mut HostState, proc_name: String) {
-        if !proc_name.eq_ignore_ascii_case("EnVi.exe") {
-            st.last_user_app.clone_from(&proc_name);
-        }
-        st.last_proc_name = proc_name;
+    /// Công tắc trong Cài đặt: đổi cho mọi app. Không lưu lại, để mở máy lên luôn gõ được tiếng Việt.
+    fn flip_for_all_apps(st: &mut HostState) {
+        st.default_enabled = !st.default_enabled;
+        st.per_app_enabled.clear();
+        st.vietnamese_enabled = st.default_enabled;
+        st.session.reset_word();
+        crate::win32_settings::show_enabled(st.default_enabled);
+        update_tray_tip(st);
     }
 
-    /// Đổi Việt/Anh cho app đang gõ. Bấm từ cửa sổ Cài đặt thì tính cho app gõ trước đó.
+    /// Đổi Việt/Anh cho app đang gõ.
     fn flip_vietnamese(st: &mut HostState) {
         st.vietnamese_enabled = !st.vietnamese_enabled;
         st.session.reset_word();
-        for app in [&st.last_proc_name, &st.last_user_app] {
-            if !app.is_empty() {
-                st.per_app_enabled
-                    .insert(app.clone(), st.vietnamese_enabled);
-            }
+        if !st.last_proc_name.is_empty() {
+            st.per_app_enabled
+                .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
         }
         update_tray_tip(st);
     }
@@ -2279,6 +2290,7 @@ mod win32_impl {
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
+                        crate::win32_password::check_again();
                         let before = st.vietnamese_enabled;
                         // Win+L, UAC: KEYUP rơi vào màn hình bảo mật, không để phím bị coi là đang giữ.
                         st.key_is_down = [false; 256];
@@ -2292,9 +2304,22 @@ mod win32_impl {
         }));
     }
 
+    unsafe extern "system" fn on_focus_changed(
+        _: *mut c_void,
+        _: u32,
+        _: *mut c_void,
+        _: i32,
+        _: i32,
+        _: u32,
+        _: u32,
+    ) {
+        crate::win32_password::check_again();
+    }
+
     unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
         hook_heartbeat();
         if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
+            crate::win32_password::check_again();
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
@@ -2346,6 +2371,13 @@ mod win32_impl {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
                                 flip_vietnamese(st);
+                            }
+                        }
+                    }),
+                    IDM_TOGGLE_ALL => HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                flip_for_all_apps(st);
                             }
                         }
                     }),
@@ -2744,13 +2776,10 @@ mod win32_impl {
                 u_id: 1,
                 u_flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
                 u_callback_message: WM_TRAYICON,
-                h_icon: if loaded.enabled { hicon_v } else { hicon_e },
+                h_icon: hicon_v,
                 sz_tip: [0; 128],
             };
-            fill_tip(
-                &mut nid.sz_tip,
-                &tray_tip_text(loaded.enabled, loaded.toggle_hotkey),
-            );
+            fill_tip(&mut nid.sz_tip, &tray_tip_text(true, loaded.toggle_hotkey));
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
             let init_method = loaded.cfg.method;
@@ -2760,7 +2789,7 @@ mod win32_impl {
                 *cell.borrow_mut() = Some(HostState {
                     session: init_session,
                     current_cfg: loaded.cfg,
-                    vietnamese_enabled: loaded.enabled,
+                    vietnamese_enabled: true,
                     method: init_method,
                     toggle_hotkey: loaded.toggle_hotkey,
                     fix_autocomplete: loaded.fix_autocomplete,
@@ -2769,7 +2798,7 @@ mod win32_impl {
                     hicon_e,
                     last_fg_hwnd: 0,
                     last_proc_name: String::new(),
-                    last_user_app: String::new(),
+                    default_enabled: true,
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
                     last_title_check_ms: 0,
@@ -2785,7 +2814,7 @@ mod win32_impl {
             });
             // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
             TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
-            crate::win32_settings::show_enabled(loaded.enabled);
+            crate::win32_password::start();
             spawn_update_checker();
             spawn_rival_watch();
 
@@ -2793,6 +2822,10 @@ mod win32_impl {
             SetTimer(ptr::null_mut(), 0, 3_000, hook_watchdog);
             // EVENT_SYSTEM_FOREGROUND = 3; cờ 2 = bỏ qua cửa sổ của chính mình.
             let fg_hook = SetWinEventHook(3, 3, ptr::null_mut(), on_foreground_changed, 0, 0, 2);
+
+            // EVENT_OBJECT_FOCUS = 0x8005: con trỏ sang ô khác trong cùng cửa sổ.
+            let focus_hook =
+                SetWinEventHook(0x8005, 0x8005, ptr::null_mut(), on_focus_changed, 0, 0, 2);
 
             let mut msg = MSG {
                 hwnd: ptr::null_mut(),
@@ -2818,8 +2851,10 @@ mod win32_impl {
                     let _ = UnhookWindowsHookEx(hook as *mut c_void);
                 }
             }
-            if !fg_hook.is_null() {
-                let _ = UnhookWinEvent(fg_hook);
+            for hook in [fg_hook, focus_hook] {
+                if !hook.is_null() {
+                    let _ = UnhookWinEvent(hook);
+                }
             }
             let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
             if !raw_v.is_null() {
