@@ -52,6 +52,7 @@ def main() -> int:
         (".markdownlint.json", '"MD060": false', "Markdownlint config suppresses compact table spam"),
         ("scripts/autopilot.py", "## 1. Chỉ số Sức khỏe Hệ thống\n\n| Chỉ số", "Autopilot generates markdownlint-clean proposals"),
         (".github/workflows/ci.yml", "$PSNativeCommandUseErrorActionPreference = $true", "Windows pwsh CI never swallows native command failures"),
+        ("scripts/dev/test-windows-typing.ps1", "    Wait-Ready $File", "Windows typing test waits until the target really receives keys"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
