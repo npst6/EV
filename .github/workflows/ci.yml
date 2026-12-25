@@ -138,6 +138,16 @@ jobs:
       - name: Gõ phím thật trên Windows
         shell: pwsh
         run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
+      - name: Chụp cửa sổ Cài đặt
+        shell: pwsh
+        run: ./scripts/dev/capture-windows-settings.ps1 -Exe target/release/EnVi.exe -Out dist/cai-dat-windows
+      - name: Tải ảnh Cài đặt lên để xem
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cai-dat-windows
+          path: dist/cai-dat-windows
+          if-no-files-found: warn
       - name: Verify EnVi.exe self-test & MSVC EnViTsfDll.cpp
         shell: pwsh
         run: |

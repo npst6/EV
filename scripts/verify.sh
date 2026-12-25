@@ -162,7 +162,7 @@ checks = [
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
     ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
-    ("crates/adapter-win/src/win32_settings.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
+    ("crates/adapter-win/src/settings/win/actions.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
     ("crates/adapter-win/src/win32_secret.rs", "save_config_atomic", "Windows Settings atomic config save"),
     ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),

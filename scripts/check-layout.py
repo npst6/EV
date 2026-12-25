@@ -18,11 +18,10 @@ MAX_LINES = 800
 # Tệp lớn có từ trước: chỉ được nhỏ đi. Kế hoạch tách nằm ở docs/guides/TASKS.md.
 CEILING = {
     "crates/adapter-win/src/win32_tray.rs": 2950,
-    "crates/adapter-win/src/win32_settings.rs": 2650,
     "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift": 2450,
     "macos/EnViMenuBarApp/Sources/PreferencesWindow.swift": 1450,
     "crates/core-ime/src/engine.rs": 1600,
-    "crates/envi-runtime/src/lib.rs": 1350,
+    "crates/envi-runtime/src/lib.rs": 1340,
     "crates/core-ime/tests/vietnamese_exhaustive_tests.rs": 900,
 }
 
