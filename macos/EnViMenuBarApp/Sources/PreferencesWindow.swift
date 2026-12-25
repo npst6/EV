@@ -329,7 +329,7 @@ private final class AppleSidebarRow: NSControl {
 }
 
 /// Custom NSWindow enabling standard macOS shortcuts (⌘1-⌘4 switch tabs, ⌘W / Esc close).
-private final class EVSettingsWindow: NSWindow {
+private final class EnViSettingsWindow: NSWindow {
     var onSelectTab: ((Int) -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -427,7 +427,7 @@ final class EnViPreferencesWindowController: NSWindowController, NSWindowDelegat
         self.onWindowClose = onWindowClose
         self.sortedMacroKeys = state.macros.keys.sorted()
 
-        let win = EVSettingsWindow(
+        let win = EnViSettingsWindow(
             contentRect: NSRect(x: 0, y: 0, width: 780, height: 580),
             styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,

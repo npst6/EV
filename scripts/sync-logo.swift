@@ -14,7 +14,7 @@ import Cocoa
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 
-func renderEVLogo(size: Int, transparentBackground: Bool = false) -> Data {
+func renderEnViLogo(size: Int, transparentBackground: Bool = false) -> Data {
     let s = CGFloat(size)
     guard let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
@@ -173,9 +173,9 @@ func writeICO(pngEntries: [(Int, Data)], to url: URL) throws {
     try out.write(to: url, options: .atomic)
 }
 
-let macPng   = renderEVLogo(size: 1024, transparentBackground: false)
-let linuxPng = renderEVLogo(size: 256, transparentBackground: false)
-let webPng   = renderEVLogo(size: 256, transparentBackground: false)
+let macPng   = renderEnViLogo(size: 1024, transparentBackground: false)
+let linuxPng = renderEnViLogo(size: 256, transparentBackground: false)
+let webPng   = renderEnViLogo(size: 256, transparentBackground: false)
 
 let macURL   = root.appendingPathComponent("macos/EnViMenuBarApp/Assets/AppIcon-1024.png")
 let linuxURL = root.appendingPathComponent("packaging/linux/ev.png")
@@ -188,10 +188,10 @@ try webPng.write(to: webURL, options: .atomic)
 
 // Multi-resolution Windows ICO (16px transparent crisp glyph for system tray + 32/48/256px squircle)
 let icoEntries: [(Int, Data)] = [
-    (16, renderEVLogo(size: 16, transparentBackground: true)),
-    (32, renderEVLogo(size: 32, transparentBackground: false)),
-    (48, renderEVLogo(size: 48, transparentBackground: false)),
-    (256, renderEVLogo(size: 256, transparentBackground: false)),
+    (16, renderEnViLogo(size: 16, transparentBackground: true)),
+    (32, renderEnViLogo(size: 32, transparentBackground: false)),
+    (48, renderEnViLogo(size: 48, transparentBackground: false)),
+    (256, renderEnViLogo(size: 256, transparentBackground: false)),
 ]
 try writeICO(pngEntries: icoEntries, to: icoURL)
 
