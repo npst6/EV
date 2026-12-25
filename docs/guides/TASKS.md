@@ -34,11 +34,6 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 |---|---|---|
 | Thử trọn vòng tự cập nhật từ 1.0.36 lên bản kế tiếp | Chưa có bản mới hơn để thử | Mac và Windows tự lên bản mới khi máy rảnh, không hiện hộp thoại |
 
-## Bản Linux
-| Việc | Vì sao | Coi là xong khi |
-|---|---|---|
-| Mã hóa gõ tắt trên đĩa | Mới chỉ khóa quyền tệp (0600), chưa mã hóa như Mac, Windows | Tệp không lộ chữ, không hiện hộp thoại |
-
 ## Để sau
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
 - Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.

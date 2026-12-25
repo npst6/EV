@@ -18,7 +18,7 @@ use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
     XKB_KEY_BACKSPACE, XKB_KEY_SPACE,
 };
-use envi_runtime::load_config_with_backup;
+use envi_runtime::{load_config_with_backup, load_linux_secret_key, unseal_linux_private};
 use ime_protocol::{KeyModifiers, LayoutConfig};
 
 struct LoadedLinuxConfig {
@@ -29,30 +29,45 @@ struct LoadedLinuxConfig {
 }
 
 /// Nạp cấu hình `~/.config/ev/config.json` không phụ thuộc ngoài qua `envi_runtime`
-/// (tự phục hồi `.json.bak` và giải mã đầy đủ `\uXXXX` theo RFC-8259).
+/// (tự phục hồi `.json.bak`, giải mã khối `sealed` bằng `~/.local/share/ev/secret.key`
+/// và giải mã đầy đủ `\uXXXX` theo RFC-8259).
 fn load_linux_config() -> LoadedLinuxConfig {
+    match std::env::var("HOME") {
+        Ok(home) => load_linux_config_from(std::path::Path::new(&home)),
+        Err(_) => {
+            let cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
+            LoadedLinuxConfig {
+                cfg,
+                enabled: true,
+                macros: BTreeMap::new(),
+                bypass_apps: Vec::new(),
+            }
+        }
+    }
+}
+
+/// Nạp cấu hình Linux ứng với thư mục `home` chỉ định (tách riêng để kiểm thử độc lập).
+fn load_linux_config_from(home: &std::path::Path) -> LoadedLinuxConfig {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
-    let rt = std::env::var("HOME")
-        .ok()
-        .map(|h| {
-            load_config_with_backup(
-                &std::path::PathBuf::from(h)
-                    .join(".config")
-                    .join("ev")
-                    .join("config.json"),
-            )
-        })
-        .unwrap_or_default();
+    let rt = load_config_with_backup(&home.join(".config").join("ev").join("config.json"));
     rt.apply_engine_settings(&mut cfg);
+    // Ưu tiên giải mã `sealed` (định dạng `v1:...` trên Linux); cấu hình cũ bản rõ vẫn hoạt động.
+    let (macros, bypass_apps) = if !rt.sealed.is_empty() {
+        load_linux_secret_key(home)
+            .and_then(|key| unseal_linux_private(&key, &rt.sealed))
+            .unwrap_or((rt.macros, rt.bypass_apps))
+    } else {
+        (rt.macros, rt.bypass_apps)
+    };
     LoadedLinuxConfig {
         cfg,
         enabled: rt.vietnamese_enabled,
         macros: if rt.macro_enabled {
-            rt.macros
+            macros
         } else {
             BTreeMap::new()
         },
-        bypass_apps: rt.bypass_apps,
+        bypass_apps,
     }
 }
 
@@ -286,5 +301,43 @@ mod tests {
             &"a".repeat(64),
         ));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_linux_config_unseals_encrypted_macros_and_bypass_apps() {
+        use super::load_linux_config_from;
+        use envi_runtime::{linux_secret_key_path, seal_linux_private};
+        use std::collections::BTreeMap;
+
+        let home = std::env::temp_dir().join(format!("envi-daemon-sec-{}", std::process::id()));
+        let cfg_dir = home.join(".config").join("ev");
+        let key_path = linux_secret_key_path(&home);
+        let _ = std::fs::create_dir_all(&cfg_dir);
+        if let Some(parent) = key_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+
+        let key = [0x42u8; 32];
+        let nonce = [0x11u8; 16];
+        let mut macros = BTreeMap::new();
+        macros.insert("vn".to_owned(), "Việt Nam".to_owned());
+        let apps = vec!["code".to_owned()];
+        let sealed = seal_linux_private(&key, &nonce, &macros, &apps);
+
+        assert!(std::fs::write(&key_path, key).is_ok());
+        let cfg_json = format!("{{\"macroEnabled\": true, \"sealed\": \"{sealed}\"}}");
+        assert!(std::fs::write(cfg_dir.join("config.json"), cfg_json).is_ok());
+
+        let loaded = load_linux_config_from(&home);
+        assert_eq!(loaded.macros, macros);
+        assert_eq!(loaded.bypass_apps, apps);
+
+        // Xóa khóa: daemon vẫn nạp an toàn (danh sách rỗng, không hoảng loạn).
+        let _ = std::fs::remove_file(&key_path);
+        let without_key = load_linux_config_from(&home);
+        assert!(without_key.macros.is_empty());
+        assert!(without_key.bypass_apps.is_empty());
+
+        let _ = std::fs::remove_dir_all(&home);
     }
 }

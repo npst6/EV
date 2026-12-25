@@ -6,10 +6,14 @@ Không nạp GTK để `ev-settings --self-test` chạy được khi không có 
 
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import pathlib
 import re
+import secrets
 import shutil
 import subprocess
 import tempfile
@@ -21,6 +25,14 @@ ISSUES_URL = "https://github.com/npst6/EnVi/issues"
 # Bộ lõi bỏ qua tệp lớn hơn mức này (crates/envi-runtime), nên không được ghi quá.
 MAX_CONFIG_BYTES = 1_048_576
 MAX_IMPORT_BYTES = 1_000_000
+# Định dạng mã hóa xác thực cho gõ tắt và danh sách ứng dụng (khớp linux_secret.rs).
+SEALED_PREFIX = "v1:"
+SECRET_KEY_LEN = 32
+_NONCE_LEN = 16
+_TAG_LEN = 32
+_DOMAIN_ENC = b"envi-enc-v1"
+_DOMAIN_MAC = b"envi-mac-v1"
+_DOMAIN_TAG = b"envi-sealed-v1"
 
 # Đúng thứ tự "Trang" trong docs/guides/GIAO-DIEN.md: (mã, vi, en, biểu tượng, ô màu).
 PAGES = (
@@ -174,6 +186,119 @@ def config_path(home: pathlib.Path | None = None) -> pathlib.Path:
     return (home or pathlib.Path.home()) / ".config" / "ev" / "config.json"
 
 
+def secret_key_path(home: pathlib.Path | None = None) -> pathlib.Path:
+    """Đường dẫn tệp khóa 32 byte riêng của người dùng, không cần hộp thoại keyring."""
+    return (home or pathlib.Path.home()) / ".local" / "share" / "ev" / "secret.key"
+
+
+def _infer_key_path(cfg_path: pathlib.Path) -> pathlib.Path:
+    """Suy ra vị trí tệp khóa tương ứng với `cfg_path` (tách biệt sạch khi chạy test bằng HOME tạm)."""
+    if len(cfg_path.parts) >= 3 and cfg_path.parts[-3:] == (".config", "ev", "config.json"):
+        return cfg_path.parents[2] / ".local" / "share" / "ev" / "secret.key"
+    return cfg_path.parent / "secret.key"
+
+
+def _load_secret_key(path: pathlib.Path) -> bytes | None:
+    """Đọc khóa gốc 32 byte; trả None nếu thiếu tệp hoặc sai kích thước."""
+    try:
+        if path.stat().st_size != SECRET_KEY_LEN:
+            return None
+        raw = path.read_bytes()
+    except OSError:
+        return None
+    return raw if len(raw) == SECRET_KEY_LEN else None
+
+
+def _load_or_create_secret_key(path: pathlib.Path) -> bytes:
+    """Trả về khóa 32 byte hiện có hoặc sinh mới nguyên tử với quyền 0600."""
+    existing = _load_secret_key(path)
+    if existing is not None:
+        return existing
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path.parent, 0o700)
+    except OSError:
+        pass
+    key = secrets.token_bytes(SECRET_KEY_LEN)
+    _write_private(path, key)
+    return key
+
+
+def _xor_keystream(k_enc: bytes, nonce: bytes, data: bytes) -> bytes:
+    """Tạo dòng khóa SHA-256-CTR và XOR với dữ liệu (khớp từng byte với Rust)."""
+    out = bytearray(len(data))
+    offset = 0
+    counter = 0
+    while offset < len(data):
+        ks = hashlib.sha256(k_enc + nonce + counter.to_bytes(4, "big")).digest()
+        chunk = data[offset:offset + 32]
+        for idx, byte in enumerate(chunk):
+            out[offset + idx] = byte ^ ks[idx]
+        offset += len(chunk)
+        counter += 1
+    return bytes(out)
+
+
+def seal_private(
+    key: bytes,
+    macros: dict[str, str],
+    bypass_apps: list[str],
+    nonce: bytes | None = None,
+) -> str:
+    """Mã hóa `macros` và `bypassApps` theo chuẩn Encrypt-then-MAC (SHA-256-CTR + HMAC-SHA256)."""
+    if len(key) != SECRET_KEY_LEN:
+        raise ValueError("secret key must be 32 bytes")
+    used_nonce = secrets.token_bytes(_NONCE_LEN) if nonce is None else nonce
+    if len(used_nonce) != _NONCE_LEN:
+        raise ValueError("nonce must be 16 bytes")
+    plaintext = json.dumps(
+        {"macros": macros, "bypassApps": bypass_apps},
+        ensure_ascii=False,
+        separators=(",", ":"),
+        sort_keys=False,
+    ).encode("utf-8")
+    k_enc = hmac.new(key, _DOMAIN_ENC, hashlib.sha256).digest()
+    k_mac = hmac.new(key, _DOMAIN_MAC, hashlib.sha256).digest()
+    ciphertext = _xor_keystream(k_enc, used_nonce, plaintext)
+    tag = hmac.new(k_mac, _DOMAIN_TAG + used_nonce + ciphertext, hashlib.sha256).digest()
+    encoded = base64.b64encode(used_nonce + tag + ciphertext).decode("ascii")
+    return SEALED_PREFIX + encoded
+
+
+def unseal_private(key: bytes, sealed: str) -> tuple[dict[str, str], list[str]] | None:
+    """Kiểm tra thẻ HMAC theo thời gian hằng rồi giải mã `v1:<base64>`; trả None nếu không hợp lệ."""
+    if len(key) != SECRET_KEY_LEN or not isinstance(sealed, str) or not sealed.startswith(SEALED_PREFIX):
+        return None
+    payload = sealed[len(SEALED_PREFIX):]
+    if len(payload) > MAX_CONFIG_BYTES * 2:
+        return None
+    try:
+        raw = base64.b64decode(payload, validate=True)
+    except ValueError:
+        return None
+    if len(raw) < _NONCE_LEN + _TAG_LEN or len(raw) > MAX_CONFIG_BYTES:
+        return None
+    nonce = raw[:_NONCE_LEN]
+    given_tag = raw[_NONCE_LEN:_NONCE_LEN + _TAG_LEN]
+    ciphertext = raw[_NONCE_LEN + _TAG_LEN:]
+    k_mac = hmac.new(key, _DOMAIN_MAC, hashlib.sha256).digest()
+    expected_tag = hmac.new(k_mac, _DOMAIN_TAG + nonce + ciphertext, hashlib.sha256).digest()
+    if not hmac.compare_digest(given_tag, expected_tag):
+        return None
+    k_enc = hmac.new(key, _DOMAIN_ENC, hashlib.sha256).digest()
+    try:
+        decoded = json.loads(_xor_keystream(k_enc, nonce, ciphertext).decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(decoded, dict):
+        return None
+    raw_macros = decoded.get("macros")
+    raw_apps = decoded.get("bypassApps")
+    macros = {k: v for k, v in raw_macros.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(raw_macros, dict) else {}
+    apps = [a for a in raw_apps if isinstance(a, str)] if isinstance(raw_apps, list) else []
+    return macros, apps
+
+
 def _read_dict(path: pathlib.Path) -> dict | None:
     try:
         if path.stat().st_size > MAX_CONFIG_BYTES:
@@ -202,20 +327,43 @@ def _write_private(path: pathlib.Path, payload: bytes) -> None:
 class Store:
     """Mỗi lần đổi đều đọc lại tệp rồi chỉ sửa đúng khóa đó: khóa lạ và thay đổi từ nơi khác được giữ."""
 
-    def __init__(self, path: pathlib.Path | None = None) -> None:
+    def __init__(self, path: pathlib.Path | None = None, key_path: pathlib.Path | None = None) -> None:
         self.path = path or config_path()
         self.backup = self.path.with_name(self.path.name + ".bak")
+        self.key_path = key_path or _infer_key_path(self.path)
 
     def load(self) -> dict:
         data = _read_dict(self.path)
         if data is None:
             data = _read_dict(self.backup)
-        return data or {}
+        if not data:
+            return {}
+        sealed = data.get("sealed")
+        if isinstance(sealed, str) and sealed.startswith(SEALED_PREFIX):
+            key = _load_secret_key(self.key_path)
+            if key is not None:
+                opened = unseal_private(key, sealed)
+                if opened is not None:
+                    macros, apps = opened
+                    data["macros"] = macros
+                    data["bypassApps"] = apps
+        return data
 
     def update(self, change) -> dict:
         data = self.load()
+        had_v1 = isinstance(data.get("sealed"), str) and data["sealed"].startswith(SEALED_PREFIX)
         change(data)
-        payload = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+        disk_data = dict(data)
+        # Chỉ mã hóa khi đã dùng định dạng v1 hoặc dữ liệu có đụng tới macros / bypassApps,
+        # để không ghi đè khóa `sealed` của định dạng lạ từ nền tảng khác.
+        if had_v1 or "macros" in data or "bypassApps" in data:
+            key = _load_or_create_secret_key(self.key_path)
+            sealed_val = seal_private(key, macros_of(data), bypass_of(data))
+            disk_data["sealed"] = sealed_val
+            disk_data.pop("macros", None)
+            disk_data.pop("bypassApps", None)
+            data["sealed"] = sealed_val
+        payload = json.dumps(disk_data, indent=2, ensure_ascii=False).encode("utf-8")
         if len(payload) > MAX_CONFIG_BYTES:
             raise ValueError("config > 1 MB")
         self.path.parent.mkdir(parents=True, exist_ok=True)

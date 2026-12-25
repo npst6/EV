@@ -69,6 +69,12 @@ def self_test() -> None:
         check(data.value_of({"method": 9}, method) == 0, "giá trị lạ về mặc định")
 
         data.add_macros(store, {"vn": "Việt Nam", "hn": "Hà Nội"})
+        raw_on_disk = store.path.read_text(encoding="utf-8")
+        disk_obj = json.loads(raw_on_disk)
+        check("macros" not in disk_obj, "không lộ khóa macros bản rõ trên đĩa")
+        check("Việt Nam" not in raw_on_disk and "Hà Nội" not in raw_on_disk, "không lộ chữ gõ tắt trên đĩa")
+        check(str(disk_obj.get("sealed", "")).startswith(data.SEALED_PREFIX), "phải lưu ở dạng mã hóa v1:")
+        check(store.key_path.stat().st_mode & 0o777 == 0o600, "tệp khóa phải có quyền 0600")
         data.remove_macro(store, "hn")
         check(data.macros_of(store.load()) == {"vn": "Việt Nam"}, "thêm và xóa gõ tắt")
         sample = "# ghi chú\nvn: Việt Nam\n\nkhong-co-hai-cham\nurl:https://vidu.test\n"
@@ -77,9 +83,33 @@ def self_test() -> None:
         check(data.parse_macros(data.format_macros(parsed)) == parsed, "xuất rồi nhập lại")
         data.set_bypass(store, "Code", True)
         data.set_bypass(store, "code", True)
+        raw_with_app = store.path.read_text(encoding="utf-8")
+        check("bypassApps" not in json.loads(raw_with_app), "không lộ khóa bypassApps bản rõ trên đĩa")
+        check("code" not in raw_with_app.lower(), "không lộ tên ứng dụng trên đĩa")
         check(data.bypass_of(store.load()) == ["code"], "danh sách app không trùng")
         data.set_bypass(store, "CODE", False)
         check(data.bypass_of(store.load()) == [], "xóa app")
+
+        # Kiểm tra chống giả mạo và di chuyển từ cấu hình cũ bản rõ sang mã hóa.
+        key = b"\x42" * 32
+        nonce = b"\x11" * 16
+        vec = data.seal_private(key, {"vn": "Việt Nam"}, ["code"], nonce=nonce)
+        check(data.unseal_private(key, vec) == ({"vn": "Việt Nam"}, ["code"]), "giải mã đúng vector cố định")
+        check(data.unseal_private(b"\x43" * 32, vec) is None, "từ chối sai khóa")
+        tampered = vec[:-2] + ("AA" if not vec.endswith("AA") else "BB")
+        check(data.unseal_private(key, tampered) is None, "từ chối chuỗi bị sửa đổi")
+        legacy_store = data.Store(data.config_path(pathlib.Path(tmp) / "legacy"))
+        legacy_store.path.parent.mkdir(parents=True)
+        legacy_store.path.write_text(
+            json.dumps({"macros": {"sg": "Sài Gòn"}, "bypassApps": ["Alacritty"]}),
+            encoding="utf-8",
+        )
+        check(data.macros_of(legacy_store.load()) == {"sg": "Sài Gòn"}, "đọc được cấu hình cũ bản rõ")
+        data.set_value(legacy_store, data.ENABLED, True)
+        migrated_raw = legacy_store.path.read_text(encoding="utf-8")
+        check("Sài Gòn" not in migrated_raw and "Alacritty" not in migrated_raw, "lưu lại phải tự mã hóa cấu hình cũ")
+        check(data.macros_of(legacy_store.load()) == {"sg": "Sài Gòn"}, "sau khi mã hóa vẫn đọc đủ gõ tắt cũ")
+        check(data.bypass_of(legacy_store.load()) == ["Alacritty"], "sau khi mã hóa vẫn đọc đủ app cũ")
         try:
             data.add_macros(store, {"to": "x" * data.MAX_CONFIG_BYTES})
             check(False, "không được ghi quá 1 MB")
