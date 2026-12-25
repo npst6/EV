@@ -183,7 +183,7 @@ def executable_lines(path: pathlib.Path) -> set[int]:
             lines.add(node.lineno)
     return lines
 
-import ev_settings_data, ev_updater  # noqa: E402
+import ev_settings_data, ev_updater, test_linux_unit  # noqa: E402
 
 tracer = trace.Trace(count=True, trace=False)
 tracer.runfunc(ev_updater.self_test)
@@ -195,28 +195,8 @@ exec(compile(ev_settings_path.read_text(encoding="utf-8"), str(ev_settings_path)
 if "self_test" in ns_set:
     tracer.runfunc(ns_set["self_test"])
 
-# Chạy kiểm tra các hàm thuần logic của `ibus-engine-ev` (HeldKey, window_class, is_remote_url, hotkey, surrounding-text)
-ibus_path = ROOT / "packaging/linux/ibus-engine-ev"
-ns_ibus: dict = {"__name__": "__cov_probe__", "__file__": str(ibus_path)}
-exec(compile(ibus_path.read_text(encoding="utf-8"), str(ibus_path), "exec"), ns_ibus)
-def _probe_ibus_logic() -> None:
-    held = ns_ibus["HeldKey"]()
-    assert [held.is_slip(5, t) for t in (1.0, 1.25, 1.8)] == [False, True, False]
-    held.release(5)
-    assert not held.is_slip(5, 1.9)
-    assert ns_ibus["window_class"]("xprop", 'WM_CLASS(STRING) = "code", "Ung Dung"') == "Ung-Dung"
-    assert ns_ibus["window_class"]("hyprctl", "Window 1:\n\tclass: kitty\n") == "kitty"
-    assert ns_ibus["is_remote_url"]("https://remotedesktop.google.com/access/session/1")
-    assert not ns_ibus["is_remote_url"]("https://docs.google.com/document/d/1")
-    assert ns_ibus["matches_toggle_hotkey"]("alt+z", "z", False, True, False)
-    assert not ns_ibus["matches_toggle_hotkey"]("alt+z", "z", True, False, True)
-    assert ns_ibus["matches_toggle_hotkey"]("ctrl+shift+z", "z", True, False, True)
-    assert ns_ibus["matches_toggle_hotkey"]("ctrl+shift+e", "e", True, False, True)
-    assert ns_ibus["matches_toggle_hotkey"]("ctrl+alt+e", "e", True, True, False)
-    assert ns_ibus["extract_word_before_caret"]("xin chao ban", 8, 8) == "chao"
-    assert ns_ibus["extract_word_before_caret"]("xin chao ban", 8, 4) == ""
-    assert ns_ibus["extract_word_before_caret"]("xin chao ", 9, 9) == ""
-tracer.runfunc(_probe_ibus_logic)
+# Chạy toàn bộ bộ unit test giả lập cho `ev_settings_data.py`, `ev_updater.py`, và `ibus-engine-ev`
+tracer.runfunc(test_linux_unit.run_all)
 
 results = tracer.results()
 counts = results.counts

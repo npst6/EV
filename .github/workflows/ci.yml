@@ -42,7 +42,8 @@ jobs:
       - name: Validate XML, Python, Layout, Gate 10 & 14 Autopilot shields
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
-          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
+          python3 packaging/linux/test_linux_unit.py
           python3 scripts/check-layout.py
           python3 scripts/check-lessons-guard.py
           python3 scripts/autopilot.py --audit-only
