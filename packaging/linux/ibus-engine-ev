@@ -65,16 +65,65 @@ _REMOTE_CACHE_TS = 0.0
 _REMOTE_CACHE_VAL: tuple[str, bool] = ("ibus", False)
 
 
+def window_class(tool: str, output: str) -> str:
+    """Tên lớp cửa sổ, cùng dạng với `bypassApps` do Cài đặt ghi (xem ev_settings_data.app_token)."""
+    name = ""
+    if tool == "xprop":
+        for line in output.splitlines():
+            if line.startswith("WM_CLASS") and '"' in line:
+                name = line.split('"')[-2]
+    elif tool == "hyprctl":
+        for line in output.splitlines():
+            if line.strip().startswith("class:"):
+                name = line.strip()[len("class:"):]
+                break
+    else:
+        name = output
+    # Giao thức với bộ lõi ngăn cách bằng dấu cách nên tên không được chứa khoảng trắng.
+    return "-".join(name.split()) or "ibus"
+
+
 def detect_linux_remote_session() -> tuple[str, bool]:
-    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for X11/XWayland,
-    Hyprland, Sway, and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
+    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for Hyprland, Sway,
+    X11/XWayland and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
     global _REMOTE_CACHE_TS, _REMOTE_CACHE_VAL
     now = time.monotonic()
     if now - _REMOTE_CACHE_TS < 0.05:
         return _REMOTE_CACHE_VAL
-    result: tuple[str, bool] = ("ibus", False)
+    token, probe = "ibus", ""
     try:
-        if shutil.which("xprop") and os.environ.get("DISPLAY"):
+        # Hỏi trình quản lý cửa sổ trước: trên Wayland, xprop chỉ thấy app chạy qua XWayland.
+        if shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            res = subprocess.run(
+                ["hyprctl", "activewindow"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0:
+                token, probe = window_class("hyprctl", res.stdout), res.stdout
+        elif shutil.which("swaymsg") and os.environ.get("SWAYSOCK"):
+            res = subprocess.run(
+                ["swaymsg", "-t", "get_tree"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0:
+                def _find_focused(node: dict) -> dict:
+                    if node.get("focused") is True:
+                        return node
+                    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                        found = _find_focused(child)
+                        if found:
+                            return found
+                    return {}
+
+                node = _find_focused(json.loads(res.stdout))
+                app_id = node.get("app_id") or (node.get("window_properties") or {}).get("class")
+                token = window_class("sway", str(app_id or ""))
+                probe = " ".join(str(node.get(k) or "") for k in ("name", "app_id", "window_properties"))
+        elif shutil.which("xprop") and os.environ.get("DISPLAY"):
             root = subprocess.run(
                 ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
                 capture_output=True,
@@ -91,40 +140,7 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                         timeout=0.05,
                     )
                     if info.returncode == 0:
-                        low = info.stdout.lower()
-                        if any(m in low for m in REMOTE_MARKERS):
-                            result = ("linux-remote", True)
-        elif shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            res = subprocess.run(
-                ["hyprctl", "activewindow"],
-                capture_output=True,
-                text=True,
-                timeout=0.05,
-            )
-            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
-                result = ("linux-remote", True)
-        elif shutil.which("swaymsg") and os.environ.get("SWAYSOCK"):
-            res = subprocess.run(
-                ["swaymsg", "-t", "get_tree"],
-                capture_output=True,
-                text=True,
-                timeout=0.05,
-            )
-            if res.returncode == 0:
-                def _find_focused(node: dict) -> str:
-                    if node.get("focused") is True:
-                        return " ".join(
-                            str(node.get(k) or "") for k in ("name", "app_id", "window_properties")
-                        ).lower()
-                    for child in node.get("nodes", ()) + node.get("floating_nodes", ()):
-                        found = _find_focused(child)
-                        if found:
-                            return found
-                    return ""
-
-                focused_info = _find_focused(json.loads(res.stdout))
-                if focused_info and any(m in focused_info for m in REMOTE_MARKERS):
-                    result = ("linux-remote", True)
+                        token, probe = window_class("xprop", info.stdout), info.stdout
         elif shutil.which("kdotool"):
             res = subprocess.run(
                 ["kdotool", "getactivewindow", "getwindowname"],
@@ -132,17 +148,25 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                 text=True,
                 timeout=0.05,
             )
-            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
-                result = ("linux-remote", True)
+            if res.returncode == 0:
+                probe = res.stdout
     except Exception:
         # Máy bận nên hỏi không kịp: giữ kết quả trước, không coi là "không phải từ xa".
         return _REMOTE_CACHE_VAL
+    low = probe.lower()
+    result = ("linux-remote", True) if any(m in low for m in REMOTE_MARKERS) else (token, False)
     _REMOTE_CACHE_TS = now
     _REMOTE_CACHE_VAL = result
     return result
 
 
 def run_self_test() -> None:
+    # "Luôn gõ tiếng Anh" so tên lớp cửa sổ: trước đây bộ gõ luôn gửi "ibus" nên danh sách vô tác dụng.
+    xprop = 'WM_CLASS(STRING) = "code", "Ung Dung"\nWM_NAME(STRING) = "a"'
+    assert window_class("xprop", xprop) == "Ung-Dung"
+    assert window_class("hyprctl", "Window 1 -> a:\n\tclass: kitty\n\ttitle: class: x\n") == "kitty"
+    assert window_class("xprop", "WM_CLASS:  not found.") == "ibus"
+
     proc = spawn_daemon()
     assert proc.stdin and proc.stdout
     for cmd in [

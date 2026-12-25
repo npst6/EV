@@ -34,6 +34,15 @@ fi
 if [ -f "$TMP_DIR/EnVi-linux/ev.png" ]; then
     install -m 644 "$TMP_DIR/EnVi-linux/ev.png" "$HOME/.local/share/icons/hicolor/256x256/apps/ev.png"
 fi
+if [ -f "$TMP_DIR/EnVi-linux/ev_settings_gtk.py" ]; then
+    mkdir -p "$HOME/.local/lib/ev-ime"
+    install -m 644 "$TMP_DIR/EnVi-linux/ev_settings_data.py" "$TMP_DIR/EnVi-linux/ev_settings_gtk.py" "$HOME/.local/lib/ev-ime/"
+fi
+if ! python3 -c "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk" >/dev/null 2>&1; then
+    echo "CẢNH BÁO: thiếu GTK 3 cho Python nên cửa sổ Cài đặt chưa mở được (bộ gõ vẫn cài)."
+    echo "  Debian, Ubuntu: sudo apt install python3-gi gir1.2-gtk-3.0"
+    echo "  Fedora: sudo dnf install python3-gobject gtk3 · Arch: sudo pacman -S python-gobject gtk3"
+fi
 install -m 644 "$TMP_DIR/EnVi-linux/libadapter_linux.so" "$HOME/.local/lib/libadapter_linux.so"
 install -m 644 "$TMP_DIR/EnVi-linux/io.github.npst6.EV.metainfo.xml" "$HOME/.local/share/metainfo/io.github.npst6.EV.metainfo.xml"
 if [ -f "$TMP_DIR/EnVi-linux/ev.desktop" ]; then
