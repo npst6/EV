@@ -160,7 +160,9 @@ private final class EnViSettingsWindow: NSWindow {
     var onSelectPage: ((Int) -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
+        // Loại `.capsLock` khỏi mask so sánh để `⌘W` và `⌘1…⌘5` vẫn hoạt động khi đang bật Caps Lock.
+        let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        if mods == .command,
            let key = event.charactersIgnoringModifiers?.lowercased() {
             if key == "w" { close(); return true }
             if let number = Int(key), (1...SettingsPage.allCases.count).contains(number) {

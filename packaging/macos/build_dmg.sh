@@ -15,7 +15,8 @@ rm -f "$DMG_PATH"
 STAGING="$(mktemp -d)"
 trap 'rm -rf "$STAGING"' EXIT
 
-cp -R "$APP_DIR" "$STAGING/EnVi.app"
+# Dùng `ditto` để bảo toàn đầy đủ quyền, dấu thời gian, xattr và chữ ký mã bên trong EnVi.app.
+ditto "$APP_DIR" "$STAGING/EnVi.app"
 ln -s "/Applications" "$STAGING/Applications"
 
 hdiutil create \

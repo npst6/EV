@@ -42,7 +42,10 @@ enum CaretContext {
         AXUIElementSetMessagingTimeout(app, 0.1)
         guard let focused = value(app, kAXFocusedUIElementAttribute),
               CFGetTypeID(focused) == AXUIElementGetTypeID() else { return nil }
-        return textBeforeCaret(in: unsafeBitCast(focused, to: AXUIElement.self))
+        // Timeout AX không tự kế thừa từ `app` xuống phần tử con `focused`: phải đặt rõ 0.1s.
+        let focusedElem = unsafeBitCast(focused, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(focusedElem, 0.1)
+        return textBeforeCaret(in: focusedElem)
     }
 
     static func textBeforeCaret(in element: AXUIElement) -> String? {

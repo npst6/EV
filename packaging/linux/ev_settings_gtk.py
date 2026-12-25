@@ -121,7 +121,12 @@ class Theme:
             self.settings.set_property("gtk-theme-name", "Adwaita")
 
     def _portal_signal(self, _proxy, _sender, signal: str, params) -> None:
-        if signal == "SettingChanged" and params[1] == "color-scheme":
+        if (
+            signal == "SettingChanged"
+            and len(params) >= 2
+            and params[0] == "org.freedesktop.appearance"
+            and params[1] == "color-scheme"
+        ):
             self.changed()
 
     def system_dark(self) -> bool:
@@ -369,7 +374,10 @@ class SettingsWindow:
         # Trong kho mã / đã cài (../lib/ev-ime -> ../share/icons).
         for path in (here / "ev.png", here.parent.parent / "share/icons/hicolor/256x256/apps/ev.png"):
             if path.is_file():
-                return GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
+                try:
+                    return GdkPixbuf.Pixbuf.new_from_file_at_size(str(path), size, size)
+                except GLib.Error:
+                    continue
         try:
             return Gtk.IconTheme.get_default().load_icon("input-keyboard", size, Gtk.IconLookupFlags.FORCE_SIZE)
         except GLib.Error:

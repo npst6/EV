@@ -37,16 +37,25 @@ enum RemoteTab {
     ]
     private static let maxNodes = 160
 
-    /// Chỉ so tên máy chủ, để trang tìm kiếm hay bài viết nhắc tới dịch vụ này không bị nhận nhầm.
+    /// Chỉ so tên máy chủ hợp lệ (`http`/`https`), bỏ dấu chấm cuối FQDN để chống vượt mặt.
     static func isRemote(url raw: String) -> Bool {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else {
             return false
         }
-        let withScheme = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-        guard let host = URL(string: withScheme)?.host?.lowercased(), host.contains(".") else {
+        let lower = trimmed.lowercased()
+        let hasLeadingScheme = lower.hasPrefix("http://") || lower.hasPrefix("https://")
+        if !hasLeadingScheme, let idx = lower.range(of: "://"),
+           !lower[..<idx.lowerBound].contains("/"), !lower[..<idx.lowerBound].contains("?") {
+            // Chặn các lược đồ không phải web (vd `javascript://...`).
             return false
         }
+        let withScheme = hasLeadingScheme ? trimmed : "https://\(trimmed)"
+        guard let rawHost = URL(string: withScheme)?.host?.lowercased() else {
+            return false
+        }
+        let host = rawHost.trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        guard host.contains(".") else { return false }
         return exactHosts.contains(host) || hostSuffixes.contains { host.hasSuffix($0) }
     }
 
