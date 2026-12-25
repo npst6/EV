@@ -231,7 +231,7 @@ fn foreground_process_name(hwnd: *mut c_void) -> String {
         if hproc.is_null() {
             return String::new();
         }
-        let mut buf = [0u16; 260];
+        let mut buf = [0u16; 1024];
         let mut len: u32 = buf.len() as u32;
         let ok = QueryFullProcessImageNameW(hproc, 0, buf.as_mut_ptr(), &mut len);
         let _ = CloseHandle(hproc);
@@ -278,9 +278,10 @@ fn send_backspaces_and_unicode(
     let lshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_LSHIFT as i32) } < 0;
     let rshift_held = backspaces > 0 && unsafe { GetAsyncKeyState(VK_RSHIFT as i32) } < 0;
     let cancel_ac = fix_browser_autocomplete && backspaces > 0;
-    // Stack-allocated fast path for normal words (<= 64 INPUT events, 0 heap allocation!),
-    // falling back to Vec only for long multi-line macros.
-    let need = (backspaces + text.encode_utf16().count()) * 2 + 10;
+    // Đếm chính xác số sự kiện INPUT cần gửi: mỗi ký tự `\n` phát 4 sự kiện (Shift+Enter down/up),
+    // mỗi UTF-16 code unit khác phát 2 sự kiện, cộng thêm tối đa 6 sự kiện cho Shift/Space/Backspace.
+    let newline_count = text.bytes().filter(|&b| b == b'\n').count();
+    let need = (backspaces + text.encode_utf16().count()) * 2 + newline_count * 2 + 10;
     let mut stack_buf = [INPUT {
         r#type: INPUT_KEYBOARD,
         u: INPUT_UNION {
@@ -299,12 +300,19 @@ fn send_backspaces_and_unicode(
     } else {
         Vec::new()
     };
-    let use_stack = need <= 64;
+    let mut use_stack = need <= 64;
     let mut push_in = |inp: INPUT| {
         if use_stack && stack_len < 64 {
             stack_buf[stack_len] = inp;
             stack_len += 1;
         } else {
+            // Phòng thủ tuyệt đối: nếu lỡ vượt 64 sự kiện, chuyển toàn bộ phần stack sang heap
+            // thay vì cắt cụt (tránh kẹt dính phím VK_SHIFT toàn hệ thống).
+            if use_stack {
+                heap_buf.reserve(stack_len + 16);
+                heap_buf.extend_from_slice(&stack_buf[..stack_len]);
+                use_stack = false;
+            }
             heap_buf.push(inp);
         }
     };

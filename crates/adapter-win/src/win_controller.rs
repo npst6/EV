@@ -226,6 +226,22 @@ impl<P: WinOsProbe> WinSession<P> {
         }
     }
 
+    /// Tính lại chế độ chèn chữ (`commit_mode`) theo trạng thái ô mật khẩu, phiên từ xa và TSF hiện tại.
+    fn recompute_commit_mode(&mut self) {
+        self.focus.commit_mode = if self.focus.is_secure_input {
+            CommitMode::PassThrough
+        } else if self.focus.is_remote_session {
+            match self.engine.config().remote_policy {
+                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
+                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
+            }
+        } else if self.tsf_available {
+            CommitMode::Composition
+        } else {
+            CommitMode::LegacyInject
+        };
+    }
+
     /// Gọi khi đổi cửa sổ / ô nhập (`WM_SETFOCUS` / `EVENT_SYSTEM_FOREGROUND` / TSF `OnSetFocus`).
     pub fn on_focus_changed(&mut self, info: &WinFocusInfo) -> u64 {
         self.focus.focus_epoch = self.focus.focus_epoch.saturating_add(1);
@@ -235,20 +251,8 @@ impl<P: WinOsProbe> WinSession<P> {
         self.focus.class_name = info.class_name.clone();
         self.focus.is_secure_input = self.probe.is_password_control(info.hwnd, &info.class_name);
 
-        let is_remote = is_remote_win_process(&info.process_name);
-        self.focus.is_remote_session = is_remote;
-        self.focus.commit_mode = if self.focus.is_secure_input {
-            CommitMode::PassThrough
-        } else if is_remote {
-            match self.engine.config().remote_policy {
-                ime_protocol::RemoteCommitPolicy::PassThroughToRemote => CommitMode::PassThrough,
-                ime_protocol::RemoteCommitPolicy::LocalSafeCommit => CommitMode::SafeCommit,
-            }
-        } else if info.tsf_available {
-            CommitMode::Composition
-        } else {
-            CommitMode::LegacyInject
-        };
+        self.focus.is_remote_session = is_remote_win_process(&info.process_name);
+        self.recompute_commit_mode();
 
         self.engine.reset_word();
         if self.focus.is_secure_input {
@@ -278,9 +282,14 @@ impl<P: WinOsProbe> WinSession<P> {
         // Lúc chính phím Tab / Enter / Esc tới, focus còn ở ô cũ nên phải kiểm thêm ở phím sau.
         let moves_focus = matches!(ev.virtual_key, VK_TAB | VK_RETURN | VK_ESCAPE);
         if std::mem::replace(&mut self.recheck_secure, moves_focus) || moves_focus {
-            self.focus.is_secure_input = self
+            let now_secure = self
                 .probe
                 .is_password_control(self.active_hwnd, &self.focus.class_name);
+            if now_secure != self.focus.is_secure_input {
+                self.focus.is_secure_input = now_secure;
+                // Tính lại `commit_mode` khi rời khỏi ô mật khẩu trong cùng HWND để không bị kẹt PassThrough mãi.
+                self.recompute_commit_mode();
+            }
         }
 
         let seq = self.next_seq;

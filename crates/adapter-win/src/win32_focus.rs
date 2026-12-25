@@ -212,7 +212,13 @@ unsafe fn look_at_focus(automation: *mut c_void) {
         PASSWORD.store(false, Ordering::Relaxed);
         return;
     };
-    PASSWORD.store(element.int(GET_CURRENT_IS_PASSWORD) != 0, Ordering::Relaxed);
+    let is_pw = element.int(GET_CURRENT_IS_PASSWORD) != 0;
+    // Chỉ cập nhật cờ mật khẩu nếu cửa sổ vẫn đang đứng trước, tránh ghi đè chéo cửa sổ khi UIA chậm.
+    if GetForegroundWindow() as u64 & 0xffff_ffff == window {
+        PASSWORD.store(is_pw, Ordering::Relaxed);
+    } else {
+        return;
+    }
     if !WATCH_PAGE.load(Ordering::Relaxed) {
         return;
     }
@@ -241,6 +247,7 @@ unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
     // Thanh địa chỉ không nằm trong trang nào: gõ dấu ở máy này.
     let mut local = focused.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_EDIT;
     let mut element = focused;
+    let mut reached_root = false;
     for _ in 0..MAX_PARENTS {
         if element.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_DOCUMENT {
             match element.address() {
@@ -255,8 +262,12 @@ unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
         }
         match Element::new(parent) {
             Some(next) => element = next,
-            None => break,
+            None => {
+                reached_root = true;
+                break;
+            }
         }
     }
-    local.then_some(false)
+    // Chạm trần MAX_PARENTS mà chưa tới gốc thì coi là "chưa biết" (None), không đè đoán theo tiêu đề.
+    (reached_root && local).then_some(false)
 }

@@ -241,9 +241,13 @@ unsafe fn show_context_menu(hwnd: *mut c_void) {
         return;
     }
     let (enabled, method, hk) = HOST.with(|cell| {
-        cell.borrow()
-            .as_ref()
-            .map(|s| (s.vietnamese_enabled, s.method, s.toggle_hotkey))
+        cell.try_borrow()
+            .ok()
+            .and_then(|guard| {
+                guard
+                    .as_ref()
+                    .map(|s| (s.vietnamese_enabled, s.method, s.toggle_hotkey))
+            })
             .unwrap_or((true, InputMethod::Telex, ToggleHotkey::CtrlShift))
     });
 
@@ -352,6 +356,8 @@ unsafe fn show_context_menu(hwnd: *mut c_void) {
     let _ = GetCursorPos(&mut pt);
     let _ = SetForegroundWindow(hwnd);
     let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, ptr::null());
+    // Theo khuyến nghị Win32 (KB135788): gửi WM_NULL sau TrackPopupMenu để menu đóng dứt điểm.
+    let _ = PostMessageW(hwnd, 0, 0, 0);
     let _ = DestroyMenu(menu);
 }
 
