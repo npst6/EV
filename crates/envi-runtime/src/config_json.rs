@@ -406,10 +406,16 @@ pub fn save_config_atomic(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Resu
     let mut tmp = path.as_os_str().to_os_string();
     tmp.push(format!(".{pid}.{seq}.tmp"));
     let tmp = std::path::PathBuf::from(tmp);
-    {
+    let write_res = (|| -> std::io::Result<()> {
         let mut f = create_private_new_file(&tmp)?;
         f.write_all(json.as_bytes())?;
         f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
+        // Dọn tệp tạm ngay khi đĩa đầy (ENOSPC) hoặc lỗi ghi để không rò tệp rác.
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
     }
     let mut last_err = None;
     for attempt in 0..4 {

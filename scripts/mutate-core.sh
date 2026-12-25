@@ -8,7 +8,16 @@ set -euo pipefail
 export PATH="$HOME/.cargo/bin:$PATH"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 BACKUP_DIR="$(mktemp -d)"
-trap 'rm -rf "$BACKUP_DIR"' EXIT
+ACTIVE_TARGET=""
+ACTIVE_BAK=""
+cleanup() {
+    # Luôn khôi phục tệp nguồn đang đột biến nếu người dùng bấm Ctrl+C hoặc gặp lỗi giữa chừng.
+    if [ -n "$ACTIVE_TARGET" ] && [ -n "$ACTIVE_BAK" ] && [ -f "$ACTIVE_BAK" ]; then
+        cp "$ACTIVE_BAK" "$ACTIVE_TARGET"
+    fi
+    rm -rf "$BACKUP_DIR"
+}
+trap cleanup EXIT
 
 test_mutant() {
     local rel_file="$1"
@@ -18,17 +27,23 @@ test_mutant() {
     local target="$ROOT_DIR/$rel_file"
     local bak="$BACKUP_DIR/$(basename "$rel_file").bak"
     cp "$target" "$bak"
-    python3 -c "
-p = '$target'
-s = open(p).read()
-assert '''$find_pat''' in s, 'Pattern not found for mutant $name'
-open(p, 'w').write(s.replace('''$find_pat''', '''$repl_pat''', 1))
-"
+    ACTIVE_TARGET="$target"
+    ACTIVE_BAK="$bak"
+    MUT_TARGET="$target" MUT_NAME="$name" MUT_FIND="$find_pat" MUT_REPL="$repl_pat" python3 - <<'PY'
+import os, pathlib
+p = pathlib.Path(os.environ["MUT_TARGET"])
+s = p.read_text(encoding="utf-8")
+find_pat = os.environ["MUT_FIND"]
+assert find_pat in s, f"Pattern not found for mutant {os.environ['MUT_NAME']}"
+p.write_text(s.replace(find_pat, os.environ["MUT_REPL"], 1), encoding="utf-8")
+PY
     local rc=0
     if cargo test --quiet -p core-ime >/dev/null 2>&1; then
         rc=1
     fi
     cp "$bak" "$target"
+    ACTIVE_TARGET=""
+    ACTIVE_BAK=""
     if [ "$rc" -ne 0 ]; then
         echo "SURVIVED (WEAK TEST): $name"
         exit 1

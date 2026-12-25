@@ -1383,7 +1383,7 @@
     langBtn.addEventListener("click", () => applyLang(lang === "vi" ? "en" : "vi"));
     applyLang(lang);
 
-    document.querySelectorAll(".copy-mini").forEach((btn) => {
+    document.querySelectorAll(".copy-mini[data-copy]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const orig = btn.textContent;
         try {

@@ -50,6 +50,7 @@ python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.git
 if [ "$(uname)" = "Darwin" ]; then
     echo "==> [5b] Ô có gợi ý tự điền (thanh địa chỉ, Spotlight)"
     SUGGEST_DIR="$(mktemp -d)"
+    trap 'rm -rf "${SUGGEST_DIR:-}"' EXIT
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SuggestionField.swift \
         macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SUGGEST_DIR/thu"
     "$SUGGEST_DIR/thu"
