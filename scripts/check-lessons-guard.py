@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+"""Cổng chống tái diễn lỗi cũ (Rule #12) dùng chung cho cả local (`verify.sh`) và GitHub CI (`ci.yml`)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def main() -> int:
+    lessons = ROOT / "docs/guides/LESSONS.md"
+    if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines()) < 15:
+        sys.stderr.write("FAIL: docs/guides/LESSONS.md missing or truncated\n")
+        return 1
+
+    checks = [
+        ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),
+        ("macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
+        ("macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
+        ("macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
+        ("macos/EnViMenuBarApp/Sources/EnViConfig.swift", "config.json.bak", "Rolling config.json.bak recovery"),
+        ("packaging/android/EnViInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
+        ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
+        ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
+        ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
+        ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus bounded daemon read timeout"),
+        ("macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "envi_mac_is_key_slip", "macOS drops accidental key repeats"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "KeyPress::Slip", "Windows drops accidental key repeats"),
+        ("packaging/linux/ibus-engine-ev", "is_slip(keycode", "Linux drops accidental key repeats"),
+        ("scripts/install-linux.sh", 'rm -f "$HOME/.config/autostart/ev.desktop"', "Linux login never opens the Settings window"),
+        ("packaging/linux/ibus-engine-ev", "_lost_daemon", "Linux keeps the word being typed when the daemon dies"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "apply_engine_settings", "Windows applies every engine setting"),
+        ("crates/adapter-linux/src/bin/ev-ime-daemon.rs", "apply_engine_settings", "Linux applies every engine setting"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "hook_looks_dead", "Windows reconnects a dead keyboard hook"),
+        ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "checkKeyDelivery", "macOS reconnects a deaf event tap"),
+        ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
+        ("macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
+        ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
+        ("crates/adapter-win/src/settings/win/actions.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
+        ("crates/adapter-win/src/win32_secret.rs", "save_config_atomic", "Windows Settings atomic config save"),
+        ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
+        ("macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "envi_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
+        ("docs/index.html", "envi_wasm.wasm?v=", "Website WASM cache-busting query string"),
+        (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "WinHttpQueryHeaders", "Windows updater checks HTTP 200 status"),
+        ("macos/EnViMenuBarApp/Sources/SuggestionField.swift", "CGDisplayBounds", "macOS launcher uses Quartz display bounds"),
+    ]
+    for rel, needle, label in checks:
+        txt = (ROOT / rel).read_text(encoding="utf-8")
+        if needle not in txt:
+            sys.stderr.write(f"FAIL: Anti-regression guard missing '{needle}' ({label}) in {rel}\n")
+            return 1
+
+    for ps1 in ("scripts/install-windows.ps1",):
+        raw = (ROOT / ps1).read_bytes()
+        if not raw.startswith(b"\xef\xbb\xbf"):
+            sys.stderr.write(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)\n")
+            return 1
+
+    print(f"LESSONS_GUARD_OK ({len(checks)} critical past-bug invariants verified)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -15,59 +15,40 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  # Tắt incremental trên CI giúp giảm dung lượng cache và rút ngắn thời gian dựng.
+  CARGO_INCREMENTAL: 0
 
 jobs:
-  # 1. Fast static checks, privacy invariants, Python syntax & 14 Autopilot shields (~15s)
-  lint-and-invariants:
-    name: Lint, Privacy & Autopilot Shields
+  # 1. Cổng tĩnh, bảo mật, Python, bố cục, 14 khiên Autopilot & 31 luật chống tái diễn (~15s)
+  static-and-shields:
+    name: Static, Privacy & 14 Shields
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - name: Check Rust formatting
-        run: cargo fmt --all -- --check
-      - name: Verify zero unwrap/expect/panic in runtime source
+      - name: Check Rust formatting & privacy invariants
         run: |
+          cargo fmt --all -- --check
           if grep -rnE '\.(unwrap|expect)\(|panic!\(' crates/*/src/; then
             echo "ERROR: Found forbidden unwrap/expect/panic in runtime source!"
             exit 1
           fi
-      - name: Verify zero external network/telemetry dependencies
-        run: |
           if grep -rnE 'reqwest|hyper|tokio|ureq|curl|telemetry|sentry' Cargo.toml crates/*/Cargo.toml; then
             echo "ERROR: Network/telemetry dependency detected!"
             exit 1
           fi
-      - name: Validate XML manifests, Python scripts & 14 Autopilot shields
+      - name: Validate XML, Python, Layout, Gate 10 & 14 Autopilot shields
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
-          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
           python3 scripts/check-layout.py
+          python3 scripts/check-lessons-guard.py
           python3 scripts/autopilot.py --audit-only
 
-  # 2. Core IME, Replay Harness, WebAssembly & Mutation Invariants (~35s)
-  core-and-mutation:
-    name: Core IME, WASM & Mutation
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@v2
-      - name: Run core-ime, ime-protocol, diag-harness & envi-wasm tests
-        run: cargo test -p ime-protocol -p core-ime -p diag-harness -p envi-wasm
-      - name: Run narrow mutation suite on core-ime
-        run: |
-          chmod +x scripts/mutate-core.sh
-          ./scripts/mutate-core.sh
-      - name: Verify WebAssembly release build
-        run: cargo build --release --target wasm32-unknown-unknown -p envi-wasm
-
-  # 3. Strict Clippy across workspace (~30s)
-  clippy-strict:
+  # 2. Clippy nghiêm ngặt toàn workspace (-D warnings) (~25s)
+  clippy:
     name: Clippy (-D warnings)
     runs-on: ubuntu-latest
     steps:
@@ -79,7 +60,59 @@ jobs:
       - name: Run strict Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-  # 4. Linux Adapter, IBus Daemon & .deb Packaging (~40s)
+  # 3. Kiểm thử bộ lõi, runtime, replay & WASM (~20s)
+  core-tests:
+    name: Core, Runtime & WASM Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run core-ime, ime-protocol, envi-runtime, diag-harness & envi-wasm tests
+        run: cargo test -p ime-protocol -p core-ime -p envi-runtime -p diag-harness -p envi-wasm
+
+  # 4. Kiểm thử đột biến lõi 7/7 (tách riêng để lỗi đột biến chỉ chạy lại đúng job này) (~35s)
+  mutation:
+    name: Core Mutation Suite (7/7)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run 7-mutant suite on core-ime
+        run: |
+          chmod +x scripts/mutate-core.sh
+          ./scripts/mutate-core.sh
+
+  # 5. Biên dịch WebAssembly phát hành (~20s)
+  wasm-build:
+    name: WebAssembly Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Verify WebAssembly release build
+        run: cargo build --release --target wasm32-unknown-unknown -p envi-wasm
+
+  # 6. Đo độ phủ kiểm thử toàn dự án (Rust + Python) & ghi bảng vào Job Summary (~35s)
+  coverage:
+    name: Code Coverage (Rust + Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Run project-wide coverage & enforce core-ime >= 75%
+        run: |
+          chmod +x scripts/coverage.sh
+          ./scripts/coverage.sh --min-core 75
+
+  # 7. Linux Adapter, IBus Daemon, .deb & Ảnh Cài đặt GTK (~40s)
   adapter-linux:
     name: Linux Adapter & .deb
     runs-on: ubuntu-latest
@@ -111,7 +144,7 @@ jobs:
           name: cai-dat-linux
           path: cai-dat-linux
 
-  # 5. macOS Adapter & Menu-Bar EnVi.app Bundle (~50s)
+  # 8. macOS Adapter, 7 bộ Swift song song & EnVi.app (~40s)
   adapter-macos:
     name: macOS Adapter & EnVi.app
     runs-on: macos-15
@@ -121,21 +154,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test adapter-mac & adapter-mobile
         run: cargo test -p adapter-mac -p adapter-mobile
-      - name: Run 7 macOS Swift unit test suites
+      - name: Run 7 macOS Swift unit test suites (parallel)
         run: |
           SWIFT_TEST_DIR="$(mktemp -d)"
           trap 'rm -rf "$SWIFT_TEST_DIR"' EXIT
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SuggestionField.swift macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SWIFT_TEST_DIR/t1" && "$SWIFT_TEST_DIR/t1"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RivalInputMethod.swift macos/EnViMenuBarApp/Tests/RivalInputMethodTests.swift -o "$SWIFT_TEST_DIR/t2" && "$SWIFT_TEST_DIR/t2"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Tests/SecretBoxTests.swift -o "$SWIFT_TEST_DIR/t3" && "$SWIFT_TEST_DIR/t3"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RemoteTab.swift macos/EnViMenuBarApp/Tests/RemoteTabTests.swift -o "$SWIFT_TEST_DIR/t4" && "$SWIFT_TEST_DIR/t4"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/CaretContext.swift macos/EnViMenuBarApp/Tests/CaretContextTests.swift -o "$SWIFT_TEST_DIR/t5" && "$SWIFT_TEST_DIR/t5"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift -o "$SWIFT_TEST_DIR/t6" && "$SWIFT_TEST_DIR/t6"
-          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SWIFT_TEST_DIR/t7" && "$SWIFT_TEST_DIR/t7"
+          PIDS=()
+          run_one() { local bin="$SWIFT_TEST_DIR/$1"; shift; swiftc -parse-as-library "$@" -o "$bin" && "$bin"; }
+          run_one t1 macos/EnViMenuBarApp/Sources/SuggestionField.swift macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift & PIDS+=($!)
+          run_one t2 macos/EnViMenuBarApp/Sources/RivalInputMethod.swift macos/EnViMenuBarApp/Tests/RivalInputMethodTests.swift & PIDS+=($!)
+          run_one t3 macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Tests/SecretBoxTests.swift & PIDS+=($!)
+          run_one t4 macos/EnViMenuBarApp/Sources/RemoteTab.swift macos/EnViMenuBarApp/Tests/RemoteTabTests.swift & PIDS+=($!)
+          run_one t5 macos/EnViMenuBarApp/Sources/CaretContext.swift macos/EnViMenuBarApp/Tests/CaretContextTests.swift & PIDS+=($!)
+          run_one t6 macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift & PIDS+=($!)
+          run_one t7 macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift & PIDS+=($!)
+          for p in "${PIDS[@]}"; do wait "$p"; done
       - name: Build & verify macOS Menu-Bar EnVi.app bundle
         run: ./macos/EnViMenuBarApp/build_menubar_app.sh
 
-  # 6. Windows Adapter, EnVi.exe Self-Test & MSVC TSF COM DLL (~55s)
+  # 9. Windows Adapter, gõ thật Edge, ảnh Cài đặt & MSVC TSF DLL (~55s)
   adapter-windows:
     name: Windows Adapter & TSF DLL
     runs-on: windows-latest
