@@ -172,6 +172,8 @@ pub struct WinSession<P: WinOsProbe = WinHostStubProbe> {
     next_seq: u64,
     /// Focus có thể vừa sang ô khác (Tab, Enter, Esc, click): kiểm ô mật khẩu ở phím kế tiếp.
     recheck_secure: bool,
+    /// Đoạn gõ gần nhất, chỉ trong RAM cho tới khi người dùng bấm lưu.
+    typing_log: envi_runtime::TypingRecorder,
 }
 
 impl WinSession<WinHostStubProbe> {
@@ -192,6 +194,7 @@ impl<P: WinOsProbe> WinSession<P> {
             tsf_available: true,
             next_seq: 1,
             recheck_secure: false,
+            typing_log: envi_runtime::TypingRecorder::default(),
         }
     }
 
@@ -248,6 +251,11 @@ impl<P: WinOsProbe> WinSession<P> {
         };
 
         self.engine.reset_word();
+        if self.focus.is_secure_input {
+            self.typing_log.clear();
+        } else {
+            self.typing_log.record('◎', 0, "");
+        }
         self.focus.focus_epoch
     }
 
@@ -291,7 +299,59 @@ impl<P: WinOsProbe> WinSession<P> {
         };
 
         let action = self.engine.process_event(&self.focus, &input);
-        self.map_action(action)
+        let directive = self.map_action(action);
+        self.log_stroke(key, ev.modifiers, &directive);
+        directive
+    }
+
+    /// Cùng cách ghi với bản Mac để một ca kiểm phát lại được lỗi của cả hai.
+    fn log_stroke(&mut self, key: KeyCode, modifiers: KeyModifiers, directive: &WinDirective) {
+        if self.focus.is_secure_input {
+            self.typing_log.clear();
+            return;
+        }
+        let (token, typed) = match key {
+            _ if modifiers.has_command_modifier() => ('⌘', None),
+            KeyCode::Char(c) => (c, Some(c)),
+            KeyCode::Space => (' ', Some(' ')),
+            KeyCode::Enter => ('⏎', Some('\n')),
+            KeyCode::Tab => ('⇥', Some('\t')),
+            KeyCode::Backspace => ('<', None),
+            _ => ('←', None),
+        };
+        match directive {
+            WinDirective::LegacySendInput {
+                backspaces, text, ..
+            } => {
+                let mut shown = text.clone();
+                // Enter / Tab không nằm trong chữ chèn lại mà được gửi riêng sau đó.
+                if matches!(key, KeyCode::Enter | KeyCode::Tab) {
+                    shown.extend(typed);
+                }
+                self.typing_log.record(token, *backspaces, &shown);
+            }
+            WinDirective::HandledNoOp | WinDirective::TsfUpdateComposition { .. } => {
+                self.typing_log.record(token, 0, "");
+            }
+            _ => {
+                let deleted = usize::from(token == '<');
+                let shown = typed.map(String::from).unwrap_or_default();
+                self.typing_log.record(token, deleted, &shown);
+            }
+        }
+    }
+
+    /// Lấy đoạn gõ gần nhất rồi quên ngay; rỗng nếu chưa có gì.
+    #[must_use]
+    pub fn take_typing_report(&mut self) -> String {
+        let report = self.typing_log.report();
+        self.typing_log.clear();
+        report
+    }
+
+    /// Gọi khi con trỏ ở ô mật khẩu mà bộ gõ không nhận phím.
+    pub fn clear_typing_log(&mut self) {
+        self.typing_log.clear();
     }
 
     /// Build a clipboard fallback plan ONLY if explicitly opted in AND not in secure/password input.

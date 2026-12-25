@@ -5,9 +5,11 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-/// Ultra-compact zero-relocation Bloom filter (21627 NFC Vietnamese syllables in 37848 bytes, O(1) lookup).
+/// Ultra-compact zero-relocation Bloom filter (21483 NFC Vietnamese syllables in 37600 bytes, O(1) lookup).
 const VN_BLOOM_BITS: &[u8] = include_bytes!("vn_dict.bin");
 const VN_BLOOM_K: u64 = 10;
+/// 2718 cặp âm tiết hay đi liền nhau, 4760 byte.
+const VN_PAIR_BITS: &[u8] = include_bytes!("vn_pairs.bin");
 
 #[inline]
 fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
@@ -22,19 +24,27 @@ fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {
 /// Returns `true` if `word` (case-insensitive) is a valid Vietnamese syllable (`O(1)`).
 #[must_use]
 pub fn is_valid_vietnamese_syllable(word: &str) -> bool {
-    if word.is_empty() || VN_BLOOM_BITS.is_empty() {
+    !word.is_empty() && contains(VN_BLOOM_BITS, &crate::tables::vn_to_lower(word))
+}
+
+/// Khóa là hai âm tiết dạng `syllable_key`, cách nhau một dấu cách.
+pub(crate) fn is_common_pair(key: &str) -> bool {
+    contains(VN_PAIR_BITS, key)
+}
+
+fn contains(bits: &[u8], key: &str) -> bool {
+    if bits.is_empty() {
         return false;
     }
-    let lower = crate::tables::vn_to_lower(word);
-    let num_bits = (VN_BLOOM_BITS.len() as u64) * 8;
-    let h1 = fnv1a_64(lower.as_bytes(), 0xcbf2_9ce4_8422_2325);
-    let h2 = fnv1a_64(lower.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;
+    let num_bits = (bits.len() as u64) * 8;
+    let h1 = fnv1a_64(key.as_bytes(), 0xcbf2_9ce4_8422_2325);
+    let h2 = fnv1a_64(key.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;
     let mut i = 0u64;
     while i < VN_BLOOM_K {
         let bit = h1.wrapping_add(i.wrapping_mul(h2)) % num_bits;
         let byte_idx = (bit >> 3) as usize;
         let mask = 1u8 << (bit & 7);
-        if VN_BLOOM_BITS.get(byte_idx).copied().unwrap_or(0) & mask == 0 {
+        if bits.get(byte_idx).copied().unwrap_or(0) & mask == 0 {
             return false;
         }
         i += 1;

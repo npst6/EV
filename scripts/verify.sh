@@ -41,6 +41,9 @@ if grep -rnE 'reqwest|hyper|tokio|ureq|curl|telemetry|sentry' Cargo.toml crates/
     exit 1
 fi
 
+echo "==> [4b] Cửa sổ Cài đặt Linux: phần dữ liệu (không cần màn hình)"
+python3 packaging/linux/ev-settings --self-test
+
 echo "==> [5/8] Validate Store XML manifests"
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml'); print('XML_OK')"
 
@@ -58,6 +61,23 @@ if [ "$(uname)" = "Darwin" ]; then
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SecretBox.swift \
         macos/EnViMenuBarApp/Tests/SecretBoxTests.swift -o "$SUGGEST_DIR/thu-ma-hoa"
     "$SUGGEST_DIR/thu-ma-hoa"
+    echo "==> [5e] Tab đang điều khiển máy khác"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RemoteTab.swift \
+        macos/EnViMenuBarApp/Tests/RemoteTabTests.swift -o "$SUGGEST_DIR/thu-tu-xa"
+    "$SUGGEST_DIR/thu-tu-xa"
+    echo "==> [5g] Đọc chữ trước con trỏ"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/CaretContext.swift \
+        macos/EnViMenuBarApp/Tests/CaretContextTests.swift -o "$SUGGEST_DIR/thu-con-tro"
+    "$SUGGEST_DIR/thu-con-tro"
+    echo "==> [5h] Phím hệ thống đếm được mà EnVi không nhận"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift \
+        macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift -o "$SUGGEST_DIR/thu-nhan-phim"
+    "$SUGGEST_DIR/thu-nhan-phim"
+    echo "==> [5f] Cửa sổ Cài đặt: Việt / Anh, Sáng / Tối"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift \
+        macos/EnViMenuBarApp/Sources/SettingsPages.swift \
+        macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SUGGEST_DIR/thu-cai-dat"
+    "$SUGGEST_DIR/thu-cai-dat"
 fi
 
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"
@@ -124,7 +144,7 @@ if not lessons.exists() or len(lessons.read_text(encoding="utf-8").splitlines())
 
 checks = [
     ("crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "RustDesk macOS bundle ID"),
-    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
+    ("macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Chrome Remote Desktop URL marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "org.nspasteboard.TransientType", "Clipboard History privacy marker"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Game/Press-and-Hold auto-repeat bypass"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Rolling config.json.bak recovery"),
@@ -132,11 +152,21 @@ checks = [
     ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
     ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
-    ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus 50ms daemon read timeout"),
+    ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus bounded daemon read timeout"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "envi_mac_is_key_slip", "macOS drops accidental key repeats"),
+    ("crates/adapter-win/src/win32_tray.rs", "KeyPress::Slip", "Windows drops accidental key repeats"),
+    ("packaging/linux/ibus-engine-ev", "is_slip(keycode", "Linux drops accidental key repeats"),
+    ("scripts/install-linux.sh", 'rm -f "$HOME/.config/autostart/ev.desktop"', "Linux login never opens the Settings window"),
+    ("packaging/linux/ibus-engine-ev", "_lost_daemon", "Linux keeps the word being typed when the daemon dies"),
+    ("crates/adapter-win/src/win32_tray.rs", "apply_engine_settings", "Windows applies every engine setting"),
+    ("crates/adapter-linux/src/bin/ev-ime-daemon.rs", "apply_engine_settings", "Linux applies every engine setting"),
+    ("crates/adapter-win/src/win32_tray.rs", "hook_looks_dead", "Windows reconnects a dead keyboard hook"),
+    ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "checkKeyDelivery", "macOS reconnects a deaf event tap"),
     ("crates/adapter-mac/src/imk_controller.rs", "KVK_ANSI_Z", "macOS Ctrl+Option+Z physical keycode guard"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "TISCopyCurrentKeyboardInputSource", "macOS built-in VN IME auto-yield"),
     ("crates/adapter-win/src/win32_tray.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
-    ("crates/adapter-win/src/win32_settings.rs", "save_config_atomic", "Windows Settings atomic config save"),
+    ("crates/adapter-win/src/settings/win/actions.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
+    ("crates/adapter-win/src/win32_secret.rs", "save_config_atomic", "Windows Settings atomic config save"),
     ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
     ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
     ("crates/adapter-win/src/win32_tray.rs", "envi_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),

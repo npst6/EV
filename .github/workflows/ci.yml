@@ -96,6 +96,18 @@ jobs:
           PATH="$PWD/target/release:$PATH" ./packaging/linux/ibus-engine-ev --self-test
           ./packaging/linux/build_deb.sh
           dpkg-deb --info dist/ev-ime_*.deb
+      - name: Chụp cửa sổ Cài đặt Linux (5 trang × vi/en × sáng/tối)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb x11-utils python3-gi gir1.2-gtk-3.0 adwaita-icon-theme
+          /usr/bin/python3 packaging/linux/ev-settings --self-test
+          HOME="$(mktemp -d)" LANG=C.UTF-8 xvfb-run -a -s "-screen 0 1280x800x24" \
+            /usr/bin/python3 packaging/linux/ev-settings --screenshot "$PWD/cai-dat-linux"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: cai-dat-linux
+          path: cai-dat-linux
 
   # 5. macOS Adapter & Menu-Bar EnVi.app Bundle (~50s)
   adapter-macos:
@@ -123,6 +135,19 @@ jobs:
           cargo test -p adapter-win
           cargo clippy -p adapter-win --all-targets -- -D warnings
           cargo build --release -p adapter-win --bins --lib
+      - name: Gõ phím thật trên Windows
+        shell: pwsh
+        run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
+      - name: Chụp cửa sổ Cài đặt
+        shell: pwsh
+        run: ./scripts/dev/capture-windows-settings.ps1 -Exe target/release/EnVi.exe -Out dist/cai-dat-windows
+      - name: Tải ảnh Cài đặt lên để xem
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cai-dat-windows
+          path: dist/cai-dat-windows
+          if-no-files-found: warn
       - name: Verify EnVi.exe self-test & MSVC EnViTsfDll.cpp
         shell: pwsh
         run: |

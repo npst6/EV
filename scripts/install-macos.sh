@@ -89,8 +89,12 @@ launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
 launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
 
 echo "==> Launching EnVi.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
-sleep 0.5
-pgrep -x EnVi >/dev/null 2>&1 || open -g "/Applications/EnVi.app"
+# Mở ngay sau khi thay tệp có lúc bị macOS từ chối (lỗi -600, gặp 25/12): thử lại, không để máy mất bộ gõ.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 1
+    pgrep -x EnVi >/dev/null 2>&1 && break
+    open -g "/Applications/EnVi.app" 2>/dev/null || true
+done
 
 echo ""
 echo "Installed & launched /Applications/EnVi.app (auto-start after reboot enabled)."

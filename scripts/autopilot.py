@@ -141,7 +141,7 @@ def adversarial_shield_audit() -> tuple[list[tuple[str, bool, str]], list[str]]:
 
     # 14 Adversarial Shields across Security, Stability, Anti-Conflict, Performance & UX
     check_contains("macOS AX 50ms Freeze Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "AXUIElementSetMessagingTimeout", "Thêm AXUIElementSetMessagingTimeout(0.05) chống treo khi app đích đứng.")
-    check_contains("macOS Chrome Remote Desktop URL Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "remotedesktop.google", "Khôi phục nhận diện URL Chrome Remote Desktop.")
+    check_contains("macOS Chrome Remote Desktop URL Shield", "macos/EnViMenuBarApp/Sources/RemoteTab.swift", "remotedesktop.google", "Khôi phục nhận diện URL Chrome Remote Desktop.")
     check_contains("macOS RustDesk Bundle Shield", "crates/adapter-mac/src/imk_controller.rs", "com.carriez.rustdesk", "Thêm lại com.carriez.rustdesk.")
     check_contains("macOS Game Auto-Repeat Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "keyboardEventAutorepeat", "Thêm lại bypass auto-repeat cho game/Press-and-Hold.")
     check_contains("macOS Config Atomic Backup Shield", "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "config.json.bak", "Khôi phục sao lưu config.json.bak 0600.")

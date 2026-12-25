@@ -13,7 +13,18 @@
 //! - `ffi`: panic-safe C-ABI (`catch_unwind` + null-pointer guards) for C++/WinRT TSF COM DLL host.
 
 pub mod ffi;
-pub mod win32_settings;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code, unused_imports))]
+mod settings;
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+mod win32_focus;
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod win32_secret;
+#[cfg(target_os = "windows")]
+#[allow(unsafe_code)]
+mod win32_sound;
+#[cfg(target_os = "windows")]
+mod win32_startup;
 pub mod win32_tray;
 pub mod win_controller;
 pub mod win_os;

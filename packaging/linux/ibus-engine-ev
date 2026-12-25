@@ -39,6 +39,9 @@ def spawn_daemon() -> subprocess.Popen[str]:
     )
 
 
+# Máy quá tải thì bộ lõi trả lời chậm chứ không hỏng. Trước đây chờ 50 ms rồi tắt nó, chữ ra thô.
+ANSWER_TIMEOUT_S = 0.6
+
 REMOTE_MARKERS = (
     "remmina",
     "xfreerdp",
@@ -62,16 +65,65 @@ _REMOTE_CACHE_TS = 0.0
 _REMOTE_CACHE_VAL: tuple[str, bool] = ("ibus", False)
 
 
+def window_class(tool: str, output: str) -> str:
+    """Tên lớp cửa sổ, cùng dạng với `bypassApps` do Cài đặt ghi (xem ev_settings_data.app_token)."""
+    name = ""
+    if tool == "xprop":
+        for line in output.splitlines():
+            if line.startswith("WM_CLASS") and '"' in line:
+                name = line.split('"')[-2]
+    elif tool == "hyprctl":
+        for line in output.splitlines():
+            if line.strip().startswith("class:"):
+                name = line.strip()[len("class:"):]
+                break
+    else:
+        name = output
+    # Giao thức với bộ lõi ngăn cách bằng dấu cách nên tên không được chứa khoảng trắng.
+    return "-".join(name.split()) or "ibus"
+
+
 def detect_linux_remote_session() -> tuple[str, bool]:
-    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for X11/XWayland,
-    Hyprland, Sway, and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
+    """Best-effort, fast (<5ms, 50ms TTL cached) active window probe for Hyprland, Sway,
+    X11/XWayland and KDE Wayland (`kdotool`). Returns `(app_token, is_remote)`."""
     global _REMOTE_CACHE_TS, _REMOTE_CACHE_VAL
     now = time.monotonic()
     if now - _REMOTE_CACHE_TS < 0.05:
         return _REMOTE_CACHE_VAL
-    result: tuple[str, bool] = ("ibus", False)
+    token, probe = "ibus", ""
     try:
-        if shutil.which("xprop") and os.environ.get("DISPLAY"):
+        # Hỏi trình quản lý cửa sổ trước: trên Wayland, xprop chỉ thấy app chạy qua XWayland.
+        if shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            res = subprocess.run(
+                ["hyprctl", "activewindow"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0:
+                token, probe = window_class("hyprctl", res.stdout), res.stdout
+        elif shutil.which("swaymsg") and os.environ.get("SWAYSOCK"):
+            res = subprocess.run(
+                ["swaymsg", "-t", "get_tree"],
+                capture_output=True,
+                text=True,
+                timeout=0.05,
+            )
+            if res.returncode == 0:
+                def _find_focused(node: dict) -> dict:
+                    if node.get("focused") is True:
+                        return node
+                    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+                        found = _find_focused(child)
+                        if found:
+                            return found
+                    return {}
+
+                node = _find_focused(json.loads(res.stdout))
+                app_id = node.get("app_id") or (node.get("window_properties") or {}).get("class")
+                token = window_class("sway", str(app_id or ""))
+                probe = " ".join(str(node.get(k) or "") for k in ("name", "app_id", "window_properties"))
+        elif shutil.which("xprop") and os.environ.get("DISPLAY"):
             root = subprocess.run(
                 ["xprop", "-root", "_NET_ACTIVE_WINDOW"],
                 capture_output=True,
@@ -88,40 +140,7 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                         timeout=0.05,
                     )
                     if info.returncode == 0:
-                        low = info.stdout.lower()
-                        if any(m in low for m in REMOTE_MARKERS):
-                            result = ("linux-remote", True)
-        elif shutil.which("hyprctl") and os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
-            res = subprocess.run(
-                ["hyprctl", "activewindow"],
-                capture_output=True,
-                text=True,
-                timeout=0.05,
-            )
-            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
-                result = ("linux-remote", True)
-        elif shutil.which("swaymsg") and os.environ.get("SWAYSOCK"):
-            res = subprocess.run(
-                ["swaymsg", "-t", "get_tree"],
-                capture_output=True,
-                text=True,
-                timeout=0.05,
-            )
-            if res.returncode == 0:
-                def _find_focused(node: dict) -> str:
-                    if node.get("focused") is True:
-                        return " ".join(
-                            str(node.get(k) or "") for k in ("name", "app_id", "window_properties")
-                        ).lower()
-                    for child in node.get("nodes", ()) + node.get("floating_nodes", ()):
-                        found = _find_focused(child)
-                        if found:
-                            return found
-                    return ""
-
-                focused_info = _find_focused(json.loads(res.stdout))
-                if focused_info and any(m in focused_info for m in REMOTE_MARKERS):
-                    result = ("linux-remote", True)
+                        token, probe = window_class("xprop", info.stdout), info.stdout
         elif shutil.which("kdotool"):
             res = subprocess.run(
                 ["kdotool", "getactivewindow", "getwindowname"],
@@ -129,16 +148,50 @@ def detect_linux_remote_session() -> tuple[str, bool]:
                 text=True,
                 timeout=0.05,
             )
-            if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
-                result = ("linux-remote", True)
+            if res.returncode == 0:
+                probe = res.stdout
     except Exception:
-        pass
+        # Máy bận nên hỏi không kịp: giữ kết quả trước, không coi là "không phải từ xa".
+        return _REMOTE_CACHE_VAL
+    low = probe.lower()
+    result = ("linux-remote", True) if any(m in low for m in REMOTE_MARKERS) else (token, False)
     _REMOTE_CACHE_TS = now
     _REMOTE_CACHE_VAL = result
     return result
 
 
+class HeldKey:
+    """Bỏ nhịp lặp do giữ phím lỡ tay; cùng luật với crates/core-ime/src/held_key.rs."""
+
+    DELIBERATE_HOLD_S = 0.7
+
+    def __init__(self) -> None:
+        self._key = 0
+        self._since = 0.0
+
+    def release(self, key: int) -> None:
+        if key == self._key:
+            self._key = 0
+
+    def is_slip(self, key: int, now: float) -> bool:
+        if key == self._key:
+            return now - self._since < self.DELIBERATE_HOLD_S
+        self._key, self._since = key, now
+        return False
+
+
 def run_self_test() -> None:
+    held = HeldKey()
+    assert [held.is_slip(5, t) for t in (1.0, 1.25, 1.8)] == [False, True, False]
+    held.release(5)
+    assert not held.is_slip(5, 1.9), "bấm lại sau khi nhả là phím mới"
+
+    # "Luôn gõ tiếng Anh" so tên lớp cửa sổ: trước đây bộ gõ luôn gửi "ibus" nên danh sách vô tác dụng.
+    xprop = 'WM_CLASS(STRING) = "code", "Ung Dung"\nWM_NAME(STRING) = "a"'
+    assert window_class("xprop", xprop) == "Ung-Dung"
+    assert window_class("hyprctl", "Window 1 -> a:\n\tclass: kitty\n\ttitle: class: x\n") == "kitty"
+    assert window_class("xprop", "WM_CLASS:  not found.") == "ibus"
+
     proc = spawn_daemon()
     assert proc.stdin and proc.stdout
     for cmd in [
@@ -184,6 +237,7 @@ def run_ibus_engine() -> None:
             self._preedit = ""
             self._app_token = "ibus"
             self._is_remote = False
+            self._held = HeldKey()
             self._ensure_daemon()
             active_engines.append(self)
 
@@ -198,18 +252,25 @@ def run_ibus_engine() -> None:
             try:
                 self._proc.stdin.write(line + "\n")
                 self._proc.stdin.flush()
-                ready, _, _ = select.select([self._proc.stdout], [], [], 0.05)
+                ready, _, _ = select.select([self._proc.stdout], [], [], ANSWER_TIMEOUT_S)
                 if not ready:
                     try:
                         self._proc.terminate()
                     except Exception:
                         pass
-                    self._proc = None
-                    return "PASS"
-                return self._proc.stdout.readline().rstrip("\r\n")
+                    return self._lost_daemon()
+                answer = self._proc.stdout.readline()
+                return answer.rstrip("\r\n") if answer else self._lost_daemon()
             except Exception:
-                self._proc = None
-                return "PASS"
+                return self._lost_daemon()
+
+        def _lost_daemon(self) -> str:
+            """Bộ lõi mất thì từ đang gõ chỉ còn ở đây: chốt ra màn hình rồi mới cho phím đi thẳng."""
+            self._proc = None
+            if self._preedit:
+                self.commit_text(IBus.Text.new_from_string(self._preedit))
+                self._clear_preedit()
+            return "PASS"
 
         def reload_config(self) -> None:
             self._send("RELOAD")
@@ -255,6 +316,7 @@ def run_ibus_engine() -> None:
         def do_process_key_event(self, keyval: int, keycode: int, state: int) -> bool:
             # Ignore key release and Ctrl/Alt/Super shortcuts
             if state & IBus.ModifierType.RELEASE_MASK:
+                self._held.release(keycode)
                 return False
             if state & (
                 IBus.ModifierType.CONTROL_MASK
@@ -290,6 +352,8 @@ def run_ibus_engine() -> None:
                 uni = IBus.keyval_to_unicode(keyval)
                 if not uni or ord(uni) < 0x20:
                     return False
+                if self._held.is_slip(keycode, time.monotonic()) and uni.isalnum() and not self._is_remote:
+                    return True
                 resp = self._send(f"CHAR {uni}")
 
             if resp.startswith("PREEDIT|"):

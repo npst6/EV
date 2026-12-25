@@ -11,7 +11,7 @@ Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa m�
 ## 2. Luật Không Bỏ Sót Đa Nền Tảng (3-OS Parity Gate)
 Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắt buộc kiểm tra đồng bộ cả 3 OS:
 - **macOS:** `EnVi.app` + `AppIcon-1024.png` + `PreferencesWindow.swift` + `install-macos.sh` + `EnVi-macos-arm64.dmg`.
-- **Windows:** `EnVi.exe` (Tray + `WH_KEYBOARD_LL`) + `EnVi.ico` + native Win32 Settings window (`win32_settings.rs`) + `install-windows.ps1` + `EnVi-windows-x64.zip`.
+- **Windows:** `EnVi.exe` (Tray + `WH_KEYBOARD_LL`) + `EnVi.ico` + native Win32 Settings window (`settings/`) + `install-windows.ps1` + `EnVi-windows-x64.zip`.
 - **Linux:** `ev-ime-daemon` + `ev.png` + `ev-settings` + `ev.desktop` + `install-linux.sh` + `EnVi-linux-x86_64.tar.gz` + `.deb`.
 
 ## 3. Luật An Toàn Tuyệt Đối Cho Lõi Rust
@@ -72,3 +72,17 @@ Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu
 - Mỗi trạng thái chỉ có một nơi giữ. Cửa sổ và menu đọc lại từ nơi đó, không giữ bản riêng.
 - Không báo "đã xong" trước khi việc chạy xong; thất bại cũng phải báo cho người dùng.
 - Không có phím tắt hay chế độ ẩn mà người dùng không nhìn thấy.
+
+### 15. Cách nghĩ khi sửa lỗi
+- Chưa có bằng chứng thì chưa kết luận nguyên nhân; ghi rõ phần nào là suy ra.
+- Sửa cả loại lỗi, không chỉ ca vừa gặp: tìm mọi chỗ dùng cùng cách làm trước khi báo xong.
+- "Chưa biết", "không có" và "sai" là ba kết quả khác nhau. Hỏi không được thì không được nhớ là "không".
+- Trước khi bỏ một giới hạn hay chốt chặn, ghi rõ nó đang chặn gì và thay bằng gì.
+- Vá ba lần mà lỗi hiện ra chỗ khác thì dừng, xem lại cách thiết kế.
+- Kiểm biên dịch không phải là chạy thử. Chưa gõ thật trên hệ đó thì không phát hành cho hệ đó.
+- Bài kiểm phải hỏng trên bản cũ. Chờ đúng điều kiện, không chờ một khoảng cố định rồi đoán.
+- Luật không được sai thì phải có máy chặn (ca kiểm, cổng trong `verify.sh`, CI); lời dặn chỉ để giải thích.
+
+### 16. Bảng ở biểu tượng EnVi
+- Việc tự làm được thì tự làm, không thêm dòng vào bảng. Muốn tắt thì có công tắc trong Cài đặt.
+- Dòng cảnh báo chỉ hiện khi người dùng phải làm gì đó, xong thì tự mất.

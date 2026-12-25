@@ -84,15 +84,19 @@ mod win_probe_ffi {
                 return false;
             }
             let cls = String::from_utf16_lossy(&cls_buf[..cls_len as usize]);
-            let is_edit =
-                cls.eq_ignore_ascii_case("Edit") || cls.to_ascii_lowercase().contains("richedit");
-            if !is_edit {
+            if !super::is_edit_class(&cls) {
                 return false;
             }
             let style = GetWindowLongW(target, GWL_STYLE);
             (style & ES_PASSWORD) != 0
         }
     }
+}
+
+/// Ô chữ có nhiều tên lớp: `Edit`, `RichEdit50W`, `WindowsForms10.EDIT.app…` (.NET), `TEdit` (Delphi).
+#[cfg(any(target_os = "windows", test))]
+fn is_edit_class(class_name: &str) -> bool {
+    class_name.to_ascii_lowercase().contains("edit")
 }
 
 /// Real Windows `user32.dll` probe on Windows targets; safe fallback on non-Windows targets.
@@ -133,5 +137,23 @@ impl WinOsProbe for WinHostStubProbe {
             let _ = foreground_hwnd;
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_edit_class;
+
+    #[test]
+    fn dotnet_and_delphi_text_boxes_are_edit_controls() {
+        for class in [
+            "Edit",
+            "RichEdit50W",
+            "WindowsForms10.EDIT.app.0.141b42a_r6_ad1",
+            "TEdit",
+        ] {
+            assert!(is_edit_class(class), "{class}");
+        }
+        assert!(!is_edit_class("Chrome_RenderWidgetHostHWND"));
     }
 }

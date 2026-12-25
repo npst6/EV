@@ -206,6 +206,7 @@ pub struct MacImkSession<D: SecureInputDetector = MacCarbonSecureInput> {
     focus: FocusContext,
     prefer_legacy_inject: bool,
     next_seq: u64,
+    held_key: core_ime::HeldKey,
     /// Đoạn gõ gần nhất, chỉ trong RAM cho tới khi người dùng bấm lưu.
     typing_log: envi_runtime::TypingRecorder,
 }
@@ -233,6 +234,7 @@ impl<D: SecureInputDetector> MacImkSession<D> {
             },
             prefer_legacy_inject: false,
             next_seq: 1,
+            held_key: core_ime::HeldKey::default(),
             typing_log: envi_runtime::TypingRecorder::default(),
         }
     }
@@ -249,6 +251,11 @@ impl<D: SecureInputDetector> MacImkSession<D> {
             };
         }
         self.engine.reset_word();
+    }
+
+    /// Nhịp lặp do giữ phím lỡ tay; app gọi cho mọi phím chữ rồi bỏ những nhịp này.
+    pub fn is_key_slip(&mut self, key: u32, now_ms: u64, is_repeat: bool) -> bool {
+        self.held_key.press(key, now_ms, is_repeat) == core_ime::KeyPress::Slip
     }
 
     #[must_use]
@@ -300,6 +307,10 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     }
 
     /// Update input method / tone placement / remote policy live.
+    pub fn recall_text_before_caret(&mut self, text: &str) {
+        self.engine.recall_text_before_caret(text);
+    }
+
     /// App Mac gọi lại hàm này mỗi lần tab trình duyệt đổi tiêu đề: cấu hình không đổi thì phải giữ từ
     /// đang gõ, nếu không `tieengs` ra `tiêngs`.
     pub fn set_config(&mut self, config: LayoutConfig) {

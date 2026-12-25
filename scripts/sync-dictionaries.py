@@ -14,6 +14,10 @@ EN_RS = ROOT / "crates" / "core-ime" / "src" / "en_dict_generated.rs"
 EN_BIN = ROOT / "crates" / "core-ime" / "src" / "en_dict.bin"
 VN_SRC = ROOT / "data" / "corpus" / "vietnamese_dictionary.txt"
 VN_WORDS = ROOT / "data" / "corpus" / "vietnamese_words.txt"
+VN_PHRASES = ROOT / "data" / "corpus" / "vietnamese_phrases.txt"
+VN_PAIRS_BIN = ROOT / "crates" / "core-ime" / "src" / "vn_pairs.bin"
+EN_MANGLED = ROOT / "data" / "corpus" / "english_mangled.txt"
+EN_GLUED = ROOT / "data" / "corpus" / "english_glued.txt"
 VN_RS = ROOT / "crates" / "core-ime" / "src" / "vn_dict_generated.rs"
 VN_BIN = ROOT / "crates" / "core-ime" / "src" / "vn_dict.bin"
 
@@ -77,7 +81,8 @@ RIMES: list[tuple[str, int, bool]] = [
     ("oe", 1, False), ("oê", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
     ("ơi", 0, False), ("ua", 0, False), ("uây", 1, False), ("uê", 1, False),
     ("uêu", 1, False), ("ui", 0, False), ("uôi", 1, False), ("uơ", 1, False),
-    ("uơi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
+    # Không có "uơi": "nguời", "tuơi" là "ươi" thiếu một móc.
+    ("ưa", 0, False), ("ưi", 0, False),
     ("ươi", 1, False), ("ươu", 1, False), ("ưu", 0, False),
     ("uy", 1, False), ("uya", 1, False), ("uyu", 1, False), ("yu", 0, False), ("yêu", 1, False),
     # Closed single vowels (sonorant codas: m, n, ng, nh)
@@ -159,6 +164,35 @@ def valid_onset_rime(onset: str, rime: str) -> bool:
     return True
 
 
+# Dấu tổ hợp NFD: sắc, huyền, hỏi, ngã, nặng.
+TONE_MARKS = {chr(0x301): "1", chr(0x300): "2", chr(0x309): "3", chr(0x303): "4", chr(0x323): "5"}
+
+
+def pair_key(syllable: str) -> str:
+    """Chữ không dấu thanh + số thanh, để "hòa" và "hoà" là một. Phải khớp `syllable_key` trong rush.rs."""
+    tone = "0"
+    letters = []
+    for ch in unicodedata.normalize("NFD", syllable.lower()):
+        if ch in TONE_MARKS:
+            tone = TONE_MARKS[ch]
+        else:
+            letters.append(ch)
+    return unicodedata.normalize("NFC", "".join(letters)) + tone
+
+
+def sync_vietnamese_pairs() -> tuple[int, int]:
+    pairs: set[str] = set()
+    for source in (VN_WORDS, VN_PHRASES):
+        for line in source.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#"):
+                continue
+            words = line.replace("-", " ").split()
+            for a, b in zip(words, words[1:]):
+                if a.isalpha() and b.isalpha():
+                    pairs.add(f"{pair_key(a)} {pair_key(b)}")
+    return write_bloom_filter(sorted(pairs), VN_PAIRS_BIN, bits_per_key=14, k=10)
+
+
 def sync_vietnamese_dictionary() -> int:
     syllables: set[str] = set()
     for onset in ONSETS:
@@ -213,6 +247,7 @@ def sync_vietnamese_dictionary() -> int:
     )
 
     count, nbytes = write_bloom_filter(sorted_vn, VN_BIN, bits_per_key=14, k=10)
+    pair_count, pair_bytes = sync_vietnamese_pairs()
     VN_RS.write_text(
         "// SPDX-License-Identifier: MIT OR Apache-2.0\n"
         "// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>\n"
@@ -221,7 +256,9 @@ def sync_vietnamese_dictionary() -> int:
         "#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]\n\n"
         f"/// Ultra-compact zero-relocation Bloom filter ({count} NFC Vietnamese syllables in {nbytes} bytes, O(1) lookup).\n"
         'const VN_BLOOM_BITS: &[u8] = include_bytes!("vn_dict.bin");\n'
-        "const VN_BLOOM_K: u64 = 10;\n\n"
+        "const VN_BLOOM_K: u64 = 10;\n"
+        f"/// {pair_count} cặp âm tiết hay đi liền nhau, {pair_bytes} byte.\n"
+        'const VN_PAIR_BITS: &[u8] = include_bytes!("vn_pairs.bin");\n\n'
         "#[inline]\n"
         "fn fnv1a_64(bytes: &[u8], seed: u64) -> u64 {\n"
         "    let mut h = seed;\n"
@@ -234,19 +271,25 @@ def sync_vietnamese_dictionary() -> int:
         "/// Returns `true` if `word` (case-insensitive) is a valid Vietnamese syllable (`O(1)`).\n"
         "#[must_use]\n"
         "pub fn is_valid_vietnamese_syllable(word: &str) -> bool {\n"
-        "    if word.is_empty() || VN_BLOOM_BITS.is_empty() {\n"
+        "    !word.is_empty() && contains(VN_BLOOM_BITS, &crate::tables::vn_to_lower(word))\n"
+        "}\n\n"
+        "/// Khóa là hai âm tiết dạng `syllable_key`, cách nhau một dấu cách.\n"
+        "pub(crate) fn is_common_pair(key: &str) -> bool {\n"
+        "    contains(VN_PAIR_BITS, key)\n"
+        "}\n\n"
+        "fn contains(bits: &[u8], key: &str) -> bool {\n"
+        "    if bits.is_empty() {\n"
         "        return false;\n"
         "    }\n"
-        "    let lower = crate::tables::vn_to_lower(word);\n"
-        "    let num_bits = (VN_BLOOM_BITS.len() as u64) * 8;\n"
-        "    let h1 = fnv1a_64(lower.as_bytes(), 0xcbf2_9ce4_8422_2325);\n"
-        "    let h2 = fnv1a_64(lower.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;\n"
+        "    let num_bits = (bits.len() as u64) * 8;\n"
+        "    let h1 = fnv1a_64(key.as_bytes(), 0xcbf2_9ce4_8422_2325);\n"
+        "    let h2 = fnv1a_64(key.as_bytes(), 0x8422_2325_cbf2_9ce4) | 1;\n"
         "    let mut i = 0u64;\n"
         "    while i < VN_BLOOM_K {\n"
         "        let bit = h1.wrapping_add(i.wrapping_mul(h2)) % num_bits;\n"
         "        let byte_idx = (bit >> 3) as usize;\n"
         "        let mask = 1u8 << (bit & 7);\n"
-        "        if VN_BLOOM_BITS.get(byte_idx).copied().unwrap_or(0) & mask == 0 {\n"
+        "        if bits.get(byte_idx).copied().unwrap_or(0) & mask == 0 {\n"
         "            return false;\n"
         "        }\n"
         "        i += 1;\n"
@@ -306,7 +349,13 @@ def sync_english_exceptions() -> int:
     )
 
     # Pack ONLY mathematically reachable words at 14 bits/key, k=10 (0.12% FPR, ~14 KB instead of 240 KB!)
-    reachable_words = [w for w in sorted_words if _is_bloom_reachable_english(w)]
+    measured = {
+        w
+        for source in (EN_GLUED, EN_MANGLED)
+        for w in source.read_text(encoding="utf-8").splitlines()
+        if w and not w.startswith("#")
+    }
+    reachable_words = sorted({w for w in sorted_words if _is_bloom_reachable_english(w)} | measured)
     count, nbytes = write_bloom_filter(reachable_words, EN_BIN, bits_per_key=14, k=10)
     EN_RS.write_text(
         "// SPDX-License-Identifier: MIT OR Apache-2.0\n"

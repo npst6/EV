@@ -12,12 +12,14 @@ pub mod dictionary;
 pub mod en_dict_generated;
 pub mod engine;
 pub mod hardware;
+pub mod held_key;
 pub mod smart_restore;
 pub mod tables;
 pub mod vn_dict_generated;
 
 pub use autocorrect::autocorrect_vietnamese_word;
 pub use hardware::{HardwareTier, HardwareTuning};
+pub use held_key::{HeldKey, KeyPress};
 pub use vn_dict_generated::is_valid_vietnamese_syllable;
 
 pub use charset::{

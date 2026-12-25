@@ -417,6 +417,53 @@ pub unsafe extern "C" fn envi_mac_set_macros_only(handle: *mut EnViMacHandle, en
     }));
 }
 
+/// Đoạn chữ đứng trước con trỏ, đọc từ ô nhập sau khi con trỏ nhảy chỗ. Chỉ nằm trong RAM.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+/// `text_utf8` must be NULL or a valid NUL-terminated C string.
+#[no_mangle]
+pub unsafe extern "C" fn envi_mac_recall_text(
+    handle: *mut EnViMacHandle,
+    text_utf8: *const c_char,
+) {
+    if handle.is_null() || text_utf8.is_null() {
+        return;
+    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        let h = unsafe { &*handle };
+        // SAFETY: Non-null NUL-terminated C string valid for the duration of this call.
+        if let Ok(text) = unsafe { CStr::from_ptr(text_utf8) }.to_str() {
+            h.with_session(|s| s.recall_text_before_caret(text));
+        }
+    }));
+}
+
+/// Trả về 1 khi đây là nhịp lặp do giữ phím lỡ tay và phải bỏ đi.
+///
+/// # Safety
+/// `handle` must be NULL or a valid live pointer from `envi_mac_new` with exclusive access.
+#[no_mangle]
+pub unsafe extern "C" fn envi_mac_is_key_slip(
+    handle: *mut EnViMacHandle,
+    key_code: u16,
+    timestamp_ms: u64,
+    is_repeat: u8,
+) -> u8 {
+    if handle.is_null() {
+        return 0;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: `handle` is non-null and caller guarantees exclusive mutable access.
+        let h = unsafe { &*handle };
+        let mut slip = false;
+        h.with_session(|s| slip = s.is_key_slip(u32::from(key_code), timestamp_ms, is_repeat != 0));
+        u8::from(slip)
+    }))
+    .unwrap_or(0)
+}
+
 /// Free a UTF-8 string returned inside `EnViMacResult::text_utf8`. Safe to call with NULL.
 ///
 /// # Safety

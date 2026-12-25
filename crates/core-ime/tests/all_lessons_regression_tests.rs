@@ -442,3 +442,34 @@ fn fuzz_2000_random_keystroke_sequences_never_panic_or_exceed_cap() {
         }
     }
 }
+
+/// 25/12/2026: gõ "viejt" thiếu một chữ "e" ra "viẹt". Trước phụ âm cuối, "ie" và "yê" thiếu mũ hay "ươ"
+/// thiếu một móc đều không phải tiếng Việt nên chỉ có một cách sửa.
+#[test]
+fn missing_hat_or_horn_before_final_consonant_is_restored() {
+    for (typed, want) in [
+        ("viẹt", "việt"),
+        ("Viẹt", "Việt"),
+        ("tiéng", "tiếng"),
+        ("điẻm", "điểm"),
+        ("nhièu", "nhiều"),
+        ("chuyẻn", "chuyển"),
+        ("đuợc", "được"),
+        ("đưọc", "được"),
+        ("nguời", "người"),
+        ("trưòng", "trường"),
+    ] {
+        assert_eq!(
+            core_ime::autocorrect::autocorrect_vietnamese_word(typed).as_deref(),
+            Some(want),
+            "{typed}"
+        );
+    }
+    for kept in ["thuở", "huơ", "ghẹt", "mẹ", "xoèn", "khoẻ", "giẹp", "quở"] {
+        assert_eq!(
+            core_ime::autocorrect::autocorrect_vietnamese_word(kept),
+            None,
+            "{kept}"
+        );
+    }
+}

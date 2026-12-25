@@ -1,0 +1,409 @@
+# Cặp từ hay đi liền trong chat, công việc, mua bán. Dùng để tách khi gõ nhanh hụt dấu cách ("xinchaof" → "xin chào").
+# Mỗi dòng một cụm; scripts/sync-dictionaries.py lấy từng cặp hai âm tiết đứng cạnh nhau.
+xin chào anh
+chào chị ạ
+chào em nhé
+cảm ơn anh
+cảm ơn chị nhiều
+cám ơn em
+xin lỗi anh
+không có gì đâu
+không sao đâu
+không biết nữa
+không được rồi
+không phải thế
+không thể nào
+không cần đâu
+không kịp rồi
+không hiểu sao
+được rồi anh ạ
+được chưa em
+đúng rồi đấy
+đúng không ạ
+phải không anh
+thế nào rồi
+thế à
+thế thì thôi
+thế này nhé
+như thế nào
+như vậy là
+như này thì
+vậy thì để em
+vậy à
+để em xem lại
+để anh hỏi
+để tôi làm
+em gửi anh
+anh gửi em
+gửi lại cho
+gửi cho anh
+gửi cho em
+cho em hỏi
+cho anh xin
+cho tôi biết
+cho khách hàng
+em đang làm
+anh đang bận
+đang đi làm về
+đang ở đâu đấy
+đang họp rồi
+đang ăn cơm
+em làm xong rồi
+làm xong chưa
+làm gì đấy
+làm thế nào
+làm việc nhà
+làm lại đi
+đi làm chưa
+đi ăn trưa
+đi ăn tối
+đi chơi không
+đi ngủ sớm
+đi về nhà
+đi học về
+đi đâu đấy
+ăn cơm chưa
+ăn sáng chưa
+ăn gì chưa
+uống nước đi
+uống cà phê
+về đến nhà
+về nhà chưa
+hôm nay trời
+hôm qua em
+hôm sau nhé
+ngày mai anh
+ngày kia
+ngày nào cũng
+sáng nay có
+sáng mai họp
+trưa nay ăn
+chiều nay về
+tối nay rảnh
+tối mai gặp
+tuần này bận
+tuần sau nhé
+tuần trước đã
+tháng này lương
+tháng sau trả
+tháng trước nợ
+năm nay tết
+năm sau cưới
+năm ngoái
+bây giờ là
+lúc nào cũng
+lúc nãy em
+lát nữa em
+chút nữa nhé
+một chút thôi
+một tí nữa
+một lúc sau
+một mình thôi
+mấy giờ rồi
+mấy hôm nay
+bao giờ xong
+bao nhiêu tiền
+bao lâu nữa
+khi nào rảnh
+khi nào về
+tại sao thế
+vì sao lại
+vì thế nên
+nên là em
+nhưng mà anh
+nhưng vẫn phải
+cũng được mà
+cũng không có
+vẫn còn hàng
+vẫn chưa xong
+chưa biết được
+chưa làm xong
+chưa thấy gì
+đã gửi rồi
+đã nhận được
+đã xong hết
+sẽ làm ngay
+sắp xong rồi
+sắp đến nơi
+rất nhiều người
+rất là vui
+nhiều quá rồi
+nhiều lắm luôn
+đẹp quá đi
+hay quá nhỉ
+mệt quá rồi
+buồn ngủ quá
+vui vẻ nhé
+vui lòng chờ
+nhớ nhé em
+nhớ gọi lại
+gọi điện cho
+gọi lại sau
+nhắn tin cho
+trả lời tin
+trả lại tiền
+trả góp hàng
+chờ em chút
+chờ tí nhé
+đợi anh với
+đợi mãi không
+xem lại giúp
+xem thử đi
+kiểm tra lại
+kiểm tra giúp
+sửa lại giúp
+sửa lỗi này
+sửa chữa máy
+giúp em với
+giúp anh nhé
+hỏi lại xem
+hỏi thăm sức
+nói chuyện với
+nói thật là
+nói gì đấy
+biết rồi mà
+hiểu rồi ạ
+hiểu chưa em
+nghĩ lại đi
+nghe rõ chưa
+nghe máy đi
+mua hàng ở
+mua bán hàng
+mua cái này
+bán hàng rồi
+bán lẻ
+bán buôn
+bán chạy nhất
+báo giá cho
+báo cáo tuần
+báo lại sau
+giá bao nhiêu
+giá rẻ nhất
+giá tốt nhất
+giá cả hợp lý
+giảm giá thêm
+hàng hóa
+hàng mới về
+hàng có sẵn
+hàng chính hãng
+hết hàng rồi
+còn hàng không
+còn lại bao
+nhập hàng về
+xuất hàng đi
+xuất hóa đơn
+giao hàng nhanh
+giao hàng tận
+đặt hàng trước
+đặt cọc trước
+nhận hàng rồi
+nhận tiền chưa
+kiểm hàng
+trả hàng
+đổi hàng
+đổi trả
+bảo hành máy
+hóa đơn đỏ
+hợp đồng mới
+đơn hàng này
+đơn giá
+số lượng lớn
+số điện thoại
+số tài khoản
+số tiền này
+chuyển khoản rồi
+chuyển tiền chưa
+chuyển hàng
+thanh toán trước
+tiền mặt
+tiền hàng
+tiền lương
+tiền công
+công nợ
+công ty em
+công việc này
+cửa hàng mình
+khách hàng cũ
+khách quen
+nhà cung cấp
+nhân viên mới
+nhân sự
+giám đốc
+trưởng phòng
+kế toán trưởng
+kho hàng
+tồn kho
+máy tính bàn
+máy tính xách tay
+máy in
+máy móc
+màn hình
+bàn phím cơ
+chuột không dây
+tai nghe
+điện thoại mới
+phần mềm này
+phần cứng
+bộ gõ tiếng việt
+tiếng việt nam
+tiếng anh
+cài đặt lại
+cài lại máy
+khởi động lại
+cập nhật mới
+tải về máy
+tập tin
+thư mục
+mật khẩu mới
+tài khoản này
+đăng nhập được
+đăng ký mới
+đăng xuất ra
+đăng bài
+trang chủ
+trang web
+mạng xã hội
+mạng chậm quá
+bảo mật
+bảo vệ
+dữ liệu cũ
+dự án mới
+dự kiến xong
+kế hoạch tuần
+yêu cầu mới
+đề xuất tăng
+đề nghị anh
+phê duyệt
+quyết định rồi
+quyết toán
+giải quyết xong
+giải thích giúp
+xử lý ngay
+hỗ trợ khách
+hỗ trợ kỹ thuật
+liên hệ với
+liên quan đến
+thông tin này
+thông báo cho
+thông cảm giúp
+thời gian này
+thời tiết đẹp
+địa chỉ nhà
+đường phố
+gia đình mình
+bố mẹ em
+bố con
+mẹ con
+vợ chồng
+con cái
+con trai
+con gái
+anh trai
+chị gái
+em trai
+em gái
+ông bà
+cô giáo
+thầy giáo
+bạn bè
+bạn thân
+bạn gái
+bạn trai
+bác sĩ
+bệnh viện
+sức khỏe tốt
+trường học
+học sinh
+học bài
+bài tập
+bài viết này
+câu hỏi
+câu trả lời
+cuộc họp
+cuộc sống
+ở đây nhé
+ở nhà chơi
+ở trên bàn
+ở dưới nhà
+bên này
+bên kia
+bên trong
+bên ngoài
+phía trước
+phía sau
+gần đây
+xa quá
+tất cả mọi người
+mọi thứ
+mọi việc
+mỗi ngày
+mỗi người
+từng người
+người ta
+người yêu
+người dùng
+chúng ta
+chúng tôi
+chúng mình
+các anh chị
+các bạn
+các em
+mấy đứa
+cái này là
+cái kia
+cái gì đấy
+cái đó
+việc này
+chuyện này
+chuyện gì thế
+lần này
+lần sau nhé
+lần trước
+đầu tiên
+cuối cùng
+cuối tuần
+cuối tháng
+đầu tháng
+đầu năm
+bắt đầu làm
+kết thúc
+hoàn thành rồi
+hoàn toàn
+chắc chắn rồi
+chắc là
+có lẽ
+có thể được
+có khi nào
+có việc gì
+có ai không
+cần thiết
+cần gấp
+gấp lắm
+nhanh lên
+nhanh nhé
+chậm quá
+từ từ
+cẩn thận nhé
+an toàn
+dễ thương
+dễ dùng
+khó chịu
+khó khăn
+tốt nhất
+tốt lắm
+đẹp trai
+xinh đẹp
+xinh gái
+yêu em
+yêu anh
+nhớ em
+nhớ anh
+thương em
+chúc ngủ ngon
+chúc mừng sinh nhật
+chúc mừng năm mới
+chúc anh chị
+hẹn gặp lại
+hẹn hò
+tạm biệt
+giữ gìn sức

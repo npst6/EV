@@ -9,7 +9,9 @@
 //! Only operates on words that already carry Vietnamese diacritics (`!word.is_ascii()`)
 //! so English words, code identifiers, and URLs are never altered.
 
-use crate::tables::{decompose_vowel, is_vn_alpha, is_vn_upper, vn_to_lower_char, Tone};
+use crate::tables::{
+    compose_vowel, decompose_vowel, is_vn_alpha, is_vn_upper, vn_to_lower_char, Tone, VowelBase,
+};
 use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 
 fn match_case(template: char, lower_target: char) -> char {
@@ -27,6 +29,7 @@ fn match_case(template: char, lower_target: char) -> char {
 ///    `gn`->`ng`, `hg`->`gh`, `rt`->`tr`, `uq`->`qu`, `ig`->`gi`).
 /// 4. Transposed 2-consonant Vietnamese codas (`hn`->`nh`, `gn`->`ng`, `hc`->`ch`).
 /// 5. Vietnamese `g/gh` & `ng/ngh` spelling rules before `e/ê/i` vs `a/o/u`.
+/// 6. Missing hat or horn before a final sound (`viẹt` -> `việt`, `đuợc` -> `được`).
 ///
 /// Returns `Some(corrected)` if a fix was applied, or `None` if already clean.
 #[must_use]
@@ -161,6 +164,28 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         {
             // `k` + `a/ă/â/o/ô/ơ/u/ư` -> `c` (`kó` -> `có`, `ká` -> `cá`, `kũ` -> `cũ`; skip Capitalized proper nouns)
             chars[0] = match_case(chars[0], 'c');
+        }
+    }
+
+    // Pass 6: "iê", "yê", "ươ" đứng trước âm cuối luôn đủ mũ, đủ móc. "giẹp", "quở" là phụ âm đầu "gi", "qu".
+    for i in 1..chars.len().saturating_sub(1) {
+        let (Some((first, first_tone, first_upper)), Some((second, tone, upper))) =
+            (decompose_vowel(chars[i - 1]), decompose_vowel(chars[i]))
+        else {
+            continue;
+        };
+        let onset = i.checked_sub(2).map(|j| chars[j].to_ascii_lowercase());
+        match (first, second) {
+            (VowelBase::I | VowelBase::Y, VowelBase::E) if i > 1 && onset != Some('g') => {
+                chars[i] = compose_vowel(VowelBase::ECirc, tone, upper);
+            }
+            (VowelBase::U, VowelBase::OHorn) | (VowelBase::UHorn, VowelBase::O)
+                if onset != Some('q') =>
+            {
+                chars[i - 1] = compose_vowel(VowelBase::UHorn, first_tone, first_upper);
+                chars[i] = compose_vowel(VowelBase::OHorn, tone, upper);
+            }
+            _ => {}
         }
     }
 

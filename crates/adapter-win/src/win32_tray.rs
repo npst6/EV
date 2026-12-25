@@ -32,12 +32,11 @@ mod win32_impl {
 
     use std::sync::Mutex;
 
-    use envi_runtime::{
-        generate_synthetic_nonce, host_from_browser_title, load_config_with_backup,
-        save_config_atomic, title_matches_remote_host, ToggleHotkey,
-    };
+    use envi_runtime::{generate_synthetic_nonce, title_matches_remote_host, ToggleHotkey};
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
+    use crate::settings::{self, english, tr};
+    use crate::win32_secret;
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
     /// Per-process random synthetic event nonce (initialized on startup via `envi_runtime`).
@@ -47,6 +46,7 @@ mod win32_impl {
     /// Bản mở sau nhờ bản đang chạy hiện Cài đặt. Thông điệp riêng vì UIPI chặn WM_COMMAND từ quyền thấp.
     static OPEN_SETTINGS_MSG: AtomicU32 = AtomicU32::new(0);
     static QUIT_RIVALS: AtomicBool = AtomicBool::new(true);
+    static TOGGLE_SOUND: AtomicBool = AtomicBool::new(false);
 
     fn synthetic_tag() -> usize {
         SYNTHETIC_TAG.load(Ordering::Relaxed)
@@ -114,7 +114,8 @@ mod win32_impl {
     const IDM_CLIP_TITLE: usize = 1021;
     const IDM_CLIP_INVERT: usize = 1022;
     const IDM_CLIP_AUTO_UNI: usize = 1023;
-    const IDM_QUIT_RIVALS: usize = 1024;
+    const IDM_TOGGLE_ALL: usize = 1025;
+    const IDM_SAVE_TYPING: usize = 1026;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -142,6 +143,7 @@ mod win32_impl {
     const VK_DELETE: u16 = 0x2E;
     const VK_ESCAPE: u16 = 0x1B;
     const VK_E: u16 = 0x45;
+    const VK_L: u16 = 0x4C;
     const VK_Z: u16 = 0x5A;
     const VK_F5: u16 = 0x74;
     const VK_F6: u16 = 0x75;
@@ -319,8 +321,6 @@ mod win32_impl {
     #[link(name = "user32")]
     extern "system" {
         fn RegisterClassW(lp_wnd_class: *const WNDCLASSW) -> u16;
-        fn MessageBoxW(h_wnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32)
-            -> i32;
         fn CreateWindowExW(
             dw_ex_style: u32,
             lp_class_name: *const u16,
@@ -343,7 +343,6 @@ mod win32_impl {
         fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
         fn RegisterWindowMessageW(lp_string: *const u16) -> u32;
         fn SetProcessDPIAware() -> i32;
-        fn IsDialogMessageW(h_dlg: *mut c_void, lp_msg: *mut MSG) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -395,7 +394,7 @@ mod win32_impl {
             h_wnd: *mut c_void,
             id_event: usize,
             elapse_ms: u32,
-            timer_fn: unsafe extern "system" fn(*mut c_void, u32, usize, u32),
+            timer_fn: Option<unsafe extern "system" fn(*mut c_void, u32, usize, u32)>,
         ) -> usize;
         fn SetWinEventHook(
             event_min: u32,
@@ -484,22 +483,28 @@ mod win32_impl {
         method: InputMethod,
         toggle_hotkey: ToggleHotkey,
         fix_autocomplete: bool,
+        /// Đang để tiếng Anh vẫn phải thay từ tắt.
+        macros_in_english: bool,
         hwnd: *mut c_void,
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
         last_fg_hwnd: u64,
         last_proc_name: String,
-        /// App người dùng gõ gần nhất, không tính cửa sổ Cài đặt của EnVi.
-        last_user_app: String,
+        /// Trạng thái của app chưa được nhớ riêng.
+        default_enabled: bool,
         last_fg_is_browser: bool,
         last_fg_title: String,
         last_title_check_ms: u32,
         last_fg_remote: bool,
+        title_is_listed_host: bool,
+        title_hints_remote: bool,
+        last_page_check_ms: u32,
         remote_hosts: Vec<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
         last_key_time: u32,
         key_is_down: [bool; 256],
+        held_key: core_ime::HeldKey,
         pending_ctrl_shift: bool,
         per_app_enabled: BTreeMap<String, bool>,
     }
@@ -517,9 +522,9 @@ mod win32_impl {
 
     struct LoadedWinConfig {
         cfg: LayoutConfig,
-        enabled: bool,
         toggle_hotkey: ToggleHotkey,
         fix_autocomplete: bool,
+        macros_in_english: bool,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
         remote_hosts: Vec<String>,
@@ -535,20 +540,17 @@ mod win32_impl {
     fn load_windows_config() -> LoadedWinConfig {
         let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
         let rt = win_config_path()
-            .map(|p| load_config_with_backup(&p))
+            .map(|p| win32_secret::load(&p))
             .unwrap_or_default();
         QUIT_RIVALS.store(rt.quit_rivals, Ordering::Relaxed);
-        cfg.method = rt.engine.method;
-        cfg.tone_placement = rt.engine.tone_placement;
-        cfg.smart_restore = rt.engine.smart_restore;
-        cfg.auto_correct = rt.engine.auto_correct;
-        cfg.remote_policy = rt.engine.remote_policy;
-        cfg.w_standalone_u_horn = rt.engine.w_standalone_u_horn;
+        TOGGLE_SOUND.store(rt.toggle_sound, Ordering::Relaxed);
+        settings::use_language(rt.ui_language);
+        rt.apply_engine_settings(&mut cfg);
         LoadedWinConfig {
             cfg,
-            enabled: rt.vietnamese_enabled,
             toggle_hotkey: rt.toggle_hotkey,
             fix_autocomplete: rt.fix_autocomplete,
+            macros_in_english: rt.expands_macros_in_english(),
             // Macros stay saved in `config.json` when disabled; only the engine dictionary is cleared.
             macros: if rt.macro_enabled {
                 rt.macros
@@ -591,7 +593,10 @@ mod win32_impl {
                 show_balloon(
                     hwnd,
                     "EnVi",
-                    "Văn bản trong Clipboard vượt quá 2 triệu ký tự — đã giữ nguyên để tránh cắt cụt.",
+                    tr(
+                        "Văn bản trong Clipboard vượt quá 2 triệu ký tự, đã giữ nguyên.",
+                        "The copied text is over 2 million characters, so it was left unchanged.",
+                    ),
                 );
                 return;
             }
@@ -641,15 +646,17 @@ mod win32_impl {
                 }
             }
             let _ = CloseClipboard();
-            if converted_ok {
-                show_balloon(
-                    hwnd,
-                    "EnVi",
-                    "✓ Đã chuyển đổi văn bản trong Clipboard (Ctrl+V để dán).",
-                );
+            tell(if converted_ok {
+                tr(
+                    "Đã chuyển chữ đã chép. Bấm Ctrl + V để dán.",
+                    "Copied text converted. Press Ctrl + V to paste.",
+                )
             } else {
-                show_balloon(hwnd, "EnVi", "Clipboard không có chữ để chuyển.");
-            }
+                tr(
+                    "Clipboard không có chữ để chuyển",
+                    "Clipboard has no text to convert",
+                )
+            });
         }
     }
 
@@ -666,158 +673,6 @@ mod win32_impl {
     static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
-    static URL_PROBE_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
-    static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
-    /// Session-only RAM cache of verified remote-desktop browser tab host titles (NEVER written
-    /// to `config.json` so normal websites can never be permanently blacklisted).
-    static AUTO_REMOTE_HOSTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-    fn is_auto_remote_title(title: &str) -> bool {
-        // Non-blocking `try_lock()` so `WH_KEYBOARD_LL` can never deadlock or stall on mutex contention.
-        AUTO_REMOTE_HOSTS
-            .try_lock()
-            .map(|list| title_matches_remote_host(title, &list))
-            .unwrap_or(false)
-    }
-
-    /// Fast pre-filter before spawning UIA URL probe: skip obvious multi-word web page titles
-    /// (YouTube, Facebook, Gmail, news articles) so we never waste RAM/CPU spawning PowerShell
-    /// on normal browsing, while still probing single-token machine names (`B660M`, `192.168.1.5`)
-    /// and titles containing remote/VM hints.
-    fn title_could_be_remote_host(host: &str) -> bool {
-        let lower = host.to_ascii_lowercase();
-        const HINTS: [&str; 13] = [
-            "remote",
-            "vnc",
-            "rdp",
-            "parsec",
-            "rustdesk",
-            "anydesk",
-            "teamviewer",
-            "guacamole",
-            "citrix",
-            "vmware",
-            "horizon",
-            "proxmox",
-            "desktop",
-        ];
-        if HINTS.iter().any(|h| lower.contains(h)) {
-            return true;
-        }
-        // Single-token ASCII machine hostname or IP (e.g. `B660M`, `PC-01`, `192.168.1.10`)
-        !host.is_empty()
-            && host.len() <= 24
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
-            && !matches!(
-                lower.as_str(),
-                "youtube"
-                    | "facebook"
-                    | "gmail"
-                    | "github"
-                    | "google"
-                    | "chatgpt"
-                    | "notion"
-                    | "figma"
-                    | "slack"
-                    | "discord"
-                    | "messenger"
-                    | "zalo"
-                    | "shopee"
-                    | "tiktok"
-            )
-    }
-
-    /// Off-thread zero-false-positive Chrome/Edge URL probe via Windows UIAutomation.
-    /// Extracts ONLY actual URL strings and validates the hostname with
-    /// `envi_runtime::url_is_remote_desktop` (never matches search queries or page content,
-    /// never persists to `config.json`).
-    fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
-        let host = host_from_browser_title(&tab_title);
-        if host.chars().count() < 2
-            || envi_runtime::is_generic_browser_title(&host)
-            || !title_could_be_remote_host(&host)
-        {
-            return;
-        }
-        // Re-probe at most once every 120s per negative title and never run >1 probe concurrently
-        // (eliminates repeated PowerShell spawns while browsing normal websites).
-        let should_probe = PROBED_TITLES
-            .lock()
-            .map(|mut map| {
-                if let Some(&prev) = map.get(&host) {
-                    if now_ms.wrapping_sub(prev) < 120_000 {
-                        return false;
-                    }
-                }
-                if map.len() >= 64 {
-                    map.clear();
-                }
-                map.insert(host.clone(), now_ms);
-                true
-            })
-            .unwrap_or(false);
-        if !should_probe {
-            return;
-        }
-        if URL_PROBE_IN_FLIGHT
-            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            return;
-        }
-        let spawned = std::thread::Builder::new()
-            .name("envi-url-probe".to_owned())
-            .spawn(move || {
-                struct ProbeGuard;
-                impl Drop for ProbeGuard {
-                    fn drop(&mut self) {
-                        URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
-                    }
-                }
-                let _guard = ProbeGuard;
-                let ps = format!(
-                    "$ErrorActionPreference='SilentlyContinue';\
-                    Add-Type -AssemblyName UIAutomationClient;\
-                    Add-Type -AssemblyName UIAutomationTypes;\
-                    $el=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new({fg_hwnd}));\
-                    if($el){{\
-                      $cEdit=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
-                      $nodes=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cEdit);\
-                      $seen=0;\
-                      foreach($n in $nodes){{\
-                        $seen++; if($seen -gt 12){{ break }};\
-                        $p=$null;\
-                        if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
-                          $u=[string]$p.Current.Value;\
-                          if($u -match '^(https?://)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{{2,}}(/|$|\\?)'){{ Write-Output ('URL=' + $u); break }}\
-                        }}\
-                      }}\
-                    }}"
-                );
-                if let Ok(out) = run_powershell(&ps) {
-                    let hit = out
-                        .lines()
-                        .filter_map(|l| l.strip_prefix("URL="))
-                        .any(envi_runtime::url_is_remote_desktop);
-                    if hit {
-                        if let Ok(mut list) = AUTO_REMOTE_HOSTS.lock() {
-                            if !list.iter().any(|h| same_host(h, &host)) {
-                                if list.len() >= 16 {
-                                    list.clear();
-                                }
-                                list.push(host);
-                            }
-                        }
-                    }
-                }
-            });
-        if spawned.is_err() {
-            URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
-        }
-    }
-
     #[repr(C)]
     struct NOTIFYICONDATAW_INFO {
         cb_size: u32,
@@ -1025,19 +880,22 @@ mod win32_impl {
                     }
                     write_update_log(&format!("có bản mới {tag}"));
                     if manual {
-                        start_update_install();
+                        start_update_install(false);
                     }
                 } else {
                     write_update_log("đang ở bản mới nhất");
                     if manual {
-                        notify("Bạn đang dùng bản mới nhất.");
+                        tell(tr("Đang ở bản mới nhất", "Up to date"));
                     }
                 }
             }
             Err(e) => {
                 write_update_log(&format!("LỖI kiểm tra: {e}"));
                 if manual {
-                    notify("Không kiểm tra được bản mới. Hãy xem lại kết nối mạng.");
+                    tell(tr(
+                        "Không kiểm tra được bản mới. Hãy xem lại kết nối mạng.",
+                        "Could not check for updates. Check your network connection.",
+                    ));
                 }
             }
         }
@@ -1059,6 +917,14 @@ mod win32_impl {
                     if pending_update_tag().is_empty() {
                         check_for_update(false);
                     }
+                    // Tự cài, không hỏi (anh Tùng chốt 25/12/2026). Chưa có quyền quản trị thì Windows sẽ bật
+                    // hộp hỏi, nên để người dùng tự bấm trong menu.
+                    if !pending_update_tag().is_empty() && settings::is_admin() {
+                        while idle_ms() < 60_000 {
+                            std::thread::sleep(std::time::Duration::from_secs(15));
+                        }
+                        start_update_install(true);
+                    }
                     std::thread::sleep(std::time::Duration::from_secs(21_600));
                 }
             });
@@ -1072,23 +938,17 @@ mod win32_impl {
         }
     }
 
+    /// Trả lời thao tác của người dùng: cửa sổ Cài đặt đang mở thì hiện ngay ở đó.
+    fn tell(text: &str) {
+        if !settings::show_status(text) {
+            notify(text);
+        }
+    }
+
     fn spawn_manual_check() {
         let _ = std::thread::Builder::new()
             .name("envi-update-check-now".to_owned())
             .spawn(|| check_for_update(true));
-    }
-
-    /// Hỏi trước khi cài (25/12/2026). Nút mặc định là "Không" để đang gõ mà bấm Enter không cài nhầm.
-    fn confirm_update(tag: &str) -> bool {
-        // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
-        const FLAGS: u32 = 0x0004 | 0x0020 | 0x0100 | 0x0001_0000;
-        const IDYES: i32 = 6;
-        let text = to_wide_null(&format!(
-            "Cài EnVi {tag}? Bản tải về được kiểm chữ ký trước khi cài."
-        ));
-        let title = to_wide_null("EnVi");
-        // SAFETY: Hai chuỗi NUL-terminated còn sống suốt lời gọi.
-        unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), FLAGS) == IDYES }
     }
 
     /// Đọc SHA256SUMS và chữ ký vừa tải, đối chiếu với mã băm bộ cài.
@@ -1112,8 +972,23 @@ mod win32_impl {
         )
     }
 
-    /// One click: ask, download, verify signature, launch the installer silently with admin rights.
-    fn start_update_install() {
+    /// Thời gian từ lần bấm phím hay chuột gần nhất.
+    fn idle_ms() -> u32 {
+        let mut info = LASTINPUTINFO {
+            cb_size: std::mem::size_of::<LASTINPUTINFO>() as u32,
+            dw_time: 0,
+        };
+        // SAFETY: info là con trỏ ra hợp lệ, cb_size đúng kích thước; GetTickCount không nhận tham số.
+        unsafe {
+            if GetLastInputInfo(&mut info) == 0 {
+                return 0;
+            }
+            GetTickCount().wrapping_sub(info.dw_time)
+        }
+    }
+
+    /// Tải, kiểm chữ ký rồi chạy bộ cài. `quiet`: máy tự làm nên hỏng thì chỉ ghi nhật ký.
+    fn start_update_install(quiet: bool) {
         let tag = pending_update_tag();
         if envi_runtime::parse_semver_tag(&tag).is_none() {
             spawn_manual_check();
@@ -1125,10 +1000,11 @@ mod win32_impl {
         let _ = std::thread::Builder::new()
             .name("envi-update-install".to_owned())
             .spawn(move || {
-                if !confirm_update(&tag) {
-                    UPDATE_BUSY.store(0, Ordering::Relaxed);
-                    return;
-                }
+                let notify = |text: &str| {
+                    if !quiet {
+                        notify(text);
+                    }
+                };
                 // `tag` is validated by `parse_semver_tag` (digits + dots only) before embedding.
                 let script = format!(
                     "$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue';\
@@ -1151,13 +1027,20 @@ mod win32_impl {
                         out.lines()
                             .find_map(|l| l.strip_prefix(key))
                             .map(|v| v.trim().to_owned())
-                            .ok_or_else(|| "không tải được bộ cài".to_owned())
+                            .ok_or_else(|| {
+                                tr("không tải được bộ cài", "the installer did not download")
+                                    .to_owned()
+                            })
                     };
                     let (exe, sha) = (value("OK=")?, value("SHA=")?);
                     if installer_is_signed(&tag, &exe, &sha) {
                         Ok(exe)
                     } else {
-                        Err("chữ ký không hợp lệ, không cài".to_owned())
+                        Err(tr(
+                            "chữ ký không hợp lệ, không cài",
+                            "invalid signature, not installed",
+                        )
+                        .to_owned())
                     }
                 });
                 match result {
@@ -1181,7 +1064,10 @@ mod win32_impl {
                         if rc <= 32 {
                             UPDATE_BUSY.store(0, Ordering::Relaxed);
                             write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
-                            notify("Chưa cập nhật: bộ cài không được chạy.");
+                            notify(tr(
+                                "Chưa cập nhật: bộ cài không được chạy.",
+                                "Not updated: the installer was not started.",
+                            ));
                         } else {
                             // Safety valve: if the external installer fails or is cancelled without
                             // replacing us, unlock `UPDATE_BUSY` after 60s so updates never stay wedged.
@@ -1192,7 +1078,7 @@ mod win32_impl {
                     Err(e) => {
                         UPDATE_BUSY.store(0, Ordering::Relaxed);
                         write_update_log(&format!("LỖI cập nhật {tag}: {e}"));
-                        notify(&format!("Chưa cập nhật được: {e}."));
+                        notify(&format!("{}: {e}.", tr("Chưa cập nhật được", "Update failed")));
                     }
                 }
             });
@@ -1221,11 +1107,12 @@ mod win32_impl {
     }
 
     fn tray_tip_text(enabled: bool, hk: ToggleHotkey) -> String {
-        if enabled {
-            format!("EnVi: Tiếng Việt [V] ({} đổi)", hk.label())
+        let mode = if enabled {
+            tr("Tiếng Việt [V]", "Vietnamese [V]")
         } else {
-            format!("EnVi: Tiếng Anh [E] ({} đổi)", hk.label())
-        }
+            tr("Tiếng Anh [E]", "English [E]")
+        };
+        format!("EnVi: {mode} ({} {})", hk.label(), tr("đổi", "to switch"))
     }
 
     /// Declare System-DPI awareness so the Settings window and tray menu render crisp at
@@ -1247,10 +1134,6 @@ mod win32_impl {
             }
         }
         let _ = SetProcessDPIAware();
-    }
-
-    fn same_host(a: &str, b: &str) -> bool {
-        a.trim().to_lowercase() == b.trim().to_lowercase()
     }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -1340,7 +1223,6 @@ mod win32_impl {
     }
 
     fn update_tray_tip(state: &HostState) {
-        crate::win32_settings::show_enabled(state.vietnamese_enabled);
         let mut nid = NOTIFYICONDATAW {
             cb_size: size_of::<NOTIFYICONDATAW>() as u32,
             h_wnd: state.hwnd,
@@ -1682,7 +1564,9 @@ mod win32_impl {
                                 {
                                     st.pending_ctrl_shift = false;
                                     adopt_foreground_app(st);
-                                    flip_vietnamese(st);
+                                    if !yields_to_remote(st) {
+                                        flip_vietnamese(st);
+                                    }
                                 }
                             }
                         }
@@ -1744,6 +1628,21 @@ mod win32_impl {
                 return true;
             }
 
+            // Ctrl + Alt + L: lưu đoạn vừa gõ. Chừa Alt phải vì AltGr + L là chữ "ł" của bàn phím Ba Lan.
+            if ctrl
+                && alt
+                && !shift
+                && kb.vk_code as u16 == VK_L
+                && unsafe { GetAsyncKeyState(VK_RMENU) } >= 0
+            {
+                let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+                // SAFETY: tray_hwnd do chính app tạo; PostMessageW chịu được HWND đã hủy.
+                unsafe {
+                    let _ = PostMessageW(tray_hwnd, WM_COMMAND, IDM_SAVE_TYPING, 0);
+                }
+                return true;
+            }
+
             // Familiar global utility shortcuts (dispatched asynchronously via PostMessageW
             // so the WH_KEYBOARD_LL hook returns in <0.05ms):
             // - Ctrl + Shift + F5: Open Settings window
@@ -1778,7 +1677,9 @@ mod win32_impl {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
-                            if st.toggle_hotkey.matches_key(ctrl, alt, shift, vk_ascii) {
+                            if st.toggle_hotkey.matches_key(ctrl, alt, shift, vk_ascii)
+                                && !yields_to_remote(st)
+                            {
                                 toggle_hit = true;
                                 // Giữ lì phím tắt: chỉ đổi một lần cho mỗi lần nhấn.
                                 let slot =
@@ -1867,6 +1768,7 @@ mod win32_impl {
                     if !proc_name.is_empty() {
                         let enabled = envi_runtime::vietnamese_for_app(
                             st.per_app_enabled.get(&proc_name).copied(),
+                            st.default_enabled,
                         );
                         if st.vietnamese_enabled != enabled {
                             st.vietnamese_enabled = enabled;
@@ -1874,11 +1776,12 @@ mod win32_impl {
                         }
                     }
                     st.last_fg_is_browser = is_browser_process(&proc_name);
+                    crate::win32_focus::watch_page(st.last_fg_is_browser);
                     st.last_fg_bypassed = st
                         .bypass_apps
                         .iter()
                         .any(|b| b.eq_ignore_ascii_case(&proc_name));
-                    remember_app(st, proc_name);
+                    st.last_proc_name = proc_name;
                     st.last_fg_title.clear();
                 }
 
@@ -1897,38 +1800,56 @@ mod win32_impl {
                         String::new()
                     };
                     if hwnd_changed || (!cur_title.is_empty() && cur_title != st.last_fg_title) {
-                        let trimmed_title = cur_title.trim();
-                        let direct_remote = st.last_fg_is_browser
-                            && envi_runtime::title_is_remote_session(trimmed_title);
-                        let is_remote_tab = st.last_fg_is_browser
-                            && (direct_remote
-                                || title_matches_remote_host(trimmed_title, &st.remote_hosts)
-                                || is_auto_remote_title(trimmed_title));
-                        if st.last_fg_is_browser && !is_remote_tab && !trimmed_title.is_empty() {
-                            probe_browser_url_async(fg as usize, trimmed_title.to_owned(), kb.time);
-                        }
-                        let remote_flipped = is_remote_tab != st.last_fg_remote;
-                        st.last_fg_remote = is_remote_tab;
+                        // Trang vừa đổi có thể tự đặt con trỏ vào ô mật khẩu.
+                        crate::win32_focus::check_again();
+                        let title = cur_title.trim();
+                        st.title_is_listed_host =
+                            title_matches_remote_host(title, &st.remote_hosts);
+                        st.title_hints_remote = envi_runtime::title_is_remote_session(title);
                         st.last_fg_title = cur_title;
-                        if hwnd_changed || remote_flipped {
-                            let effective_proc = if is_remote_tab {
-                                "chrome.remotedesktop.exe".to_owned()
-                            } else {
-                                st.last_proc_name.clone()
-                            };
-                            let class_name = foreground_class_name(fg);
-                            let _ = st.session.on_focus_changed(&WinFocusInfo {
-                                hwnd: fg_id,
-                                process_name: effective_proc,
-                                class_name,
-                                tsf_available: false,
-                            });
-                        }
                     }
+                }
+                if st.last_fg_is_browser && kb.time.wrapping_sub(st.last_page_check_ms) >= 2_000 {
+                    // Trang có thể thành phiên từ xa mà không đổi tên tab.
+                    st.last_page_check_ms = kb.time;
+                    crate::win32_focus::check_again();
+                }
+                let is_remote_tab = st.last_fg_is_browser
+                    && (st.title_is_listed_host
+                        || crate::win32_focus::page_is_remote(fg as usize).unwrap_or(
+                            st.title_hints_remote || (!hwnd_changed && st.last_fg_remote),
+                        ));
+                if hwnd_changed || is_remote_tab != st.last_fg_remote {
+                    st.last_fg_remote = is_remote_tab;
+                    let effective_proc = if is_remote_tab {
+                        "chrome.remotedesktop.exe".to_owned()
+                    } else {
+                        st.last_proc_name.clone()
+                    };
+                    let class_name = foreground_class_name(fg);
+                    let _ = st.session.on_focus_changed(&WinFocusInfo {
+                        hwnd: fg_id,
+                        process_name: effective_proc,
+                        class_name,
+                        tsf_available: false,
+                    });
                 }
                 // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
                 // Vietnamese is OFF, app is bypassed, or we are yielding to a remote desktop tab!
-                if !st.vietnamese_enabled || st.last_fg_bypassed {
+                let macros_only = !st.vietnamese_enabled && st.macros_in_english;
+                if (!st.vietnamese_enabled && !macros_only) || st.last_fg_bypassed {
+                    return false;
+                }
+                if st.current_cfg.macros_only != macros_only {
+                    st.current_cfg.macros_only = macros_only;
+                    st.session.set_config(st.current_cfg.clone());
+                }
+                if matches!(kb.vk_code as u16, VK_TAB | VK_RETURN) || hwnd_changed {
+                    crate::win32_focus::check_again();
+                }
+                if crate::win32_focus::is_password() {
+                    st.session.clear_typing_log();
+                    st.session.reset_word();
                     return false;
                 }
                 if st.last_fg_remote
@@ -1990,6 +1911,18 @@ mod win32_impl {
                     && vk < 256
                     && std::mem::replace(&mut st.key_is_down[vk], true);
                 st.last_key_time = kb.time;
+                let press = st
+                    .held_key
+                    .press(kb.vk_code, u64::from(kb.time), is_held_repeat);
+                if press == core_ime::KeyPress::Slip
+                    && st.vietnamese_enabled
+                    && !st.last_fg_remote
+                    && !ctrl
+                    && !alt
+                    && uni_char.is_some_and(char::is_alphanumeric)
+                {
+                    return true;
+                }
                 // Giữ Backspace: mỗi nhịp xóa đúng một ký tự, bộ lõi vẫn theo được.
                 if is_held_repeat && kb.vk_code != u32::from(VK_BACK) {
                     st.session.reset_word();
@@ -2087,30 +2020,71 @@ mod win32_impl {
     fn adopt_foreground_app(st: &mut HostState) {
         // SAFETY: GetForegroundWindow không nhận con trỏ; HWND rỗng được xử lý ở hàm đọc tên.
         let proc_name = foreground_process_name(unsafe { GetForegroundWindow() });
+        crate::win32_focus::watch_page(is_browser_process(&proc_name));
         if !proc_name.is_empty() && proc_name != st.last_proc_name {
-            st.vietnamese_enabled =
-                envi_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
-            remember_app(st, proc_name);
+            st.vietnamese_enabled = envi_runtime::vietnamese_for_app(
+                st.per_app_enabled.get(&proc_name).copied(),
+                st.default_enabled,
+            );
+            st.last_proc_name = proc_name;
         }
     }
 
-    fn remember_app(st: &mut HostState, proc_name: String) {
-        if !proc_name.eq_ignore_ascii_case("EnVi.exe") {
-            st.last_user_app.clone_from(&proc_name);
-        }
-        st.last_proc_name = proc_name;
+    /// Công tắc trong Cài đặt: đổi cho mọi app. Không lưu lại, để mở máy lên luôn gõ được tiếng Việt.
+    fn flip_for_all_apps(st: &mut HostState) {
+        st.default_enabled = !st.default_enabled;
+        st.per_app_enabled.clear();
+        st.vietnamese_enabled = st.default_enabled;
+        st.session.reset_word();
+        settings::show_enabled(st.default_enabled);
+        sound_the_switch(st.default_enabled);
+        update_tray_tip(st);
     }
 
-    /// Đổi Việt/Anh cho app đang gõ. Bấm từ cửa sổ Cài đặt thì tính cho app gõ trước đó.
+    fn sound_the_switch(vietnamese: bool) {
+        if TOGGLE_SOUND.load(Ordering::Relaxed) {
+            crate::win32_sound::play(vietnamese);
+        }
+    }
+
+    /// Ghi đoạn vừa gõ ra tệp trên máy, chỉ khi người dùng chủ động bấm. Không gửi đi đâu.
+    fn save_typing_report(st: &mut HostState) -> bool {
+        let report = st.session.take_typing_report();
+        let Some(dir) = win_config_path().and_then(|p| Some(p.parent()?.join("loi-go"))) else {
+            return false;
+        };
+        if report.is_empty() || std::fs::create_dir_all(&dir).is_err() {
+            return false;
+        }
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let body = format!(
+            "EnVi {} | {} | method={:?} smartRestore={} autoCorrect={}\n{report}",
+            env!("CARGO_PKG_VERSION"),
+            st.last_proc_name,
+            st.method,
+            st.current_cfg.smart_restore,
+            st.current_cfg.auto_correct,
+        );
+        std::fs::write(dir.join(format!("loi-{seconds}.txt")), body).is_ok()
+    }
+
+    /// Đang điều khiển máy khác: phím chuyển là của máy kia, đổi cả hai bên thì lệch nhau.
+    fn yields_to_remote(st: &HostState) -> bool {
+        st.current_cfg.remote_policy == ime_protocol::RemoteCommitPolicy::PassThroughToRemote
+            && (st.last_fg_remote || crate::is_remote_win_process(&st.last_proc_name))
+    }
+
+    /// Đổi Việt/Anh cho app đang gõ.
     fn flip_vietnamese(st: &mut HostState) {
         st.vietnamese_enabled = !st.vietnamese_enabled;
         st.session.reset_word();
-        for app in [&st.last_proc_name, &st.last_user_app] {
-            if !app.is_empty() {
-                st.per_app_enabled
-                    .insert(app.clone(), st.vietnamese_enabled);
-            }
+        if !st.last_proc_name.is_empty() {
+            st.per_app_enabled
+                .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
         }
+        sound_the_switch(st.vietnamese_enabled);
         update_tray_tip(st);
     }
 
@@ -2191,7 +2165,12 @@ mod win32_impl {
                         let quit = quit_rivals();
                         if !quit.is_empty() {
                             recent.push(std::time::Instant::now());
-                            notify(&format!("Đã tắt {} để không gõ chồng.", quit.join(", ")));
+                            let names = quit.join(", ");
+                            notify(&if english() {
+                                format!("Quit {names} so letters are not doubled.")
+                            } else {
+                                format!("Đã tắt {names} để không gõ chồng.")
+                            });
                         }
                     }
                     std::thread::sleep(std::time::Duration::from_secs(10));
@@ -2279,6 +2258,7 @@ mod win32_impl {
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
+                        crate::win32_focus::check_again();
                         let before = st.vietnamese_enabled;
                         // Win+L, UAC: KEYUP rơi vào màn hình bảo mật, không để phím bị coi là đang giữ.
                         st.key_is_down = [false; 256];
@@ -2292,9 +2272,22 @@ mod win32_impl {
         }));
     }
 
+    unsafe extern "system" fn on_focus_changed(
+        _: *mut c_void,
+        _: u32,
+        _: *mut c_void,
+        _: i32,
+        _: i32,
+        _: u32,
+        _: u32,
+    ) {
+        crate::win32_focus::check_again();
+    }
+
     unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
         hook_heartbeat();
         if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
+            crate::win32_focus::check_again();
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
@@ -2349,6 +2342,13 @@ mod win32_impl {
                             }
                         }
                     }),
+                    IDM_TOGGLE_ALL => HOST.with(|cell| {
+                        if let Ok(mut guard) = cell.try_borrow_mut() {
+                            if let Some(st) = guard.as_mut() {
+                                flip_for_all_apps(st);
+                            }
+                        }
+                    }),
                     IDM_TELEX | IDM_VNI | IDM_VIQR => HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
@@ -2360,9 +2360,9 @@ mod win32_impl {
                                 st.current_cfg.method = st.method;
                                 st.session.set_config(st.current_cfg.clone());
                                 if let Some(path) = win_config_path() {
-                                    let mut rt = load_config_with_backup(&path);
+                                    let mut rt = win32_secret::load(&path);
                                     rt.engine.method = st.method;
-                                    let _ = save_config_atomic(&path, &rt);
+                                    let _ = win32_secret::save(&path, &rt);
                                 }
                             }
                         }
@@ -2370,7 +2370,7 @@ mod win32_impl {
                     IDM_SETTINGS => {
                         // Open native Win32 Settings window directly inside `EnVi.exe` (< 5ms,
                         // 0 PowerShell/WPF crashes over Remote Desktop, instant hot-reload).
-                        crate::win32_settings::open_native_settings(hwnd);
+                        settings::open(hwnd);
                     }
                     IDM_ELEVATE => {
                         if let Ok(exe) = std::env::current_exe() {
@@ -2401,6 +2401,7 @@ mod win32_impl {
                                 st.method = loaded.cfg.method;
                                 st.toggle_hotkey = loaded.toggle_hotkey;
                                 st.fix_autocomplete = loaded.fix_autocomplete;
+                                st.macros_in_english = loaded.macros_in_english;
                                 st.current_cfg = loaded.cfg.clone();
                                 st.bypass_apps = loaded.bypass_apps;
                                 st.remote_hosts = loaded.remote_hosts;
@@ -2427,16 +2428,7 @@ mod win32_impl {
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
                     IDM_CLIP_AUTO_UNI => convert_clipboard_charset(hwnd, 9),
-                    IDM_QUIT_RIVALS => {
-                        let on = !QUIT_RIVALS.load(Ordering::Relaxed);
-                        QUIT_RIVALS.store(on, Ordering::Relaxed);
-                        if let Some(path) = win_config_path() {
-                            let mut rt = load_config_with_backup(&path);
-                            rt.quit_rivals = on;
-                            let _ = save_config_atomic(&path, &rt);
-                        }
-                    }
-                    IDM_UPDATE_NOW => start_update_install(),
+                    IDM_UPDATE_NOW => start_update_install(false),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_DIAG => HOST.with(|cell| {
                         if let Ok(guard) = cell.try_borrow() {
@@ -2453,6 +2445,22 @@ mod win32_impl {
                             }
                         }
                     }),
+                    IDM_SAVE_TYPING => {
+                        let saved = HOST.with(|cell| {
+                            cell.try_borrow_mut()
+                                .ok()
+                                .and_then(|mut guard| guard.as_mut().map(save_typing_report))
+                                .unwrap_or(false)
+                        });
+                        tell(if saved {
+                            tr(
+                                "Đã lưu đoạn vừa gõ vào thư mục EV\\loi-go trong AppData",
+                                "Last typing saved to EV\\loi-go in AppData",
+                            )
+                        } else {
+                            tr("Chưa có đoạn gõ nào để lưu", "No recent typing to save")
+                        });
+                    }
                     IDM_EXIT => {
                         let _ = DestroyWindow(hwnd);
                     }
@@ -2485,7 +2493,7 @@ mod win32_impl {
             other => {
                 let open_msg = OPEN_SETTINGS_MSG.load(Ordering::Relaxed);
                 if open_msg != 0 && other == open_msg {
-                    crate::win32_settings::open_native_settings(hwnd);
+                    settings::open(hwnd);
                     return 0;
                 }
                 let tb_msg = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
@@ -2537,18 +2545,22 @@ mod win32_impl {
         if !upd_tag.is_empty() {
             let busy = UPDATE_BUSY.load(Ordering::Relaxed) != 0;
             let lbl_upd = to_wide_null(&if busy {
-                format!("Đang cập nhật lên {upd_tag}…")
+                format!("{} {upd_tag}…", tr("Đang cập nhật lên", "Updating to"))
             } else {
-                format!("⬆ Cập nhật lên {upd_tag}")
+                format!("⬆ {} {upd_tag}", tr("Cập nhật lên", "Update to"))
             });
             let _ = AppendMenuW(menu, MF_STRING, IDM_UPDATE_NOW, lbl_upd.as_ptr());
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         }
 
         let lbl_toggle = to_wide_null(&if enabled {
-            format!("Tiếng Việt [V]  ({})", hk.label())
+            format!(
+                "{}  ({})",
+                tr("Tiếng Việt [V]", "Vietnamese [V]"),
+                hk.label()
+            )
         } else {
-            format!("Tiếng Anh [E]  ({})", hk.label())
+            format!("{}  ({})", tr("Tiếng Anh [E]", "English [E]"), hk.label())
         });
         let _ = AppendMenuW(
             menu,
@@ -2562,7 +2574,11 @@ mod win32_impl {
         let method_menu = CreatePopupMenu();
         if !method_menu.is_null() {
             for (id, name, m) in [
-                (IDM_TELEX, "Telex (mở rộng)", InputMethod::Telex),
+                (
+                    IDM_TELEX,
+                    tr("Telex (mở rộng)", "Telex (extended)"),
+                    InputMethod::Telex,
+                ),
                 (IDM_VNI, "VNI", InputMethod::Vni),
                 (IDM_VIQR, "VIQR", InputMethod::Viqr),
             ] {
@@ -2579,7 +2595,8 @@ mod win32_impl {
                 InputMethod::Viqr => "VIQR",
                 _ => "Telex",
             };
-            let lbl_method = to_wide_null(&format!("Kiểu gõ: {cur_method}"));
+            let lbl_method =
+                to_wide_null(&format!("{}: {cur_method}", tr("Kiểu gõ", "Input Method")));
             let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
         }
 
@@ -2597,38 +2614,32 @@ mod win32_impl {
             }
             let _ = AppendMenuW(clip_menu, MF_SEPARATOR, 0, ptr::null());
             for (id, name) in [
-                (IDM_CLIP_STRIP, "Loại bỏ dấu tiếng Việt"),
-                (IDM_CLIP_UPPER, "CHUYỂN SANG CHỮ HOA"),
-                (IDM_CLIP_LOWER, "chuyển sang chữ thường"),
-                (IDM_CLIP_TITLE, "Viết Hoa Chữ Cái Đầu"),
-                (IDM_CLIP_INVERT, "Đảo chữ HOA ↔ thường"),
+                (
+                    IDM_CLIP_STRIP,
+                    tr("Loại bỏ dấu tiếng Việt", "Remove Vietnamese Tone Marks"),
+                ),
+                (IDM_CLIP_UPPER, tr("CHUYỂN SANG CHỮ HOA", "UPPERCASE")),
+                (IDM_CLIP_LOWER, tr("chuyển sang chữ thường", "lowercase")),
+                (
+                    IDM_CLIP_TITLE,
+                    tr("Viết Hoa Chữ Cái Đầu", "Capitalize Each Word"),
+                ),
+                (
+                    IDM_CLIP_INVERT,
+                    tr("Đảo chữ HOA ↔ thường", "Swap Upper ↔ Lower Case"),
+                ),
             ] {
                 let w = to_wide_null(name);
                 let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
             }
-            let lbl_clip = to_wide_null("Công cụ Clipboard");
+            let lbl_clip = to_wide_null(tr("Chuyển mã, đổi chữ", "Convert Copied Text"));
             let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
         }
 
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_rival = to_wide_null("Tự tắt bộ gõ khác");
-        let rival_flag = if QUIT_RIVALS.load(Ordering::Relaxed) {
-            MF_CHECKED
-        } else {
-            0
-        };
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | rival_flag,
-            IDM_QUIT_RIVALS,
-            lbl_rival.as_ptr(),
-        );
-        let lbl_cfg = to_wide_null("Cài đặt EnVi…");
+        let lbl_cfg = to_wide_null(tr("Cài đặt EnVi…", "EnVi Settings…"));
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
-        let lbl_chk = to_wide_null(&format!("Cập nhật (v{})", env!("CARGO_PKG_VERSION")));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_exit = to_wide_null("Thoát EnVi");
+        let lbl_exit = to_wide_null(tr("Thoát EnVi", "Quit EnVi"));
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
         let mut pt = POINT { x: 0, y: 0 };
@@ -2661,6 +2672,13 @@ mod win32_impl {
                     let _ = CloseHandle(mutex);
                 }
                 return;
+            }
+            if let Some(path) = win_config_path() {
+                win32_secret::seal_old_file(&path);
+                // Bộ cài luôn đăng ký tự khởi động: người dùng đã tắt thì cập nhật xong phải tắt lại.
+                if !win32_secret::load(&path).launch_at_login {
+                    crate::win32_startup::set_in_background(false);
+                }
             }
             let tb_name = to_wide_null("TaskbarCreated");
             TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(tb_name.as_ptr()), Ordering::Relaxed);
@@ -2744,13 +2762,10 @@ mod win32_impl {
                 u_id: 1,
                 u_flags: NIF_MESSAGE | NIF_ICON | NIF_TIP,
                 u_callback_message: WM_TRAYICON,
-                h_icon: if loaded.enabled { hicon_v } else { hicon_e },
+                h_icon: hicon_v,
                 sz_tip: [0; 128],
             };
-            fill_tip(
-                &mut nid.sz_tip,
-                &tray_tip_text(loaded.enabled, loaded.toggle_hotkey),
-            );
+            fill_tip(&mut nid.sz_tip, &tray_tip_text(true, loaded.toggle_hotkey));
             let _ = Shell_NotifyIconW(NIM_ADD, &nid);
 
             let init_method = loaded.cfg.method;
@@ -2760,39 +2775,48 @@ mod win32_impl {
                 *cell.borrow_mut() = Some(HostState {
                     session: init_session,
                     current_cfg: loaded.cfg,
-                    vietnamese_enabled: loaded.enabled,
+                    vietnamese_enabled: true,
                     method: init_method,
                     toggle_hotkey: loaded.toggle_hotkey,
                     fix_autocomplete: loaded.fix_autocomplete,
+                    macros_in_english: loaded.macros_in_english,
                     hwnd,
                     hicon_v,
                     hicon_e,
                     last_fg_hwnd: 0,
                     last_proc_name: String::new(),
-                    last_user_app: String::new(),
+                    default_enabled: true,
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
                     last_title_check_ms: 0,
                     last_fg_remote: false,
+                    title_is_listed_host: false,
+                    title_hints_remote: false,
+                    last_page_check_ms: 0,
                     remote_hosts: loaded.remote_hosts,
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
                     last_key_time: 0,
                     key_is_down: [false; 256],
+                    held_key: core_ime::HeldKey::default(),
                     pending_ctrl_shift: false,
                     per_app_enabled: BTreeMap::new(),
                 });
             });
             // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
             TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
-            crate::win32_settings::show_enabled(loaded.enabled);
+            crate::win32_focus::start();
             spawn_update_checker();
             spawn_rival_watch();
 
             install_hooks();
-            SetTimer(ptr::null_mut(), 0, 3_000, hook_watchdog);
+            SetTimer(ptr::null_mut(), 0, 3_000, Some(hook_watchdog));
             // EVENT_SYSTEM_FOREGROUND = 3; cờ 2 = bỏ qua cửa sổ của chính mình.
             let fg_hook = SetWinEventHook(3, 3, ptr::null_mut(), on_foreground_changed, 0, 0, 2);
+
+            // EVENT_OBJECT_FOCUS = 0x8005: con trỏ sang ô khác trong cùng cửa sổ.
+            let focus_hook =
+                SetWinEventHook(0x8005, 0x8005, ptr::null_mut(), on_focus_changed, 0, 0, 2);
 
             let mut msg = MSG {
                 hwnd: ptr::null_mut(),
@@ -2803,9 +2827,8 @@ mod win32_impl {
                 pt: POINT { x: 0, y: 0 },
             };
             while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
-                // Route Tab / Shift+Tab / Enter / Esc to the native Settings window.
-                let settings = crate::win32_settings::current_settings_hwnd() as *mut c_void;
-                if !settings.is_null() && IsDialogMessageW(settings, &mut msg) != 0 {
+                // Tab, mũi tên, Enter, Esc, Ctrl + 1…5 trong cửa sổ Cài đặt.
+                if settings::handle_message((&mut msg as *mut MSG).cast()) {
                     continue;
                 }
                 let _ = TranslateMessage(&msg);
@@ -2818,8 +2841,10 @@ mod win32_impl {
                     let _ = UnhookWindowsHookEx(hook as *mut c_void);
                 }
             }
-            if !fg_hook.is_null() {
-                let _ = UnhookWinEvent(fg_hook);
+            for hook in [fg_hook, focus_hook] {
+                if !hook.is_null() {
+                    let _ = UnhookWinEvent(hook);
+                }
             }
             let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
             if !raw_v.is_null() {

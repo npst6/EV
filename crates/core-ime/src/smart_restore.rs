@@ -15,8 +15,9 @@ use crate::vn_dict_generated::is_valid_vietnamese_syllable;
 /// Valid Vietnamese syllables (`lát`, `rét`, `sót`, `lít`, `hót`, `mót`, `cót`, `bét`, `tét`,
 /// `rút`, `trê`) ALWAYS take priority when typing Vietnamese (matching classic IME behavior).
 const EXACT_EN_PRIORITY: &[&str] = &[
-    "aws", "beep", "core", "css", "for", "git", "jsx", "jwt", "more", "port", "raw", "soon",
-    "sort", "sql", "ssh", "true", "tsx", "use", "user", "usr",
+    "asap", "aws", "beep", "core", "css", "erp", "eur", "for", "git", "jsx", "jwt", "more", "port",
+    "pos", "raw", "soon", "sort", "sos", "sql", "ssh", "true", "tsx", "use", "user", "usr", "ux",
+    "was", "wrong",
 ];
 
 /// Từ khóa lập trình trùng chữ Việt (`var` / "vả"): chỉ giữ nguyên trong trình soạn code.
@@ -248,6 +249,10 @@ pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
     }
     let lower = raw_ascii.to_ascii_lowercase();
     if EXACT_EN_PRIORITY.binary_search(&lower.as_str()).is_ok() {
+        return true;
+    }
+    // "Ó" viết hoa một mình hầu như không gặp, còn "OS" thì gặp suốt; "os" thường vẫn là "ó".
+    if raw_ascii == "OS" {
         return true;
     }
     if is_valid_vietnamese_syllable(rendered) {
