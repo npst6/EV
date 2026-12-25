@@ -23,6 +23,9 @@ CARD_WIDTH = WIDTH - SIDE_MARGIN - SIDE_WIDTH - 2 * PAGE_MARGIN
 
 def stylesheet(dark: bool, motion: bool) -> str:
     c = {name: shades[1 if dark else 0] for name, shades in data.PALETTE.items()}
+    hair = "rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.06)"
+    seg_bg = "#48484A" if dark else "#FFFFFF"
+    seg_shadow = "0 1px 2px rgba(0,0,0,0.28)" if dark else "0 1px 2px rgba(0,0,0,0.12)"
     move = "180ms" if motion else "0ms"
     tiles = "".join(
         f".tile.{n} {{ background-image: linear-gradient(to bottom, mix({c[n]}, #FFFFFF, 0.22), {c[n]}); }}\n"
@@ -32,21 +35,25 @@ def stylesheet(dark: bool, motion: bool) -> str:
 window.envi {{ background: {c['window']}; color: {c['text']}; }}
 .envi label {{ color: {c['text']}; font-size: 13px; }}
 .envi label.sub {{ color: {c['text2']}; font-size: 11px; }}
-.envi label.title {{ font-size: 22px; font-weight: bold; }}
+.envi label.title {{ font-size: 22px; font-weight: bold; letter-spacing: -0.3px; }}
 .envi label.group {{ font-weight: 600; }}
 .envi label.bold {{ font-weight: 600; }}
 .envi label.second {{ color: {c['text2']}; }}
-.side {{ background: {c['side']}; border-radius: 16px; }}
+.envi label.pill {{ color: {c['text2']}; font-size: 11px; font-weight: 600; padding: 2px 10px;
+  border-radius: 99px; background: {c['button']}; border: 1px solid {hair}; }}
+.side {{ background: {c['side']}; border-radius: 16px; border: 1px solid {hair}; }}
 .envi list, .envi list row {{ background: transparent; }}
 .envi .side list row {{ min-height: 32px; border-radius: 8px; margin-bottom: 2px; padding: 0 5px; }}
 .envi .side list row:hover {{ background: {c['hover']}; }}
 .envi .side list row:selected {{ background: {c['accent']}; }}
-.envi .side list row:selected label {{ color: #FFFFFF; }}
-.tile {{ border-radius: 6px; min-width: 22px; min-height: 22px; }}
+.envi .side list row:selected label {{ color: #FFFFFF; font-weight: 600; }}
+.tile {{ border-radius: 6px; min-width: 22px; min-height: 22px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.24); }}
+.envi .side list row:selected .tile {{ box-shadow: inset 0 0 0 1px rgba(255,255,255,0.48); }}
 .tile.big {{ border-radius: 10px; min-width: 40px; min-height: 40px; }}
 .envi .tile image {{ color: #FFFFFF; }}
 {tiles}
-.card {{ background: {c['card']}; border-radius: 12px; }}
+.card {{ background: {c['card']}; border-radius: 12px; border: 1px solid {hair}; }}
 .hc .card, .hc .side {{ border: 1px solid {c['text']}; }}
 .envi .item:hover, .envi .card list row:hover {{ background: {c['hover']}; }}
 .item.first, .card list row:first-child {{ border-radius: 12px 12px 0 0; }}
@@ -55,22 +62,22 @@ window.envi {{ background: {c['window']}; color: {c['text']}; }}
 .envi .card list row:selected {{ background: {c['button']}; }}
 .sep {{ background: {c['line']}; min-height: 1px; }}
 .envi switch {{ min-width: 38px; min-height: 22px; padding: 2px 1px; margin: 0; border: none; border-radius: 11px;
-  background: {c['off']}; box-shadow: none; transition: background-color {move}; }}
+  background: {c['off']}; box-shadow: inset 0 1px 2px rgba(0,0,0,0.10); transition: background-color {move}; }}
 .envi switch:checked {{ background: {c['accent']}; }}
 .envi switch slider {{ min-width: 18px; min-height: 18px; margin: 0; padding: 0; border: none; border-radius: 9px;
-  background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.25); }}
+  background: #FFFFFF; box-shadow: 0 1px 3px rgba(0,0,0,0.28); }}
 .envi switch image {{ color: transparent; -gtk-icon-shadow: none; }}
 .envi switch.big {{ min-width: 46px; min-height: 26px; border-radius: 13px; }}
 .envi switch.big slider {{ min-width: 22px; min-height: 22px; border-radius: 11px; }}
-.envi button {{ min-height: 24px; min-width: 0; padding: 0 10px; border: none; border-radius: 7px;
+.envi button {{ min-height: 24px; min-width: 0; padding: 0 10px; border: 1px solid {hair}; border-radius: 7px;
   background: {c['button']}; box-shadow: none; text-shadow: none; transition: background-color {move}; }}
 .envi button:hover {{ background: {c['off']}; }}
-.envi button.primary {{ background: {c['accent']}; }}
-.envi button.primary label {{ color: #FFFFFF; }}
-.envi .seg {{ background: {c['button']}; border-radius: 7px; }}
-.envi .seg button {{ background: transparent; }}
-.envi .seg button:checked {{ background: {c['accent']}; }}
-.envi .seg button:checked label {{ color: #FFFFFF; }}
+.envi button.primary {{ background: {c['accent']}; border: none; }}
+.envi button.primary label {{ color: #FFFFFF; font-weight: 600; }}
+.envi .seg {{ background: {c['button']}; border-radius: 8px; padding: 2px; border: 1px solid {hair}; }}
+.envi .seg button {{ background: transparent; border: none; border-radius: 6px; min-height: 22px; }}
+.envi .seg button:checked {{ background: {seg_bg}; box-shadow: {seg_shadow}; border: 1px solid {hair}; }}
+.envi .seg button:checked label {{ color: {c['text']}; font-weight: 600; }}
 .envi entry {{ min-height: 26px; padding: 0 8px; border-radius: 7px; border: 1px solid {c['line']};
   background: {c['window']}; color: {c['text']}; box-shadow: none; font-size: 13px; }}
 .envi entry:focus {{ border-color: {c['accent']}; }}
@@ -648,11 +655,12 @@ class SettingsWindow:
         head.pack_start(Gtk.Image.new_from_pixbuf(self._app_icon(96)), False, False, 0)
         for text, style in (
             ("EnVi", "title"),
-            (f"{self.t(data.TEXT['version'])} {data.VERSION}", "second"),
+            (f"v{data.VERSION}", "pill"),
             (self.t(data.TEXT["privacy"]), "second"),
         ):
             line = label(text, style, wrap=False)
             line.set_xalign(0.5)
+            line.set_halign(Gtk.Align.CENTER)
             head.pack_start(line, False, False, 0)
         text = data.TEXT
         report = self._link(text["report"], text["report_sub"], text["report_btn"], data.ISSUES_URL)

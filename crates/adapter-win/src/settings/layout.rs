@@ -618,8 +618,8 @@ impl Builder<'_> {
             let selected = i == current;
             self.push(rect, id, Kind::Segment { selected });
             let label = option.get(self.lang);
-            let tone = if selected { Tone::OnAccent } else { Tone::Main };
-            self.text(rect, label, Font::Body, tone, Align::Center);
+            let font = if selected { Font::Strong } else { Font::Body };
+            self.text(rect, label, font, Tone::Main, Align::Center);
             let name = self.chosen(&format!("{title}: {label}"), selected);
             let widget = self.widget(id, rect, name);
             widget.starts_group = i == 0;
