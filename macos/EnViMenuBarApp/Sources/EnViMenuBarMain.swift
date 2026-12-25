@@ -228,6 +228,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// App đang giữ bàn phím quá lâu; rỗng là không có.
     private var keyboardHolder = ""
     private var lastDeliveryNote = ""
+    private let keyHeldPanel = KeyHeldPanel()
+    /// App vừa ở trước mặt; khóa bàn phím phát hiện lúc chuyển app là do app này.
+    private var frontPid: pid_t = NSWorkspace.shared.frontmostApplication?.processIdentifier ?? 0
     private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
     /// Chỉ luồng bắt phím dùng.
     private var typingWord = false
@@ -522,9 +525,31 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var keyboardHeldText: String {
         EnViL10n.t(
             config.uiLanguage,
-            vi: "\(keyboardHolder) đang giữ bàn phím nên chưa gõ được tiếng Việt",
-            en: "\(keyboardHolder) is holding the keyboard, so Vietnamese typing is paused"
+            vi: "Bàn phím bị khóa nên chưa gõ được tiếng Việt",
+            en: "The keyboard is locked, so Vietnamese typing is paused"
         )
+    }
+
+    private var keyboardHeldHint: String {
+        EnViL10n.t(
+            config.uiLanguage,
+            vi: "Có thể do \(keyboardHolder) còn mở ô mật khẩu. Bấm để mở \(keyboardHolder)",
+            en: "\(keyboardHolder) may still have a password field open. Click to open \(keyboardHolder)"
+        )
+    }
+
+    /// Chỉ app đã bật mới nhả được khóa, EnVi không tắt thay được (thử 25/12/2026): đưa người dùng về đúng app đó.
+    @objc private func openKeyboardHolder() {
+        guard let pid = deliveryWatch.lockStarter else { return }
+        NSRunningApplication(processIdentifier: pid)?.activate(options: [])
+    }
+
+    private func checkKeyboardLock() {
+        switch deliveryWatch.noteLock(isOn: IsSecureEventInputEnabled(), front: frontPid) {
+        case .none: break
+        case .began: logEvent("khoa-ban-phim-bat-\(KeyDeliveryWatch.appName(frontPid))")
+        case .ended: logEvent("khoa-ban-phim-nha")
+        }
     }
 
     /// Chạy mỗi nhịp canh 3 giây trên luồng chính.
@@ -532,8 +557,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         tapStateLock.lock()
         let seen = keysDelivered
         tapStateLock.unlock()
+        checkKeyboardLock()
+        let starter = deliveryWatch.lockStarter
+        let isLeaked = starter != nil && starter != frontPid && !KeyDeliveryWatch.isPasswordFocused(in: frontPid)
         let verdict = deliveryWatch.check(
-            system: KeyDeliveryWatch.systemKeyCount(), seen: seen, secureOwner: KeyDeliveryWatch.secureInputOwner()
+            system: KeyDeliveryWatch.systemKeyCount(), seen: seen, secureOwner: starter, isLeaked: isLeaked
         )
         var note = ""
         var holder = ""
@@ -552,6 +580,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         lastDeliveryNote = note
         if holder != keyboardHolder {
             keyboardHolder = holder
+            if holder.isEmpty {
+                keyHeldPanel.hide()
+            } else {
+                keyHeldPanel.show(title: keyboardHeldText, note: keyboardHeldHint) { [weak self] in self?.openKeyboardHolder() }
+            }
             updateStatusIcon()
             rebuildMenu()
         }
@@ -614,8 +647,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         if !keyboardHolder.isEmpty {
-            let heldItem = NSMenuItem(title: "⚠ \(keyboardHeldText)", action: nil, keyEquivalent: "")
-            heldItem.isEnabled = false
+            let heldItem = NSMenuItem(title: "⚠ \(keyboardHeldText)", action: #selector(openKeyboardHolder), keyEquivalent: "")
+            heldItem.toolTip = keyboardHeldHint
+            heldItem.target = self
             menu.addItem(heldItem)
         }
 
@@ -717,6 +751,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            self?.checkKeyboardLock()
+            self?.frontPid = app?.processIdentifier ?? 0
             self?.syncFocus(bundleId: app?.bundleIdentifier ?? "")
         }
         NSWorkspace.shared.notificationCenter.addObserver(
@@ -2193,8 +2229,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                     self.loadMacrosIntoEngine()
                 }
             },
-            onExportDiag: { [weak self] in self?.exportDiagnostics() },
-                onSaveTypingReport: { [weak self] in self?.saveTypingReport() },
+            onSaveTypingReport: { [weak self] in self?.saveTypingReport() },
             onConvertClipboard: { [weak self] mode in self?.convertClipboardCharset(mode: mode) ?? false },
             onCheckUpdates: { [weak self] in self?.checkForUpdates(silent: false) },
             onWindowClose: { [weak self] in

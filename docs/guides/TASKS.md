@@ -15,7 +15,6 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Tách `win32_tray.rs` theo việc: hook, khay, cập nhật, clipboard | Khoảng 2.900 dòng, khó tìm và khó sửa | Mỗi tệp dưới 800 dòng, hành vi không đổi |
 | Tách `win32_settings.rs`: vẽ, trạng thái, sự kiện | Khoảng 2.600 dòng | Như trên |
 | Tách `EnViMenuBarMain.swift`: cấu hình, bắt phím, menu, cập nhật | Khoảng 2.400 dòng | Như trên |
-| Tách `PreferencesWindow.swift` theo trang | Khoảng 1.200 dòng | Như trên |
 | Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |
 
 Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi. Xong tệp nào thì hạ trần của tệp đó trong `scripts/check-layout.py`.
@@ -30,6 +29,8 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
+
+| Bộ gõ đăng ký chính thức với macOS (InputMethodKit) làm đường thứ hai | Khóa bàn phím chặn mọi cách bắt phím hiện tại | Thử thật: app khác giữ khóa mà vẫn gõ được dấu; đổi cách cài nên cần anh Tùng duyệt |
 
 ## Bản Linux
 | Việc | Vì sao | Coi là xong khi |

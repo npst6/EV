@@ -19,18 +19,11 @@ enum Runner {
         )
     }
 
-    static func visibleViews(_ view: NSView) -> [NSView] {
-        view.isHidden ? [] : [view] + view.subviews.flatMap(visibleViews)
-    }
-
-    static func text(of view: NSView) -> String? {
-        if let field = view as? NSTextField { return field.stringValue.isEmpty ? field.placeholderString : field.stringValue }
-        if let popup = view as? NSPopUpButton { return popup.itemTitles.joined(separator: " | ") }
-        if let button = view as? NSButton { return button.title }
-        if let segments = view as? NSSegmentedControl {
-            return (0..<segments.segmentCount).compactMap { segments.label(forSegment: $0) }.joined(separator: " | ")
-        }
-        return nil
+    /// Mọi chữ đang hiện, đọc qua cây trợ năng của chính cửa sổ (trình đọc màn hình cũng thấy đúng như vậy).
+    static func labels(_ element: Any, depth: Int = 0) -> [String] {
+        guard depth < 60, let node = element as? NSAccessibilityProtocol else { return [] }
+        let own = [node.accessibilityLabel(), node.accessibilityTitle(), node.accessibilityValue() as? String].compactMap { $0 }
+        return own + (node.accessibilityChildren() ?? []).flatMap { labels($0, depth: depth + 1) }
     }
 
     /// Tên ngôn ngữ và ví dụ gõ dấu thì bản tiếng Anh cũng phải có dấu.
@@ -47,67 +40,52 @@ enum Runner {
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.accessory)
         let shots = CommandLine.arguments.dropFirst().first
-        if shots != nil { drawAsActiveWindow() }
         NSApp.applicationIconImage = NSImage(contentsOfFile: "macos/EnViMenuBarApp/Assets/AppIcon-1024.png")
         for lang in ["vi", "en"] {
             for mode in [UInt8(1), 2] {
                 let name = "\(lang)-\(mode == 1 ? "sang" : "toi")"
-                let controller = EnViPreferencesWindowController(state: state(lang, mode), onApply: { _ in })
-                guard let window = controller.window, let content = window.contentView else { continue }
-                window.appearance = NSAppearance(named: mode == 1 ? .aqua : .darkAqua)
-                for tab in 1...5 {
+                let controller = EnViPreferencesWindowController(state: state(lang, mode), onApply: { _ in
+                    failures.insert("\(name): mở cửa sổ mà cài đặt tự đổi")
+                })
+                guard let window = controller.window else { continue }
+                if shots != nil { window.orderBack(nil) }
+                for tab in 1...SettingsPage.allCases.count {
                     if let key = NSEvent.keyEvent(
                         with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0,
                         windowNumber: window.windowNumber, context: nil, characters: "\(tab)",
                         charactersIgnoringModifiers: "\(tab)", isARepeat: false, keyCode: 0
                     ) { _ = window.performKeyEquivalent(with: key) }
-                    content.layoutSubtreeIfNeeded()
-                    RunLoop.current.run(until: Date().addingTimeInterval(0.15))
-                    if content.bounds.size != NSSize(width: 820, height: 580) {
-                        failures.insert("\(name) trang \(tab): cửa sổ thành \(content.bounds.size)")
+                    RunLoop.current.run(until: Date().addingTimeInterval(shots == nil ? 0.15 : 0.6))
+                    let texts = labels(window)
+                    let expected = SettingsPage.allCases[tab - 1].title(SettingsModel(state: state(lang, mode)))
+                    if !texts.contains(where: { $0.contains(expected) }) {
+                        failures.insert("\(name) trang \(tab): không thấy '\(expected)' trong \(texts.count) nhãn")
                     }
-                    // Thẻ phải thẳng mép giữa mọi trang, kể cả khi thanh cuộn chiếm chỗ.
-                    for card in visibleViews(content).compactMap({ $0 as? EnViGroupedCardView }) {
-                        let box = card.convert(card.bounds, to: content)
-                        if abs(box.minX - 228) > 0.5 || abs(box.width - 568) > 0.5 {
-                            failures.insert("\(name) trang \(tab): thẻ lệch, x \(box.minX) rộng \(box.width)")
+                    if lang == "en" {
+                        for text in texts where hasVietnamese(withoutSamples(text)) {
+                            failures.insert("\(name) trang \(tab): còn tiếng Việt '\(text)'")
                         }
                     }
-                    for cell in visibleViews(content).compactMap({ $0 as? CardListCell }) {
-                        let left = cell.convert(cell.bounds, to: content).minX
-                        if abs(left - 228) > 0.5 { failures.insert("\(name) trang \(tab): hàng danh sách thụt lệch, x \(left)") }
-                    }
-                    for view in visibleViews(content) {
-                        guard let label = text(of: view), !label.isEmpty else { continue }
-                        let need = view.intrinsicContentSize.width
-                        if need > 0, view.frame.width + 1 < need {
-                            failures.insert("\(name) trang \(tab): cắt chữ '\(label)' (\(view.frame.width) < \(need))")
-                        }
-                        if lang == "en", hasVietnamese(withoutSamples(label)) {
-                            failures.insert("\(name) trang \(tab): còn tiếng Việt '\(label)'")
-                        }
-                    }
-                    if let shots { save(content, mode, "\(shots)/\(name)-\(tab).png") }
+                    if let shots { save(window, "\(shots)/\(name)-\(tab).png") }
                 }
+                window.close()
             }
+        }
+        let macros = ["vn": "Việt Nam", "url": "https://vidu.test"]
+        if SettingsModel.parseMacros("# ghi chú\n" + SettingsModel.formatMacros(macros)) != macros {
+            failures.insert("xuất rồi nhập lại gõ tắt bị khác")
         }
         failures.sorted().forEach { print("FAIL \($0)") }
         if !failures.isEmpty { exit(1) }
         print("SETTINGS_OK")
     }
 
-    /// Cửa sổ chụp nằm ngầm nên công tắc vẽ màu xám. Khi chụp thì báo là cửa sổ đang dùng để thấy màu thật.
-    static func drawAsActiveWindow() {
-        let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
-        for name in ["isKeyWindow", "isMainWindow", "hasKeyAppearance", "hasMainAppearance", "_hasActiveAppearance", "_hasActiveControls"] {
-            guard let method = class_getInstanceMethod(NSWindow.self, NSSelectorFromString(name)) else { continue }
-            method_setImplementation(method, imp_implementationWithBlock(yes))
-        }
-    }
-
-    static func save(_ view: NSView, _ mode: UInt8, _ path: String) {
-        guard let image = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
-        view.effectiveAppearance.performAsCurrentDrawingAppearance { view.cacheDisplay(in: view.bounds, to: image) }
-        try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+    /// Chụp đúng thứ màn hình đang hiện, có cả kính. macOS cho app chụp cửa sổ của chính nó mà không cần quyền.
+    static func save(_ window: NSWindow, _ path: String) {
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(dlopen(nil, RTLD_NOW), "CGWindowListCreateImage") else { return }
+        let capture = unsafeBitCast(symbol, to: Capture.self)
+        guard let image = capture(.null, 8, UInt32(window.windowNumber), 1)?.takeRetainedValue() else { return }
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
     }
 }

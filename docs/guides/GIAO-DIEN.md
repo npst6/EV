@@ -1,7 +1,9 @@
 # Chuẩn giao diện EnVi (Mac, Windows, Linux)
 
+Bản Mac dùng thẳng khung của Apple (SwiftUI `Form`, `NavigationSplitView`), không tự vẽ; số đo dưới đây dành cho Windows và Linux dựng theo cho giống.
+
 Một thiết kế, ba bản dựng. Đổi ở đây trước rồi mới đổi mã, và đổi cả ba nơi trong cùng đợt.
-Chữ Việt / Anh lấy nguyên từ `macos/EnViMenuBarApp/Sources/PreferencesWindow.swift`; chỉ khác tên phím
+Chữ Việt / Anh lấy nguyên từ `macos/EnViMenuBarApp/Sources/SettingsPages.swift`; chỉ khác tên phím
 (`Control + Option` thành `Ctrl + Alt`), "thanh menu" thành "khay hệ thống", "máy Mac" thành "máy tính".
 
 ## Màu (sáng / tối)

@@ -36,8 +36,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsViews.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsLists.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsPages.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/CaretContext.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
@@ -54,8 +53,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsViews.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsLists.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsPages.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/CaretContext.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
@@ -77,8 +75,7 @@ else
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsViews.swift" \
-        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsLists.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SettingsPages.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/CaretContext.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RemoteTab.swift" \
