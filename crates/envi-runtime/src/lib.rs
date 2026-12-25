@@ -14,6 +14,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ime_protocol::{InputMethod, LayoutConfig, RemoteCommitPolicy, TonePlacement};
 
+mod hotkey;
+pub use hotkey::ToggleHotkey;
+
+mod interface;
+pub use interface::{Appearance, UiLanguage};
+
 mod recorder;
 pub use recorder::TypingRecorder;
 
@@ -46,6 +52,16 @@ pub struct EnViRuntimeConfig {
     /// User-declared remote desktop host names (e.g. `MacBook`, `B660M`). A browser tab whose
     /// title (minus the browser suffix) equals one of these is treated as a remote session.
     pub remote_hosts: Vec<String>,
+    /// Ngôn ngữ cửa sổ Cài đặt và menu.
+    pub ui_language: UiLanguage,
+    /// Sáng / Tối của cửa sổ Cài đặt.
+    pub appearance: Appearance,
+    /// Gõ tắt vẫn chạy khi đang để tiếng Anh.
+    pub macro_in_english: bool,
+    /// Kêu một tiếng khi chuyển Việt – Anh.
+    pub toggle_sound: bool,
+    /// Tự mở khi đăng nhập máy.
+    pub launch_at_login: bool,
     /// Phần riêng tư đã mã hóa bằng khóa của hệ điều hành (Windows); rỗng là chưa mã hóa hoặc đã mở.
     pub sealed: String,
 }
@@ -63,6 +79,11 @@ impl EnViRuntimeConfig {
         cfg.remote_policy = self.engine.remote_policy;
         cfg.w_standalone_u_horn = self.engine.w_standalone_u_horn;
     }
+
+    /// Đang để tiếng Anh nhưng vẫn phải theo dõi phím để thay từ tắt.
+    pub fn expands_macros_in_english(&self) -> bool {
+        self.macro_in_english && self.macro_enabled && !self.macros.is_empty()
+    }
 }
 
 impl Default for EnViRuntimeConfig {
@@ -79,75 +100,12 @@ impl Default for EnViRuntimeConfig {
             bypass_apps: Vec::new(),
             quit_rivals: true,
             remote_hosts: Vec::new(),
+            ui_language: UiLanguage::Auto,
+            appearance: Appearance::System,
+            macro_in_english: false,
+            toggle_sound: false,
+            launch_at_login: true,
             sealed: String::new(),
-        }
-    }
-}
-
-/// Cross-platform `V <-> E` global toggle hotkey presets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToggleHotkey {
-    /// `Ctrl + Shift` (modifier-only tap) — familiar default on Windows/macOS.
-    CtrlShift,
-    /// `Alt + Z` (Windows/Linux) / `Option + Z` (macOS).
-    AltZ,
-    /// `Ctrl + Shift + Z`.
-    CtrlShiftZ,
-    /// `Ctrl + Shift + E`.
-    CtrlShiftE,
-    /// `Ctrl + Alt + E` / `Ctrl + Option + E`.
-    CtrlAltE,
-}
-
-impl ToggleHotkey {
-    /// Parse a serialized hotkey string (case-insensitive) from `config.json`.
-    pub fn from_config_str(raw: &str) -> Self {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "alt+z" | "opt+z" => Self::AltZ,
-            "ctrl+shift+z" => Self::CtrlShiftZ,
-            "ctrl+shift+e" => Self::CtrlShiftE,
-            "ctrl+opt+e" | "ctrl+alt+e" => Self::CtrlAltE,
-            "ctrl+shift" => Self::CtrlShift,
-            _ => Self::CtrlShift,
-        }
-    }
-
-    /// Canonical config string representation.
-    pub fn as_config_str(self) -> &'static str {
-        match self {
-            Self::AltZ => "alt+z",
-            Self::CtrlShiftZ => "ctrl+shift+z",
-            Self::CtrlShiftE => "ctrl+shift+e",
-            Self::CtrlAltE => "ctrl+alt+e",
-            Self::CtrlShift => "ctrl+shift",
-        }
-    }
-
-    /// Human-readable label shown in tray menus and tooltips.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::AltZ => "Alt+Z",
-            Self::CtrlShiftZ => "Ctrl+Shift+Z",
-            Self::CtrlShiftE => "Ctrl+Shift+E",
-            Self::CtrlAltE => "Ctrl+Alt+E",
-            Self::CtrlShift => "Ctrl+Shift",
-        }
-    }
-
-    /// Check whether a key-down event with `(ctrl, alt, shift, ascii_lower)` triggers this hotkey.
-    ///
-    /// Note: `AltZ` also accepts `Ctrl+Shift+Z` as a safe secondary shortcut on Windows/Linux
-    /// so existing users never lose muscle memory.
-    pub fn matches_key(self, ctrl: bool, alt: bool, shift: bool, ascii_lower: u8) -> bool {
-        match self {
-            Self::AltZ => {
-                (alt && !ctrl && !shift && ascii_lower == b'z')
-                    || (ctrl && shift && !alt && ascii_lower == b'z')
-            }
-            Self::CtrlShiftZ => ctrl && shift && !alt && ascii_lower == b'z',
-            Self::CtrlShiftE => ctrl && shift && !alt && ascii_lower == b'e',
-            Self::CtrlAltE => ctrl && alt && !shift && ascii_lower == b'e',
-            Self::CtrlShift => false,
         }
     }
 }
@@ -398,6 +356,21 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     if let Some(fa) = parse_json_bool(raw, "fixAutocomplete") {
         out.fix_autocomplete = fa;
     }
+    if let Some(lang) = parse_json_string(raw, "uiLanguage") {
+        out.ui_language = UiLanguage::from_config_str(&lang);
+    }
+    if let Some(mode) = parse_json_int(raw, "appearanceMode") {
+        out.appearance = Appearance::from_config_int(mode);
+    }
+    if let Some(on) = parse_json_bool(raw, "macroInEnglish") {
+        out.macro_in_english = on;
+    }
+    if let Some(on) = parse_json_bool(raw, "toggleSound") {
+        out.toggle_sound = on;
+    }
+    if let Some(on) = parse_json_bool(raw, "launchAtLogin") {
+        out.launch_at_login = on;
+    }
     if let Some(hk) = parse_json_string(raw, "toggleHotkey") {
         out.toggle_hotkey = ToggleHotkey::from_config_str(&hk);
     }
@@ -430,6 +403,11 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "macros",
     "bypassApps",
     "remoteHosts",
+    "uiLanguage",
+    "appearanceMode",
+    "macroInEnglish",
+    "toggleSound",
+    "launchAtLogin",
     "sealed",
 ];
 
@@ -589,6 +567,17 @@ pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> 
             "toggleHotkey".into(),
             json_escape(cfg.toggle_hotkey.as_config_str()),
         ),
+        (
+            "uiLanguage".into(),
+            json_escape(cfg.ui_language.as_config_str()),
+        ),
+        (
+            "appearanceMode".into(),
+            cfg.appearance.as_config_int().to_string(),
+        ),
+        ("macroInEnglish".into(), cfg.macro_in_english.to_string()),
+        ("toggleSound".into(), cfg.toggle_sound.to_string()),
+        ("launchAtLogin".into(), cfg.launch_at_login.to_string()),
         ("macros".into(), format!("{{{}}}", macros.join(", "))),
         ("bypassApps".into(), list(&cfg.bypass_apps)),
         ("remoteHosts".into(), list(&cfg.remote_hosts)),

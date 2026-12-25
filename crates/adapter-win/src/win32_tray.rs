@@ -35,6 +35,7 @@ mod win32_impl {
     use envi_runtime::{generate_synthetic_nonce, title_matches_remote_host, ToggleHotkey};
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
+    use crate::settings::{self, english, tr};
     use crate::win32_secret;
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 
@@ -45,6 +46,7 @@ mod win32_impl {
     /// Bản mở sau nhờ bản đang chạy hiện Cài đặt. Thông điệp riêng vì UIPI chặn WM_COMMAND từ quyền thấp.
     static OPEN_SETTINGS_MSG: AtomicU32 = AtomicU32::new(0);
     static QUIT_RIVALS: AtomicBool = AtomicBool::new(true);
+    static TOGGLE_SOUND: AtomicBool = AtomicBool::new(false);
 
     fn synthetic_tag() -> usize {
         SYNTHETIC_TAG.load(Ordering::Relaxed)
@@ -113,6 +115,7 @@ mod win32_impl {
     const IDM_CLIP_INVERT: usize = 1022;
     const IDM_CLIP_AUTO_UNI: usize = 1023;
     const IDM_TOGGLE_ALL: usize = 1025;
+    const IDM_SAVE_TYPING: usize = 1026;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -140,6 +143,7 @@ mod win32_impl {
     const VK_DELETE: u16 = 0x2E;
     const VK_ESCAPE: u16 = 0x1B;
     const VK_E: u16 = 0x45;
+    const VK_L: u16 = 0x4C;
     const VK_Z: u16 = 0x5A;
     const VK_F5: u16 = 0x74;
     const VK_F6: u16 = 0x75;
@@ -341,7 +345,6 @@ mod win32_impl {
         fn PostMessageW(h_wnd: *mut c_void, msg: u32, w_param: usize, l_param: isize) -> i32;
         fn RegisterWindowMessageW(lp_string: *const u16) -> u32;
         fn SetProcessDPIAware() -> i32;
-        fn IsDialogMessageW(h_dlg: *mut c_void, lp_msg: *mut MSG) -> i32;
         fn FindWindowW(lp_class_name: *const u16, lp_window_name: *const u16) -> *mut c_void;
         fn DestroyWindow(h_wnd: *mut c_void) -> i32;
         fn SetWindowsHookExW(
@@ -393,7 +396,7 @@ mod win32_impl {
             h_wnd: *mut c_void,
             id_event: usize,
             elapse_ms: u32,
-            timer_fn: unsafe extern "system" fn(*mut c_void, u32, usize, u32),
+            timer_fn: Option<unsafe extern "system" fn(*mut c_void, u32, usize, u32)>,
         ) -> usize;
         fn SetWinEventHook(
             event_min: u32,
@@ -482,6 +485,8 @@ mod win32_impl {
         method: InputMethod,
         toggle_hotkey: ToggleHotkey,
         fix_autocomplete: bool,
+        /// Đang để tiếng Anh vẫn phải thay từ tắt.
+        macros_in_english: bool,
         hwnd: *mut c_void,
         hicon_v: *mut c_void,
         hicon_e: *mut c_void,
@@ -520,6 +525,7 @@ mod win32_impl {
         cfg: LayoutConfig,
         toggle_hotkey: ToggleHotkey,
         fix_autocomplete: bool,
+        macros_in_english: bool,
         macros: BTreeMap<String, String>,
         bypass_apps: Vec<String>,
         remote_hosts: Vec<String>,
@@ -538,11 +544,14 @@ mod win32_impl {
             .map(|p| win32_secret::load(&p))
             .unwrap_or_default();
         QUIT_RIVALS.store(rt.quit_rivals, Ordering::Relaxed);
+        TOGGLE_SOUND.store(rt.toggle_sound, Ordering::Relaxed);
+        settings::use_language(rt.ui_language);
         rt.apply_engine_settings(&mut cfg);
         LoadedWinConfig {
             cfg,
             toggle_hotkey: rt.toggle_hotkey,
             fix_autocomplete: rt.fix_autocomplete,
+            macros_in_english: rt.expands_macros_in_english(),
             // Macros stay saved in `config.json` when disabled; only the engine dictionary is cleared.
             macros: if rt.macro_enabled {
                 rt.macros
@@ -585,7 +594,10 @@ mod win32_impl {
                 show_balloon(
                     hwnd,
                     "EnVi",
-                    "Văn bản trong Clipboard vượt quá 2 triệu ký tự — đã giữ nguyên để tránh cắt cụt.",
+                    tr(
+                        "Văn bản trong Clipboard vượt quá 2 triệu ký tự, đã giữ nguyên.",
+                        "The copied text is over 2 million characters, so it was left unchanged.",
+                    ),
                 );
                 return;
             }
@@ -635,15 +647,17 @@ mod win32_impl {
                 }
             }
             let _ = CloseClipboard();
-            if converted_ok {
-                show_balloon(
-                    hwnd,
-                    "EnVi",
-                    "✓ Đã chuyển đổi văn bản trong Clipboard (Ctrl+V để dán).",
-                );
+            tell(if converted_ok {
+                tr(
+                    "Đã chuyển chữ đã chép. Bấm Ctrl + V để dán.",
+                    "Copied text converted. Press Ctrl + V to paste.",
+                )
             } else {
-                show_balloon(hwnd, "EnVi", "Clipboard không có chữ để chuyển.");
-            }
+                tr(
+                    "Clipboard không có chữ để chuyển",
+                    "Clipboard has no text to convert",
+                )
+            });
         }
     }
 
@@ -872,14 +886,17 @@ mod win32_impl {
                 } else {
                     write_update_log("đang ở bản mới nhất");
                     if manual {
-                        notify("Bạn đang dùng bản mới nhất.");
+                        tell(tr("Đang ở bản mới nhất", "Up to date"));
                     }
                 }
             }
             Err(e) => {
                 write_update_log(&format!("LỖI kiểm tra: {e}"));
                 if manual {
-                    notify("Không kiểm tra được bản mới. Hãy xem lại kết nối mạng.");
+                    tell(tr(
+                        "Không kiểm tra được bản mới. Hãy xem lại kết nối mạng.",
+                        "Could not check for updates. Check your network connection.",
+                    ));
                 }
             }
         }
@@ -914,6 +931,13 @@ mod win32_impl {
         }
     }
 
+    /// Trả lời thao tác của người dùng: cửa sổ Cài đặt đang mở thì hiện ngay ở đó.
+    fn tell(text: &str) {
+        if !settings::show_status(text) {
+            notify(text);
+        }
+    }
+
     fn spawn_manual_check() {
         let _ = std::thread::Builder::new()
             .name("envi-update-check-now".to_owned())
@@ -925,9 +949,11 @@ mod win32_impl {
         // MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2 | MB_SETFOREGROUND
         const FLAGS: u32 = 0x0004 | 0x0020 | 0x0100 | 0x0001_0000;
         const IDYES: i32 = 6;
-        let text = to_wide_null(&format!(
-            "Cài EnVi {tag}? Bản tải về được kiểm chữ ký trước khi cài."
-        ));
+        let text = to_wide_null(&if english() {
+            format!("Install EnVi {tag}? The download is signature-checked before installing.")
+        } else {
+            format!("Cài EnVi {tag}? Bản tải về được kiểm chữ ký trước khi cài.")
+        });
         let title = to_wide_null("EnVi");
         // SAFETY: Hai chuỗi NUL-terminated còn sống suốt lời gọi.
         unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), FLAGS) == IDYES }
@@ -993,13 +1019,20 @@ mod win32_impl {
                         out.lines()
                             .find_map(|l| l.strip_prefix(key))
                             .map(|v| v.trim().to_owned())
-                            .ok_or_else(|| "không tải được bộ cài".to_owned())
+                            .ok_or_else(|| {
+                                tr("không tải được bộ cài", "the installer did not download")
+                                    .to_owned()
+                            })
                     };
                     let (exe, sha) = (value("OK=")?, value("SHA=")?);
                     if installer_is_signed(&tag, &exe, &sha) {
                         Ok(exe)
                     } else {
-                        Err("chữ ký không hợp lệ, không cài".to_owned())
+                        Err(tr(
+                            "chữ ký không hợp lệ, không cài",
+                            "invalid signature, not installed",
+                        )
+                        .to_owned())
                     }
                 });
                 match result {
@@ -1023,7 +1056,10 @@ mod win32_impl {
                         if rc <= 32 {
                             UPDATE_BUSY.store(0, Ordering::Relaxed);
                             write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
-                            notify("Chưa cập nhật: bộ cài không được chạy.");
+                            notify(tr(
+                                "Chưa cập nhật: bộ cài không được chạy.",
+                                "Not updated: the installer was not started.",
+                            ));
                         } else {
                             // Safety valve: if the external installer fails or is cancelled without
                             // replacing us, unlock `UPDATE_BUSY` after 60s so updates never stay wedged.
@@ -1034,7 +1070,7 @@ mod win32_impl {
                     Err(e) => {
                         UPDATE_BUSY.store(0, Ordering::Relaxed);
                         write_update_log(&format!("LỖI cập nhật {tag}: {e}"));
-                        notify(&format!("Chưa cập nhật được: {e}."));
+                        notify(&format!("{}: {e}.", tr("Chưa cập nhật được", "Update failed")));
                     }
                 }
             });
@@ -1063,11 +1099,12 @@ mod win32_impl {
     }
 
     fn tray_tip_text(enabled: bool, hk: ToggleHotkey) -> String {
-        if enabled {
-            format!("EnVi: Tiếng Việt [V] ({} đổi)", hk.label())
+        let mode = if enabled {
+            tr("Tiếng Việt [V]", "Vietnamese [V]")
         } else {
-            format!("EnVi: Tiếng Anh [E] ({} đổi)", hk.label())
-        }
+            tr("Tiếng Anh [E]", "English [E]")
+        };
+        format!("EnVi: {mode} ({} {})", hk.label(), tr("đổi", "to switch"))
     }
 
     /// Declare System-DPI awareness so the Settings window and tray menu render crisp at
@@ -1583,6 +1620,21 @@ mod win32_impl {
                 return true;
             }
 
+            // Ctrl + Alt + L: lưu đoạn vừa gõ. Chừa Alt phải vì AltGr + L là chữ "ł" của bàn phím Ba Lan.
+            if ctrl
+                && alt
+                && !shift
+                && kb.vk_code as u16 == VK_L
+                && unsafe { GetAsyncKeyState(VK_RMENU) } >= 0
+            {
+                let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+                // SAFETY: tray_hwnd do chính app tạo; PostMessageW chịu được HWND đã hủy.
+                unsafe {
+                    let _ = PostMessageW(tray_hwnd, WM_COMMAND, IDM_SAVE_TYPING, 0);
+                }
+                return true;
+            }
+
             // Familiar global utility shortcuts (dispatched asynchronously via PostMessageW
             // so the WH_KEYBOARD_LL hook returns in <0.05ms):
             // - Ctrl + Shift + F5: Open Settings window
@@ -1776,13 +1828,19 @@ mod win32_impl {
                 }
                 // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
                 // Vietnamese is OFF, app is bypassed, or we are yielding to a remote desktop tab!
-                if !st.vietnamese_enabled || st.last_fg_bypassed {
+                let macros_only = !st.vietnamese_enabled && st.macros_in_english;
+                if (!st.vietnamese_enabled && !macros_only) || st.last_fg_bypassed {
                     return false;
+                }
+                if st.current_cfg.macros_only != macros_only {
+                    st.current_cfg.macros_only = macros_only;
+                    st.session.set_config(st.current_cfg.clone());
                 }
                 if matches!(kb.vk_code as u16, VK_TAB | VK_RETURN) || hwnd_changed {
                     crate::win32_focus::check_again();
                 }
                 if crate::win32_focus::is_password() {
+                    st.session.clear_typing_log();
                     st.session.reset_word();
                     return false;
                 }
@@ -1958,8 +2016,38 @@ mod win32_impl {
         st.per_app_enabled.clear();
         st.vietnamese_enabled = st.default_enabled;
         st.session.reset_word();
-        crate::win32_settings::show_enabled(st.default_enabled);
+        settings::show_enabled(st.default_enabled);
+        sound_the_switch(st.default_enabled);
         update_tray_tip(st);
+    }
+
+    fn sound_the_switch(vietnamese: bool) {
+        if TOGGLE_SOUND.load(Ordering::Relaxed) {
+            crate::win32_sound::play(vietnamese);
+        }
+    }
+
+    /// Ghi đoạn vừa gõ ra tệp trên máy, chỉ khi người dùng chủ động bấm. Không gửi đi đâu.
+    fn save_typing_report(st: &mut HostState) -> bool {
+        let report = st.session.take_typing_report();
+        let Some(dir) = win_config_path().and_then(|p| Some(p.parent()?.join("loi-go"))) else {
+            return false;
+        };
+        if report.is_empty() || std::fs::create_dir_all(&dir).is_err() {
+            return false;
+        }
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let body = format!(
+            "EnVi {} | {} | method={:?} smartRestore={} autoCorrect={}\n{report}",
+            env!("CARGO_PKG_VERSION"),
+            st.last_proc_name,
+            st.method,
+            st.current_cfg.smart_restore,
+            st.current_cfg.auto_correct,
+        );
+        std::fs::write(dir.join(format!("loi-{seconds}.txt")), body).is_ok()
     }
 
     /// Đang điều khiển máy khác: phím chuyển là của máy kia, đổi cả hai bên thì lệch nhau.
@@ -1976,6 +2064,7 @@ mod win32_impl {
             st.per_app_enabled
                 .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
         }
+        sound_the_switch(st.vietnamese_enabled);
         update_tray_tip(st);
     }
 
@@ -2056,7 +2145,12 @@ mod win32_impl {
                         let quit = quit_rivals();
                         if !quit.is_empty() {
                             recent.push(std::time::Instant::now());
-                            notify(&format!("Đã tắt {} để không gõ chồng.", quit.join(", ")));
+                            let names = quit.join(", ");
+                            notify(&if english() {
+                                format!("Quit {names} so letters are not doubled.")
+                            } else {
+                                format!("Đã tắt {names} để không gõ chồng.")
+                            });
                         }
                     }
                     std::thread::sleep(std::time::Duration::from_secs(10));
@@ -2256,7 +2350,7 @@ mod win32_impl {
                     IDM_SETTINGS => {
                         // Open native Win32 Settings window directly inside `EnVi.exe` (< 5ms,
                         // 0 PowerShell/WPF crashes over Remote Desktop, instant hot-reload).
-                        crate::win32_settings::open_native_settings(hwnd);
+                        settings::open(hwnd);
                     }
                     IDM_ELEVATE => {
                         if let Ok(exe) = std::env::current_exe() {
@@ -2287,6 +2381,7 @@ mod win32_impl {
                                 st.method = loaded.cfg.method;
                                 st.toggle_hotkey = loaded.toggle_hotkey;
                                 st.fix_autocomplete = loaded.fix_autocomplete;
+                                st.macros_in_english = loaded.macros_in_english;
                                 st.current_cfg = loaded.cfg.clone();
                                 st.bypass_apps = loaded.bypass_apps;
                                 st.remote_hosts = loaded.remote_hosts;
@@ -2330,6 +2425,22 @@ mod win32_impl {
                             }
                         }
                     }),
+                    IDM_SAVE_TYPING => {
+                        let saved = HOST.with(|cell| {
+                            cell.try_borrow_mut()
+                                .ok()
+                                .and_then(|mut guard| guard.as_mut().map(save_typing_report))
+                                .unwrap_or(false)
+                        });
+                        tell(if saved {
+                            tr(
+                                "Đã lưu đoạn vừa gõ vào thư mục EV\\loi-go trong AppData",
+                                "Last typing saved to EV\\loi-go in AppData",
+                            )
+                        } else {
+                            tr("Chưa có đoạn gõ nào để lưu", "No recent typing to save")
+                        });
+                    }
                     IDM_EXIT => {
                         let _ = DestroyWindow(hwnd);
                     }
@@ -2362,7 +2473,7 @@ mod win32_impl {
             other => {
                 let open_msg = OPEN_SETTINGS_MSG.load(Ordering::Relaxed);
                 if open_msg != 0 && other == open_msg {
-                    crate::win32_settings::open_native_settings(hwnd);
+                    settings::open(hwnd);
                     return 0;
                 }
                 let tb_msg = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
@@ -2414,18 +2525,22 @@ mod win32_impl {
         if !upd_tag.is_empty() {
             let busy = UPDATE_BUSY.load(Ordering::Relaxed) != 0;
             let lbl_upd = to_wide_null(&if busy {
-                format!("Đang cập nhật lên {upd_tag}…")
+                format!("{} {upd_tag}…", tr("Đang cập nhật lên", "Updating to"))
             } else {
-                format!("⬆ Cập nhật lên {upd_tag}")
+                format!("⬆ {} {upd_tag}", tr("Cập nhật lên", "Update to"))
             });
             let _ = AppendMenuW(menu, MF_STRING, IDM_UPDATE_NOW, lbl_upd.as_ptr());
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         }
 
         let lbl_toggle = to_wide_null(&if enabled {
-            format!("Tiếng Việt [V]  ({})", hk.label())
+            format!(
+                "{}  ({})",
+                tr("Tiếng Việt [V]", "Vietnamese [V]"),
+                hk.label()
+            )
         } else {
-            format!("Tiếng Anh [E]  ({})", hk.label())
+            format!("{}  ({})", tr("Tiếng Anh [E]", "English [E]"), hk.label())
         });
         let _ = AppendMenuW(
             menu,
@@ -2439,7 +2554,11 @@ mod win32_impl {
         let method_menu = CreatePopupMenu();
         if !method_menu.is_null() {
             for (id, name, m) in [
-                (IDM_TELEX, "Telex (mở rộng)", InputMethod::Telex),
+                (
+                    IDM_TELEX,
+                    tr("Telex (mở rộng)", "Telex (extended)"),
+                    InputMethod::Telex,
+                ),
                 (IDM_VNI, "VNI", InputMethod::Vni),
                 (IDM_VIQR, "VIQR", InputMethod::Viqr),
             ] {
@@ -2456,7 +2575,8 @@ mod win32_impl {
                 InputMethod::Viqr => "VIQR",
                 _ => "Telex",
             };
-            let lbl_method = to_wide_null(&format!("Kiểu gõ: {cur_method}"));
+            let lbl_method =
+                to_wide_null(&format!("{}: {cur_method}", tr("Kiểu gõ", "Input Method")));
             let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
         }
 
@@ -2474,23 +2594,32 @@ mod win32_impl {
             }
             let _ = AppendMenuW(clip_menu, MF_SEPARATOR, 0, ptr::null());
             for (id, name) in [
-                (IDM_CLIP_STRIP, "Loại bỏ dấu tiếng Việt"),
-                (IDM_CLIP_UPPER, "CHUYỂN SANG CHỮ HOA"),
-                (IDM_CLIP_LOWER, "chuyển sang chữ thường"),
-                (IDM_CLIP_TITLE, "Viết Hoa Chữ Cái Đầu"),
-                (IDM_CLIP_INVERT, "Đảo chữ HOA ↔ thường"),
+                (
+                    IDM_CLIP_STRIP,
+                    tr("Loại bỏ dấu tiếng Việt", "Remove Vietnamese Tone Marks"),
+                ),
+                (IDM_CLIP_UPPER, tr("CHUYỂN SANG CHỮ HOA", "UPPERCASE")),
+                (IDM_CLIP_LOWER, tr("chuyển sang chữ thường", "lowercase")),
+                (
+                    IDM_CLIP_TITLE,
+                    tr("Viết Hoa Chữ Cái Đầu", "Capitalize Each Word"),
+                ),
+                (
+                    IDM_CLIP_INVERT,
+                    tr("Đảo chữ HOA ↔ thường", "Swap Upper ↔ Lower Case"),
+                ),
             ] {
                 let w = to_wide_null(name);
                 let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
             }
-            let lbl_clip = to_wide_null("Chuyển mã, đổi chữ");
+            let lbl_clip = to_wide_null(tr("Chuyển mã, đổi chữ", "Convert Copied Text"));
             let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
         }
 
-        let lbl_cfg = to_wide_null("Cài đặt EnVi…");
+        let lbl_cfg = to_wide_null(tr("Cài đặt EnVi…", "EnVi Settings…"));
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_exit = to_wide_null("Thoát EnVi");
+        let lbl_exit = to_wide_null(tr("Thoát EnVi", "Quit EnVi"));
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
 
         let mut pt = POINT { x: 0, y: 0 };
@@ -2526,6 +2655,10 @@ mod win32_impl {
             }
             if let Some(path) = win_config_path() {
                 win32_secret::seal_old_file(&path);
+                // Bộ cài luôn đăng ký tự khởi động: người dùng đã tắt thì cập nhật xong phải tắt lại.
+                if !win32_secret::load(&path).launch_at_login {
+                    crate::win32_startup::set_in_background(false);
+                }
             }
             let tb_name = to_wide_null("TaskbarCreated");
             TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(tb_name.as_ptr()), Ordering::Relaxed);
@@ -2626,6 +2759,7 @@ mod win32_impl {
                     method: init_method,
                     toggle_hotkey: loaded.toggle_hotkey,
                     fix_autocomplete: loaded.fix_autocomplete,
+                    macros_in_english: loaded.macros_in_english,
                     hwnd,
                     hicon_v,
                     hicon_e,
@@ -2655,7 +2789,7 @@ mod win32_impl {
             spawn_rival_watch();
 
             install_hooks();
-            SetTimer(ptr::null_mut(), 0, 3_000, hook_watchdog);
+            SetTimer(ptr::null_mut(), 0, 3_000, Some(hook_watchdog));
             // EVENT_SYSTEM_FOREGROUND = 3; cờ 2 = bỏ qua cửa sổ của chính mình.
             let fg_hook = SetWinEventHook(3, 3, ptr::null_mut(), on_foreground_changed, 0, 0, 2);
 
@@ -2672,9 +2806,8 @@ mod win32_impl {
                 pt: POINT { x: 0, y: 0 },
             };
             while GetMessageW(&mut msg, ptr::null_mut(), 0, 0) > 0 {
-                // Route Tab / Shift+Tab / Enter / Esc to the native Settings window.
-                let settings = crate::win32_settings::current_settings_hwnd() as *mut c_void;
-                if !settings.is_null() && IsDialogMessageW(settings, &mut msg) != 0 {
+                // Tab, mũi tên, Enter, Esc, Ctrl + 1…5 trong cửa sổ Cài đặt.
+                if settings::handle_message((&mut msg as *mut MSG).cast()) {
                     continue;
                 }
                 let _ = TranslateMessage(&msg);

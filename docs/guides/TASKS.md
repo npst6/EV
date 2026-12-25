@@ -7,13 +7,12 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 |---|---|---|
 | Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
 | Thanh địa chỉ tự gợi ý | Mac đã tự nhận, Windows còn phải bật tay | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome, Edge |
-| Dựng lại cửa sổ Cài đặt theo bố cục Mac | Đang là thiết kế khác hẳn: thẻ trên đầu, chỉ tiếng Việt, không chọn được Sáng / Tối, thiếu trang Thông tin | Đủ 5 trang, Việt / Anh, Sáng / Tối; CI chụp ảnh và đã xem từng ảnh |
+| Xem cửa sổ Cài đặt mới bằng mắt | Viết trên Mac, mới qua ca kiểm bố cục, chưa ai thấy nó chạy | Đã xem từng ảnh trong artifact `cai-dat-windows`; thử bàn phím, Narrator, kéo sang màn hình 150% |
 
 ## Dễ đọc, dễ bảo trì
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Tách `win32_tray.rs` theo việc: hook, khay, cập nhật, clipboard | Khoảng 2.900 dòng, khó tìm và khó sửa | Mỗi tệp dưới 800 dòng, hành vi không đổi |
-| Tách `win32_settings.rs`: vẽ, trạng thái, sự kiện | Khoảng 2.600 dòng | Như trên |
 | Tách `EnViMenuBarMain.swift`: cấu hình, bắt phím, menu, cập nhật | Khoảng 2.400 dòng | Như trên |
 | Tách `PreferencesWindow.swift` theo trang | Khoảng 1.200 dòng | Như trên |
 | Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |

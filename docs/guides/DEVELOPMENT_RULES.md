@@ -11,7 +11,7 @@ Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa m�
 ## 2. Luật Không Bỏ Sót Đa Nền Tảng (3-OS Parity Gate)
 Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắt buộc kiểm tra đồng bộ cả 3 OS:
 - **macOS:** `EnVi.app` + `AppIcon-1024.png` + `PreferencesWindow.swift` + `install-macos.sh` + `EnVi-macos-arm64.dmg`.
-- **Windows:** `EnVi.exe` (Tray + `WH_KEYBOARD_LL`) + `EnVi.ico` + native Win32 Settings window (`win32_settings.rs`) + `install-windows.ps1` + `EnVi-windows-x64.zip`.
+- **Windows:** `EnVi.exe` (Tray + `WH_KEYBOARD_LL`) + `EnVi.ico` + native Win32 Settings window (`settings/`) + `install-windows.ps1` + `EnVi-windows-x64.zip`.
 - **Linux:** `ev-ime-daemon` + `ev.png` + `ev-settings` + `ev.desktop` + `install-linux.sh` + `EnVi-linux-x86_64.tar.gz` + `.deb`.
 
 ## 3. Luật An Toàn Tuyệt Đối Cho Lõi Rust
