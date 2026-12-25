@@ -73,7 +73,8 @@ Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\Curre
 ; Không dùng schtasks: lệnh /tr với đường dẫn có dấu cách từng hỏng mà không báo, máy không tự mở EnVi (25/12).
 ; Bỏ luôn giới hạn mặc định: không chạy khi dùng pin, tự dừng sau 72 giờ.
 ; Luôn đăng ký tự chạy cho ĐÚNG tài khoản đang ngồi máy (kể cả khi user chuẩn nâng quyền UAC bằng tài khoản Admin khác).
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$u = (Get-CimInstance Win32_ComputerSystem).UserName; if (-not $u) {{ $u = [Security.Principal.WindowsIdentity]::GetCurrent().Name }}; Register-ScheduledTask -TaskName 'EnVi-AutoStart' -Force -Action (New-ScheduledTaskAction -Execute '{app}\EnVi.exe') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0))"""; Flags: runhidden
+; Lưu ý cú pháp Inno Setup: `{{` sinh một dấu `{`, còn `}` là ký tự thường nên KHÔNG gõ `}}`.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""$u = (Get-CimInstance Win32_ComputerSystem).UserName; if (-not $u) {{ $u = [Security.Principal.WindowsIdentity]::GetCurrent().Name }; Register-ScheduledTask -TaskName 'EnVi-AutoStart' -Force -Action (New-ScheduledTaskAction -Execute '{app}\EnVi.exe') -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $u) -Principal (New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0))"""; Flags: runhidden
 ; Launch EnVi immediately with Admin privileges (zero extra clicks)
 Filename: "{app}\EnVi.exe"; Flags: nowait
 

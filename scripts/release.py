@@ -132,7 +132,8 @@ def main() -> int:
         tag = f"v{new_ver}"
         print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
         try:
-            for _ in range(50):
+            attached = False
+            for _ in range(90):
                 probe = subprocess.run(
                     [gh, "release", "view", tag, "--repo", "npst6/EnVi", "--json", "assets", "--jq", ".assets[].name"],
                     cwd=ROOT,
@@ -158,8 +159,12 @@ def main() -> int:
                         check=True,
                     )
                     print(f"==> Auto-attached {staged_dmg.name} + SHA256SUMS.txt to {tag}.")
+                    attached = True
                     break
                 time.sleep(8)
+            if not attached:
+                sys.stderr.write(f"ERROR: Timed out waiting for GitHub Release {tag} (SHA256SUMS.txt).\n")
+                return 1
         finally:
             shutil.rmtree(tmp_dmg_dir, ignore_errors=True)
 
