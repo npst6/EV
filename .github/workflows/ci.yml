@@ -43,7 +43,7 @@ jobs:
       - name: Validate XML manifests & Python scripts
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
-          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py
           python3 scripts/check-layout.py
 
   # 2. Core IME, Replay Harness, WebAssembly & Mutation Invariants (~35s)
@@ -90,10 +90,11 @@ jobs:
         run: |
           cargo test -p adapter-linux -p adapter-mobile
           cargo build --release -p adapter-linux --bins --lib
-      - name: Smoke-test IBus bridge & .deb package
+      - name: Smoke-test IBus bridge, updater & .deb package
         run: |
           chmod +x packaging/linux/ibus-engine-ev packaging/linux/build_deb.sh
           PATH="$PWD/target/release:$PATH" ./packaging/linux/ibus-engine-ev --self-test
+          python3 packaging/linux/ev_updater.py --self-test
           ./packaging/linux/build_deb.sh
           dpkg-deb --info dist/ev-ime_*.deb
       - name: Chụp cửa sổ Cài đặt Linux (5 trang × vi/en × sáng/tối)
@@ -119,6 +120,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Test adapter-mac & adapter-mobile
         run: cargo test -p adapter-mac -p adapter-mobile
+      - name: Run 7 macOS Swift unit test suites
+        run: |
+          SWIFT_TEST_DIR="$(mktemp -d)"
+          trap 'rm -rf "$SWIFT_TEST_DIR"' EXIT
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SuggestionField.swift macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SWIFT_TEST_DIR/t1" && "$SWIFT_TEST_DIR/t1"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RivalInputMethod.swift macos/EnViMenuBarApp/Tests/RivalInputMethodTests.swift -o "$SWIFT_TEST_DIR/t2" && "$SWIFT_TEST_DIR/t2"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Tests/SecretBoxTests.swift -o "$SWIFT_TEST_DIR/t3" && "$SWIFT_TEST_DIR/t3"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RemoteTab.swift macos/EnViMenuBarApp/Tests/RemoteTabTests.swift -o "$SWIFT_TEST_DIR/t4" && "$SWIFT_TEST_DIR/t4"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/CaretContext.swift macos/EnViMenuBarApp/Tests/CaretContextTests.swift -o "$SWIFT_TEST_DIR/t5" && "$SWIFT_TEST_DIR/t5"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/KeyDeliveryWatch.swift macos/EnViMenuBarApp/Tests/KeyDeliveryWatchTests.swift -o "$SWIFT_TEST_DIR/t6" && "$SWIFT_TEST_DIR/t6"
+          swiftc -parse-as-library macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift -o "$SWIFT_TEST_DIR/t7" && "$SWIFT_TEST_DIR/t7"
       - name: Build & verify macOS Menu-Bar EnVi.app bundle
         run: ./macos/EnViMenuBarApp/build_menubar_app.sh
 
