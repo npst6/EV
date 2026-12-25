@@ -248,8 +248,10 @@ pub fn find_vowel_nucleus_indices(chars: &[char]) -> Vec<usize> {
 
     if raw.len() >= 2 {
         let first_idx = raw[0];
-        let prev_is_q = first_idx > 0 && chars[first_idx - 1].eq_ignore_ascii_case(&'q');
-        let prev_is_g = first_idx > 0 && chars[first_idx - 1].eq_ignore_ascii_case(&'g');
+        let prev_is_q = first_idx == 1 && chars[0].eq_ignore_ascii_case(&'q');
+        // Chỉ coi `gi` là phụ âm đầu khi `g` đứng đầu âm tiết (`first_idx == 1`),
+        // tránh nhầm `ngiax` (gõ thiếu `h` của `nghĩa`) thành phụ âm `gi`.
+        let prev_is_g = first_idx == 1 && chars[0].eq_ignore_ascii_case(&'g');
         if let Some((base, _, _)) = decompose_vowel(chars[first_idx]) {
             let u_after_q = prev_is_q && base == VowelBase::U;
             let i_after_g = prev_is_g && base == VowelBase::I;

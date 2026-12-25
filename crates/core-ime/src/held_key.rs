@@ -27,11 +27,15 @@ impl HeldKey {
             return KeyPress::Fresh;
         }
         match self.down {
-            Some((held, since))
-                if held == key && now_ms.saturating_sub(since) < DELIBERATE_HOLD_MS =>
-            {
-                KeyPress::Slip
+            Some((held, since)) if held == key && now_ms >= since => {
+                if now_ms - since < DELIBERATE_HOLD_MS {
+                    KeyPress::Slip
+                } else {
+                    KeyPress::Held
+                }
             }
+            // Nếu đồng hồ quay vòng (`now_ms < since`, vd `GetTickCount()` sau 49,7 ngày trên Windows)
+            // thì không được nuốt phím giữ lì vĩnh viễn.
             _ => KeyPress::Held,
         }
     }

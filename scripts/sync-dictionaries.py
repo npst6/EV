@@ -203,7 +203,10 @@ def sync_vietnamese_dictionary() -> int:
             base_v = rime[t_idx]
             if base_v not in VOWELS:
                 continue
-            # Vietnamese orthography: `gi` + rime starting with `i` merges the two `i`s (`gì`, `gìn`, `giếng`, `giết`)
+            # Chính tả tiếng Việt: `gi` + vần bắt đầu bằng `i` gộp hai chữ `i` (`gì`, `gìn`, `giếng`, `giết`),
+            # nhưng không ghép `gi` + `ia`/`iu` (sẽ sinh sai 10 âm tiết đặt dấu lên `i` như `gía`, `gìa`, `gíu`).
+            if onset == "gi" and rime in ("ia", "iu"):
+                continue
             eff_onset = "g" if (onset == "gi" and rime.startswith("i")) else onset
             for t in tones:
                 toned_v = VOWELS[base_v][t]

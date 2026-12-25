@@ -176,7 +176,10 @@ pub fn autocorrect_vietnamese_word(word: &str) -> Option<String> {
         };
         let onset = i.checked_sub(2).map(|j| chars[j].to_ascii_lowercase());
         match (first, second) {
-            (VowelBase::I | VowelBase::Y, VowelBase::E) if i > 1 && onset != Some('g') => {
+            // `yê` đứng đầu từ (`yến`, `yếu`, `yếm`) có `i == 1`, vẫn cần thêm mũ `ê` trước âm cuối.
+            (VowelBase::I | VowelBase::Y, VowelBase::E)
+                if (i > 1 || first == VowelBase::Y) && onset != Some('g') =>
+            {
                 chars[i] = compose_vowel(VowelBase::ECirc, tone, upper);
             }
             (VowelBase::U, VowelBase::OHorn) | (VowelBase::UHorn, VowelBase::O)

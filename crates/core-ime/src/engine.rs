@@ -480,17 +480,18 @@ impl EnViEngine {
             return ImeAction::PassThrough;
         }
 
-        // 1. Macro expansion check on Space/punctuation boundary (NOT Enter/Tab so IDE/Omnibox autocomplete never misfires)
-        // 2. Boundary-only English exception restore (also heals double-tone undo English words like `pass`, `buffer`, `error`)
-        // 3. Deterministic Vietnamese fast-typing auto-correction
-        let mut final_text = self.rendered.clone();
         let allow_macro = !matches!(event.key, KeyCode::Enter | KeyCode::Tab);
-        if allow_macro {
-            if let Some(expanded) = self.dictionary.lookup_smart_case(&self.raw_ascii) {
-                final_text = expanded;
-            }
-        }
-        if self.config.quick_typing && !self.reverted_raw && !self.config.macros_only {
+        let macro_hit = allow_macro
+            .then(|| self.dictionary.lookup_smart_case(&self.raw_ascii))
+            .flatten();
+        let expanded_macro = macro_hit.is_some();
+        let mut final_text = macro_hit.unwrap_or_else(|| self.rendered.clone());
+        // Không chạy `quick_coda` lên nội dung vừa bung từ gõ tắt (`log` -> `long`, `bug` -> `bung`).
+        let run_quick_coda = !expanded_macro
+            && self.config.quick_typing
+            && !self.reverted_raw
+            && !self.config.macros_only;
+        if run_quick_coda {
             if let Some(full) = quick_coda(&final_text) {
                 final_text = full;
             }
@@ -544,8 +545,7 @@ impl EnViEngine {
         }
         // Nhớ lại từ vừa chốt, kể cả khi nó vừa được sửa hay trả về tiếng Anh: nếu bỏ, mọi từ
         // đứng trước cũng mất theo. Gõ tắt và Enter/Tab thì quên hết (màn hình đã khác).
-        let expanded = allow_macro && self.dictionary.lookup_smart_case(&self.raw_ascii).is_some();
-        let remembered = (is_recallable_separator(event.key) && !expanded).then(|| {
+        let remembered = (is_recallable_separator(event.key) && !expanded_macro).then(|| {
             // Từ đã trả về chữ thô thì giữ nguyên chữ thô khi xóa lùi tới.
             let literal = final_text != prev && final_text == self.raw_ascii;
             WordSnapshot {

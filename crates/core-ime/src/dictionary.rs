@@ -43,10 +43,11 @@ impl BoundedDictionary {
     pub const MAX_KEY_CHARS: usize = 32;
     pub const MAX_VALUE_CHARS: usize = 2048;
 
-    /// Thêm hoặc ghi đè một mục gõ tắt (lọc ký tự điều khiển và chuẩn hóa NFC).
+    /// Thêm hoặc ghi đè một mục gõ tắt (chuẩn hóa NFC và hạ chữ thường khóa để khớp mọi cách gõ).
     /// Trả lỗi `MemoryLimitExceeded` nếu vượt trần `max_bytes`.
     pub fn insert(&mut self, key: String, value: String) -> Result<(), DictError> {
-        let clean_key: String = key
+        let normalized_key = crate::charset::normalize_vietnamese_nfd_to_nfc(&key);
+        let clean_key: String = vn_to_lower(&normalized_key)
             .chars()
             .filter(|c| !c.is_control())
             .take(Self::MAX_KEY_CHARS)

@@ -253,8 +253,25 @@ pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
     if EXACT_EN_PRIORITY.binary_search(&lower.as_str()).is_ok() {
         return true;
     }
-    // "Ó" viết hoa một mình hầu như không gặp, còn "OS" thì gặp suốt; "os" thường vẫn là "ó".
-    if raw_ascii == "OS" {
+    // Các viết tắt IN HOA 2-3 chữ tiếng Anh rất hay gặp nhưng trùng âm tiết Việt hiếm khi viết hoa đứng riêng.
+    if matches!(
+        raw_ascii,
+        "OS" | "US" | "IS" | "AS" | "OF" | "IF" | "OR" | "GIF" | "EOF"
+    ) {
+        return true;
+    }
+    // `war`/`wax` khi bật `w -> ư` tạo ra `ửa`/`ữa` trùng âm tiết hiếm trong từ điển.
+    if matches!(lower.as_str(), "war" | "wax") {
+        return true;
+    }
+    // Từ camelCase (chữ đầu thường, có chữ hoa ở giữa kèm chữ thường phía sau như `reSet`, `toSet`, `doDon`)
+    // luôn là định danh lập trình; vẫn chừa phím dấu chạm Shift cuối từ như `thoangR` -> `thoảng`.
+    if raw_ascii.len() >= 4
+        && raw_ascii.as_bytes()[0].is_ascii_lowercase()
+        && raw_ascii.as_bytes()[1..]
+            .windows(2)
+            .any(|w| w[0].is_ascii_uppercase() && w[1].is_ascii_lowercase())
+    {
         return true;
     }
     if is_valid_vietnamese_syllable(rendered) {
