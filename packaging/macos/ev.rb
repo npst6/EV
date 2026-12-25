@@ -9,6 +9,9 @@ cask "ev" do
 
   app "EnVi.app"
 
+  uninstall quit: "io.github.npst6.EV",
+            launchctl: "io.github.npst6.EnVi"
+
   zap trash: [
     "~/Library/Application Support/EV",
     "~/Library/LaunchAgents/io.github.npst6.EnVi.plist",
@@ -16,6 +19,6 @@ cask "ev" do
 
   caveats <<~EOS
     Open EnVi from Applications (or Spotlight). Grant Accessibility permission when prompted.
-    Keep macOS system keyboard on English (ABC) and toggle Vietnamese/English with Option+Z.
+    Keep macOS system keyboard on English (ABC) and toggle Vietnamese/English with Control+Shift.
   EOS
 end

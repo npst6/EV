@@ -68,8 +68,10 @@ struct KeyDeliveryWatch {
         guard AXUIElementCopyAttributeValue(app, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
               let focused, CFGetTypeID(focused) == AXUIElementGetTypeID() else { return false }
         var subrole: CFTypeRef?
-        // SAFETY: kiểu đã kiểm ngay trên.
-        AXUIElementCopyAttributeValue(unsafeBitCast(focused, to: AXUIElement.self), kAXSubroleAttribute as CFString, &subrole)
+        // SAFETY: kiểu đã kiểm ngay trên; đặt timeout 0.2s trên `focused` để tránh kẹt 6 giây.
+        let focusedElem = unsafeBitCast(focused, to: AXUIElement.self)
+        AXUIElementSetMessagingTimeout(focusedElem, 0.2)
+        AXUIElementCopyAttributeValue(focusedElem, kAXSubroleAttribute as CFString, &subrole)
         return subrole as? String == kAXSecureTextFieldSubrole as String
     }
 

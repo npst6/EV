@@ -100,7 +100,8 @@ extension EnViMenuBarAppDelegate {
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
             let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.8"
-            let curLang = self.config.uiLanguage
+            // Dùng `lang` đã chụp trên luồng chính để tránh data race đọc `self.config` từ luồng mạng nền.
+            let curLang = lang
             guard err == nil,
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

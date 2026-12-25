@@ -35,6 +35,7 @@ enum RivalInputMethod {
         guard blocksKeys, !id.isEmpty, id != ownId.lowercased(), !id.hasPrefix("com.apple.") else { return false }
         if knownIds.contains(digest(id)) { return true }
         let text = (" " + id + " " + name)
+            .lowercased()
             .replacingOccurrences(of: "đ", with: "d")
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
         return nameHints.contains { text.contains($0) }

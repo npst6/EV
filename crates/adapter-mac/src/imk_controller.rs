@@ -21,6 +21,7 @@ use crate::secure_input::{MacCarbonSecureInput, SecureInputDetector};
 /// Mã phím vật lý chuẩn của macOS (`HIToolbox/Events.h`).
 pub const KVK_ANSI_Z: u16 = 0x06;
 pub const KVK_RETURN: u16 = 0x24;
+pub const KVK_KEYPAD_ENTER: u16 = 0x4C;
 pub const KVK_TAB: u16 = 0x30;
 pub const KVK_SPACE: u16 = 0x31;
 pub const KVK_DELETE: u16 = 0x33;
@@ -184,7 +185,7 @@ pub fn translate_mac_key(
 
     match key_code {
         KVK_DELETE => KeyCode::Backspace,
-        KVK_RETURN => KeyCode::Enter,
+        KVK_RETURN | KVK_KEYPAD_ENTER => KeyCode::Enter,
         KVK_TAB => KeyCode::Tab,
         KVK_SPACE => KeyCode::Space,
         KVK_ESCAPE => KeyCode::Escape,
