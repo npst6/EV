@@ -153,6 +153,7 @@ checks = [
     ("crates/adapter-win/src/win32_tray.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
     ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
     ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus bounded daemon read timeout"),
+    ("scripts/install-linux.sh", 'rm -f "$HOME/.config/autostart/ev.desktop"', "Linux login never opens the Settings window"),
     ("packaging/linux/ibus-engine-ev", "_lost_daemon", "Linux keeps the word being typed when the daemon dies"),
     ("crates/adapter-win/src/win32_tray.rs", "apply_engine_settings", "Windows applies every engine setting"),
     ("crates/adapter-linux/src/bin/ev-ime-daemon.rs", "apply_engine_settings", "Linux applies every engine setting"),
