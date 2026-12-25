@@ -252,8 +252,12 @@ impl EnViEngine {
         zeroize_string(&mut self.raw_ascii);
         zeroize_string(&mut self.rendered);
         self.reverted_raw = false;
-        self.resume = None;
-        self.retyped = None;
+        if let Some((mut composed, _)) = self.resume.take() {
+            zeroize_string(&mut composed);
+        }
+        if let Some(mut retyped) = self.retyped.take() {
+            zeroize_string(&mut retyped);
+        }
         if let Some(mut word) = self.touching.take() {
             zeroize_string(&mut word);
         }
@@ -266,8 +270,12 @@ impl EnViEngine {
     /// Xóa từ đang gõ, giữ các từ đã chốt phía trước.
     fn clear_active_word(&mut self) {
         self.sentence = Sentence::Inside;
-        self.resume = None;
-        self.retyped = None;
+        if let Some((mut composed, _)) = self.resume.take() {
+            zeroize_string(&mut composed);
+        }
+        if let Some(mut retyped) = self.retyped.take() {
+            zeroize_string(&mut retyped);
+        }
         for snap in &mut self.history {
             zeroize_string(&mut snap.raw_ascii);
             zeroize_string(&mut snap.rendered);

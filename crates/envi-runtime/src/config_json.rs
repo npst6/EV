@@ -9,6 +9,39 @@ use ime_protocol::{InputMethod, RemoteCommitPolicy, TonePlacement};
 
 use crate::{Appearance, EnViRuntimeConfig, ToggleHotkey, UiLanguage};
 
+/// Kiểm tra đường dẫn là tệp thường (từ chối symlink/FIFO để tránh treo đọc `/dev/zero` hoặc tráo tệp).
+fn is_safe_regular_file(path: &Path, max_bytes: u64) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|meta| meta.file_type().is_file() && meta.len() <= max_bytes)
+}
+
+/// Kiểm tra chuỗi JSON là đối tượng hợp lệ tối thiểu: `{}` hoặc có ít nhất một cặp khóa-giá trị cấp 1.
+/// Nhờ vậy tệp hỏng dạng `{ broken }` sẽ không được tin và sẽ rơi về `.bak`, đồng thời không đè `.bak`.
+fn is_valid_config_object(raw: &str) -> bool {
+    let trimmed = raw.trim_start_matches('\u{feff}').trim();
+    if !(trimmed.starts_with('{') && trimmed.ends_with('}')) {
+        return false;
+    }
+    let inner = trimmed
+        .get(1..trimmed.len().saturating_sub(1))
+        .map(str::trim)
+        .unwrap_or("");
+    inner.is_empty() || !top_level_entries(trimmed).is_empty()
+}
+
+/// Tạo tệp tạm mới độc quyền (`create_new(true)`, quyền `0600` trên Unix) để chống tấn công symlink
+/// và không tạo khe hở quyền `0644 -> 0600` khi ghi danh sách gõ tắt.
+fn create_private_new_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+}
+
 pub fn load_config_with_backup(config_path: &Path) -> EnViRuntimeConfig {
     let mut candidates = vec![config_path.to_path_buf()];
     let mut bak = config_path.as_os_str().to_os_string();
@@ -16,13 +49,13 @@ pub fn load_config_with_backup(config_path: &Path) -> EnViRuntimeConfig {
     candidates.push(std::path::PathBuf::from(bak));
 
     for path in candidates {
-        // Cấu hình thật chỉ vài KB: tệp quá 1 MB là hỏng hoặc bị phá, không đọc vào bộ nhớ.
-        if std::fs::metadata(&path).is_ok_and(|m| m.len() > 1_048_576) {
+        // Cấu hình thật chỉ vài KB: từ chối symlink/FIFO và tệp quá 1 MB trước khi đọc vào RAM.
+        if !is_safe_regular_file(&path, 1_048_576) {
             continue;
         }
         if let Ok(raw) = std::fs::read_to_string(&path) {
             let trimmed = raw.trim_start_matches('\u{feff}').trim();
-            if trimmed.starts_with('{') && trimmed.ends_with('}') {
+            if is_valid_config_object(trimmed) {
                 return parse_config_json(trimmed);
             }
         }
@@ -341,20 +374,24 @@ pub fn save_config_atomic(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Resu
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let existing = std::fs::read_to_string(path).ok();
+    let existing = if is_safe_regular_file(path, 1_048_576) {
+        std::fs::read_to_string(path).ok()
+    } else {
+        None
+    };
     let json = serialize_config(cfg, existing.as_deref());
     let pid = std::process::id();
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
 
     if let Some(prev) = existing.as_deref() {
-        if prev.trim_start_matches('\u{feff}').trim().starts_with('{') {
+        if is_valid_config_object(prev) {
             let mut bak = path.as_os_str().to_os_string();
             bak.push(".bak");
             let bak = std::path::PathBuf::from(bak);
             let mut bak_tmp = path.as_os_str().to_os_string();
             bak_tmp.push(format!(".{pid}.{seq}.bak.tmp"));
             let bak_tmp = std::path::PathBuf::from(bak_tmp);
-            if let Ok(mut bf) = std::fs::File::create(&bak_tmp) {
+            if let Ok(mut bf) = create_private_new_file(&bak_tmp) {
                 if bf.write_all(prev.as_bytes()).is_ok() && bf.sync_all().is_ok() {
                     drop(bf);
                     let _ = std::fs::rename(&bak_tmp, &bak);
@@ -370,7 +407,7 @@ pub fn save_config_atomic(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Resu
     tmp.push(format!(".{pid}.{seq}.tmp"));
     let tmp = std::path::PathBuf::from(tmp);
     {
-        let mut f = std::fs::File::create(&tmp)?;
+        let mut f = create_private_new_file(&tmp)?;
         f.write_all(json.as_bytes())?;
         f.sync_all()?;
     }

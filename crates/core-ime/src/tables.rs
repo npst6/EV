@@ -97,6 +97,25 @@ const VOWEL_UPPER: [[char; 6]; 12] = [
 /// Tách một ký tự nguyên âm tiếng Việt thành `(VowelBase, Tone, is_upper)`.
 #[must_use]
 pub fn decompose_vowel(ch: char) -> Option<(VowelBase, Tone, bool)> {
+    // Đường đi nhanh O(1) cho mọi ký tự ASCII: phụ âm ASCII chiếm phần lớn phím gõ nên
+    // trả `None` ngay mà không phải quét tuyến tính 72 mục trong bảng nguyên âm.
+    if ch.is_ascii() {
+        return match ch {
+            'a' => Some((VowelBase::A, Tone::None, false)),
+            'A' => Some((VowelBase::A, Tone::None, true)),
+            'e' => Some((VowelBase::E, Tone::None, false)),
+            'E' => Some((VowelBase::E, Tone::None, true)),
+            'i' => Some((VowelBase::I, Tone::None, false)),
+            'I' => Some((VowelBase::I, Tone::None, true)),
+            'o' => Some((VowelBase::O, Tone::None, false)),
+            'O' => Some((VowelBase::O, Tone::None, true)),
+            'u' => Some((VowelBase::U, Tone::None, false)),
+            'U' => Some((VowelBase::U, Tone::None, true)),
+            'y' => Some((VowelBase::Y, Tone::None, false)),
+            'Y' => Some((VowelBase::Y, Tone::None, true)),
+            _ => None,
+        };
+    }
     const BASES: [VowelBase; 12] = [
         VowelBase::A,
         VowelBase::ABreve,

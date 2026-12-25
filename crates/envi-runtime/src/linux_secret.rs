@@ -336,11 +336,11 @@ pub fn linux_secret_key_path(home: &Path) -> PathBuf {
         .join("secret.key")
 }
 
-/// Đọc khóa gốc 32 byte trên Linux; trả `None` nếu thiếu tệp hoặc sai kích thước.
+/// Đọc khóa gốc 32 byte trên Linux; từ chối symlink/FIFO, thiếu tệp hoặc sai kích thước.
 pub fn load_linux_secret_key(home: &Path) -> Option<[u8; LINUX_SECRET_KEY_LEN]> {
     let path = linux_secret_key_path(home);
-    let meta = std::fs::metadata(&path).ok()?;
-    if meta.len() != LINUX_SECRET_KEY_LEN as u64 {
+    let meta = std::fs::symlink_metadata(&path).ok()?;
+    if !meta.file_type().is_file() || meta.len() != LINUX_SECRET_KEY_LEN as u64 {
         return None;
     }
     let bytes = std::fs::read(&path).ok()?;
