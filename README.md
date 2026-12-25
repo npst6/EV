@@ -11,7 +11,7 @@
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-34C759.svg)](docs/legal/COPYRIGHT)
 [![Website](https://img.shields.io/badge/Try%20Live-WebAssembly-111111.svg)](https://npst6.github.io/EnVi/)
 
-[Tải bản mới nhất `v1.0.37`](https://github.com/npst6/EnVi/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EnVi/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
+[Tải bản mới nhất `v1.0.38`](https://github.com/npst6/EnVi/releases/latest) · [Gõ thử trực tiếp (WASM)](https://npst6.github.io/EnVi/) · [Quy tắc & Autopilot](docs/guides/AUTOPILOT.md) · [Báo cáo bảo mật](.github/SECURITY.md)
 
 </div>
 
