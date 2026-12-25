@@ -2,6 +2,21 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.38](https://github.com/npst6/EnVi/releases/tag/v1.0.38) — 2026-12-26
+
+- Sửa lỗi sâu đa nền tảng, cách ly luồng bắt phím, mã hóa Linux và chuẩn hóa cấu trúc (v1.0.38) (`74ae82f`)
+- Tầng 3 macOS & Linux: map KeypadEnter, đặt AX timeout cho focused, vá RemoteTab/CapsLock/GTK/Homebrew và lưu bài học (`26b2877`)
+- Tầng 3 Bộ lõi & Từ điển: loại 10 âm tiết sai chính tả, bảo vệ camelCase/ALL-CAPS, vá macro/ngiax/yến và HeldKey tràn 49,7 ngày (`e99cb1e`)
+- Tầng 3 Windows: vá tràn INPUT gây dính Shift, tính lại commit_mode sau ô mật khẩu, chống đua UIA và vá menu khay (`c0dd8e3`)
+- Hướng 2B: Tách win32_tray.rs thành 5 tệp dưới 780 dòng, đưa autopilot về 0 findings (`5b6ddc1`)
+- Hướng 2A: Tách EnViMenuBarMain.swift thành 4 tệp dưới 650 dòng và xóa trần check-layout (`71985a8`)
+- Hướng 3: Khép kín CI (7 bộ Swift test, ev_updater, py_compile), bỏ ép SSE4.2 Linux, mở PR cho auto-corpus và kiểm đủ gói Linux trong sign-release (`2e6218f`)
+- Hướng 1: Cách ly luồng bắt phím Windows và macOS (0 IPC trên đường nóng), nâng DPI v2 và tách EnViConfig.swift (`eab1c94`)
+- Lưu 11 bài học mới từ đợt kiểm toán phản biện PR #16-#20 vào LESSONS.md (`a02588c`)
+- Sửa các lỗi P1 đa nền tảng: auto_to_unicode, auto_capitalize, dọn .tmp đĩa đầy, trap verify/mutate, nút copy STK và cập nhật TASKS (`9cfab26`)
+- Sửa các lỗi P0 Windows và Linux: vá UAF HFONT, GlobalSize, GdipDisposeImage, AltGr, SIGUSR1, RELOAD FocusContext và bảo vệ sealed (`a6bd062`)
+- Sửa các lỗi P0 macOS và phát hành: vá UAF handle, kiểm CFGetTypeID, đồng bộ quyền Trợ năng, UNIVERSAL=1 và hoàn nguyên install-macos (`4e62f33`)
+
 ## [v1.0.37](https://github.com/npst6/EnVi/releases/tag/v1.0.37) — 2026-12-25
 
 - Tự cập nhật ngầm 3 OS, giao diện sắc nét và sửa lỗi bộ lõi (v1.0.37) (`b876a26`)
@@ -110,9 +125,6 @@
 ## [v1.0.19](https://github.com/npst6/EnVi/releases/tag/v1.0.19) — 2026-12-24
 
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
-
-## [v1.0.18](https://github.com/npst6/EnVi/releases/tag/v1.0.18) — 2026-12-24
-
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
 - docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
@@ -124,4 +136,3 @@
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
 - fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)
-- fix(win): native Win32 Settings window + fix remote desktop Vietnamese typing (v1.0.10) (`54f430d`)

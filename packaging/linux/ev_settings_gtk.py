@@ -7,13 +7,13 @@ from __future__ import annotations
 import pathlib
 import sys
 
-import gi
+import gi  # type: ignore[import-not-found]
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402  # type: ignore[import-not-found]
 
-import ev_settings_data as data  # noqa: E402
+import ev_settings_data as data  # noqa: E402  # type: ignore[import-not-found]
 
 WIDTH, HEIGHT = 820, 580
 SIDE_MARGIN, SIDE_WIDTH, PAGE_MARGIN = 8, 196, 24

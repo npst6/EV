@@ -218,10 +218,10 @@ def run_self_test() -> None:
 
 def run_ibus_engine() -> None:
     try:
-        import gi
+        import gi  # type: ignore[import-not-found]
 
         gi.require_version("IBus", "1.0")
-        from gi.repository import GLib, GObject, IBus
+        from gi.repository import GLib, GObject, IBus  # type: ignore[import-not-found]
     except Exception as exc:
         sys.stderr.write(f"EnVi IBus bridge requires python3-gi and gir1.2-ibus-1.0: {exc}\n")
         sys.exit(1)
@@ -424,8 +424,8 @@ def run_ibus_engine() -> None:
         if os.path.isdir(mod_dir) and mod_dir not in sys.path:
             sys.path.insert(0, mod_dir)
     try:
-        import ev_settings_data
-        import ev_updater
+        import ev_settings_data  # type: ignore[import-not-found]
+        import ev_updater  # type: ignore[import-not-found]
 
         ev_updater.start_background_updater(
             ev_settings_data.VERSION,

@@ -82,11 +82,11 @@ python3 scripts/autopilot.py --fix          # Tự chữa lành + 14 lá chắn 
 
 ## Bản phát hành gần đây
 
+- [`v1.0.38`](https://github.com/npst6/EnVi/releases/tag/v1.0.38) (2026-12-26)
 - [`v1.0.37`](https://github.com/npst6/EnVi/releases/tag/v1.0.37) (2026-12-25)
 - [`v1.0.36`](https://github.com/npst6/EnVi/releases/tag/v1.0.36) (2026-12-25)
 - [`luu-truoc-ghi-de`](https://github.com/npst6/EnVi/releases/tag/luu-truoc-ghi-de) (2026-12-25)
 - [`v1.0.35`](https://github.com/npst6/EnVi/releases/tag/v1.0.35) (2026-12-25)
-- [`v1.0.34`](https://github.com/npst6/EnVi/releases/tag/v1.0.34) (2026-12-24)
 
 ---
 
