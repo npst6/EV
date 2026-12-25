@@ -21,7 +21,6 @@ MAX_LINES = 800
 VERSIONED_DIRS = ("packaging/", "macos/", "scripts/")
 CEILING = {
     "crates/adapter-win/src/win32_tray.rs": 2950,
-    "macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift": 2320,
     "macos/EnViMenuBarApp/Sources/PreferencesWindow.swift": 1450,
     "crates/core-ime/tests/vietnamese_exhaustive_tests.rs": 900,
 }
