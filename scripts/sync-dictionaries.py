@@ -81,7 +81,8 @@ RIMES: list[tuple[str, int, bool]] = [
     ("oe", 1, False), ("oê", 1, False), ("oeo", 1, False), ("oi", 0, False), ("ôi", 0, False),
     ("ơi", 0, False), ("ua", 0, False), ("uây", 1, False), ("uê", 1, False),
     ("uêu", 1, False), ("ui", 0, False), ("uôi", 1, False), ("uơ", 1, False),
-    ("uơi", 1, False), ("ưa", 0, False), ("ưi", 0, False),
+    # Không có "uơi": "nguời", "tuơi" là "ươi" thiếu một móc.
+    ("ưa", 0, False), ("ưi", 0, False),
     ("ươi", 1, False), ("ươu", 1, False), ("ưu", 0, False),
     ("uy", 1, False), ("uya", 1, False), ("uyu", 1, False), ("yu", 0, False), ("yêu", 1, False),
     # Closed single vowels (sonorant codas: m, n, ng, nh)
