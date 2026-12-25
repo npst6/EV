@@ -46,6 +46,8 @@ jobs:
           python3 scripts/check-layout.py
           python3 scripts/check-lessons-guard.py
           python3 scripts/autopilot.py --audit-only
+      - name: Markdown lint (0 warnings on all .md files)
+        run: npx --yes markdownlint-cli2 $(git ls-files '*.md')
 
   # 2. Clippy nghiêm ngặt toàn workspace (-D warnings) (~25s)
   clippy:

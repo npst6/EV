@@ -49,12 +49,50 @@ def main() -> int:
         (".github/workflows/release.yml", "macos-15", "Supported GitHub macOS arm64 runner"),
         ("crates/adapter-win/src/win32_tray/updater.rs", "WinHttpQueryHeaders", "Windows updater checks HTTP 200 status"),
         ("macos/EnViMenuBarApp/Sources/SuggestionField.swift", "CGDisplayBounds", "macOS launcher uses Quartz display bounds"),
+        (".markdownlint.json", '"MD060": false', "Markdownlint config suppresses compact table spam"),
+        ("scripts/autopilot.py", "## 1. Chỉ số Sức khỏe Hệ thống\n\n| Chỉ số", "Autopilot generates markdownlint-clean proposals"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
         if needle not in txt:
             sys.stderr.write(f"FAIL: Anti-regression guard missing '{needle}' ({label}) in {rel}\n")
             return 1
+
+    # Chốt chống tái phát cảnh báo Markdown (MD022/MD034/MD038) ngoại tuyến không cần Node.
+    import re
+    md_files = sorted(
+        p for p in ROOT.rglob("*.md")
+        if ".git" not in p.parts and "target" not in p.parts and "dist" not in p.parts and "node_modules" not in p.parts
+    )
+    for md in md_files:
+        rel_md = md.relative_to(ROOT).as_posix()
+        lines = md.read_text(encoding="utf-8").splitlines()
+        in_fence = False
+        for i, ln in enumerate(lines, 1):
+            stripped = ln.strip()
+            if stripped.startswith("```"):
+                in_fence = not in_fence
+                continue
+            if in_fence:
+                continue
+            # MD022: sau tiêu đề Markdown phải có dòng trống (trừ cuối tệp).
+            if re.match(r"^#{1,6}\s+\S", ln) and i < len(lines) and lines[i].strip() != "":
+                sys.stderr.write(f"FAIL: MD022 missing blank line after heading at {rel_md}:{i}\n")
+                return 1
+            # MD038: không để khoảng trắng sát đầu/cuối bên trong cặp backtick đơn.
+            for m in re.finditer(r"(?<!`)`([^`]+)`(?!`)", ln):
+                inner = m.group(1)
+                if inner != inner.strip() and inner.strip() != "":
+                    sys.stderr.write(f"FAIL: MD038 leading/trailing space in code span at {rel_md}:{i}\n")
+                    return 1
+            # MD034: không để email/URL trần ngoài thẻ <...>, link [...](...) hoặc backticks.
+            no_code = re.sub(r"`[^`]*`", "", ln)
+            no_links = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", no_code)
+            no_links = re.sub(r"\[[^\]]*\]\([^)]*\)", "", no_links)
+            no_angles = re.sub(r"<[^>]+>", "", no_links)
+            if re.search(r"https?://\S+", no_angles) or re.search(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b", no_angles):
+                sys.stderr.write(f"FAIL: MD034 bare URL or email at {rel_md}:{i}\n")
+                return 1
 
     for ps1 in ("scripts/install-windows.ps1",):
         raw = (ROOT / ps1).read_bytes()
