@@ -1,6 +1,6 @@
 # Luật Phát Triển & Cổng Nghiệm Thu Bắt Buộc — EnVi
 
-Mọi thay đổi mã nguồn, giao diện, bộ cài hoặc phát hành trên **EnVi** bắt buộc tuân thủ 10 luật cứng dưới đây. Không có ngoại lệ.
+Mọi thay đổi mã nguồn, giao diện, bộ cài hoặc phát hành trên **EnVi** bắt buộc tuân thủ các luật dưới đây. Không có ngoại lệ.
 
 ## 1. Luật Định Nghĩa Hoàn Thành (Definition of Done — DoD)
 Một tính năng chỉ được gọi là **XONG** khi đồng thời thỏa mãn:
@@ -22,7 +22,7 @@ Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắ
 ## 4. Luật Ngôn Ngữ Tiếng Việt & Từ Điển (Zero False-Corruption)
 - Mọi âm tiết trong `VN_VALID_SYLLABLES` (17.678 âm tiết) **không bao giờ** bị `autocorrect_vietnamese_word` làm hỏng.
 - Mọi từ điển ngoại lệ Tiếng Anh (`COMMON_EN_EXCEPTIONS`) chỉ tra ở **ranh giới từ (`Space`/dấu câu)** để không cướp tiền tố tiếng Việt (`trên`, `sông`).
-- Mọi lỗi tiếng Việt mới phát hiện phải thêm ngay vào `vietnamese_exhaustive_tests.rs` và `docs/LESSONS.md`.
+- Mọi lỗi tiếng Việt mới phát hiện phải thêm ngay vào `vietnamese_exhaustive_tests.rs` và `docs/guides/LESSONS.md`.
 
 ## 5. Luật Remote Desktop & Bảo Mật
 - Mặc định `PassThroughToRemote` khi cửa sổ là Remote/VM (chống đụng 2 bộ gõ); `SafeCommit` không bao giờ rò `Backspace` sang máy đích.
@@ -45,7 +45,7 @@ Mỗi khi thay đổi cấu hình, tính năng lõi, icon hoặc bộ cài, bắ
 
 ## 10. Luật Trung Thực & Phản Biện Liên Tục
 - Không bao giờ báo "xong" nếu chưa chạy lệnh kiểm chứng thực tế.
-- Sau mỗi mốc phát hành, cập nhật `docs/OPTIMIZATION_PROPOSALS.md` và chủ động chỉ ra nhược điểm thật sự còn tồn tại.
+- Sau mỗi mốc phát hành, cập nhật `docs/guides/OPTIMIZATION_PROPOSALS.md` và chủ động chỉ ra nhược điểm thật sự còn tồn tại.
 
 ## 11. Luật Tối Ưu Tài Nguyên Tuyệt Đối (Dung lượng · RAM · CPU · GPU/VGA)
 Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu đồng thời 4 tài nguyên trước khi kết thúc (không chờ nhắc):
@@ -55,12 +55,20 @@ Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu
 - **GPU / VGA:** Không lồng nhiều lớp `NSVisualEffectView` / `CAGradientLayer` / `shadow` thừa; cache trạng thái để không vẽ lại icon định kỳ; hủy mọi timer khi đóng cửa sổ để **0% tải GPU khi chạy nền**.
 
 ### 12. Nhật ký lỗi bất biến & Cổng chống tái phạm (Zero-Repeat Bug Registry)
-- **MỌI lỗi đã từng xảy ra và được sửa** PHẢI được ghi ngay 1 dòng vào `docs/LESSONS.md` (Ngày · Triệu chứng · Nguyên nhân gốc · Cách sửa & Cổng chặn).
+- **MỌI lỗi đã từng xảy ra và được sửa** PHẢI được ghi ngay 1 dòng vào `docs/guides/LESSONS.md` (Ngày · Triệu chứng · Nguyên nhân gốc · Cách sửa & Cổng chặn).
 - **Không được chỉ sửa bằng miệng:** Mỗi lỗi nghiêm trọng phải có ít nhất 1 test hồi quy (unit/integration/exhaust) hoặc 1 kiểm tra tự động trong **Gate 10 (`scripts/verify.sh`)** để đảm bảo không bao giờ tái phạm.
-- **Mọi AI trước khi sửa code** BẮT BUỘC đọc `docs/LESSONS.md` để không lặp lại bất kỳ sai lầm cũ nào.
+- **Mọi AI trước khi sửa code** BẮT BUỘC đọc `docs/guides/LESSONS.md` để không lặp lại bất kỳ sai lầm cũ nào.
 
 ### 13. Luật Báo Cáo Nhược Điểm & Vấn Đề Phải Kèm Đề Xuất Xử Lý Có Phản Biện
 - **MỌI lần liệt kê nhược điểm, lỗi hoặc vấn đề** trong dự án BẮT BUỘC đi kèm ngay bên dưới từng mục:
   1. **Đề xuất cách xử lý cụ thể** (nên làm hay cố tình không làm / trì hoãn).
   2. **Tư duy phản biện & giải thích lý do** (tại sao chọn hướng đó, rủi ro nếu làm vội hoặc làm sai hướng, đánh đổi về độ ổn định/hiệu năng/chi phí bảo trì).
 - Tuyệt đối không chỉ liệt kê vấn đề suông rồi bỏ lửng cho người dùng tự đoán hướng giải quyết.
+
+### 14. Luật viết mã dễ đọc, dễ bảo trì
+- Mỗi tệp một việc, dưới 800 dòng. Tệp lớn có từ trước chỉ được nhỏ đi (trần ghi trong `scripts/check-layout.py`).
+- Đoạn mã lặp lại thì gộp thành một hàm có tên rõ nghĩa. Ví dụ đổi Việt/Anh trên Windows từng viết ở bốn chỗ, nay là `flip_vietnamese`.
+- Phần quyết định viết thành hàm thuần để kiểm được trên mọi máy; phần gọi hệ điều hành để mỏng.
+- Mỗi trạng thái chỉ có một nơi giữ. Cửa sổ và menu đọc lại từ nơi đó, không giữ bản riêng.
+- Không báo "đã xong" trước khi việc chạy xong; thất bại cũng phải báo cho người dùng.
+- Không có phím tắt hay chế độ ẩn mà người dùng không nhìn thấy.

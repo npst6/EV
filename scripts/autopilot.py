@@ -216,7 +216,7 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 |---|---|---|
 | Phiên bản hiện tại | `v{metrics['version']}` | Đồng bộ 11 tệp |
 | Lá chắn tình huống xấu (Adversarial Shields) | **{passed}/{total} PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/LESSONS.md`) | `{metrics['lessons']}` bài học | Tăng dần, 0 tái diễn |
+| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `{metrics['lessons']}` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `{metrics['rust_files']}` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `{metrics['dict_kb']}` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `{metrics['wasm_kb']}` | ≤ 450 KiB |
@@ -232,12 +232,8 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 |---|---|---|
 {shield_rows}
 
-## 5. Lộ trình Đề xuất Nâng cấp Tiếp theo (Ưu tiên theo Tác động)
-1. **[Bảo mật & Phân phối]** Bổ sung Apple Developer ID Notarization & Windows Authenticode vào `.github/workflows/release.yml` để bỏ cảnh báo Gatekeeper/SmartScreen và giữ quyền Accessibility bền vững khi cập nhật.
-2. **[Windows Native UX]** Nối trực tiếp `EnViTsfDll.cpp` (TSF COM) vào `adapter-win` FFI để hỗ trợ gạch chân preedit gốc và tự vượt UIPI mà không cần chạy quyền Admin; cửa sổ Cài đặt Win32 gốc đã có Gõ tắt, App loại trừ và Tên máy từ xa (giữ đồng bộ với macOS). Giao diện quản lý Macro & Bypass Apps tương đương macOS.
-3. **[Linux Wayland & fcitx5]** Bổ sung bridge `fcitx5` dùng chung `ev-ime-daemon` và tối ưu probe cửa sổ X11 bằng thư viện nhẹ thay vì fork `xprop`.
-4. **[Đa kiến trúc ARM64]** Thêm target phát hành `aarch64-pc-windows-msvc` (Surface Snapdragon X) và `aarch64-unknown-linux-gnu` (Raspberry Pi / Linux ARM).
-5. **[Mobile Hoàn chỉnh]** Dựng bộ build CI xuất `.apk` (Android với tầng số/ký tự đặc biệt) và `.ipa` (iOS Keyboard Extension).
+## 5. Việc cần làm
+Xem `docs/guides/TASKS.md` (bảng việc duy nhất).
 """
     (ROOT / "docs/guides/OPTIMIZATION_PROPOSALS.md").write_text(content, encoding="utf-8")
 

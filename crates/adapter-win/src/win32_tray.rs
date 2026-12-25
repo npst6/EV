@@ -28,7 +28,7 @@ mod win32_impl {
     use std::os::windows::process::CommandExt;
     use std::panic::{catch_unwind, AssertUnwindSafe};
     use std::ptr;
-    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
     use std::sync::Mutex;
 
@@ -44,6 +44,9 @@ mod win32_impl {
     static SYNTHETIC_TAG: AtomicUsize = AtomicUsize::new(0x4556_5253);
     /// Registered `TaskbarCreated` message ID so the V/E tray icon auto-recovers if Explorer restarts.
     static TASKBAR_CREATED_MSG: AtomicU32 = AtomicU32::new(0);
+    /// Bản mở sau nhờ bản đang chạy hiện Cài đặt. Thông điệp riêng vì UIPI chặn WM_COMMAND từ quyền thấp.
+    static OPEN_SETTINGS_MSG: AtomicU32 = AtomicU32::new(0);
+    static QUIT_RIVALS: AtomicBool = AtomicBool::new(true);
 
     fn synthetic_tag() -> usize {
         SYNTHETIC_TAG.load(Ordering::Relaxed)
@@ -111,6 +114,7 @@ mod win32_impl {
     const IDM_CLIP_TITLE: usize = 1021;
     const IDM_CLIP_INVERT: usize = 1022;
     const IDM_CLIP_AUTO_UNI: usize = 1023;
+    const IDM_QUIT_RIVALS: usize = 1024;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
     const CF_UNICODETEXT: u32 = 13;
@@ -485,6 +489,8 @@ mod win32_impl {
         hicon_e: *mut c_void,
         last_fg_hwnd: u64,
         last_proc_name: String,
+        /// App người dùng gõ gần nhất, không tính cửa sổ Cài đặt của EnVi.
+        last_user_app: String,
         last_fg_is_browser: bool,
         last_fg_title: String,
         last_title_check_ms: u32,
@@ -531,6 +537,7 @@ mod win32_impl {
         let rt = win_config_path()
             .map(|p| load_config_with_backup(&p))
             .unwrap_or_default();
+        QUIT_RIVALS.store(rt.quit_rivals, Ordering::Relaxed);
         cfg.method = rt.engine.method;
         cfg.tone_placement = rt.engine.tone_placement;
         cfg.smart_restore = rt.engine.smart_restore;
@@ -640,6 +647,8 @@ mod win32_impl {
                     "EnVi",
                     "✓ Đã chuyển đổi văn bản trong Clipboard (Ctrl+V để dán).",
                 );
+            } else {
+                show_balloon(hwnd, "EnVi", "Clipboard không có chữ để chuyển.");
             }
         }
     }
@@ -759,7 +768,7 @@ mod win32_impl {
             return;
         }
         let spawned = std::thread::Builder::new()
-            .name("vnkey-url-probe".to_owned())
+            .name("envi-url-probe".to_owned())
             .spawn(move || {
                 struct ProbeGuard;
                 impl Drop for ProbeGuard {
@@ -1020,10 +1029,16 @@ mod win32_impl {
                     }
                 } else {
                     write_update_log("đang ở bản mới nhất");
+                    if manual {
+                        notify("Bạn đang dùng bản mới nhất.");
+                    }
                 }
             }
             Err(e) => {
                 write_update_log(&format!("LỖI kiểm tra: {e}"));
+                if manual {
+                    notify("Không kiểm tra được bản mới. Hãy xem lại kết nối mạng.");
+                }
             }
         }
     }
@@ -1037,7 +1052,7 @@ mod win32_impl {
             let _ = std::fs::remove_dir_all(upd_root);
         }
         let _ = std::thread::Builder::new()
-            .name("vnkey-update-check".to_owned())
+            .name("envi-update-check".to_owned())
             .spawn(|| {
                 std::thread::sleep(std::time::Duration::from_secs(5));
                 loop {
@@ -1049,9 +1064,17 @@ mod win32_impl {
             });
     }
 
+    /// Báo ở khay; gọi được từ luồng nền.
+    fn notify(text: &str) {
+        let tray = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+        if !tray.is_null() {
+            show_balloon(tray, "EnVi", text);
+        }
+    }
+
     fn spawn_manual_check() {
         let _ = std::thread::Builder::new()
-            .name("vnkey-update-check-now".to_owned())
+            .name("envi-update-check-now".to_owned())
             .spawn(|| check_for_update(true));
     }
 
@@ -1100,7 +1123,7 @@ mod win32_impl {
             return;
         }
         let _ = std::thread::Builder::new()
-            .name("vnkey-update-install".to_owned())
+            .name("envi-update-install".to_owned())
             .spawn(move || {
                 if !confirm_update(&tag) {
                     UPDATE_BUSY.store(0, Ordering::Relaxed);
@@ -1158,6 +1181,7 @@ mod win32_impl {
                         if rc <= 32 {
                             UPDATE_BUSY.store(0, Ordering::Relaxed);
                             write_update_log("người dùng hủy UAC hoặc không chạy được bộ cài");
+                            notify("Chưa cập nhật: bộ cài không được chạy.");
                         } else {
                             // Safety valve: if the external installer fails or is cancelled without
                             // replacing us, unlock `UPDATE_BUSY` after 60s so updates never stay wedged.
@@ -1168,6 +1192,7 @@ mod win32_impl {
                     Err(e) => {
                         UPDATE_BUSY.store(0, Ordering::Relaxed);
                         write_update_log(&format!("LỖI cập nhật {tag}: {e}"));
+                        notify(&format!("Chưa cập nhật được: {e}."));
                     }
                 }
             });
@@ -1315,6 +1340,7 @@ mod win32_impl {
     }
 
     fn update_tray_tip(state: &HostState) {
+        crate::win32_settings::show_enabled(state.vietnamese_enabled);
         let mut nid = NOTIFYICONDATAW {
             cb_size: size_of::<NOTIFYICONDATAW>() as u32,
             h_wnd: state.hwnd,
@@ -1656,15 +1682,7 @@ mod win32_impl {
                                 {
                                     st.pending_ctrl_shift = false;
                                     adopt_foreground_app(st);
-                                    st.vietnamese_enabled = !st.vietnamese_enabled;
-                                    st.session.reset_word();
-                                    if !st.last_proc_name.is_empty() {
-                                        st.per_app_enabled.insert(
-                                            st.last_proc_name.clone(),
-                                            st.vietnamese_enabled,
-                                        );
-                                    }
-                                    update_tray_tip(st);
+                                    flip_vietnamese(st);
                                 }
                             }
                         }
@@ -1762,14 +1780,13 @@ mod win32_impl {
                         if let Some(st) = guard.as_mut() {
                             if st.toggle_hotkey.matches_key(ctrl, alt, shift, vk_ascii) {
                                 toggle_hit = true;
-                                adopt_foreground_app(st);
-                                st.vietnamese_enabled = !st.vietnamese_enabled;
-                                st.session.reset_word();
-                                if !st.last_proc_name.is_empty() {
-                                    st.per_app_enabled
-                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
+                                // Giữ lì phím tắt: chỉ đổi một lần cho mỗi lần nhấn.
+                                let slot =
+                                    &mut st.key_is_down[usize::from(vk_ascii.to_ascii_uppercase())];
+                                if !std::mem::replace(slot, true) {
+                                    adopt_foreground_app(st);
+                                    flip_vietnamese(st);
                                 }
-                                update_tray_tip(st);
                             }
                         }
                     }
@@ -1861,7 +1878,7 @@ mod win32_impl {
                         .bypass_apps
                         .iter()
                         .any(|b| b.eq_ignore_ascii_case(&proc_name));
-                    st.last_proc_name = proc_name;
+                    remember_app(st, proc_name);
                     st.last_fg_title.clear();
                 }
 
@@ -2073,8 +2090,113 @@ mod win32_impl {
         if !proc_name.is_empty() && proc_name != st.last_proc_name {
             st.vietnamese_enabled =
                 envi_runtime::vietnamese_for_app(st.per_app_enabled.get(&proc_name).copied());
-            st.last_proc_name = proc_name;
+            remember_app(st, proc_name);
         }
+    }
+
+    fn remember_app(st: &mut HostState, proc_name: String) {
+        if !proc_name.eq_ignore_ascii_case("EnVi.exe") {
+            st.last_user_app.clone_from(&proc_name);
+        }
+        st.last_proc_name = proc_name;
+    }
+
+    /// Đổi Việt/Anh cho app đang gõ. Bấm từ cửa sổ Cài đặt thì tính cho app gõ trước đó.
+    fn flip_vietnamese(st: &mut HostState) {
+        st.vietnamese_enabled = !st.vietnamese_enabled;
+        st.session.reset_word();
+        for app in [&st.last_proc_name, &st.last_user_app] {
+            if !app.is_empty() {
+                st.per_app_enabled
+                    .insert(app.clone(), st.vietnamese_enabled);
+            }
+        }
+        update_tray_tip(st);
+    }
+
+    #[repr(C)]
+    struct PROCESSENTRY32W {
+        size: u32,
+        usage: u32,
+        pid: u32,
+        heap_id: usize,
+        module_id: u32,
+        threads: u32,
+        parent_pid: u32,
+        priority: i32,
+        flags: u32,
+        exe: [u16; 260],
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut c_void;
+        fn Process32FirstW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
+        fn Process32NextW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
+        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
+        fn GetCurrentProcessId() -> u32;
+        fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
+    }
+
+    /// Tắt các bộ gõ khác trong phiên đăng nhập này, trả về tên những app đã tắt.
+    fn quit_rivals() -> Vec<String> {
+        const TH32CS_SNAPPROCESS: u32 = 2;
+        const PROCESS_TERMINATE: u32 = 1;
+        let mut quit = Vec::new();
+        // SAFETY: cấu trúc ra đúng kích thước, mọi handle được kiểm rồi đóng trong hàm này.
+        unsafe {
+            let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+            if snapshot.is_null() || snapshot as isize == -1 {
+                return quit;
+            }
+            let mut own_session = 0;
+            let _ = ProcessIdToSessionId(GetCurrentProcessId(), &mut own_session);
+            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+            entry.size = size_of::<PROCESSENTRY32W>() as u32;
+            let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+            while more {
+                let len = entry.exe.iter().position(|&c| c == 0).unwrap_or(260);
+                let name = String::from_utf16_lossy(&entry.exe[..len]);
+                let mut session = 0;
+                // Quyền quản trị thấy cả app của người dùng khác trên máy: không đụng.
+                if envi_runtime::is_rival_ime_exe(&name)
+                    && ProcessIdToSessionId(entry.pid, &mut session) != 0
+                    && session == own_session
+                {
+                    let process = OpenProcess(PROCESS_TERMINATE, 0, entry.pid);
+                    if !process.is_null() {
+                        if TerminateProcess(process, 0) != 0 {
+                            quit.push(name);
+                        }
+                        let _ = CloseHandle(process);
+                    }
+                }
+                more = Process32NextW(snapshot, &mut entry) != 0;
+            }
+            let _ = CloseHandle(snapshot);
+        }
+        quit
+    }
+
+    fn spawn_rival_watch() {
+        const WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+        let _ = std::thread::Builder::new()
+            .name("envi-rival-watch".to_owned())
+            .spawn(|| {
+                let mut recent: Vec<std::time::Instant> = Vec::new();
+                loop {
+                    recent.retain(|at| at.elapsed() < WINDOW);
+                    // Bộ gõ kia tự mở lại thì thôi sau 3 lần, không giằng co cả ngày.
+                    if QUIT_RIVALS.load(Ordering::Relaxed) && recent.len() < 3 {
+                        let quit = quit_rivals();
+                        if !quit.is_empty() {
+                            recent.push(std::time::Instant::now());
+                            notify(&format!("Đã tắt {} để không gõ chồng.", quit.join(", ")));
+                        }
+                    }
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                }
+            });
     }
 
     static KB_HOOK: AtomicUsize = AtomicUsize::new(0);
@@ -2107,6 +2229,15 @@ mod win32_impl {
                 slot.store(new as usize, Ordering::Relaxed);
             }
         }
+        // Phím gõ lúc hook chết không được ghi lại: từ đang nhớ và phím đang giữ đều có thể sai.
+        HOST.with(|cell| {
+            if let Ok(mut guard) = cell.try_borrow_mut() {
+                if let Some(st) = guard.as_mut() {
+                    st.session.reset_word();
+                    st.key_is_down = [false; 256];
+                }
+            }
+        });
         hook_heartbeat();
     }
 
@@ -2199,13 +2330,7 @@ mod win32_impl {
                     HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
-                                st.vietnamese_enabled = !st.vietnamese_enabled;
-                                st.session.reset_word();
-                                if !st.last_proc_name.is_empty() {
-                                    st.per_app_enabled
-                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
-                                }
-                                update_tray_tip(st);
+                                flip_vietnamese(st);
                             }
                         }
                     });
@@ -2220,13 +2345,7 @@ mod win32_impl {
                     IDM_TOGGLE => HOST.with(|cell| {
                         if let Ok(mut guard) = cell.try_borrow_mut() {
                             if let Some(st) = guard.as_mut() {
-                                st.vietnamese_enabled = !st.vietnamese_enabled;
-                                st.session.reset_word();
-                                if !st.last_proc_name.is_empty() {
-                                    st.per_app_enabled
-                                        .insert(st.last_proc_name.clone(), st.vietnamese_enabled);
-                                }
-                                update_tray_tip(st);
+                                flip_vietnamese(st);
                             }
                         }
                     }),
@@ -2280,7 +2399,6 @@ mod win32_impl {
                             if let Some(st) = guard.as_mut() {
                                 let loaded = load_windows_config();
                                 st.method = loaded.cfg.method;
-                                st.vietnamese_enabled = loaded.enabled;
                                 st.toggle_hotkey = loaded.toggle_hotkey;
                                 st.fix_autocomplete = loaded.fix_autocomplete;
                                 st.current_cfg = loaded.cfg.clone();
@@ -2309,6 +2427,15 @@ mod win32_impl {
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
                     IDM_CLIP_AUTO_UNI => convert_clipboard_charset(hwnd, 9),
+                    IDM_QUIT_RIVALS => {
+                        let on = !QUIT_RIVALS.load(Ordering::Relaxed);
+                        QUIT_RIVALS.store(on, Ordering::Relaxed);
+                        if let Some(path) = win_config_path() {
+                            let mut rt = load_config_with_backup(&path);
+                            rt.quit_rivals = on;
+                            let _ = save_config_atomic(&path, &rt);
+                        }
+                    }
                     IDM_UPDATE_NOW => start_update_install(),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_DIAG => HOST.with(|cell| {
@@ -2356,6 +2483,11 @@ mod win32_impl {
                 0
             }
             other => {
+                let open_msg = OPEN_SETTINGS_MSG.load(Ordering::Relaxed);
+                if open_msg != 0 && other == open_msg {
+                    crate::win32_settings::open_native_settings(hwnd);
+                    return 0;
+                }
                 let tb_msg = TASKBAR_CREATED_MSG.load(Ordering::Relaxed);
                 if tb_msg != 0 && other == tb_msg {
                     HOST.with(|cell| {
@@ -2479,6 +2611,18 @@ mod win32_impl {
         }
 
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
+        let lbl_rival = to_wide_null("Tự tắt bộ gõ khác");
+        let rival_flag = if QUIT_RIVALS.load(Ordering::Relaxed) {
+            MF_CHECKED
+        } else {
+            0
+        };
+        let _ = AppendMenuW(
+            menu,
+            MF_STRING | rival_flag,
+            IDM_QUIT_RIVALS,
+            lbl_rival.as_ptr(),
+        );
         let lbl_cfg = to_wide_null("Cài đặt EnVi…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
         let lbl_chk = to_wide_null(&format!("Cập nhật (v{})", env!("CARGO_PKG_VERSION")));
@@ -2502,17 +2646,20 @@ mod win32_impl {
             enable_dpi_awareness();
             let mutex_name = to_wide_null("Local\\VnKey_IME_SINGLE_INSTANCE");
             let mutex = CreateMutexW(ptr::null(), 0, mutex_name.as_ptr());
-            // NULL = bản quyền cao đang giữ mutex (bị từ chối truy cập): không cài thêm bộ hook.
-            if mutex.is_null() {
-                return;
-            }
-            if !mutex.is_null() && GetLastError() == ERROR_ALREADY_EXISTS {
+            let already_running = GetLastError() == ERROR_ALREADY_EXISTS;
+            let open_name = to_wide_null("EnViOpenSettings");
+            let open_msg = RegisterWindowMessageW(open_name.as_ptr());
+            OPEN_SETTINGS_MSG.store(open_msg, Ordering::Relaxed);
+            // NULL = bản quyền cao đang giữ mutex (bị từ chối truy cập): cũng là đang chạy.
+            if mutex.is_null() || already_running {
                 let class_name = to_wide_null("EVTrayWindowClass");
                 let existing = FindWindowW(class_name.as_ptr(), ptr::null());
                 if !existing.is_null() {
-                    let _ = PostMessageW(existing, WM_COMMAND, IDM_SETTINGS, 0);
+                    let _ = PostMessageW(existing, open_msg, 0, 0);
                 }
-                let _ = CloseHandle(mutex);
+                if !mutex.is_null() {
+                    let _ = CloseHandle(mutex);
+                }
                 return;
             }
             let tb_name = to_wide_null("TaskbarCreated");
@@ -2551,13 +2698,10 @@ mod win32_impl {
             if hwnd.is_null() {
                 return;
             }
-            // Chạy quyền cao thì UIPI chặn TaskbarCreated của Explorer; 1 = MSGFLT_ALLOW.
-            ChangeWindowMessageFilterEx(
-                hwnd,
-                TASKBAR_CREATED_MSG.load(Ordering::Relaxed),
-                1,
-                ptr::null_mut(),
-            );
+            // Chạy quyền cao thì UIPI chặn thông điệp từ quyền thấp; 1 = MSGFLT_ALLOW.
+            for allowed in [TASKBAR_CREATED_MSG.load(Ordering::Relaxed), open_msg] {
+                ChangeWindowMessageFilterEx(hwnd, allowed, 1, ptr::null_mut());
+            }
 
             let mut fallback_icon: *mut c_void = ptr::null_mut();
             let sm_cx = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
@@ -2625,6 +2769,7 @@ mod win32_impl {
                     hicon_e,
                     last_fg_hwnd: 0,
                     last_proc_name: String::new(),
+                    last_user_app: String::new(),
                     last_fg_is_browser: false,
                     last_fg_title: String::new(),
                     last_title_check_ms: 0,
@@ -2640,7 +2785,9 @@ mod win32_impl {
             });
             // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
             TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
+            crate::win32_settings::show_enabled(loaded.enabled);
             spawn_update_checker();
+            spawn_rival_watch();
 
             install_hooks();
             SetTimer(ptr::null_mut(), 0, 3_000, hook_watchdog);

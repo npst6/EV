@@ -7,4 +7,4 @@
   - Repository: https://github.com/npst6/EnVi
   - Website: https://npst6.github.io/EnVi/
 
-All contributions submitted to this repository are dual-licensed under `MIT OR Apache-2.0` as defined in [CONTRIBUTING.md](CONTRIBUTING.md) and [COPYRIGHT](COPYRIGHT).
+All contributions submitted to this repository are dual-licensed under `MIT OR Apache-2.0` as defined in [CONTRIBUTING.md](../../CONTRIBUTING.md) and [COPYRIGHT](COPYRIGHT).

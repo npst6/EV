@@ -41,6 +41,8 @@ pub struct EnViRuntimeConfig {
     pub macros: BTreeMap<String, String>,
     /// Process / app identifiers where EnVi always passes through raw English.
     pub bypass_apps: Vec<String>,
+    /// Tự tắt bộ gõ tiếng Việt khác khi EnVi chạy (chủ dự án chốt 25/12).
+    pub quit_rivals: bool,
     /// User-declared remote desktop host names (e.g. `MacBook`, `B660M`). A browser tab whose
     /// title (minus the browser suffix) equals one of these is treated as a remote session.
     pub remote_hosts: Vec<String>,
@@ -58,6 +60,7 @@ impl Default for EnViRuntimeConfig {
             toggle_hotkey: ToggleHotkey::CtrlShift,
             macros: BTreeMap::new(),
             bypass_apps: Vec::new(),
+            quit_rivals: true,
             remote_hosts: Vec::new(),
         }
     }
@@ -371,6 +374,9 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     if let Some(au) = parse_json_bool(raw, "autoUpdate") {
         out.auto_update = au;
     }
+    if let Some(on) = parse_json_bool(raw, "quitRivals") {
+        out.quit_rivals = on;
+    }
     if let Some(fa) = parse_json_bool(raw, "fixAutocomplete") {
         out.fix_autocomplete = fa;
     }
@@ -398,6 +404,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "macroEnabled",
     "autoUpdate",
     "fixAutocomplete",
+    "quitRivals",
     "remoteMode",
     "wStandaloneUHorn",
     "toggleHotkey",
@@ -552,6 +559,7 @@ pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> 
         ("macroEnabled".into(), cfg.macro_enabled.to_string()),
         ("autoUpdate".into(), cfg.auto_update.to_string()),
         ("fixAutocomplete".into(), cfg.fix_autocomplete.to_string()),
+        ("quitRivals".into(), cfg.quit_rivals.to_string()),
         ("remoteMode".into(), remote_i.to_string()),
         (
             "wStandaloneUHorn".into(),
@@ -682,11 +690,54 @@ pub fn parse_macro_lines(text: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// Ô soạn gõ tắt chỉ có một dòng mỗi mục: mục nào người dùng không sửa thì giữ nguyên chỗ xuống dòng cũ.
+pub fn merge_macro_lines(text: &str, old: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut out = parse_macro_lines(text);
+    for (key, value) in &mut out {
+        if let Some(kept) = old.get(key) {
+            if one_line(kept).trim() == value.as_str() {
+                value.clone_from(kept);
+            }
+        }
+    }
+    out
+}
+
+fn one_line(text: &str) -> String {
+    text.replace(['\r', '\n'], " ")
+}
+
+/// FNV-1a của tên tệp chạy các bộ gõ khác; mã nguồn không ghi tên sản phẩm của bên khác.
+const RIVAL_IME_EXES: &[u64] = &[
+    0x0369_c84b_db4f_20fa,
+    0x24fe_ae90_8e6d_2280,
+    0x234d_e500_8430_a669,
+    0x0791_facf_d52e_c2a0,
+    0x1719_9054_e6a2_9210,
+    0x4749_97c4_c43c_5f98,
+    0x7682_048d_534c_2b4c,
+    0x638c_1165_40f3_f40a,
+];
+
+/// Chỉ khớp đúng tên đã biết: Windows không cho biết app nào đang móc bàn phím, đoán thì dễ tắt nhầm.
+pub fn is_rival_ime_exe(exe: &str) -> bool {
+    let lower = exe.to_ascii_lowercase();
+    let name = lower
+        .strip_suffix(".exe")
+        .unwrap_or(&lower)
+        .trim_end_matches(|c: char| c.is_ascii_digit());
+    let name = name.strip_suffix("arm").unwrap_or(name);
+    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+    RIVAL_IME_EXES.contains(&hash)
+}
+
 /// Format a macro map as `abbreviation = replacement` lines joined by `\r\n` (Win32 edit control).
 pub fn format_macro_lines(macros: &BTreeMap<String, String>) -> String {
     macros
         .iter()
-        .map(|(k, v)| format!("{k} = {}", v.replace(['\r', '\n'], " ")))
+        .map(|(k, v)| format!("{k} = {}", one_line(v)))
         .collect::<Vec<_>>()
         .join("\r\n")
 }

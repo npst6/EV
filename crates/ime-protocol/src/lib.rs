@@ -146,8 +146,6 @@ pub enum KeyCode {
     Navigation,
     /// Instant hotkey: restore raw ASCII and block re-transform for current word.
     HotkeyRevertRaw,
-    /// Instant hotkey: toggle bypass (`PassThrough`) for current app profile.
-    HotkeyToggleAppBypass,
     /// Instant hotkey: hard reset engine + clear pending buffers.
     HotkeyPanicReset,
     Other,
@@ -214,7 +212,6 @@ pub enum ResetReason {
     BackspaceCapExceeded,
     SecureInput,
     PanicHotkey,
-    AppBypassToggled,
     ConflictAutoYield,
     SyntheticLoopGuard,
 }

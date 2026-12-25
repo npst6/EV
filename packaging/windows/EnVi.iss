@@ -71,6 +71,8 @@ Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\Curre
 Filename: "reg.exe"; Parameters: "delete ""HKCU\Software\Microsoft\Windows\CurrentVersion\Run"" /v EnVi /f"; Flags: runhidden
 ; Always register Admin Auto-Start on Windows logon (RunLevel Highest = full Admin, zero UAC prompt at boot)
 Filename: "schtasks.exe"; Parameters: "/create /tn ""EnVi-AutoStart"" /tr """"""{app}\EnVi.exe"""""" /sc onlogon /rl highest /f"; Flags: runhidden
+; schtasks mặc định không chạy khi dùng pin và tự dừng sau 72 giờ: gỡ các giới hạn đó.
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Set-ScheduledTask -TaskName 'EnVi-AutoStart' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0))"""; Flags: runhidden
 ; Launch EnVi immediately with Admin privileges (zero extra clicks)
 Filename: "{app}\EnVi.exe"; Flags: nowait
 

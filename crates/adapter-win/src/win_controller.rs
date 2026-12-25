@@ -399,10 +399,8 @@ pub fn translate_win_key(vk: u16, modifiers: KeyModifiers, unicode_char: Option<
             return KeyCode::HotkeyPanicReset;
         }
         if let Some(ch) = unicode_char {
-            match ch.to_ascii_lowercase() {
-                'z' => return KeyCode::HotkeyRevertRaw,
-                'b' => return KeyCode::HotkeyToggleAppBypass,
-                _ => {}
+            if ch.eq_ignore_ascii_case(&'z') {
+                return KeyCode::HotkeyRevertRaw;
             }
         }
     }

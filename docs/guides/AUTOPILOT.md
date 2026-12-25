@@ -23,7 +23,7 @@ Trước mọi thay đổi, tự phản biện qua **12 tình huống xấu th�
 
 ### Vòng 2 — Tự động Phát hiện & Tự động Sửa lỗi (Red-Before-Fix + Self-Healing)
 - **Tự chữa lành cơ học (`python3 scripts/autopilot.py --fix`):** tự format `cargo fmt`, tự vá UTF-8 BOM cho `.ps1`, tự dọn rác `__pycache__`/`.DS_Store`, tự đồng bộ `README.md` + `CITATION.cff` + `OPTIMIZATION_PROPOSALS.md`.
-- **Sửa bug nghiệp vụ (Red-Before-Fix):** Luôn viết bài test tái hiện lỗi (đỏ trước) trong `all_lessons_regression_tests.rs` hoặc adapter test → vá tận gốc → ghi 1 dòng vào `docs/LESSONS.md` → khóa chống tái diễn vào Gate 10 của `scripts/verify.sh`.
+- **Sửa bug nghiệp vụ (Red-Before-Fix):** Luôn viết bài test tái hiện lỗi (đỏ trước) trong `all_lessons_regression_tests.rs` hoặc adapter test → vá tận gốc → ghi 1 dòng vào `docs/guides/LESSONS.md` → khóa chống tái diễn vào Gate 10 của `scripts/verify.sh`.
 
 ### Vòng 3 — Tiêu chuẩn UI/UX Đỉnh cao (Tối giản × Zero Friction)
 - **Không gian kính thống nhất:** 1 nền `NSVisualEffectView(.hudWindow)` không đường kẻ dọc ngăn cách, thanh tab viên thuốc nổi phía trên, bảng cài đặt gọn không trống đáy.
@@ -47,4 +47,4 @@ Trước mọi thay đổi, tự phản biện qua **12 tình huống xấu th�
 ### Vòng 7 — Tự học hỏi & Tự đề xuất Hướng phát triển
 - Chạy định kỳ mỗi tuần (`.github/workflows/weekly-audit.yml`) và sau mỗi mốc lớn qua `python3 scripts/autopilot.py --fix`:
   - Đo lại toàn bộ chỉ số sức khỏe thật (số bài test, số bài học trong `LESSONS.md`, dung lượng dict/WASM/repo, điểm phủ 14 lá chắn tình huống xấu).
-  - Xuất bảng **Đề xuất nâng cấp ưu tiên** (Bảo mật · Hiệu năng · UI/UX · Đa nền tảng) vào `docs/OPTIMIZATION_PROPOSALS.md`.
+  - Xuất bảng **Đề xuất nâng cấp ưu tiên** (Bảo mật · Hiệu năng · UI/UX · Đa nền tảng) vào `docs/guides/OPTIMIZATION_PROPOSALS.md`.

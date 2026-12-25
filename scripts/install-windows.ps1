@@ -34,7 +34,7 @@ Remove-Item -Force $TmpSums -ErrorAction SilentlyContinue
 Write-Host "SHA-256 OK ($ActualSha)"
 
 # Stop any existing EnVi.exe instance cleanly ONLY after archive integrity is verified
-Get-Process -Name "EV","EnVi" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name "EV","VnKey","EnVi" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
 Write-Host "==> Extracting to $InstallDir..."
@@ -44,6 +44,16 @@ Remove-Item -Force $TmpZip
 
 # Settings window is native inside EnVi.exe; remove the legacy PowerShell GUI from old installs.
 Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "ev-settings.ps1")
+
+# Tên cũ "EV", "VnKey": gỡ hết mục khởi động và lối tắt để không chạy hai bản.
+foreach ($Old in "EV", "VnKey") {
+    Unregister-ScheduledTask -TaskName "$Old-AutoStart" -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $Old -ErrorAction SilentlyContinue
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "$Old.exe")
+    foreach ($Folder in "Desktop", "Programs") {
+        Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath($Folder)) "$Old.lnk")
+    }
+}
 $IcoPath = Join-Path $InstallDir "EnVi.ico"
 if (-not (Test-Path $IcoPath)) {
     throw "Incomplete archive: missing EnVi.ico inside verified $Archive."
@@ -77,7 +87,6 @@ if (Test-Path $ExePath) {
             $Principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Highest
             $Settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Seconds 0)
             Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Principal $Principal -Settings $Settings -Force | Out-Null
-            Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
             Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EnVi" -ErrorAction SilentlyContinue
             $AdminTaskRegistered = $true
             Write-Host "==> Registered Admin Auto-Start Task ($TaskName, RunLevel Highest) in $InstallDir"
@@ -88,15 +97,13 @@ if (Test-Path $ExePath) {
 
     & $ExePath --self-test
     if (-not $AdminTaskRegistered) {
-        # Tên cũ "EV": gỡ trước để không khởi động hai bản.
-        Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EV" -ErrorAction SilentlyContinue
         Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name "EnVi" -Value "`"$ExePath`""
         Write-Host "==> Registered auto-start with Windows (HKCU Run)"
         Start-Process -FilePath $ExePath -WorkingDirectory $InstallDir
     } elseif ($IsAdmin) {
         Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     }
-    Write-Host "==> Started EnVi in Windows System Tray (Alt+Z to toggle V/E)!"
+    Write-Host "==> Started EnVi in Windows System Tray (Ctrl+Shift to toggle V/E)!"
 }
 
 Write-Host ""

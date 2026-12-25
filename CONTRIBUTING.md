@@ -20,3 +20,7 @@ Cảm ơn bạn đã quan tâm đến **EnVi** — bộ gõ Tiếng Việt mã n
 
 ## Báo lỗi
 Mở một Issue mới bằng biểu mẫu [Bug Report](.github/ISSUE_TEMPLATE/bug_report.yml) và ghi rõ hệ điều hành, ứng dụng đang gõ, chuỗi phím bạn gõ và kết quả hiện trên màn hình.
+5. **Việc cần làm và chỗ để tệp:** xem `docs/guides/TASKS.md` và `docs/guides/PROJECT_MAP.md`.
+
+## Giấy phép
+Mã bạn gửi vào dự án được phát hành theo **MIT OR Apache-2.0**, không kèm điều kiện nào khác, trừ khi bạn nói rõ trước.

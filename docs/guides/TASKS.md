@@ -1,0 +1,33 @@
+# Bảng việc của EnVi
+
+Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việc trên cùng làm được trên máy đang ngồi. Xong việc: xóa dòng ở đây trong cùng commit; lỗi đã sửa ghi vào `LESSONS.md`, tính năng đã có xem `CHANGELOG.md` (tự sinh).
+
+## Cần máy Windows thật
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Gõ thử bản có 10 lỗi vừa sửa (25/12) | Mới qua kiểm biên dịch chéo, chưa chạy thật | Đi hết `scripts/dev/test-windows-host.ps1` và thử tay: công tắc Việt/Anh, giữ phím tắt, mở app lần hai, tự tắt bộ gõ khác |
+| Nhận ô mật khẩu trong trình duyệt | Hiện chỉ nhận ô mật khẩu kiểu Win32 | Gõ ở ô mật khẩu Chrome, Edge ra đúng phím thô |
+| Mã hóa gõ tắt bằng khóa của Windows (DPAPI) | Bản Mac đã mã hóa, bản Windows còn để chữ thường | Đọc được tệp cũ, tệp mới không lộ chữ, mất khóa không mất gõ tắt |
+| Thanh địa chỉ tự gợi ý | Mac đã tự nhận, Windows còn phải bật tay | Gõ `ddax` ra `đã` ở thanh địa chỉ Chrome, Edge |
+| Cửa sổ Cài đặt gọn như bản Mac | Còn chữ khó hiểu và mục ít dùng | Có ảnh sáng, tối đã xem |
+
+## Dễ đọc, dễ bảo trì
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Tách `win32_tray.rs` theo việc: hook, khay, cập nhật, clipboard | Khoảng 2.900 dòng, khó tìm và khó sửa | Mỗi tệp dưới 800 dòng, hành vi không đổi |
+| Tách `win32_settings.rs`: vẽ, trạng thái, sự kiện | Khoảng 2.600 dòng | Như trên |
+| Tách `EnViMenuBarMain.swift`: cấu hình, bắt phím, menu, cập nhật | Khoảng 2.400 dòng | Như trên |
+| Tách `PreferencesWindow.swift` theo trang | Khoảng 1.400 dòng | Như trên |
+| Tách `engine.rs` và `envi-runtime/src/lib.rs` | Trên 1.200 dòng mỗi tệp | Như trên, kiểm đột biến vẫn đạt |
+
+Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi. Xong tệp nào thì hạ trần của tệp đó trong `scripts/check-layout.py`.
+
+## Bản Mac
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
+
+## Để sau
+- Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
+- Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.
+- fcitx5 trên Linux.

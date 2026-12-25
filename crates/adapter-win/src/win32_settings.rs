@@ -26,6 +26,11 @@ pub fn open_native_settings(tray_hwnd: *mut std::ffi::c_void) {
 }
 
 #[cfg(target_os = "windows")]
+pub fn show_enabled(on: bool) {
+    win32_ui::show_enabled(on);
+}
+
+#[cfg(target_os = "windows")]
 pub fn current_settings_hwnd() -> usize {
     win32_ui::SETTINGS_HWND.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -38,7 +43,7 @@ mod win32_ui {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     use envi_runtime::{
-        format_macro_lines, load_config_with_backup, parse_list_lines, parse_macro_lines,
+        format_macro_lines, load_config_with_backup, merge_macro_lines, parse_list_lines,
         save_config_atomic, ToggleHotkey,
     };
     use ime_protocol::{InputMethod, RemoteCommitPolicy, TonePlacement};
@@ -61,6 +66,9 @@ mod win32_ui {
 
     const WM_CREATE: u32 = 0x0001;
     const WM_DESTROY: u32 = 0x0002;
+    const WM_ACTIVATE: u32 = 0x0006;
+    const EM_GETMODIFY: u32 = 0x00B8;
+    const EM_SETMODIFY: u32 = 0x00B9;
     const WM_PAINT: u32 = 0x000F;
     const WM_CLOSE: u32 = 0x0010;
     const WM_ERASEBKGND: u32 = 0x0014;
@@ -82,6 +90,7 @@ mod win32_ui {
 
     // Tray command IDs (must match `win32_tray.rs`)
     const IDM_ELEVATE: usize = 1007;
+    const IDM_TOGGLE: usize = 1001;
     const IDM_RELOAD: usize = 1008;
     const IDM_CLIP_TCVN3: usize = 1010;
     const IDM_CLIP_TO_UNI: usize = 1011;
@@ -1272,7 +1281,6 @@ mod win32_ui {
             return;
         };
         let mut rt = load_config_with_backup(&path);
-        rt.vietnamese_enabled = ST_ENABLED.load(Ordering::Relaxed);
         rt.engine.method = match ST_METHOD.load(Ordering::Relaxed) {
             1 => InputMethod::Vni,
             2 => InputMethod::Viqr,
@@ -1301,11 +1309,24 @@ mod win32_ui {
         } else {
             RemoteCommitPolicy::PassThroughToRemote
         };
-        rt.macros = parse_macro_lines(&read_text(hwnd, IDC_MACROS));
-        rt.bypass_apps = parse_list_lines(&read_text(hwnd, IDC_APPS));
-        rt.remote_hosts = parse_list_lines(&read_text(hwnd, IDC_HOSTS));
+        // Chỉ ghi ô chữ đã sửa, để không xóa mục nơi khác vừa thêm.
+        if text_modified(hwnd, IDC_MACROS) {
+            rt.macros = merge_macro_lines(&read_text(hwnd, IDC_MACROS), &rt.macros);
+        }
+        if text_modified(hwnd, IDC_APPS) {
+            rt.bypass_apps = parse_list_lines(&read_text(hwnd, IDC_APPS));
+        }
+        if text_modified(hwnd, IDC_HOSTS) {
+            rt.remote_hosts = parse_list_lines(&read_text(hwnd, IDC_HOSTS));
+        }
 
         if save_config_atomic(&path, &rt).is_ok() {
+            for id in [IDC_MACROS, IDC_APPS, IDC_HOSTS] {
+                let h = GetDlgItem(hwnd, id as i32);
+                if !h.is_null() {
+                    let _ = SendMessageW(h, EM_SETMODIFY, 0, 0);
+                }
+            }
             let tray = TRAY_HWND.load(Ordering::Relaxed) as *mut c_void;
             if !tray.is_null() {
                 let _ = PostMessageW(tray, WM_COMMAND, IDM_RELOAD, 0);
@@ -1352,17 +1373,7 @@ mod win32_ui {
         }
     }
 
-    unsafe fn build_controls(hwnd: *mut c_void) {
-        let body = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
-        let semi = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
-        let sub = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
-        let mini = FONT_MINI.load(Ordering::Relaxed) as *mut c_void;
-        let dark = IS_DARK.load(Ordering::Relaxed);
-
-        let rt = config_path()
-            .map(|p| load_config_with_backup(&p))
-            .unwrap_or_default();
-        ST_ENABLED.store(rt.vietnamese_enabled, Ordering::Relaxed);
+    fn load_states(rt: &envi_runtime::EnViRuntimeConfig) {
         ST_MODERN.store(
             rt.engine.tone_placement == TonePlacement::Modern,
             Ordering::Relaxed,
@@ -1397,6 +1408,66 @@ mod win32_ui {
             },
             Ordering::Relaxed,
         );
+    }
+
+    /// Menu khay cũng sửa cấu hình: quay lại cửa sổ này thì đọc lại, không ghi đè bằng giá trị cũ.
+    unsafe fn refresh_states(hwnd: *mut c_void) {
+        if let Some(path) = config_path() {
+            load_states(&load_config_with_backup(&path));
+        }
+        for &id in [TAB0_IDS, TAB1_IDS, TAB2_IDS, TAB3_IDS]
+            .iter()
+            .copied()
+            .flatten()
+        {
+            let h = GetDlgItem(hwnd, id as i32);
+            if !h.is_null() {
+                let _ = InvalidateRect(h, ptr::null(), 0);
+            }
+        }
+    }
+
+    /// Trạng thái thật nằm ở khay; công tắc chỉ hiển thị lại.
+    pub(super) fn show_enabled(on: bool) {
+        ST_ENABLED.store(on, Ordering::Relaxed);
+        let hwnd = SETTINGS_HWND.load(Ordering::Relaxed) as *mut c_void;
+        if !hwnd.is_null() {
+            // SAFETY: hwnd do cửa sổ này tạo, được xóa về 0 ở WM_DESTROY.
+            unsafe {
+                let h = GetDlgItem(hwnd, IDC_ENABLED as i32);
+                if !h.is_null() {
+                    let _ = InvalidateRect(h, ptr::null(), 0);
+                }
+            }
+        }
+    }
+
+    /// Ô chữ người dùng đã sửa mà chưa lưu.
+    unsafe fn text_modified(hwnd: *mut c_void, id: usize) -> bool {
+        let h = GetDlgItem(hwnd, id as i32);
+        !h.is_null() && SendMessageW(h, EM_GETMODIFY, 0, 0) != 0
+    }
+
+    unsafe fn save_edited_text(hwnd: *mut c_void) {
+        if [IDC_MACROS, IDC_APPS, IDC_HOSTS]
+            .iter()
+            .any(|&id| text_modified(hwnd, id))
+        {
+            save_now(hwnd);
+        }
+    }
+
+    unsafe fn build_controls(hwnd: *mut c_void) {
+        let body = FONT_BODY.load(Ordering::Relaxed) as *mut c_void;
+        let semi = FONT_SEMI.load(Ordering::Relaxed) as *mut c_void;
+        let sub = FONT_SUB.load(Ordering::Relaxed) as *mut c_void;
+        let mini = FONT_MINI.load(Ordering::Relaxed) as *mut c_void;
+        let dark = IS_DARK.load(Ordering::Relaxed);
+
+        let rt = config_path()
+            .map(|p| load_config_with_backup(&p))
+            .unwrap_or_default();
+        load_states(&rt);
 
         // Top-right Floating Capsule Tab Bar (4 synchronized tabs inside x=272..608, y=14..48)
         for (id, label, x, w) in [
@@ -2355,6 +2426,13 @@ mod win32_ui {
             }
             WM_COMMAND => {
                 let id = w_param & 0xFFFF;
+                if id == IDC_ENABLED {
+                    let tray = TRAY_HWND.load(Ordering::Relaxed) as *mut c_void;
+                    if !tray.is_null() {
+                        let _ = PostMessageW(tray, WM_COMMAND, IDM_TOGGLE, 0);
+                    }
+                    return 0;
+                }
                 if let Some((flag, _, _, _)) = toggle_meta(id) {
                     let prev = flag.load(Ordering::Relaxed);
                     flag.store(!prev, Ordering::Relaxed);
@@ -2401,7 +2479,7 @@ mod win32_ui {
                     IDC_UPDATE => {
                         if !tray.is_null() {
                             let _ = PostMessageW(tray, WM_COMMAND, IDM_UPDATE_NOW, 0);
-                            set_toast(hwnd, "Đang kiểm tra bản mới, sẽ hỏi trước khi cài…");
+                            set_toast(hwnd, "Đang kiểm tra bản mới. Kết quả hiện ở khay hệ thống.");
                         }
                     }
                     IDC_ADMIN_BTN => {
@@ -2412,31 +2490,43 @@ mod win32_ui {
                     IDC_CLIP_1 => {
                         if !tray.is_null() {
                             let _ = PostMessageW(tray, WM_COMMAND, IDM_CLIP_TCVN3, 0);
-                            set_toast(hwnd, "Đã chuyển Clipboard sang TCVN3 (Ctrl+V để dán).");
+                            set_toast(
+                                hwnd,
+                                "Đang chuyển sang TCVN3. Kết quả hiện ở khay hệ thống.",
+                            );
                         }
                     }
                     IDC_CLIP_2 => {
                         if !tray.is_null() {
                             let _ = PostMessageW(tray, WM_COMMAND, IDM_CLIP_TO_UNI, 0);
-                            set_toast(hwnd, "Đã chuyển Clipboard sang Unicode (Ctrl+V để dán).");
+                            set_toast(
+                                hwnd,
+                                "Đang chuyển sang Unicode. Kết quả hiện ở khay hệ thống.",
+                            );
                         }
                     }
                     IDC_CLIP_3 => {
                         if !tray.is_null() {
                             let _ = PostMessageW(tray, WM_COMMAND, IDM_CLIP_VNI, 0);
-                            set_toast(hwnd, "Đã chuyển Clipboard sang VNI (Ctrl+V để dán).");
+                            set_toast(hwnd, "Đang chuyển sang VNI. Kết quả hiện ở khay hệ thống.");
                         }
                     }
                     IDCANCEL => {
-                        save_now(hwnd);
+                        save_edited_text(hwnd);
                         let _ = DestroyWindow(hwnd);
                     }
                     _ => {}
                 }
                 0
             }
+            WM_ACTIVATE => {
+                if w_param & 0xFFFF != 0 {
+                    refresh_states(hwnd);
+                }
+                DefWindowProcW(hwnd, msg, w_param, l_param)
+            }
             WM_CLOSE => {
-                save_now(hwnd);
+                save_edited_text(hwnd);
                 let _ = DestroyWindow(hwnd);
                 0
             }

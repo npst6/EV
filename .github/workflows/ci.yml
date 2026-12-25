@@ -44,6 +44,7 @@ jobs:
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
           python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py
+          python3 scripts/check-layout.py
 
   # 2. Core IME, Replay Harness, WebAssembly & Mutation Invariants (~35s)
   core-and-mutation:

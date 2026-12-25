@@ -317,25 +317,6 @@ impl EnViEngine {
                     epoch: event.epoch,
                 };
             }
-            KeyCode::HotkeyToggleAppBypass => {
-                let key = Self::app_profile_key(focus);
-                if self.bypassed_apps.contains(&key) {
-                    self.bypassed_apps.remove(&key);
-                    self.reset_word();
-                    return ImeAction::ResetWord {
-                        reason: ResetReason::AppBypassToggled,
-                        epoch: event.epoch,
-                    };
-                }
-                self.bypassed_apps.insert(key);
-                self.reset_word();
-                return ImeAction::YieldToApp {
-                    app_id: focus.app_id.clone(),
-                    class_name: focus.class_name.clone(),
-                    reason: ResetReason::AppBypassToggled,
-                    epoch: event.epoch,
-                };
-            }
             KeyCode::HotkeyRevertRaw => {
                 return self.handle_revert_raw(focus, event);
             }
@@ -440,9 +421,7 @@ impl EnViEngine {
                 }
             }
             KeyCode::Char(ch) => self.handle_char(focus, event, ch),
-            KeyCode::HotkeyRevertRaw
-            | KeyCode::HotkeyToggleAppBypass
-            | KeyCode::HotkeyPanicReset => ImeAction::NoOp,
+            KeyCode::HotkeyRevertRaw | KeyCode::HotkeyPanicReset => ImeAction::NoOp,
         }
     }
 
