@@ -3,14 +3,13 @@
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `adapter-win`: Windows TSF-first + controlled `LegacyInject` + UIPI/Elevation + Clipboard-sequence guard.
+//! `adapter-win`: Tầng kết nối Windows (ưu tiên TSF + `LegacyInject` có kiểm soát + bảo vệ UIPI và chuỗi Clipboard).
 //!
-//! - `win_controller` (`#[forbid(unsafe_code)]`): TSF/IMM32/LegacyInject mode negotiation, UIPI
-//!   elevation degradation detection, `focus_epoch` + `max_backspaces_cap` double-check before injection,
-//!   remote-desktop (`mstsc`, `RustDesk`, `AnyDesk`, `TeamViewer`) `SafeCommit` auto-switch,
-//!   and `GetClipboardSequenceNumber`-guarded clipboard fallback.
-//! - `win_os`: OS probe trait (`WinOsProbe`) + Win32 SDK contract (`UNVERIFIED_ON_HOST` when built on macOS).
-//! - `ffi`: panic-safe C-ABI (`catch_unwind` + null-pointer guards) for C++/WinRT TSF COM DLL host.
+//! - `win_controller` (`#[forbid(unsafe_code)]`): điều phối chế độ TSF/LegacyInject, kiểm tra quyền UIPI,
+//!   chốt kép `focus_epoch` + `max_backspaces_cap`, tự nhận diện ứng dụng điều khiển từ xa (`mstsc`, `RustDesk`, ...)
+//!   và dự phòng Clipboard có kiểm tra `GetClipboardSequenceNumber`.
+//! - `win_os`: giao diện dò hệ thống (`WinOsProbe`) kiểm tra ô mật khẩu và số thứ tự Clipboard.
+//! - `ffi`: cầu nối C-ABI chống panic (`catch_unwind` + kiểm NULL) cho TSF COM DLL.
 
 pub mod ffi;
 #[cfg_attr(not(target_os = "windows"), allow(dead_code, unused_imports))]

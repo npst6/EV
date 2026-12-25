@@ -4,9 +4,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! `ev-ime-daemon`: Offline line-protocol IPC daemon for Linux IBus / fcitx5 bridges.
+//! `ev-ime-daemon`: Tiến trình nền giao thức dòng offline cho cầu nối IBus / fcitx5 trên Linux.
 //!
-//! Protocol (stdin -> stdout, 1 command per line):
+//! Giao thức (`stdin -> stdout`, mỗi dòng một lệnh):
 //! - `FOCUS <app_id> <is_password:0|1> <is_remote:0|1>` -> `EPOCH|<n>`
 //! - `CHAR <single_utf8_char>` -> `PREEDIT|<text>` | `COMMIT|<text>` | `PASS` | `NOOP` | `HIDE`
 //! - `SPACE` / `BACKSPACE` / `RESET` / `QUIT`
@@ -28,8 +28,8 @@ struct LoadedLinuxConfig {
     bypass_apps: Vec<String>,
 }
 
-/// Zero-dependency loader backed by shared `envi_runtime` for `~/.config/ev/config.json`
-/// (with `.json.bak` recovery and full RFC-8259 `\uXXXX` Unicode escape support).
+/// Nạp cấu hình `~/.config/ev/config.json` không phụ thuộc ngoài qua `envi_runtime`
+/// (tự phục hồi `.json.bak` và giải mã đầy đủ `\uXXXX` theo RFC-8259).
 fn load_linux_config() -> LoadedLinuxConfig {
     let mut cfg = core_ime::HardwareTuning::detect().apply_to_config(LayoutConfig::default());
     let rt = std::env::var("HOME")
