@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import hashlib
+import os
 import pathlib
 import platform
 import re
@@ -24,9 +25,13 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
-def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+def run(
+    cmd: list[str],
+    check: bool = True,
+    env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
     print(f"==> {' '.join(cmd)}")
-    return subprocess.run(cmd, cwd=ROOT, text=True, check=check)
+    return subprocess.run(cmd, cwd=ROOT, text=True, check=check, env=env)
 
 
 def next_version(current: str, spec: str) -> str:
@@ -82,7 +87,10 @@ def main() -> int:
     staged_dmg: pathlib.Path | None = None
     tmp_dmg_dir: pathlib.Path | None = None
     if platform.system() == "Darwin":
-        run(["./macos/EnViMenuBarApp/build_menubar_app.sh"])
+        # Luôn dựng bản Universal (arm64 + x86_64) để máy Mac Intel không bị hỏng khi release.py chạy cục bộ.
+        build_env = os.environ.copy()
+        build_env["UNIVERSAL"] = "1"
+        run(["./macos/EnViMenuBarApp/build_menubar_app.sh"], env=build_env)
         run(["./packaging/macos/build_dmg.sh"])
         dmgs = sorted((ROOT / "dist").glob("EnVi-macos-*.dmg"))
         if dmgs:

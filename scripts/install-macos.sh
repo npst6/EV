@@ -4,14 +4,23 @@ set -euo pipefail
 REPO="npst6/EnVi"
 DMG_NAME="EnVi-macos-arm64.dmg"
 echo "==> Detected macOS $(uname -m) (Universal EnVi.app binary supports both Apple Silicon & Intel)"
-LOCK_DIR="/tmp/vnkey-update.lock"
+LOCK_DIR="/tmp/envi-update-$(id -u).lock"
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     echo "EnVi installer is already running — skipping duplicate invocation." >&2
     exit 0
 fi
 TMP_DIR="$(mktemp -d)"
 MOUNT_POINT="$TMP_DIR/mnt"
-trap 'hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true; rm -rf "$TMP_DIR" "$LOCK_DIR"' EXIT
+INSTALL_OK=0
+cleanup() {
+    # Nếu bị ngắt giữa chừng khi đang thay /Applications/EnVi.app, tự động khôi phục bản cũ.
+    if [ "$INSTALL_OK" -ne 1 ] && [ ! -d "/Applications/EnVi.app" ] && [ -d "/Applications/EnVi.app.prev" ]; then
+        mv "/Applications/EnVi.app.prev" "/Applications/EnVi.app" 2>/dev/null || true
+    fi
+    hdiutil detach "$MOUNT_POINT" -quiet 2>/dev/null || true
+    rm -rf "$TMP_DIR" "$LOCK_DIR"
+}
+trap cleanup EXIT
 
 # App gọi kèm đường dẫn DMG đã kiểm chữ ký thì không tải lại.
 if [ -n "${1:-}" ]; then
@@ -53,6 +62,7 @@ if ! cp -R "$MOUNT_POINT/EnVi.app" "/Applications/EnVi.app" || ! codesign --veri
     exit 1
 fi
 rm -rf "/Applications/EnVi.app.prev"
+INSTALL_OK=1
 # Tên cũ VnKey (đổi 24/12): chỉ gỡ sau khi bản EnVi đã cài và qua kiểm chữ ký.
 rm -rf "/Applications/VnKey.app"
 rm -f "$HOME/Library/LaunchAgents/io.github.npst6.VnKey.plist"
@@ -92,10 +102,10 @@ echo "==> Launching EnVi.app quietly in the menu bar (look for 'V' in your top-r
 # Mở ngay sau khi thay tệp có lúc bị macOS từ chối (lỗi -600, gặp 25/12): thử lại, không để máy mất bộ gõ.
 for _ in 1 2 3 4 5 6 7 8 9 10; do
     sleep 1
-    pgrep -x EnVi >/dev/null 2>&1 && break
+    pgrep -u "$(id -u)" -x EnVi >/dev/null 2>&1 && break
     open -g "/Applications/EnVi.app" 2>/dev/null || true
 done
 
 echo ""
 echo "Installed & launched /Applications/EnVi.app (auto-start after reboot enabled)."
-echo "Toggle Vietnamese/English: Option+Z (keep Apple keyboard on ABC)."
+echo "Toggle Vietnamese/English: Ctrl+Shift (keep Apple keyboard on ABC)."

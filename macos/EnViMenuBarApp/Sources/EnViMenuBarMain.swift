@@ -760,7 +760,19 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             guard let self = self else { return }
             self.ctrlShiftResetGen &+= 1
-            self.syncFocus(bundleId: self.activeBundleId)
+            // Đọc lại ứng dụng đang đứng trước thực tế sau khi thức dậy, không dùng bundleId cũ.
+            let frontId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? self.activeBundleId
+            self.syncFocus(bundleId: frontId)
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.sessionDidBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.ctrlShiftResetGen &+= 1
+            let frontId = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? self.activeBundleId
+            self.syncFocus(bundleId: frontId)
         }
         NotificationCenter.default.addObserver(
             forName: NSNotification.Name.NSProcessInfoPowerStateDidChange,
@@ -947,10 +959,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         AXUIElementSetMessagingTimeout(appElem, 0.05)
         var winObj: CFTypeRef?
         guard AXUIElementCopyAttributeValue(appElem, kAXFocusedWindowAttribute as CFString, &winObj) == .success,
-              let winRef = winObj else {
+              let winRef = winObj,
+              CFGetTypeID(winRef) == AXUIElementGetTypeID() else {
             return (false, "")
         }
-        let winElem = winRef as! AXUIElement
+        let winElem = unsafeBitCast(winRef, to: AXUIElement.self)
         let title = (extractAXString(winElem, attr: kAXTitleAttribute as String) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let baseTitle = Self.stripBrowserSuffix(title)
@@ -1225,9 +1238,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.installUpdateWhenIdle()
             let trusted = AXIsProcessTrusted()
             if trusted != self.wasTrusted {
-                // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
+                // Quyền bị thu hồi hoặc vừa cấp lại giữa chừng: cập nhật cả biểu tượng lẫn menu.
                 self.wasTrusted = trusted
                 self.updateStatusIcon()
+                self.rebuildMenu()
+                if trusted {
+                    CGEvent.tapEnable(tap: tap, enable: true)
+                    self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
+                }
             }
             if !CGEvent.tapIsEnabled(tap: tap), trusted {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -1527,9 +1545,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if yieldsToRemote {
             return Unmanaged.passUnretained(event)
         }
-        guard let h = handle else {
-            return Unmanaged.passUnretained(event)
-        }
 
         var nsMods: UInt64 = 0
         if isShift { nsMods |= (1 << 17) }
@@ -1540,8 +1555,14 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
         if snap.vietnameseEnabled, !isCmd, !isCtrl, !isOpt,
            UnicodeScalar(scalar).map({ CharacterSet.alphanumerics.contains($0) }) ?? false {
+            // Đọc con trỏ `handle` hoàn toàn bên trong `engineLock` để chống Use-After-Free khi app đang thoát.
             engineLock.lock()
-            let isSlip = envi_mac_is_key_slip(h, keyCode, UInt64(event.timestamp / 1_000_000), isRepeat ? 1 : 0) == 1
+            let isSlip: Bool
+            if let h = self.handle {
+                isSlip = envi_mac_is_key_slip(h, keyCode, UInt64(event.timestamp / 1_000_000), isRepeat ? 1 : 0) == 1
+            } else {
+                isSlip = false
+            }
             engineLock.unlock()
             if isSlip { return nil }
         }
@@ -1573,6 +1594,10 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let tsMs = UInt64(event.timestamp / 1_000_000)
         engineLock.lock()
+        guard let h = self.handle else {
+            engineLock.unlock()
+            return Unmanaged.passUnretained(event)
+        }
         keysSeen &+= 1
         let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         engineLock.unlock()
@@ -1860,6 +1885,8 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         defer { envi_mac_free_string(cPtr) }
         let out = String(cString: cPtr)
         pb.clearContents()
+        // Đánh dấu tạm thời để trình quản lý lịch sử clipboard / Universal Clipboard không lưu lại.
+        pb.setData(Data(), forType: NSPasteboard.PasteboardType("org.nspasteboard.TransientType"))
         pb.setString(out, forType: .string)
         NSSound.beep()
     }
