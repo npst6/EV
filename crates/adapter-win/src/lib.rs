@@ -15,7 +15,7 @@
 pub mod ffi;
 #[cfg(target_os = "windows")]
 #[allow(unsafe_code)]
-mod win32_password;
+mod win32_focus;
 pub mod win32_settings;
 pub mod win32_tray;
 pub mod win_controller;

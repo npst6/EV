@@ -1,0 +1,261 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
+//! Xem ô đang nhận phím: có phải ô mật khẩu, có nằm trong trang đang điều khiển máy khác không.
+//! Ô Win32 tự biết được; phần này lo trình duyệt, WPF, UWP, Electron.
+//!
+//! Hỏi UI Automation trên luồng riêng vì app đích có thể treo; hook phím chỉ đọc một cờ.
+
+use std::ffi::c_void;
+use std::ptr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::OnceLock;
+use std::time::Duration;
+
+static PASSWORD: AtomicBool = AtomicBool::new(false);
+static WATCH_PAGE: AtomicBool = AtomicBool::new(false);
+/// Cửa sổ đã xem (32 bit cao) và kết quả. Cửa sổ khác thì kết quả không còn giá trị.
+static PAGE: AtomicU64 = AtomicU64::new(0);
+const PAGE_LOCAL: u64 = 1;
+const PAGE_REMOTE: u64 = 2;
+static REQUESTS: OnceLock<SyncSender<()>> = OnceLock::new();
+
+#[repr(C)]
+struct Guid(u32, u16, u16, [u8; 8]);
+
+const CLSID_UI_AUTOMATION: Guid = Guid(
+    0xff48_dba4,
+    0x60ef,
+    0x4201,
+    [0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e],
+);
+const IID_UI_AUTOMATION: Guid = Guid(
+    0x30cb_e57d,
+    0xd9d0,
+    0x452a,
+    [0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee],
+);
+// Thứ tự hàm trong bảng của COM (UIAutomationClient.h).
+const RELEASE: usize = 2;
+const GET_FOCUSED_ELEMENT: usize = 8;
+const GET_CONTROL_VIEW_WALKER: usize = 14;
+const WALKER_GET_PARENT: usize = 3;
+const GET_CURRENT_PROPERTY: usize = 10;
+const GET_CURRENT_CONTROL_TYPE: usize = 21;
+const GET_CURRENT_IS_PASSWORD: usize = 35;
+
+const PROPERTY_VALUE: i32 = 30_045;
+const CONTROL_EDIT: i32 = 50_004;
+const CONTROL_DOCUMENT: i32 = 50_030;
+const VT_BSTR: u16 = 8;
+const MAX_PARENTS: usize = 64;
+
+#[repr(C)]
+struct Variant {
+    kind: u16,
+    reserved: [u16; 3],
+    value: *const u16,
+    extra: *const c_void,
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    fn CoInitializeEx(reserved: *mut c_void, model: u32) -> i32;
+    fn CoCreateInstance(
+        class: *const Guid,
+        outer: *mut c_void,
+        context: u32,
+        interface: *const Guid,
+        out: *mut *mut c_void,
+    ) -> i32;
+}
+
+#[link(name = "oleaut32")]
+extern "system" {
+    fn SysStringLen(text: *const u16) -> u32;
+    fn VariantClear(value: *mut Variant) -> i32;
+}
+
+#[link(name = "user32")]
+extern "system" {
+    fn GetForegroundWindow() -> *mut c_void;
+}
+
+type Release = unsafe extern "system" fn(*mut c_void) -> u32;
+type GetElement = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
+type GetInt = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+type GetParent = unsafe extern "system" fn(*mut c_void, *mut c_void, *mut *mut c_void) -> i32;
+type GetProperty = unsafe extern "system" fn(*mut c_void, i32, *mut Variant) -> i32;
+
+/// Ô đang nhận phím là ô mật khẩu.
+pub(crate) fn is_password() -> bool {
+    PASSWORD.load(Ordering::Relaxed)
+}
+
+/// App trước mặt là trình duyệt thì mới xem địa chỉ trang.
+pub(crate) fn watch_page(browser: bool) {
+    WATCH_PAGE.store(browser, Ordering::Relaxed);
+}
+
+/// Con trỏ đang ở trong trang điều khiển máy khác? `None` là chưa biết, không phải "không".
+pub(crate) fn page_is_remote(window: usize) -> Option<bool> {
+    let page = PAGE.load(Ordering::Relaxed);
+    (page != 0 && page >> 32 == window as u64 & 0xffff_ffff).then_some(page & 3 == PAGE_REMOTE)
+}
+
+/// Nhờ luồng nền xem lại ô đang nhận phím. Không chờ; nhiều lần gọi dồn dập gộp làm một.
+pub(crate) fn check_again() {
+    if let Some(requests) = REQUESTS.get() {
+        let _ = requests.try_send(());
+    }
+}
+
+pub(crate) fn start() {
+    let (sender, receiver) = sync_channel(1);
+    if REQUESTS.set(sender).is_err() {
+        return;
+    }
+    let _ = std::thread::Builder::new()
+        .name("envi-password-watch".to_owned())
+        .spawn(move || {
+            let mut automation = ptr::null_mut();
+            // SAFETY: khởi tạo COM cho riêng luồng này; con trỏ ra hợp lệ và được kiểm rỗng.
+            unsafe {
+                let _ = CoInitializeEx(ptr::null_mut(), 0);
+                let _ = CoCreateInstance(
+                    &CLSID_UI_AUTOMATION,
+                    ptr::null_mut(),
+                    1,
+                    &IID_UI_AUTOMATION,
+                    &mut automation,
+                );
+            }
+            if automation.is_null() {
+                return;
+            }
+            while receiver.recv().is_ok() {
+                // Lúc click hay Tab tới nơi, con trỏ còn ở ô cũ; xem lần nữa vì trang web chuyển ô chậm.
+                for wait in [30, 150] {
+                    std::thread::sleep(Duration::from_millis(wait));
+                    // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
+                    unsafe { look_at_focus(automation) };
+                }
+            }
+        });
+}
+
+/// # Safety
+/// `object` là đối tượng COM còn sống và có ít nhất `slot + 1` hàm trong bảng.
+unsafe fn method(object: *mut c_void, slot: usize) -> *const c_void {
+    *(*object.cast::<*const *const c_void>()).add(slot)
+}
+
+/// Giữ một tham chiếu COM, tự trả lại khi xong.
+struct Element(*mut c_void);
+
+impl Drop for Element {
+    fn drop(&mut self) {
+        // SAFETY: con trỏ khác rỗng và ta đang giữ đúng một tham chiếu.
+        unsafe {
+            let release: Release = std::mem::transmute(method(self.0, RELEASE));
+            release(self.0);
+        }
+    }
+}
+
+impl Element {
+    fn new(object: *mut c_void) -> Option<Self> {
+        (!object.is_null()).then_some(Self(object))
+    }
+
+    /// # Safety
+    /// `slot` là hàm trả về một số nguyên trong bảng `IUIAutomationElement`.
+    unsafe fn int(&self, slot: usize) -> i32 {
+        let mut value = 0;
+        let get: GetInt = std::mem::transmute(method(self.0, slot));
+        if get(self.0, &mut value) < 0 {
+            return 0;
+        }
+        value
+    }
+
+    fn address(&self) -> Option<String> {
+        let mut value = Variant {
+            kind: 0,
+            reserved: [0; 3],
+            value: ptr::null(),
+            extra: ptr::null(),
+        };
+        // SAFETY: `value` là VARIANT rỗng hợp lệ; BSTR chỉ đọc trong độ dài của nó, trước khi giải phóng.
+        unsafe {
+            let get: GetProperty = std::mem::transmute(method(self.0, GET_CURRENT_PROPERTY));
+            let ok = get(self.0, PROPERTY_VALUE, &mut value) >= 0;
+            let text = (ok && value.kind == VT_BSTR && !value.value.is_null()).then(|| {
+                let len = SysStringLen(value.value) as usize;
+                String::from_utf16_lossy(std::slice::from_raw_parts(value.value, len))
+            });
+            let _ = VariantClear(&mut value);
+            text.filter(|t| !t.is_empty())
+        }
+    }
+}
+
+/// # Safety
+/// `automation` là một `IUIAutomation` còn sống.
+unsafe fn look_at_focus(automation: *mut c_void) {
+    let window = GetForegroundWindow() as u64 & 0xffff_ffff;
+    let mut raw = ptr::null_mut();
+    let get_focused: GetElement = std::mem::transmute(method(automation, GET_FOCUSED_ELEMENT));
+    let ok = get_focused(automation, &mut raw) >= 0;
+    let Some(element) = Element::new(raw).filter(|_| ok) else {
+        PASSWORD.store(false, Ordering::Relaxed);
+        return;
+    };
+    PASSWORD.store(element.int(GET_CURRENT_IS_PASSWORD) != 0, Ordering::Relaxed);
+    if !WATCH_PAGE.load(Ordering::Relaxed) {
+        return;
+    }
+    let state = match page_of(automation, element) {
+        Some(true) => PAGE_REMOTE,
+        Some(false) => PAGE_LOCAL,
+        None => return,
+    };
+    if GetForegroundWindow() as u64 & 0xffff_ffff == window {
+        PAGE.store(window << 32 | state, Ordering::Relaxed);
+    }
+}
+
+/// Đi từ ô đang gõ lên các trang chứa nó (khung lồng nhau cũng là trang).
+///
+/// # Safety
+/// `automation` là một `IUIAutomation` còn sống.
+unsafe fn page_of(automation: *mut c_void, focused: Element) -> Option<bool> {
+    let mut raw = ptr::null_mut();
+    let get_walker: GetElement = std::mem::transmute(method(automation, GET_CONTROL_VIEW_WALKER));
+    if get_walker(automation, &mut raw) < 0 {
+        return None;
+    }
+    let walker = Element::new(raw)?;
+    let get_parent: GetParent = std::mem::transmute(method(walker.0, WALKER_GET_PARENT));
+    // Thanh địa chỉ không nằm trong trang nào: gõ dấu ở máy này.
+    let mut local = focused.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_EDIT;
+    let mut element = focused;
+    for _ in 0..MAX_PARENTS {
+        if element.int(GET_CURRENT_CONTROL_TYPE) == CONTROL_DOCUMENT {
+            match element.address() {
+                Some(url) if envi_runtime::url_is_remote_desktop(&url) => return Some(true),
+                Some(_) => local = true,
+                None => return None,
+            }
+        }
+        let mut parent = ptr::null_mut();
+        if get_parent(walker.0, element.0, &mut parent) < 0 {
+            return None;
+        }
+        match Element::new(parent) {
+            Some(next) => element = next,
+            None => break,
+        }
+    }
+    local.then_some(false)
+}

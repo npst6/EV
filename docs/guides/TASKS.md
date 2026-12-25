@@ -25,7 +25,7 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thử thật từng cặp: Safari, Chrome, Edge, app riêng × Mac, Windows | Mới có ca kiểm bằng cây giả và một tab Safari thật | Hai máy cùng bật tiếng Việt, gõ `tieengs vieetj` ra `tiếng việt` |
-| Windows nhận tab từ xa bằng UI Automation trực tiếp | Đang gọi PowerShell và nhớ kết quả sai tới 120 giây, cùng loại lỗi vừa sửa ở Mac | Bỏ PowerShell, có trạng thái chưa biết như bản Mac |
+| Linux đọc địa chỉ trang bằng AT-SPI | Mới nhận theo tên cửa sổ | Phiên từ xa có tên tab bất kỳ vẫn nhường |
 
 ## Bản Mac
 | Việc | Vì sao | Coi là xong khi |
@@ -36,3 +36,9 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
 - Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.
 - fcitx5 trên Linux.
+
+## Bộ lõi
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Bấm `z` xóa dấu rồi gõ tiếp từ tiếng Anh | `ermz` hiện "em", gõ `ail` thành "ermzail" | Ra "email", mà `quartz` vẫn đúng |
+| Click vào giữa từ cũ rồi sửa dấu | EnVi chỉ nhớ những từ vừa gõ, bấm chuột hay mũi tên là quên | Đọc được từ trước con trỏ qua Trợ năng / UI Automation ở app cho phép |

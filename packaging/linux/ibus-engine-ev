@@ -132,7 +132,8 @@ def detect_linux_remote_session() -> tuple[str, bool]:
             if res.returncode == 0 and any(m in res.stdout.lower() for m in REMOTE_MARKERS):
                 result = ("linux-remote", True)
     except Exception:
-        pass
+        # Máy bận nên hỏi không kịp: giữ kết quả trước, không coi là "không phải từ xa".
+        return _REMOTE_CACHE_VAL
     _REMOTE_CACHE_TS = now
     _REMOTE_CACHE_VAL = result
     return result

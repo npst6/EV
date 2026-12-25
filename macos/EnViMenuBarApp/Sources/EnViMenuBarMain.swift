@@ -581,11 +581,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         // Full Clipboard text toolkit (100% parity with Windows via shared Rust `core_ime`)
         let clipParent = NSMenuItem(
-            title: EnViL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"),
+            title: EnViL10n.t(lang, vi: "Chuyển mã, đổi chữ", en: "Convert Text"),
             action: nil,
             keyEquivalent: ""
         )
-        let clipSub = NSMenu(title: EnViL10n.t(lang, vi: "Công cụ Clipboard", en: "Clipboard Toolkit"))
+        let clipSub = NSMenu(title: EnViL10n.t(lang, vi: "Chuyển mã, đổi chữ", en: "Convert Text"))
         let encItems: [(String, Int)] = [
             ("Unicode → TCVN3 (ABC)", 0),
             ("TCVN3 (ABC) → Unicode", 1),
@@ -615,40 +615,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         clipParent.submenu = clipSub
         menu.addItem(clipParent)
 
-        if !knownRemoteTitles.isEmpty {
-            let clrItem = NSMenuItem(
-                title: EnViL10n.t(
-                    lang,
-                    vi: "Xóa máy từ xa đã nhớ (\(knownRemoteTitles.count))",
-                    en: "Clear Remembered Remote Hosts (\(knownRemoteTitles.count))"
-                ),
-                action: #selector(clearKnownRemoteHosts),
-                keyEquivalent: ""
-            )
-            clrItem.target = self
-            menu.addItem(clrItem)
-        }
-
         let prefsItem = NSMenuItem(title: EnViL10n.t(lang, vi: "Cài đặt EnVi…", en: "EnVi Settings…"), action: #selector(openPreferences), keyEquivalent: ",")
         prefsItem.target = self
         menu.addItem(prefsItem)
-
-        let curVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
-        let chkItem = NSMenuItem(
-            title: EnViL10n.t(lang, vi: "Cập nhật (v\(curVer))", en: "Update (v\(curVer))"),
-            action: #selector(checkForUpdatesManually),
-            keyEquivalent: ""
-        )
-        chkItem.target = self
-        menu.addItem(chkItem)
-
-        let saveLogItem = NSMenuItem(
-            title: EnViL10n.t(lang, vi: "Lưu đoạn gõ bị lỗi (Ctrl+Option+L)", en: "Save last typing for bug report (Ctrl+Option+L)"),
-            action: #selector(saveTypingReport),
-            keyEquivalent: ""
-        )
-        saveLogItem.target = self
-        menu.addItem(saveLogItem)
 
         menu.addItem(NSMenuItem.separator())
 
@@ -1754,16 +1723,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(url)
         }
-    }
-
-    @objc private func clearKnownRemoteHosts() {
-        knownRemoteTitles.removeAll()
-        config.knownRemoteHosts = []
-        isRemoteBrowserCached = false
-        activeRemoteHostTitle = ""
-        publishTapState()
-        config.save()
-        rebuildMenu()
     }
 
     private func isNewerVersion(_ remote: String, than local: String) -> Bool {

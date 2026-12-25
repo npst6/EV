@@ -33,8 +33,8 @@ mod win32_impl {
     use std::sync::Mutex;
 
     use envi_runtime::{
-        generate_synthetic_nonce, host_from_browser_title, load_config_with_backup,
-        save_config_atomic, title_matches_remote_host, ToggleHotkey,
+        generate_synthetic_nonce, load_config_with_backup, save_config_atomic,
+        title_matches_remote_host, ToggleHotkey,
     };
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
@@ -114,7 +114,6 @@ mod win32_impl {
     const IDM_CLIP_TITLE: usize = 1021;
     const IDM_CLIP_INVERT: usize = 1022;
     const IDM_CLIP_AUTO_UNI: usize = 1023;
-    const IDM_QUIT_RIVALS: usize = 1024;
     const IDM_TOGGLE_ALL: usize = 1025;
     const SW_SHOWNORMAL: i32 = 1;
     const SM_CXSMICON: i32 = 49;
@@ -496,6 +495,9 @@ mod win32_impl {
         last_fg_title: String,
         last_title_check_ms: u32,
         last_fg_remote: bool,
+        title_is_listed_host: bool,
+        title_hints_remote: bool,
+        last_page_check_ms: u32,
         remote_hosts: Vec<String>,
         last_fg_bypassed: bool,
         bypass_apps: Vec<String>,
@@ -665,158 +667,6 @@ mod win32_impl {
     static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
     static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
     static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
-    static URL_PROBE_IN_FLIGHT: AtomicU32 = AtomicU32::new(0);
-    static PROBED_TITLES: Mutex<BTreeMap<String, u32>> = Mutex::new(BTreeMap::new());
-    /// Session-only RAM cache of verified remote-desktop browser tab host titles (NEVER written
-    /// to `config.json` so normal websites can never be permanently blacklisted).
-    static AUTO_REMOTE_HOSTS: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-    fn is_auto_remote_title(title: &str) -> bool {
-        // Non-blocking `try_lock()` so `WH_KEYBOARD_LL` can never deadlock or stall on mutex contention.
-        AUTO_REMOTE_HOSTS
-            .try_lock()
-            .map(|list| title_matches_remote_host(title, &list))
-            .unwrap_or(false)
-    }
-
-    /// Fast pre-filter before spawning UIA URL probe: skip obvious multi-word web page titles
-    /// (YouTube, Facebook, Gmail, news articles) so we never waste RAM/CPU spawning PowerShell
-    /// on normal browsing, while still probing single-token machine names (`B660M`, `192.168.1.5`)
-    /// and titles containing remote/VM hints.
-    fn title_could_be_remote_host(host: &str) -> bool {
-        let lower = host.to_ascii_lowercase();
-        const HINTS: [&str; 13] = [
-            "remote",
-            "vnc",
-            "rdp",
-            "parsec",
-            "rustdesk",
-            "anydesk",
-            "teamviewer",
-            "guacamole",
-            "citrix",
-            "vmware",
-            "horizon",
-            "proxmox",
-            "desktop",
-        ];
-        if HINTS.iter().any(|h| lower.contains(h)) {
-            return true;
-        }
-        // Single-token ASCII machine hostname or IP (e.g. `B660M`, `PC-01`, `192.168.1.10`)
-        !host.is_empty()
-            && host.len() <= 24
-            && host
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':'))
-            && !matches!(
-                lower.as_str(),
-                "youtube"
-                    | "facebook"
-                    | "gmail"
-                    | "github"
-                    | "google"
-                    | "chatgpt"
-                    | "notion"
-                    | "figma"
-                    | "slack"
-                    | "discord"
-                    | "messenger"
-                    | "zalo"
-                    | "shopee"
-                    | "tiktok"
-            )
-    }
-
-    /// Off-thread zero-false-positive Chrome/Edge URL probe via Windows UIAutomation.
-    /// Extracts ONLY actual URL strings and validates the hostname with
-    /// `envi_runtime::url_is_remote_desktop` (never matches search queries or page content,
-    /// never persists to `config.json`).
-    fn probe_browser_url_async(fg_hwnd: usize, tab_title: String, now_ms: u32) {
-        let host = host_from_browser_title(&tab_title);
-        if host.chars().count() < 2
-            || envi_runtime::is_generic_browser_title(&host)
-            || !title_could_be_remote_host(&host)
-        {
-            return;
-        }
-        // Re-probe at most once every 120s per negative title and never run >1 probe concurrently
-        // (eliminates repeated PowerShell spawns while browsing normal websites).
-        let should_probe = PROBED_TITLES
-            .lock()
-            .map(|mut map| {
-                if let Some(&prev) = map.get(&host) {
-                    if now_ms.wrapping_sub(prev) < 120_000 {
-                        return false;
-                    }
-                }
-                if map.len() >= 64 {
-                    map.clear();
-                }
-                map.insert(host.clone(), now_ms);
-                true
-            })
-            .unwrap_or(false);
-        if !should_probe {
-            return;
-        }
-        if URL_PROBE_IN_FLIGHT
-            .compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
-            return;
-        }
-        let spawned = std::thread::Builder::new()
-            .name("envi-url-probe".to_owned())
-            .spawn(move || {
-                struct ProbeGuard;
-                impl Drop for ProbeGuard {
-                    fn drop(&mut self) {
-                        URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
-                    }
-                }
-                let _guard = ProbeGuard;
-                let ps = format!(
-                    "$ErrorActionPreference='SilentlyContinue';\
-                    Add-Type -AssemblyName UIAutomationClient;\
-                    Add-Type -AssemblyName UIAutomationTypes;\
-                    $el=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]::new({fg_hwnd}));\
-                    if($el){{\
-                      $cEdit=New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty,[System.Windows.Automation.ControlType]::Edit);\
-                      $nodes=$el.FindAll([System.Windows.Automation.TreeScope]::Descendants,$cEdit);\
-                      $seen=0;\
-                      foreach($n in $nodes){{\
-                        $seen++; if($seen -gt 12){{ break }};\
-                        $p=$null;\
-                        if($n.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern,[ref]$p)){{\
-                          $u=[string]$p.Current.Value;\
-                          if($u -match '^(https?://)?[a-zA-Z0-9.-]+\\.[a-zA-Z]{{2,}}(/|$|\\?)'){{ Write-Output ('URL=' + $u); break }}\
-                        }}\
-                      }}\
-                    }}"
-                );
-                if let Ok(out) = run_powershell(&ps) {
-                    let hit = out
-                        .lines()
-                        .filter_map(|l| l.strip_prefix("URL="))
-                        .any(envi_runtime::url_is_remote_desktop);
-                    if hit {
-                        if let Ok(mut list) = AUTO_REMOTE_HOSTS.lock() {
-                            if !list.iter().any(|h| same_host(h, &host)) {
-                                if list.len() >= 16 {
-                                    list.clear();
-                                }
-                                list.push(host);
-                            }
-                        }
-                    }
-                }
-            });
-        if spawned.is_err() {
-            URL_PROBE_IN_FLIGHT.store(0, Ordering::Release);
-        }
-    }
-
     #[repr(C)]
     struct NOTIFYICONDATAW_INFO {
         cb_size: u32,
@@ -1246,10 +1096,6 @@ mod win32_impl {
             }
         }
         let _ = SetProcessDPIAware();
-    }
-
-    fn same_host(a: &str, b: &str) -> bool {
-        a.trim().to_lowercase() == b.trim().to_lowercase()
     }
 
     fn to_wide_null(s: &str) -> Vec<u16> {
@@ -1877,6 +1723,7 @@ mod win32_impl {
                         }
                     }
                     st.last_fg_is_browser = is_browser_process(&proc_name);
+                    crate::win32_focus::watch_page(st.last_fg_is_browser);
                     st.last_fg_bypassed = st
                         .bypass_apps
                         .iter()
@@ -1901,35 +1748,38 @@ mod win32_impl {
                     };
                     if hwnd_changed || (!cur_title.is_empty() && cur_title != st.last_fg_title) {
                         // Trang vừa đổi có thể tự đặt con trỏ vào ô mật khẩu.
-                        crate::win32_password::check_again();
-                        let trimmed_title = cur_title.trim();
-                        let direct_remote = st.last_fg_is_browser
-                            && envi_runtime::title_is_remote_session(trimmed_title);
-                        let is_remote_tab = st.last_fg_is_browser
-                            && (direct_remote
-                                || title_matches_remote_host(trimmed_title, &st.remote_hosts)
-                                || is_auto_remote_title(trimmed_title));
-                        if st.last_fg_is_browser && !is_remote_tab && !trimmed_title.is_empty() {
-                            probe_browser_url_async(fg as usize, trimmed_title.to_owned(), kb.time);
-                        }
-                        let remote_flipped = is_remote_tab != st.last_fg_remote;
-                        st.last_fg_remote = is_remote_tab;
+                        crate::win32_focus::check_again();
+                        let title = cur_title.trim();
+                        st.title_is_listed_host =
+                            title_matches_remote_host(title, &st.remote_hosts);
+                        st.title_hints_remote = envi_runtime::title_is_remote_session(title);
                         st.last_fg_title = cur_title;
-                        if hwnd_changed || remote_flipped {
-                            let effective_proc = if is_remote_tab {
-                                "chrome.remotedesktop.exe".to_owned()
-                            } else {
-                                st.last_proc_name.clone()
-                            };
-                            let class_name = foreground_class_name(fg);
-                            let _ = st.session.on_focus_changed(&WinFocusInfo {
-                                hwnd: fg_id,
-                                process_name: effective_proc,
-                                class_name,
-                                tsf_available: false,
-                            });
-                        }
                     }
+                }
+                if st.last_fg_is_browser && kb.time.wrapping_sub(st.last_page_check_ms) >= 2_000 {
+                    // Trang có thể thành phiên từ xa mà không đổi tên tab.
+                    st.last_page_check_ms = kb.time;
+                    crate::win32_focus::check_again();
+                }
+                let is_remote_tab = st.last_fg_is_browser
+                    && (st.title_is_listed_host
+                        || crate::win32_focus::page_is_remote(fg as usize).unwrap_or(
+                            st.title_hints_remote || (!hwnd_changed && st.last_fg_remote),
+                        ));
+                if hwnd_changed || is_remote_tab != st.last_fg_remote {
+                    st.last_fg_remote = is_remote_tab;
+                    let effective_proc = if is_remote_tab {
+                        "chrome.remotedesktop.exe".to_owned()
+                    } else {
+                        st.last_proc_name.clone()
+                    };
+                    let class_name = foreground_class_name(fg);
+                    let _ = st.session.on_focus_changed(&WinFocusInfo {
+                        hwnd: fg_id,
+                        process_name: effective_proc,
+                        class_name,
+                        tsf_available: false,
+                    });
                 }
                 // Ultra-fast early exit (<5us): skip `GetKeyState` + `ToUnicodeEx` completely when
                 // Vietnamese is OFF, app is bypassed, or we are yielding to a remote desktop tab!
@@ -1937,9 +1787,9 @@ mod win32_impl {
                     return false;
                 }
                 if matches!(kb.vk_code as u16, VK_TAB | VK_RETURN) || hwnd_changed {
-                    crate::win32_password::check_again();
+                    crate::win32_focus::check_again();
                 }
-                if crate::win32_password::focused() {
+                if crate::win32_focus::is_password() {
                     st.session.reset_word();
                     return false;
                 }
@@ -2099,6 +1949,7 @@ mod win32_impl {
     fn adopt_foreground_app(st: &mut HostState) {
         // SAFETY: GetForegroundWindow không nhận con trỏ; HWND rỗng được xử lý ở hàm đọc tên.
         let proc_name = foreground_process_name(unsafe { GetForegroundWindow() });
+        crate::win32_focus::watch_page(is_browser_process(&proc_name));
         if !proc_name.is_empty() && proc_name != st.last_proc_name {
             st.vietnamese_enabled = envi_runtime::vietnamese_for_app(
                 st.per_app_enabled.get(&proc_name).copied(),
@@ -2300,7 +2151,7 @@ mod win32_impl {
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
-                        crate::win32_password::check_again();
+                        crate::win32_focus::check_again();
                         let before = st.vietnamese_enabled;
                         // Win+L, UAC: KEYUP rơi vào màn hình bảo mật, không để phím bị coi là đang giữ.
                         st.key_is_down = [false; 256];
@@ -2323,13 +2174,13 @@ mod win32_impl {
         _: u32,
         _: u32,
     ) {
-        crate::win32_password::check_again();
+        crate::win32_focus::check_again();
     }
 
     unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
         hook_heartbeat();
         if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
-            crate::win32_password::check_again();
+            crate::win32_focus::check_again();
             let _ = catch_unwind(AssertUnwindSafe(|| {
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
@@ -2469,15 +2320,6 @@ mod win32_impl {
                     IDM_CLIP_TITLE => convert_clipboard_charset(hwnd, 7),
                     IDM_CLIP_INVERT => convert_clipboard_charset(hwnd, 8),
                     IDM_CLIP_AUTO_UNI => convert_clipboard_charset(hwnd, 9),
-                    IDM_QUIT_RIVALS => {
-                        let on = !QUIT_RIVALS.load(Ordering::Relaxed);
-                        QUIT_RIVALS.store(on, Ordering::Relaxed);
-                        if let Some(path) = win_config_path() {
-                            let mut rt = load_config_with_backup(&path);
-                            rt.quit_rivals = on;
-                            let _ = save_config_atomic(&path, &rt);
-                        }
-                    }
                     IDM_UPDATE_NOW => start_update_install(),
                     IDM_CHECK_UPDATE => spawn_manual_check(),
                     IDM_DIAG => HOST.with(|cell| {
@@ -2648,27 +2490,12 @@ mod win32_impl {
                 let w = to_wide_null(name);
                 let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
             }
-            let lbl_clip = to_wide_null("Công cụ Clipboard");
+            let lbl_clip = to_wide_null("Chuyển mã, đổi chữ");
             let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
         }
 
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-        let lbl_rival = to_wide_null("Tự tắt bộ gõ khác");
-        let rival_flag = if QUIT_RIVALS.load(Ordering::Relaxed) {
-            MF_CHECKED
-        } else {
-            0
-        };
-        let _ = AppendMenuW(
-            menu,
-            MF_STRING | rival_flag,
-            IDM_QUIT_RIVALS,
-            lbl_rival.as_ptr(),
-        );
         let lbl_cfg = to_wide_null("Cài đặt EnVi…");
         let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
-        let lbl_chk = to_wide_null(&format!("Cập nhật (v{})", env!("CARGO_PKG_VERSION")));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_CHECK_UPDATE, lbl_chk.as_ptr());
         let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
         let lbl_exit = to_wide_null("Thoát EnVi");
         let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
@@ -2813,6 +2640,9 @@ mod win32_impl {
                     last_fg_title: String::new(),
                     last_title_check_ms: 0,
                     last_fg_remote: false,
+                    title_is_listed_host: false,
+                    title_hints_remote: false,
+                    last_page_check_ms: 0,
                     remote_hosts: loaded.remote_hosts,
                     last_fg_bypassed: false,
                     bypass_apps: loaded.bypass_apps,
@@ -2824,7 +2654,7 @@ mod win32_impl {
             });
             // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
             TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
-            crate::win32_password::start();
+            crate::win32_focus::start();
             spawn_update_checker();
             spawn_rival_watch();
 

@@ -82,3 +82,7 @@ Mọi tính năng hoặc dữ liệu mới **bắt buộc** tự chủ tối ưu
 - Kiểm biên dịch không phải là chạy thử. Chưa gõ thật trên hệ đó thì không phát hành cho hệ đó.
 - Bài kiểm phải hỏng trên bản cũ. Chờ đúng điều kiện, không chờ một khoảng cố định rồi đoán.
 - Luật không được sai thì phải có máy chặn (ca kiểm, cổng trong `verify.sh`, CI); lời dặn chỉ để giải thích.
+
+### 16. Bảng ở biểu tượng EnVi
+- Việc tự làm được thì tự làm, không thêm dòng vào bảng. Muốn tắt thì có công tắc trong Cài đặt.
+- Dòng cảnh báo chỉ hiện khi người dùng phải làm gì đó, xong thì tự mất.

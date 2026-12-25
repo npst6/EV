@@ -118,6 +118,7 @@ mod win32_ui {
     const IDC_MACRO_EN: usize = 2011;
     const IDC_W_UHORN: usize = 2016;
     const IDC_FIX_AUTO: usize = 2018;
+    const IDC_QUIT_RIVALS: usize = 2023;
 
     // Action & editor controls
     const IDC_HOTKEY_BTN: usize = 2003;
@@ -164,6 +165,7 @@ mod win32_ui {
     const TAB3_IDS: &[usize] = &[
         IDC_UPDATE,
         IDC_ADMIN_BTN,
+        IDC_QUIT_RIVALS,
         IDC_CLIP_1,
         IDC_CLIP_2,
         IDC_CLIP_3,
@@ -212,6 +214,7 @@ mod win32_ui {
     static ST_AUTOCORR: AtomicBool = AtomicBool::new(true);
     static ST_W_UHORN: AtomicBool = AtomicBool::new(true);
     static ST_FIX_AUTO: AtomicBool = AtomicBool::new(false);
+    static ST_QUIT_RIVALS: AtomicBool = AtomicBool::new(true);
     static ST_MACRO_EN: AtomicBool = AtomicBool::new(true);
     static ST_METHOD: AtomicUsize = AtomicUsize::new(0);
     static ST_HOTKEY: AtomicUsize = AtomicUsize::new(0);
@@ -694,7 +697,6 @@ mod win32_ui {
         MacroLines,
         Refresh,
         Shield,
-        HalfMoon,
         Clipboard,
     }
 
@@ -916,10 +918,6 @@ mod win32_ui {
                     cy - 3.8 * u,
                 );
                 let _ = GdipDrawLine(g, pen, cx - 5.0 * u, cy - 3.8 * u, cx, cy - 6.0 * u);
-            }
-            IconKind::HalfMoon => {
-                let _ = GdipDrawEllipse(g, pen, cx - 5.4 * u, cy - 5.4 * u, 10.8 * u, 10.8 * u);
-                let _ = GdipDrawLine(g, pen, cx, cy - 5.4 * u, cx, cy + 5.4 * u);
             }
             IconKind::Clipboard => {
                 let _ = GdipDrawRectangle(g, pen, cx - 4.8 * u, cy - 4.2 * u, 9.6 * u, 9.6 * u);
@@ -1252,6 +1250,12 @@ mod win32_ui {
                 "Tránh mất dấu trên thanh địa chỉ Chrome, Edge",
                 true,
             )),
+            IDC_QUIT_RIVALS => Some((
+                &ST_QUIT_RIVALS,
+                "Tự tắt bộ gõ khác",
+                "Hai bộ gõ cùng chạy thì chữ bị lặp hoặc mất dấu",
+                false,
+            )),
             IDC_MACRO_EN => Some((
                 &ST_MACRO_EN,
                 "Bật gõ tắt (Macro)",
@@ -1270,6 +1274,7 @@ mod win32_ui {
             IDC_AUTOCORR => (IconKind::Check, rgb(0x00, 0x71, 0xE3)),
             IDC_W_UHORN => (IconKind::UHornChar, rgb(0x08, 0x91, 0xB2)),
             IDC_FIX_AUTO => (IconKind::Globe, rgb(0x16, 0xA3, 0x4A)),
+            IDC_QUIT_RIVALS => (IconKind::Shield, rgb(0x63, 0x66, 0xF1)),
             IDC_MACRO_EN => (IconKind::MacroLines, rgb(0x63, 0x66, 0xF1)),
             _ => (IconKind::Check, rgb(0x6B, 0x72, 0x80)),
         }
@@ -1304,6 +1309,7 @@ mod win32_ui {
         rt.auto_update = true;
         rt.engine.w_standalone_u_horn = ST_W_UHORN.load(Ordering::Relaxed);
         rt.fix_autocomplete = ST_FIX_AUTO.load(Ordering::Relaxed);
+        rt.quit_rivals = ST_QUIT_RIVALS.load(Ordering::Relaxed);
         rt.engine.remote_policy = if ST_REMOTE.load(Ordering::Relaxed) == 1 {
             RemoteCommitPolicy::LocalSafeCommit
         } else {
@@ -1382,6 +1388,7 @@ mod win32_ui {
         ST_AUTOCORR.store(rt.engine.auto_correct, Ordering::Relaxed);
         ST_W_UHORN.store(rt.engine.w_standalone_u_horn, Ordering::Relaxed);
         ST_FIX_AUTO.store(rt.fix_autocomplete, Ordering::Relaxed);
+        ST_QUIT_RIVALS.store(rt.quit_rivals, Ordering::Relaxed);
         ST_MACRO_EN.store(rt.macro_enabled, Ordering::Relaxed);
         ST_METHOD.store(
             match rt.engine.method {
@@ -1658,6 +1665,7 @@ mod win32_ui {
                 font: body,
             },
         );
+        toggle_row(hwnd, 168, 47, IDC_QUIT_RIVALS);
         for (id, x) in [(IDC_CLIP_1, 330), (IDC_CLIP_2, 420), (IDC_CLIP_3, 510)] {
             let _ = add(
                 hwnd,
@@ -1933,21 +1941,6 @@ mod win32_ui {
                     Some("Gõ mượt trong Task Manager và ứng dụng chạy Admin"),
                 );
                 draw_div(166);
-                draw_vector_tile(
-                    hdc,
-                    sc(36),
-                    sc(178),
-                    IconKind::HalfMoon,
-                    rgb(0x63, 0x66, 0xF1),
-                );
-                draw_row_text(
-                    hdc,
-                    sc(74),
-                    sc(168),
-                    sc(490),
-                    "Giao diện Sáng / Tối",
-                    Some("Tự động đồng bộ theo chủ đề hệ thống Windows"),
-                );
 
                 // Card 2: Clipboard charset quick tools (y=230..286)
                 draw_card(hdc, (sc(20), sc(230), sc(588), sc(56)));
