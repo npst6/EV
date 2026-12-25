@@ -5,12 +5,12 @@
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.37` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v1.0.37` | Đồng bộ 16 manifest |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `110` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `81` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `60.7 KiB` | ≤ 300 KiB |
-| Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `144.4 KiB` | ≤ 450 KiB |
+| Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `166.9 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)

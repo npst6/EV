@@ -215,7 +215,7 @@ def write_proposals(metrics: dict[str, str], shields: list[tuple[str, bool, str]
 ## 1. Chỉ số Sức khỏe Hệ thống
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v{metrics['version']}` | Đồng bộ 11 tệp |
+| Phiên bản hiện tại | `v{metrics['version']}` | Đồng bộ 16 manifest |
 | Lá chắn tình huống xấu (Adversarial Shields) | **{passed}/{total} PASS** | 14/14 (100%) |
 | Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `{metrics['lessons']}` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `{metrics['rust_files']}` tệp | 0 `unwrap`/`panic` |
