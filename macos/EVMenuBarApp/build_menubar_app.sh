@@ -36,6 +36,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_ARM64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -46,6 +47,7 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$LIB_X64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -61,6 +63,7 @@ else
         -sdk "$SDK_PATH" \
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/vietime_mac.h" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/PreferencesWindow.swift" \
+        "$ROOT_DIR/macos/EVMenuBarApp/Sources/SuggestionField.swift" \
         "$ROOT_DIR/macos/EVMenuBarApp/Sources/EVMenuBarMain.swift" \
         "$ROOT_DIR/target/release/libadapter_mac.a" \
         -framework Cocoa \

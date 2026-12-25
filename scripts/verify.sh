@@ -44,6 +44,14 @@ fi
 echo "==> [5/8] Validate Store XML manifests"
 python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml'); print('XML_OK')"
 
+if [ "$(uname)" = "Darwin" ]; then
+    echo "==> [5b] Ô có gợi ý tự điền (thanh địa chỉ, Spotlight)"
+    SUGGEST_DIR="$(mktemp -d)"
+    swiftc -parse-as-library macos/EVMenuBarApp/Sources/SuggestionField.swift \
+        macos/EVMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SUGGEST_DIR/thu"
+    "$SUGGEST_DIR/thu"
+fi
+
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"
 for req in \
     macos/EVMenuBarApp/Assets/AppIcon-1024.png \

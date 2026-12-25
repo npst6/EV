@@ -20,6 +20,8 @@ private struct EVMenuConfig: Codable {
     var quickTyping: Bool = false
     var macroInEnglish: Bool = false
     var toggleSound: Bool = false
+    /// Ghi ý người dùng, để bản cập nhật / dọn máy làm mất mục khởi động thì tự đăng ký lại.
+    var launchAtLogin: Bool = true
     var wStandaloneUHorn: Bool = true
     var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
@@ -35,7 +37,7 @@ private struct EVMenuConfig: Codable {
     var appInputStates: [String: Bool] = [:]
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, wStandaloneUHorn, fixAutocomplete, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, launchAtLogin, wStandaloneUHorn, fixAutocomplete, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
         case macros, bypassApps, appInputStates
     }
@@ -53,6 +55,7 @@ private struct EVMenuConfig: Codable {
         quickTyping = try c.decodeIfPresent(Bool.self, forKey: .quickTyping) ?? false
         macroInEnglish = try c.decodeIfPresent(Bool.self, forKey: .macroInEnglish) ?? false
         toggleSound = try c.decodeIfPresent(Bool.self, forKey: .toggleSound) ?? false
+        launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
         fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
@@ -177,6 +180,12 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Bộ nghe phụ: thấy phím lọt qua lúc bộ bắt phím chính bị macOS ngắt.
     private var listenTap: CFMachPort?
     private var tapState = TapStateSnapshot()
+    /// Ô đang gõ có gợi ý tự điền hay không; dò ở đầu mỗi từ, đọc / ghi dưới `tapStateLock`.
+    private var suggestionField = SuggestionField.none
+    private var suggestionElement: AXUIElement?
+    private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
+    /// Chỉ luồng bắt phím dùng.
+    private var typingWord = false
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
     private var latencyActivity: NSObjectProtocol?
@@ -288,8 +297,11 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         publishTapState()
         setupStatusBar()
         if !FileManager.default.fileExists(atPath: EVMenuConfig.fileURL.path) {
-            setLaunchAtLogin(true)
             config.save()
+        }
+        // Chỉ bản đã cài mới tự đăng ký; bản dựng thử chạy ở chỗ khác thì không.
+        if config.launchAtLogin, !isLaunchAtLoginEnabled(), Bundle.main.bundlePath == "/Applications/EnVi.app" {
+            setLaunchAtLogin(true)
         }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
@@ -1282,6 +1294,16 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             return Unmanaged.passUnretained(event)
         }
 
+        let letter = !isCmd && !isCtrl && !isOpt
+            && (UnicodeScalar(scalar).map { CharacterSet.letters.contains($0) } ?? false)
+        if letter, !typingWord { probeSuggestionField(inBrowser: snap.isBrowser) }
+        typingWord = letter
+        if keyCode == 51, !isCmd, !isOpt, !isCtrl,
+           event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+           deleteOnlyRemovesSuggestion(snap) {
+            return Unmanaged.passUnretained(event)
+        }
+
         let tsMs = UInt64(event.timestamp / 1_000_000)
         engineLock.lock()
         let res = vietime_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
@@ -1311,8 +1333,9 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 return Unmanaged.passUnretained(event)
             }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            let cancelAc = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser && res.backspaces > 0
-            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, cancelAutocomplete: cancelAc)
+            let forced = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser
+            let clearing = forced || currentSuggestionField().0 != .none
+            injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, clearingSuggestion: clearing)
             // Enter / Tab không nằm trong chữ chèn lại: nuốt đi thì tin nhắn không gửi (24/12).
             // Chữ đã vào hàng bằng tapPostEvent nên phím thật đến sau, đúng thứ tự.
             let code = event.getIntegerValueField(.keyboardEventKeycode)
@@ -1323,6 +1346,38 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         default:
             return Unmanaged.passUnretained(event)
         }
+    }
+
+    private func currentSuggestionField() -> (SuggestionField, AXUIElement?) {
+        tapStateLock.lock()
+        defer { tapStateLock.unlock() }
+        return (suggestionField, suggestionElement)
+    }
+
+    /// Chạy ở phím đầu của từ: tới lúc cần sửa chữ (phím thứ hai trở đi) thường đã có kết quả.
+    private func probeSuggestionField(inBrowser: Bool) {
+        suggestionQueue.async { [weak self] in
+            let (field, element) = SuggestionProbe.current(inBrowser: inBrowser)
+            guard let self = self else { return }
+            self.tapStateLock.lock()
+            let changed = self.suggestionField != field
+            self.suggestionField = field
+            self.suggestionElement = element
+            self.tapStateLock.unlock()
+            if changed, field != .none { self.logEvent("o-co-goi-y-\(field)") }
+        }
+    }
+
+    /// Người dùng bấm Delete khi gợi ý đang bôi đen: màn hình chỉ mất gợi ý, từ đang gõ còn nguyên nên
+    /// bộ lõi không được bớt chữ. Không hỏi được ô nhập thì quên từ, thà không đặt dấu còn hơn xóa nhầm.
+    private func deleteOnlyRemovesSuggestion(_ snap: TapStateSnapshot) -> Bool {
+        let (field, element) = currentSuggestionField()
+        guard field != .none else { return false }
+        guard let length = element.flatMap(SuggestionProbe.selectedLength) else {
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+            return true
+        }
+        return length > 0
     }
 
     /// Map macOS virtual `kVK_ANSI_*` keycode to ASCII scalar when a remote desktop host
@@ -1558,37 +1613,30 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         return (false, "")
     }
 
-    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool, cancelAutocomplete: Bool = false) {
+    private func injectBackspacesAndText(proxy: CGEventTapProxy, backspaces: Int, text: String, isLowPower: Bool, clearingSuggestion: Bool = false) {
         // Use persistent `.privateState` source and printable non-letter keyCode `0x2A` (`kVK_ANSI_Backslash`):
         // - `0xFE` is out-of-range and dropped by WindowServer/Chromium.
         // - `0x00` (`kVK_ANSI_A`) collides during fast `a`->`f`/`r`/`s` rollover (`chào`, `vào`, `cả`, `các`).
         // - `0x2A` is a valid printable ANSI keycode that never collides with any `a-z` key.
         // Không chèn độ trễ: đo 25/12/2026, Claude Code 2.1.358 nhận đúng khi xóa và chữ đến cùng một lượt.
         let src = self.eventSource ?? CGEventSource(stateID: .privateState)
-        if cancelAutocomplete {
-            // Lossless Space (`0x31`) + Delete (`0x33`) cancels Safari/Chrome/Edge/Arc address-bar
-            // autocomplete selection before the real backspaces run.
-            for vk: CGKeyCode in [0x31, 0x33] {
-                if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
-                   let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
-                    down.flags = []
-                    up.flags = []
-                    down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                    up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                    down.tapPostEvent(proxy)
-                    up.tapPostEvent(proxy)
-                }
+        for step in SuggestionPolicy.erase(Int(backspaces), clearingSuggestion: clearingSuggestion) {
+            var vk: CGKeyCode = 0x33
+            var units: [UniChar] = []
+            if case .text(let text) = step {
+                vk = 0x2A
+                units = Array(text.utf16)
             }
-        }
-        for _ in 0..<backspaces {
-            if let down = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: true),
-               let up = CGEvent(keyboardEventSource: src, virtualKey: 0x33, keyDown: false) {
-                down.flags = []
-                up.flags = []
-                down.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                up.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
-                down.tapPostEvent(proxy)
-                up.tapPostEvent(proxy)
+            if let down = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: true),
+               let up = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: false) {
+                for item in [down, up] {
+                    item.flags = []
+                    item.setIntegerValueField(.eventSourceUserData, value: EV_SYNTHETIC_TAG)
+                    if !units.isEmpty {
+                        item.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
+                    }
+                    item.tapPostEvent(proxy)
+                }
             }
         }
         // Fast batched FIFO injection: pack up to 16 UTF-16 units into ONE atomic CGEvent
@@ -2149,6 +2197,10 @@ final class EVMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
+        if config.launchAtLogin != enabled {
+            config.launchAtLogin = enabled
+            config.save()
+        }
         let url = launchAgentURL
         DispatchQueue.global(qos: .utility).async {
             let fm = FileManager.default
