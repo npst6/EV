@@ -114,7 +114,7 @@ fn typing(lang: Lang) -> Vec<Block> {
             toggle: Toggle::Enabled,
         },
         group(
-            Some(text("Cơ bản", "Basics").get(lang)),
+            None,
             vec![
                 row(
                     text("Kiểu gõ", "Input Method"),

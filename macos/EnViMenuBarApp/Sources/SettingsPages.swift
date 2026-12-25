@@ -45,7 +45,7 @@ struct SettingsRoot: View {
 
     var body: some View {
         NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(200)
+            sidebar.navigationSplitViewColumnWidth(184)
         } detail: {
             Group {
                 switch model.page ?? .typing {

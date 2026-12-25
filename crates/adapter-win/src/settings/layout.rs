@@ -7,22 +7,22 @@ use super::model::{Action, Choice, Field, Item, Page, Toggle};
 use super::pages::{self, Block, Control, Line, View};
 use super::text::{text, Lang};
 
-pub const WINDOW_W: f32 = 820.0;
-pub const WINDOW_H: f32 = 580.0;
-const SIDE: Rect = Rect::new(8.0, 8.0, 196.0, WINDOW_H - 16.0);
-const NAV_TOP: f32 = 76.0;
-const NAV_H: f32 = 32.0;
-pub const CONTENT_X: f32 = SIDE.x + SIDE.w + 24.0;
+pub const WINDOW_W: f32 = 776.0;
+pub const WINDOW_H: f32 = 520.0;
+const SIDE: Rect = Rect::new(8.0, 8.0, 184.0, WINDOW_H - 16.0);
+const NAV_TOP: f32 = 70.0;
+const NAV_H: f32 = 30.0;
+pub const CONTENT_X: f32 = SIDE.x + SIDE.w + 20.0;
 /// Thanh cuộn nằm trong lề phải nên thẻ rộng như nhau dù trang có cuộn hay không.
-pub const CONTENT_W: f32 = WINDOW_W - 24.0 - CONTENT_X;
-const TOP: f32 = 18.0;
-const TITLE_H: f32 = 30.0;
-const GAP: f32 = 20.0;
+pub const CONTENT_W: f32 = WINDOW_W - 20.0 - CONTENT_X;
+const TOP: f32 = 16.0;
+const TITLE_H: f32 = 28.0;
+const GAP: f32 = 14.0;
 const HEADING_H: f32 = 18.0;
-const HEADING_GAP: f32 = 8.0;
+const HEADING_GAP: f32 = 6.0;
 pub const PAD: f32 = 14.0;
-const ROW_TALL: f32 = 52.0;
-const ROW: f32 = 42.0;
+const ROW_TALL: f32 = 48.0;
+const ROW: f32 = 38.0;
 const BUTTON_H: f32 = 24.0;
 const FIELD_H: f32 = 26.0;
 
@@ -297,11 +297,12 @@ impl Builder<'_> {
                 },
             );
             let tone = if selected { Tone::OnAccent } else { Tone::Main };
+            let nav_font = if selected { Font::Strong } else { Font::Body };
             let title = item.title().get(self.lang);
             add(
                 Rect::new(x + 36.0, rect.y, w - 42.0, NAV_H),
                 0,
-                label(title, Font::Body, tone),
+                label(title, nav_font, tone),
             );
             let name = self.chosen(title, selected);
             let widget = self.widget(item.id(), rect, name);

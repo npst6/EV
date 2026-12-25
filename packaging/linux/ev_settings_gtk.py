@@ -15,8 +15,8 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402  #
 
 import ev_settings_data as data  # noqa: E402  # type: ignore[import-not-found]
 
-WIDTH, HEIGHT = 820, 580
-SIDE_MARGIN, SIDE_WIDTH, PAGE_MARGIN = 8, 196, 24
+WIDTH, HEIGHT = 776, 520
+SIDE_MARGIN, SIDE_WIDTH, PAGE_MARGIN = 8, 184, 20
 # Một bề rộng thẻ cho mọi trang; thanh cuộn kiểu phủ nên không ăn mất chỗ.
 CARD_WIDTH = WIDTH - SIDE_MARGIN - SIDE_WIDTH - 2 * PAGE_MARGIN
 
@@ -327,7 +327,7 @@ class SettingsWindow:
         self.show_page(self.page)
 
     def _scrolled(self, title: str | None, blocks: list) -> Gtk.ScrolledWindow:
-        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=20, margin_top=18, margin_bottom=20,
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin_top=16, margin_bottom=18,
                        margin_start=PAGE_MARGIN, margin_end=PAGE_MARGIN)
         if title:
             page.pack_start(label(title, "title"), False, False, 0)
@@ -449,8 +449,10 @@ class SettingsWindow:
     def _typing(self) -> list:
         head = item(tile("input-keyboard-symbolic", "blue", big=True), self.t(data.ENABLED.title),
                     self.t(data.ENABLED.subtitle), styled(self.control(data.ENABLED), "big"))
-        blocks = [card([head])]
-        for title, rows in data.TYPING_GROUPS:
+        # Gộp hàng Kiểu gõ ngay dưới thẻ Gõ tiếng Việt (bỏ tiêu đề thừa "Cơ bản") đồng bộ với macOS & Windows.
+        first_rows = [self.setting(r) for r in data.TYPING_GROUPS[0][1]]
+        blocks = [card([head] + first_rows)]
+        for title, rows in data.TYPING_GROUPS[1:]:
             blocks.append(self._group(self.t(title), card([self.setting(r) for r in rows])))
         return blocks
 
@@ -648,14 +650,14 @@ class SettingsWindow:
         except GLib.Error:
             self.message(url)
 
-    def _link(self, title, subtitle, action, url: str) -> Gtk.EventBox:
-        return item(None, self.t(title), self.t(subtitle), button(self.t(action), lambda: self._open(url)))
+    def _link(self, title, subtitle, action, url: str, style: str = "") -> Gtk.EventBox:
+        return item(None, self.t(title), self.t(subtitle), button(self.t(action), lambda: self._open(url), style))
 
     def _system(self) -> list:
         text = data.TEXT
         return [
             card([self.setting(data.APPEARANCE), self.setting(data.LANGUAGE)]),
-            card([self._link(text["updates"], text["updates_sub"], text["check"], data.RELEASES_URL)]),
+            card([self._link(text["updates"], text["updates_sub"], text["check"], data.RELEASES_URL, "primary")]),
         ]
 
     def _about(self) -> list:
