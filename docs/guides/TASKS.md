@@ -3,6 +3,7 @@
 Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việc trên cùng làm được trên máy đang ngồi. Xong việc: xóa dòng ở đây trong cùng commit; lỗi đã sửa ghi vào `LESSONS.md`, tính năng đã có xem `CHANGELOG.md` (tự sinh).
 
 ## Cần máy Windows thật
+
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Gõ thử trong Word, Zalo và khởi động lại máy | Máy CI không có hai app này và không khởi động lại được | Gõ đúng câu mẫu, đăng nhập lại là EnVi tự chạy |
@@ -10,22 +11,26 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Thử cửa sổ Cài đặt mới bằng Narrator và kéo sang màn hình 150% | Đã bật `PER_MONITOR_AWARE_V2 (-4)`, cần kiểm trực tiếp trên màn hình DPI kép & Narrator | Narrator đọc đúng tên mục, kéo sang màn hình 150% sắc nét không vỡ |
 
 ## Điều khiển máy khác
+
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thử thật từng cặp: Safari, Chrome, Edge, app riêng × Mac, Windows | Mới có ca kiểm bằng cây giả và một tab Safari thật | Hai máy cùng bật tiếng Việt, gõ `tieengs vieetj` ra `tiếng việt` |
 
 ## Bản Mac
+
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
 | Bộ gõ đăng ký chính thức với macOS (InputMethodKit) làm đường thứ hai | Khóa bàn phím chặn mọi cách bắt phím hiện tại | Thử thật: app khác giữ khóa mà vẫn gõ được dấu; đổi cách cài nên cần anh Tùng duyệt |
 
 ## Phát hành
+
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
 | Thử trọn vòng tự cập nhật từ bản cũ lên bản mới hơn | Cần xác nhận thực tế sau khi phát hành bản mới | Mac và Windows tự lên bản mới khi máy rảnh, không hiện hộp thoại |
 
 ## Để sau
+
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
 - Bản ARM64 cho Windows và Linux; bộ cài cho Android và iOS.
 - fcitx5 trên Linux.

@@ -21,6 +21,7 @@
 | `.github/workflows/` | `ci.yml` (3-OS matrix), `release.yml` (multi-OS artifacts + SHA256SUMS), `update-readme.yml`, `weekly-audit.yml` | CI/CD |
 
 ## Để tệp mới ở đâu
+
 | Loại | Chỗ để |
 |---|---|
 | Quy tắc gõ tiếng Việt, dùng chung mọi máy | `crates/core-ime/src/` |

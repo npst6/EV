@@ -6,9 +6,11 @@ description: Auto-run when bumping version, rebuilding EnVi.app / envi_wasm.wasm
 # EnVi Cross-Platform Release & Web Sync
 
 ## Khi nào kích hoạt
+
 Khi người dùng yêu cầu phát hành bản mới, đồng bộ phiên bản đa nền tảng, hoặc cập nhật website `https://npst6.github.io/EnVi/`.
 
 ## Quy trình phát hành chuẩn `vX.Y.Z`
+
 1. **Đồng bộ phiên bản `X.Y.Z` trên toàn bộ 13 manifest**:
    - `Cargo.toml`, `macos/EnViMenuBarApp/Info.plist`, `macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift`
    - `packaging/macos/ev.rb`, `packaging/windows/EnVi.iss`, `packaging/windows/AppxManifest.xml`
