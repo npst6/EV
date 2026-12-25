@@ -37,6 +37,9 @@ fi
 if [ -f "$TMP_DIR/EnVi-linux/ev_settings_gtk.py" ]; then
     mkdir -p "$HOME/.local/lib/ev-ime"
     install -m 644 "$TMP_DIR/EnVi-linux/ev_settings_data.py" "$TMP_DIR/EnVi-linux/ev_settings_gtk.py" "$HOME/.local/lib/ev-ime/"
+    if [ -f "$TMP_DIR/EnVi-linux/ev_updater.py" ]; then
+        install -m 644 "$TMP_DIR/EnVi-linux/ev_updater.py" "$HOME/.local/lib/ev-ime/"
+    fi
 fi
 if ! python3 -c "import gi; gi.require_version('Gtk', '3.0'); from gi.repository import Gtk" >/dev/null 2>&1; then
     echo "CẢNH BÁO: thiếu GTK 3 cho Python nên cửa sổ Cài đặt chưa mở được (bộ gõ vẫn cài)."

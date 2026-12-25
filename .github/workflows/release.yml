@@ -133,7 +133,7 @@ jobs:
           cp target/release/ev-ime-daemon dist/EnVi-linux/
           cp target/release/libadapter_linux.so dist/EnVi-linux/
           cp packaging/linux/ibus-engine-ev dist/EnVi-linux/
-          cp packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py dist/EnVi-linux/
+          cp packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py dist/EnVi-linux/
           cp packaging/linux/ev.png dist/EnVi-linux/
           cp packaging/linux/ev.xml dist/EnVi-linux/
           cp packaging/linux/ev.desktop dist/EnVi-linux/
