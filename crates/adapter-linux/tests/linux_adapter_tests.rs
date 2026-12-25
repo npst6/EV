@@ -128,3 +128,72 @@ fn linux_recall_word_edits_middle_and_skips_passwords() {
     let _ = session.on_focus_in("org.mozilla.firefox", true, false);
     assert!(!session.recall_word("secret"));
 }
+
+/// Kiểm thử phủ sâu `adapter-linux/src/lib.rs`: mọi phím XKB (Enter/KP_Enter/Tab/Escape/BackSpace/Arrows),
+/// `on_focus_out`, `report_conflict`, `SafeCommit` trên remote, và getters.
+#[test]
+fn linux_session_exhaustive_xkb_keys_conflict_and_safe_commit() {
+    use ime_protocol::{ConflictSignal, RemoteCommitPolicy};
+    let mut session = LinuxSession::new(
+        LayoutConfig {
+            remote_policy: RemoteCommitPolicy::LocalSafeCommit,
+            ..LayoutConfig::default()
+        },
+        LinuxImeFrontend::IBus,
+        LinuxDisplayServer::Wayland,
+    );
+    assert_eq!(session.frontend(), LinuxImeFrontend::IBus);
+    assert_eq!(session.display_server(), LinuxDisplayServer::Wayland);
+    let _ = session.on_focus_in("gedit", false, false);
+    let _ = session.process_key(&LinuxKeyEvent {
+        keysym: 'a' as u32,
+        keycode: 38,
+        unicode_char: Some('a'),
+        modifiers: KeyModifiers::default(),
+        is_release: false,
+        timestamp_ms: 10,
+        rtt_ms: 1,
+    });
+    assert_eq!(session.on_focus_out().as_deref(), Some("a"));
+    assert_eq!(session.on_focus_out(), None);
+
+    // Các phím XKB đặc biệt: Return, KP_Enter, Tab, Escape, BackSpace, Arrows/Home/End/PgUp/PgDn.
+    let _ = session.on_focus_in("gedit", false, false);
+    for ks in [
+        0xff0du32, 0xff8d, 0xff09, 0xff1b, 0xff08, 0xff50, 0xff51, 0xff52, 0xff53, 0xff54, 0xff55,
+        0xff56, 0xff57,
+    ] {
+        let _ = session.process_key(&LinuxKeyEvent {
+            keysym: ks,
+            keycode: 0,
+            unicode_char: None,
+            modifiers: KeyModifiers::default(),
+            is_release: false,
+            timestamp_ms: 100 + u64::from(ks & 0xff),
+            rtt_ms: 1,
+        });
+    }
+    let _ = session.report_conflict(ConflictSignal::EpochDrift);
+
+    // Remote SafeCommit
+    let _ = session.on_focus_in("rustdesk", false, true);
+    let _ = session.process_key(&LinuxKeyEvent {
+        keysym: 'c' as u32,
+        keycode: 0,
+        unicode_char: Some('c'),
+        modifiers: KeyModifiers::default(),
+        is_release: false,
+        timestamp_ms: 200,
+        rtt_ms: 2,
+    });
+    let sp = session.process_key(&LinuxKeyEvent {
+        keysym: XKB_KEY_SPACE,
+        keycode: 65,
+        unicode_char: Some(' '),
+        modifiers: KeyModifiers::default(),
+        is_release: false,
+        timestamp_ms: 210,
+        rtt_ms: 2,
+    });
+    assert!(matches!(sp, LinuxDirective::CommitText { ref text, .. } if text == "c "));
+}

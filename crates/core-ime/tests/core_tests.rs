@@ -224,6 +224,54 @@ fn restore_previous_word_on_backspace_after_space_and_charset_roundtrip() {
     assert_ne!(unicode_to_vni_windows("đường"), "đường");
 }
 
+/// Phủ sâu `BoundedDictionary` (smart-case, remove, clear, ceiling) và `ime_protocol::RedactedRingBuffer`.
+#[test]
+fn dictionary_smart_case_and_redacted_ring_buffer_full_coverage() {
+    use core_ime::BoundedDictionary;
+    use ime_protocol::{ConflictSignal, DiagnosticEntry, RedactedRingBuffer};
+    let mut dict = BoundedDictionary::new(1024);
+    assert!(dict.is_empty());
+    assert!(dict.insert("vn".into(), "việt nam".into()).is_ok());
+    assert_eq!(dict.len(), 1);
+    assert!(dict.used_bytes() > 0);
+    assert_eq!(dict.lookup_smart_case("vn").as_deref(), Some("việt nam"));
+    assert_eq!(dict.lookup_smart_case("Vn").as_deref(), Some("Việt nam"));
+    assert_eq!(dict.lookup_smart_case("VN").as_deref(), Some("VIỆT NAM"));
+    assert!(dict.remove("vn"));
+    assert!(dict.is_empty());
+    assert!(dict.insert("k".into(), "v".into()).is_ok());
+    dict.clear();
+    assert!(dict.is_empty());
+
+    // `RedactedRingBuffer` tràn vòng + kiểm tra che ký tự `'*'`.
+    let mut ring: RedactedRingBuffer<4> = RedactedRingBuffer::new();
+    assert!(ring.is_empty());
+    for i in 1..=6u64 {
+        ring.push(
+            DiagnosticEntry {
+                epoch: EpochToken::new(1, i),
+                scan_code: 0,
+                virtual_key: 0,
+                commit_mode: CommitMode::LegacyInject,
+                rtt_ms: 1,
+                conflict: ConflictSignal::None,
+                redacted_key: 'a',
+            },
+            true,
+        );
+    }
+    assert_eq!(ring.len(), 4);
+    assert!(ring.snapshot().iter().all(|e| e.redacted_key == '*'));
+    ring.clear();
+    assert!(ring.is_empty());
+    assert!(KeyModifiers {
+        ctrl: true,
+        ..KeyModifiers::default()
+    }
+    .has_command_modifier());
+    assert!(!KeyModifiers::default().has_command_modifier());
+}
+
 #[test]
 fn legacy_backspace_after_space_deletes_single_char_never_wipes_word() {
     let legacy = FocusContext {

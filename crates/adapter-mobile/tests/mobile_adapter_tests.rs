@@ -89,3 +89,40 @@ fn mobile_ffi_c_abi_roundtrip_and_null_safety() {
     // SAFETY: Freed once.
     unsafe { envi_mobile_free(h) };
 }
+
+/// Kiểm thử phủ kín C-ABI `adapter-mobile/src/ffi.rs` (Android + iOS, VNI/VIQR, Space/Backspace/Enter, password, NULL).
+#[test]
+#[allow(unsafe_code)]
+fn mobile_ffi_exhaustive_platforms_methods_and_keys() {
+    use adapter_mobile::ffi::*;
+    use std::ptr;
+    // SAFETY: Kiểm thử NULL guards và vòng đời handle đơn luồng.
+    unsafe {
+        assert_eq!(envi_mobile_field_changed(ptr::null_mut(), 0), 0);
+        let nr = envi_mobile_on_tap(ptr::null_mut(), 0, 'a' as u32, 1);
+        assert_eq!(nr.kind, EnViMobileActionKind::PassThrough);
+    }
+    for (platform, method, tone) in [(0u8, 0u8, 1u8), (1, 1, 0), (0, 2, 1)] {
+        let h = envi_mobile_new(platform, method, tone);
+        assert!(!h.is_null());
+        // SAFETY: `h` hợp lệ, dùng đơn luồng.
+        unsafe {
+            assert!(envi_mobile_field_changed(h, 0) > 0);
+            for (i, ch) in "ca".chars().enumerate() {
+                let r = envi_mobile_on_tap(h, 0, ch as u32, (i as u64 + 1) * 10);
+                envi_mobile_free_string(r.text_utf8);
+            }
+            // Backspace (1), Space (2), Enter (3), unknown key kind (9)
+            for kind in [1u8, 2, 3, 9] {
+                let r = envi_mobile_on_tap(h, kind, 0, 50 + u64::from(kind));
+                envi_mobile_free_string(r.text_utf8);
+            }
+            // Password field -> PassThrough
+            let _ = envi_mobile_field_changed(h, 1);
+            let pw = envi_mobile_on_tap(h, 0, 'a' as u32, 90);
+            assert_eq!(pw.kind, EnViMobileActionKind::PassThrough);
+            envi_mobile_free_string(pw.text_utf8);
+            envi_mobile_free(h);
+        }
+    }
+}

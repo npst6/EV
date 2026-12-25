@@ -308,3 +308,56 @@ fn win_ffi_full_coverage_all_modes_and_null_guards() {
         }
     }
 }
+
+/// Kiểm thử phủ sâu `win_controller.rs`: `set_config` trên remote SafeCommit, `report_conflict`,
+/// `export_diagnostics_json`, các phím điều khiển (Enter/Tab/Escape/Navigation/Backspace) và modifiers.
+#[test]
+fn win_controller_exhaustive_keys_conflicts_and_safe_commit() {
+    use ime_protocol::{ConflictSignal, RemoteCommitPolicy};
+    let mut session = WinSession::new(LayoutConfig::default());
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 77,
+        process_name: "rustdesk.exe".to_owned(),
+        class_name: "Edit".to_owned(),
+        tsf_available: false,
+    });
+    // Đổi chính sách remote sang LocalSafeCommit -> `set_config` phải cập nhật `commit_mode`.
+    session.set_config(LayoutConfig {
+        remote_policy: RemoteCommitPolicy::LocalSafeCommit,
+        ..LayoutConfig::default()
+    });
+    assert_eq!(session.active_commit_mode(), CommitMode::SafeCommit);
+    let _ = session.handle_key(&key_ch('v', 10));
+    let _ = session.handle_key(&key_ch('i', 20));
+    let sp = session.handle_key(&WinKeyEvent {
+        timestamp_ms: 30,
+        rtt_ms: 2,
+        scan_code: 0,
+        virtual_key: 0x20,
+        unicode_char: Some(' '),
+        modifiers: KeyModifiers::default(),
+        is_synthetic: false,
+    });
+    assert!(matches!(sp, WinDirective::SafeCommitUnicode { .. }));
+
+    // Các phím đặc biệt (Enter 0x0D, Tab 0x09, Escape 0x1B, Arrows 0x25..=0x28, Ctrl+A).
+    let _ = session.on_focus_changed(&WinFocusInfo {
+        hwnd: 78,
+        process_name: "notepad.exe".to_owned(),
+        class_name: "Edit".to_owned(),
+        tsf_available: false,
+    });
+    for vk in [0x0Du16, 0x09, 0x1B, 0x25, 0x26, 0x27, 0x28, 0x08] {
+        let _ = session.handle_key(&WinKeyEvent {
+            timestamp_ms: 100 + u64::from(vk),
+            rtt_ms: 1,
+            scan_code: 0,
+            virtual_key: vk,
+            unicode_char: None,
+            modifiers: KeyModifiers::default(),
+            is_synthetic: false,
+        });
+    }
+    let _ = session.report_conflict(ConflictSignal::EpochDrift);
+    assert!(!session.export_diagnostics_json().is_empty());
+}
