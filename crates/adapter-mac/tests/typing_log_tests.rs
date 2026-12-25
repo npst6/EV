@@ -64,3 +64,18 @@ fn password_field_wipes_the_log_and_is_never_recorded() {
     press(&mut s, "a");
     assert_eq!(s.typing_report(), "phím: \"a\"\nchữ:  \"a\"\n");
 }
+
+/// Tiêu đề tab trình duyệt đổi giữa từ thì app Mac nạp lại đúng cấu hình cũ: từ đang gõ không được mất.
+#[test]
+fn reloading_the_same_config_keeps_the_word_being_typed() {
+    let mut s = session(&Password::default());
+    press(&mut s, "tieeng");
+    let same = s.engine().config().clone();
+    s.set_config(same);
+    press(&mut s, "s ");
+    assert!(
+        s.typing_report().contains("chữ:  \"tiếng \""),
+        "{}",
+        s.typing_report()
+    );
+}

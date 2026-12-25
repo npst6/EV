@@ -50,6 +50,14 @@ if [ "$(uname)" = "Darwin" ]; then
     swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SuggestionField.swift \
         macos/EnViMenuBarApp/Tests/SuggestionFieldTests.swift -o "$SUGGEST_DIR/thu"
     "$SUGGEST_DIR/thu"
+    echo "==> [5c] Bộ gõ khác chạy cùng lúc"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/RivalInputMethod.swift \
+        macos/EnViMenuBarApp/Tests/RivalInputMethodTests.swift -o "$SUGGEST_DIR/thu-bo-go-khac"
+    "$SUGGEST_DIR/thu-bo-go-khac"
+    echo "==> [5d] Mã hóa gõ tắt và danh sách ứng dụng"
+    swiftc -parse-as-library macos/EnViMenuBarApp/Sources/SecretBox.swift \
+        macos/EnViMenuBarApp/Tests/SecretBoxTests.swift -o "$SUGGEST_DIR/thu-ma-hoa"
+    "$SUGGEST_DIR/thu-ma-hoa"
 fi
 
 echo "==> [6/8] 3-OS Parity Gate (icons, Settings GUIs, installers, tray hosts)"

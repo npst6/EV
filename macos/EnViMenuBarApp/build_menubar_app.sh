@@ -37,6 +37,8 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$LIB_ARM64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -48,6 +50,8 @@ if [ "${UNIVERSAL:-0}" = "1" ]; then
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$LIB_X64" \
         -framework Cocoa -framework Carbon -framework ApplicationServices \
@@ -64,6 +68,8 @@ else
         -import-objc-header "$ROOT_DIR/crates/adapter-mac/include/envi_mac.h" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/PreferencesWindow.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SuggestionField.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/RivalInputMethod.swift" \
+        "$ROOT_DIR/macos/EnViMenuBarApp/Sources/SecretBox.swift" \
         "$ROOT_DIR/macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift" \
         "$ROOT_DIR/target/release/libadapter_mac.a" \
         -framework Cocoa \

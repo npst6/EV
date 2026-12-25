@@ -307,7 +307,12 @@ impl<D: SecureInputDetector> MacImkSession<D> {
     }
 
     /// Update input method / tone placement / remote policy live.
+    /// App Mac gọi lại hàm này mỗi lần tab trình duyệt đổi tiêu đề: cấu hình không đổi thì phải giữ từ
+    /// đang gõ, nếu không `tieengs` ra `tiêngs`.
     pub fn set_config(&mut self, config: LayoutConfig) {
+        if *self.engine.config() == config {
+            return;
+        }
         self.engine.reset_word();
         self.engine.set_config(config);
         if self.focus.is_remote_session {

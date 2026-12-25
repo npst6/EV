@@ -22,8 +22,9 @@ private struct EnViMenuConfig: Codable {
     var toggleSound: Bool = false
     /// Ghi ý người dùng, để bản cập nhật / dọn máy làm mất mục khởi động thì tự đăng ký lại.
     var launchAtLogin: Bool = true
+    /// Chủ dự án chốt 25/12/2026: mặc định tự tắt bộ gõ khác, không hỏi.
+    var quitRivals: Bool = true
     var wStandaloneUHorn: Bool = true
-    var fixAutocomplete: Bool = false
     var macroEnabled: Bool = true
     var badgeStyle: UInt8 = 0 // 0=Minimal monochrome V/E, 1=Colored badge
     var remoteMode: UInt8 = 0 // 0=PassThroughToRemote (default), 1=LocalSafeCommit
@@ -32,14 +33,23 @@ private struct EnViMenuConfig: Codable {
     var toggleHotkey: String = "ctrl+shift"
     var uiLanguage: String = "auto" // "auto" | "vi" | "en"
     var appearanceMode: UInt8 = 0 // 0=System, 1=Light, 2=Dark
-    var macros: [String: String] = [:]
-    var bypassApps: [String] = []
-    var appInputStates: [String: Bool] = [:]
+    private var stored = StoredPrivateSettings()
+    var macros: [String: String] {
+        get { stored.settings.macros }
+        set { stored.settings.macros = newValue }
+    }
+    var bypassApps: [String] {
+        get { stored.settings.bypassApps }
+        set { stored.settings.bypassApps = newValue }
+    }
+    var appInputStates: [String: Bool] {
+        get { stored.settings.appInputStates }
+        set { stored.settings.appInputStates = newValue }
+    }
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, launchAtLogin, wStandaloneUHorn, fixAutocomplete, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, launchAtLogin, quitRivals, wStandaloneUHorn, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
-        case macros, bypassApps, appInputStates
     }
 
     init() {}
@@ -56,8 +66,8 @@ private struct EnViMenuConfig: Codable {
         macroInEnglish = try c.decodeIfPresent(Bool.self, forKey: .macroInEnglish) ?? false
         toggleSound = try c.decodeIfPresent(Bool.self, forKey: .toggleSound) ?? false
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
+        quitRivals = try c.decodeIfPresent(Bool.self, forKey: .quitRivals) ?? true
         wStandaloneUHorn = try c.decodeIfPresent(Bool.self, forKey: .wStandaloneUHorn) ?? true
-        fixAutocomplete = try c.decodeIfPresent(Bool.self, forKey: .fixAutocomplete) ?? false
         macroEnabled = try c.decodeIfPresent(Bool.self, forKey: .macroEnabled) ?? true
         badgeStyle = try c.decodeIfPresent(UInt8.self, forKey: .badgeStyle) ?? 0
         remoteMode = try c.decodeIfPresent(UInt8.self, forKey: .remoteMode) ?? 0
@@ -66,9 +76,32 @@ private struct EnViMenuConfig: Codable {
         toggleHotkey = try c.decodeIfPresent(String.self, forKey: .toggleHotkey) ?? "ctrl+shift"
         uiLanguage = try c.decodeIfPresent(String.self, forKey: .uiLanguage) ?? "auto"
         appearanceMode = try c.decodeIfPresent(UInt8.self, forKey: .appearanceMode) ?? 0
-        macros = try c.decodeIfPresent([String: String].self, forKey: .macros) ?? [:]
-        bypassApps = try c.decodeIfPresent([String].self, forKey: .bypassApps) ?? []
-        appInputStates = try c.decodeIfPresent([String: Bool].self, forKey: .appInputStates) ?? [:]
+        stored = try StoredPrivateSettings(from: decoder, key: SecretBox.key)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(method, forKey: .method)
+        try c.encode(modernTone, forKey: .modernTone)
+        try c.encode(vietnameseEnabled, forKey: .vietnameseEnabled)
+        try c.encode(smartRestore, forKey: .smartRestore)
+        try c.encode(autoCorrect, forKey: .autoCorrect)
+        try c.encode(autoCapitalize, forKey: .autoCapitalize)
+        try c.encode(quickTyping, forKey: .quickTyping)
+        try c.encode(macroInEnglish, forKey: .macroInEnglish)
+        try c.encode(toggleSound, forKey: .toggleSound)
+        try c.encode(launchAtLogin, forKey: .launchAtLogin)
+        try c.encode(quitRivals, forKey: .quitRivals)
+        try c.encode(wStandaloneUHorn, forKey: .wStandaloneUHorn)
+        try c.encode(macroEnabled, forKey: .macroEnabled)
+        try c.encode(badgeStyle, forKey: .badgeStyle)
+        try c.encode(remoteMode, forKey: .remoteMode)
+        try c.encode(knownRemoteHosts, forKey: .knownRemoteHosts)
+        try c.encode(autoUpdate, forKey: .autoUpdate)
+        try c.encode(toggleHotkey, forKey: .toggleHotkey)
+        try c.encode(uiLanguage, forKey: .uiLanguage)
+        try c.encode(appearanceMode, forKey: .appearanceMode)
+        try stored.encode(to: encoder, key: SecretBox.key)
     }
 
     static var fileURL: URL {
@@ -107,7 +140,9 @@ private struct EnViMenuConfig: Codable {
             if let data = try? JSONEncoder().encode(snapshot), !data.isEmpty {
                 // Keep a rolling 0600 backup of the previous valid config before atomic overwrite
                 if let prev = try? Data(contentsOf: Self.fileURL), !prev.isEmpty {
-                    try? prev.write(to: Self.backupFileURL, options: .atomic)
+                    // Bản cũ còn để chữ thường thì không giữ lại, nếu không mã hóa tệp chính cũng như không.
+                    let backup = StoredPrivateSettings.isPlain(prev) ? data : prev
+                    try? backup.write(to: Self.backupFileURL, options: .atomic)
                     try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: Self.backupFileURL.path)
                 }
                 try? data.write(to: Self.fileURL, options: .atomic)
@@ -168,7 +203,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         var isNativeRemote: Bool = false
         var isLowPower: Bool = false
         var isMacBuiltinVnActive: Bool = false
-        var fixAutocomplete: Bool = false
         var ctrlShiftResetGen: UInt64 = 0
         var focusEpoch: UInt64 = 0
     }
@@ -183,9 +217,15 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     /// Ô đang gõ có gợi ý tự điền hay không; dò ở đầu mỗi từ, đọc / ghi dưới `tapStateLock`.
     private var suggestionField = SuggestionField.none
     private var suggestionElement: AXUIElement?
+    private var rivals: [NSRunningApplication] = []
+    private var rivalQuits: [String: [Date]] = [:]
+    /// Đã bảo thoát, đang chờ: không tính thêm lượt cho cùng một tiến trình.
+    private var quittingRivals: Set<pid_t> = []
+    private var watchdogTicks = 0
     private let suggestionQueue = DispatchQueue(label: "io.github.npst6.ev.suggestion", qos: .userInteractive)
     /// Chỉ luồng bắt phím dùng.
     private var typingWord = false
+    private var probedGen: UInt64 = 0
     private var tapThread: Thread?
     private var tapRunLoop: CFRunLoop?
     private var latencyActivity: NSObjectProtocol?
@@ -223,6 +263,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     private var axObservedPid: pid_t = 0
     private var axObservedWindow: AXUIElement?
     private var mouseMonitor: Any?
+    private var ownMouseMonitor: Any?
     private var pendingCtrlShiftToggle = false
     private var lastCtrlShiftResetGen: UInt64 = 0
     private var ctrlShiftResetGen: UInt64 = 0
@@ -296,13 +337,17 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         publishTapState()
         setupStatusBar()
-        if !FileManager.default.fileExists(atPath: EnViMenuConfig.fileURL.path) {
+        let savedConfig = try? Data(contentsOf: EnViMenuConfig.fileURL)
+        // Tệp của bản cũ còn để gõ tắt dạng chữ thường: ghi lại ngay để mã hóa, không chờ người dùng đổi cài đặt.
+        if savedConfig.map(StoredPrivateSettings.isPlain) ?? true {
             config.save()
         }
         // Chỉ bản đã cài mới tự đăng ký; bản dựng thử chạy ở chỗ khác thì không.
         if config.launchAtLogin, !isLaunchAtLoginEnabled(), Bundle.main.bundlePath == "/Applications/EnVi.app" {
             setLaunchAtLogin(true)
         }
+        // Bộ cài luôn đăng ký khởi động: người dùng đã tắt thì phải gỡ lại.
+        if !config.launchAtLogin, isLaunchAtLoginEnabled() { setLaunchAtLogin(false) }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
         // Always-on silent background auto-update: check 5s after launch and every 6 hours
@@ -340,9 +385,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         watchdogTimer?.invalidate()
         watchdogTimer = nil
-        if let monitor = mouseMonitor {
-            NSEvent.removeMonitor(monitor)
-        }
+        [mouseMonitor, ownMouseMonitor].compactMap { $0 }.forEach(NSEvent.removeMonitor)
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
         }
@@ -497,6 +540,16 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(axItem)
         }
 
+        if !rivals.isEmpty {
+            let rivalItem = NSMenuItem(
+                title: EnViL10n.t(lang, vi: "⚠ Tắt \(rivalNames) (đang gõ chồng)", en: "⚠ Quit \(rivalNames) (also typing)"),
+                action: #selector(quitRivalsFromMenu),
+                keyEquivalent: ""
+            )
+            rivalItem.target = self
+            menu.addItem(rivalItem)
+        }
+
         menu.addItem(NSMenuItem.separator())
 
         let methodNames = ["Telex", "VNI", "VIQR"]
@@ -636,14 +689,75 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             self.isLowPowerCached = ProcessInfo.processInfo.isLowPowerModeEnabled
             self.publishTapState()
         }
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
-            guard let self = self else { return }
-            // Cancel any pending Ctrl+Shift tap (prevents Ctrl+Shift+Click from toggling V/E)
-            // and reset composing word cleanly on caret click with ZERO synchronous AX IPC overhead.
-            self.ctrlShiftResetGen &+= 1
-            self.publishTapState()
-            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didLaunchApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            // Chờ app mới mở kịp đăng ký bắt phím.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { self?.checkRivals() }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            guard let self = self, let pid = app?.processIdentifier, self.quittingRivals.remove(pid) != nil else { return }
+            // Từ đang gõ dở đã bị hai bên cùng sửa: quên đi để không sửa nhầm chữ.
+            self.notifyRustFocus(bundleId: self.activeBundleId, isRemoteBrowser: self.isRemoteBrowserCached)
+            self.checkRivals()
+        }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: clicks) { [weak self] _ in self?.caretMayHaveMoved() }
+        // Bộ nghe toàn cục không thấy chuột bấm trong cửa sổ của chính EnVi.
+        ownMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            self?.caretMayHaveMoved()
+            return event
+        }
+    }
+
+    /// Hủy lần bấm Ctrl+Shift dở (Ctrl+Shift+Click không phải chuyển V/E) và quên từ đang gõ.
+    private func caretMayHaveMoved() {
+        ctrlShiftResetGen &+= 1
+        publishTapState()
+        notifyRustFocus(bundleId: activeBundleId, isRemoteBrowser: isRemoteBrowserCached)
+    }
+
+    private var rivalNames: String {
+        rivals.map { $0.localizedName ?? "?" }.joined(separator: ", ")
+    }
+
+    private func checkRivals() {
+        let found = RivalInputMethod.running(ownId: Bundle.main.bundleIdentifier ?? "")
+        if found.map(\.processIdentifier) != rivals.map(\.processIdentifier) {
+            rivals = found
+            rebuildMenu()
+        }
+        guard config.quitRivals else { return }
+        for app in found where !quittingRivals.contains(app.processIdentifier) {
+            let id = app.bundleIdentifier ?? ""
+            let previous = rivalQuits[id, default: []]
+            guard RivalInputMethod.mayQuit(previous: previous, now: Date()) else { continue }
+            rivalQuits[id] = previous.suffix(RivalInputMethod.maxQuits) + [Date()]
+            quitRival(app)
+        }
+    }
+
+    /// Xin thoát trước để bộ gõ kia kịp lưu cài đặt của nó; không chịu thoát mới ép tắt.
+    private func quitRival(_ app: NSRunningApplication) {
+        logEvent("tat-bo-go-khac")
+        quittingRivals.insert(app.processIdentifier)
+        app.terminate()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            guard !app.isTerminated else { return }
+            self?.logEvent("ep-tat-bo-go-khac")
+            app.forceTerminate()
+        }
+    }
+
+    @objc private func quitRivalsFromMenu() {
+        rivals.forEach(quitRival)
     }
 
     private func syncFocus(bundleId: String) {
@@ -710,7 +824,6 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             isNativeRemote: isNativeRemoteCached,
             isLowPower: isLowPowerCached,
             isMacBuiltinVnActive: isMacBuiltinVnCached,
-            fixAutocomplete: config.fixAutocomplete,
             ctrlShiftResetGen: ctrlShiftResetGen,
             focusEpoch: currentFocusEpoch
         )
@@ -804,6 +917,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             "org.mozilla.firefox",
             "com.operasoftware.opera",
             "com.vivaldi.vivaldi",
+            "com.coccoc.coccoc",
         ]
         if exact.contains(lower) {
             return true
@@ -826,9 +940,10 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             let (isRemote, hostTitle) = self.queryBrowserRemoteTab(pid: pid)
             DispatchQueue.main.async {
                 if self.activeBundleId == bundle {
-                    let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != hostTitle)
+                    let host = isRemote ? hostTitle : ""
+                    let changed = (self.isRemoteBrowserCached != isRemote) || (self.activeRemoteHostTitle != host)
                     self.isRemoteBrowserCached = isRemote
-                    self.activeRemoteHostTitle = isRemote ? hostTitle : ""
+                    self.activeRemoteHostTitle = host
                     self.publishTapState()
                     if changed {
                         self.notifyRustFocus(bundleId: bundle, isRemoteBrowser: isRemote)
@@ -980,6 +1095,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         watchdogTimer?.invalidate()
         let wd = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
             guard let self = self, let tap = self.eventTap else { return }
+            self.watchdogTicks &+= 1
+            // Bộ gõ khác có thể mở sẵn rồi mới được cấp quyền, nên thỉnh thoảng phải nhìn lại.
+            if self.watchdogTicks % 10 == 1 { self.checkRivals() }
             let trusted = AXIsProcessTrusted()
             if trusted != self.wasTrusted {
                 // Quyền bị thu hồi giữa chừng: biểu tượng phải báo, không hiện "V" như vẫn đang gõ được.
@@ -1016,6 +1134,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         eventLogQueue.async {
             let url = EnViMenuConfig.fileURL.deletingLastPathComponent().appendingPathComponent("events.log")
             let line = Data("\(ISO8601DateFormatter().string(from: Date())) \(reason) \(app)\n".utf8)
+            defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path) }
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? nil
             if let size = size, size < 200_000, let file = try? FileHandle(forWritingTo: url) {
                 _ = try? file.seekToEnd()
@@ -1296,7 +1415,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
         let letter = !isCmd && !isCtrl && !isOpt
             && (UnicodeScalar(scalar).map { CharacterSet.letters.contains($0) } ?? false)
-        if letter, !typingWord { probeSuggestionField(inBrowser: snap.isBrowser) }
+        // Bấm chuột sang ô khác giữa từ: ô mới có thể có gợi ý nên phải dò lại.
+        if letter, !typingWord || probedGen != snap.ctrlShiftResetGen {
+            probedGen = snap.ctrlShiftResetGen
+            probeSuggestionField(inBrowser: snap.isBrowser)
+        }
         typingWord = letter
         if keyCode == 51, !isCmd, !isOpt, !isCtrl,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
@@ -1333,8 +1456,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 return Unmanaged.passUnretained(event)
             }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            let forced = snap.fixAutocomplete && snap.isBrowser && !snap.isRemoteBrowser
-            let clearing = forced || currentSuggestionField().0 != .none
+            let clearing = currentSuggestionField().0 != .none
             injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, clearingSuggestion: clearing)
             // Enter / Tab không nằm trong chữ chèn lại: nuốt đi thì tin nhắn không gửi (24/12).
             // Chữ đã vào hàng bằng tapPostEvent nên phím thật đến sau, đúng thứ tự.
@@ -1688,7 +1810,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private static let nativeRemoteKeywords: [String] = [
-        "rustdesk", "anydesk", "teamviewer", "rdc", "vnc", "parsec", "splashtop",
+        "rustdesk", "anydesk", "teamviewer", "com.microsoft.rdc", "vnc", "parsec", "splashtop",
         "nomachine", "moonlight", "screensharing", "todesk", "sunlogin", "utm",
         "vmware", "parallels", "virtualbox", "ultraviewer", "deskin", "citrix",
         "jumpdesktop", "royaltsx",
@@ -1704,8 +1826,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         logEvent(config.vietnameseEnabled ? "chuyen-sang-Viet" : "chuyen-sang-Anh")
         // Hai âm khác nhau: lỡ chạm phím chuyển thì nghe là biết ngay đang ở chế độ nào.
         if config.toggleSound { NSSound(named: config.vietnameseEnabled ? "Pop" : "Tink")?.play() }
-        if !activeBundleId.isEmpty {
-            config.appInputStates[activeBundleId] = config.vietnameseEnabled
+        // Đang mở Cài đặt thì nhớ cho app đứng trước, không thì quay lại app là bị lật ngược.
+        if !typingBundleId.isEmpty {
+            config.appInputStates[typingBundleId] = config.vietnameseEnabled
         }
         publishTapState()
         // Bỏ từ đang gõ dở: nếu giữ, lần bật lại sẽ xóa lấn vào chữ gõ trong lúc tắt (24/12).
@@ -1915,6 +2038,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         isUpdating = true
         guard confirmUpdate(tagName: tagName) else {
             isUpdating = false
+            prefsWindow?.setUpdateStatus("", isBusy: false, color: .secondaryLabelColor)
             return
         }
         updateNeedsAnswer = true
@@ -2009,8 +2133,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             )
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 45.0) { [weak self] in
-            self?.isUpdating = false
-            self?.rebuildMenu()
+            self?.setUpdateFailed("⚠ Chưa cài được bản mới, thử lại sau", "⚠ Update did not finish, try again later")
         }
     }
 
@@ -2034,7 +2157,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             macroInEnglish: config.macroInEnglish,
             toggleSound: config.toggleSound,
             wStandaloneUHorn: config.wStandaloneUHorn,
-            fixAutocomplete: config.fixAutocomplete,
+            quitRivals: config.quitRivals,
             macroEnabled: config.macroEnabled,
             badgeStyle: config.badgeStyle,
             remoteMode: config.remoteMode,
@@ -2073,7 +2196,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.macroInEnglish = st.macroInEnglish
                 self.config.toggleSound = st.toggleSound
                 self.config.wStandaloneUHorn = st.wStandaloneUHorn
-                self.config.fixAutocomplete = st.fixAutocomplete
+                self.config.quitRivals = st.quitRivals
                 self.config.macroEnabled = st.macroEnabled
                 self.config.badgeStyle = st.badgeStyle
                 self.config.remoteMode = st.remoteMode
@@ -2085,6 +2208,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
                 self.config.bypassApps = st.bypassApps
                 self.isBypassAppCached = st.bypassApps.contains { $0.caseInsensitiveCompare(self.activeBundleId) == .orderedSame }
                 self.publishTapState()
+                self.checkRivals()
 
                 if oldAppearance != st.appearanceMode {
                     EnViL10n.applyAppearance(st.appearanceMode)
@@ -2239,6 +2363,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             envi_mac_set_config(h, config.method, config.modernTone)
         }
         engineLock.unlock()
+        prefsWindow?.syncLiveState(enabled: config.vietnameseEnabled, method: config.method)
         config.save()
         updateStatusIcon()
         rebuildMenu()
@@ -2272,6 +2397,22 @@ enum EnViMenuBarEntry {
         sharedDelegate = delegate
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
+        app.mainMenu = editMenu()
         app.run()
+    }
+
+    /// Không có menu Sửa thì Cmd+C / V / X / A không ăn trong ô nhập của Cài đặt.
+    private static func editMenu() -> NSMenu {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        let root = NSMenuItem()
+        root.submenu = edit
+        let bar = NSMenu()
+        bar.addItem(root)
+        return bar
     }
 }
