@@ -1,0 +1,41 @@
+name: Thu Windows
+on:
+  push:
+    branches: ["thu/**"]
+permissions:
+  contents: read
+jobs:
+  moi:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - run: cargo build --release -p adapter-win --bins
+      - shell: pwsh
+        run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
+      - if: always()
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.35 -p EnVi-Setup.exe
+          ./scripts/dev/test-windows-typing.ps1 -Setup EnVi-Setup.exe
+  cu:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.0.34 -p EnVi-windows-x64.zip -p EnVi-Setup.exe
+          Expand-Archive EnVi-windows-x64.zip cu
+          ./scripts/dev/test-windows-typing.ps1 -Exe (Get-ChildItem cu -Recurse -Filter EnVi.exe)[0].FullName
+      - if: always()
+        shell: pwsh
+        run: ./scripts/dev/test-windows-typing.ps1 -Setup EnVi-Setup.exe
