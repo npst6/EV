@@ -48,6 +48,5 @@ Tách từng tệp một, mỗi tệp một commit, không kèm đổi hành vi.
 ## Bộ lõi
 | Việc | Vì sao | Coi là xong khi |
 |---|---|---|
-| Bấm `z` xóa dấu rồi gõ tiếp từ tiếng Anh | `ermz` hiện "em", gõ `ail` thành "ermzail" | Ra "email", mà `quartz` vẫn đúng |
 | Click vào giữa từ cũ rồi sửa dấu trên Windows, Linux | Bản Mac đã đọc lại chữ trước con trỏ, hai bản kia chưa | Đọc được qua UI Automation / AT-SPI, bỏ ô mật khẩu |
 | Tự đối chiếu chữ trên màn hình với chữ EnVi định gõ | Bắt lỗi mà không cần người dùng báo | Chỉ so trong RAM, chỉ ghi loại lỗi, giờ, tên app; không ghi chữ nào |

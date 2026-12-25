@@ -40,6 +40,14 @@ fn type_sequence(engine: &mut EnViEngine, keys: &str, mode: CommitMode) -> Strin
             ImeAction::CommitComposition { text, .. } | ImeAction::SafeCommitText { text, .. } => {
                 out.push_str(&text);
             }
+            ImeAction::LegacyReplace {
+                backspaces, text, ..
+            } => {
+                for _ in 0..backspaces {
+                    let _ = out.pop();
+                }
+                out.push_str(&text);
+            }
             ImeAction::PassThrough => {
                 if ch == ' ' {
                     out.push(' ');
@@ -52,7 +60,9 @@ fn type_sequence(engine: &mut EnViEngine, keys: &str, mode: CommitMode) -> Strin
             _ => {}
         }
     }
-    out.push_str(engine.current_rendered());
+    if mode == CommitMode::Composition {
+        out.push_str(engine.current_rendered());
+    }
     out
 }
 
@@ -471,5 +481,57 @@ fn missing_hat_or_horn_before_final_consonant_is_restored() {
             None,
             "{kept}"
         );
+    }
+}
+
+/// 25/12/2026: hồi quy 3 lỗi bộ lõi:
+/// 1. Bấm `z` xóa dấu rồi gõ tiếp tiếng Anh (`ermz` + `ail` → `email`), nhưng `quartz` vẫn giữ đúng.
+/// 2. `baroa` không biến dạng thành `baỏa` (vần 3 nguyên âm bắt đầu bằng `a`/`e` không tồn tại).
+/// 3. Từ tiếng Anh nhiều âm tiết có chữ đôi `ff`/`rr`/`ss` + nguyên âm (`buffer`, `error`, `coffee`,
+///    `office`, `message`, `session`, `issue`, `asset`, `array`, `sorry`, `worry`, `carry`, `current`,
+///    `correct`, `possible`, `different`, `offer`, `effort`, `effect`, `mirror`, `missing`) không bị nuốt chữ.
+#[test]
+fn fixes_z_remove_tone_then_english_baroa_and_double_letter_english() {
+    let mut telex = EnViEngine::new(LayoutConfig {
+        method: InputMethod::Telex,
+        tone_placement: TonePlacement::Modern,
+        smart_restore: true,
+        auto_correct: true,
+        ..LayoutConfig::default()
+    });
+    for (typed, want) in [
+        ("ermzail ", "email "),
+        ("quartz ", "quartz "),
+        ("baroa ", "baroa "),
+        ("buffer ", "buffer "),
+        ("error ", "error "),
+        ("coffee ", "coffee "),
+        ("office ", "office "),
+        ("message ", "message "),
+        ("session ", "session "),
+        ("issue ", "issue "),
+        ("asset ", "asset "),
+        ("array ", "array "),
+        ("sorry ", "sorry "),
+        ("worry ", "worry "),
+        ("carry ", "carry "),
+        ("current ", "current "),
+        ("correct ", "correct "),
+        ("possible ", "possible "),
+        ("different ", "different "),
+        ("offer ", "offer "),
+        ("effort ", "effort "),
+        ("effect ", "effect "),
+        ("mirror ", "mirror "),
+        ("missing ", "missing "),
+        // Vẫn giữ các ca hoàn tác có chủ ý: `off` → `of`, `lasst` → `last`.
+        ("off ", "of "),
+        ("lasst ", "last "),
+    ] {
+        for mode in [CommitMode::Composition, CommitMode::LegacyInject] {
+            telex.reset_word();
+            let got = type_sequence(&mut telex, typed, mode);
+            assert_eq!(got, want, "mode={mode:?} typed={typed:?}");
+        }
     }
 }
