@@ -26,6 +26,7 @@ public static class Win {
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
     public static void Key(int vk, bool up) {
         var i = new INPUT[1];
         i[0].type = 1;
@@ -92,8 +93,11 @@ function Focus-Target {
         # Chạm Alt để Windows cho phép đổi cửa sổ trước mặt.
         [Win]::Key(0x12, $false); [void][Win]::SetForegroundWindow($script:Target); [Win]::Key(0x12, $true)
         Start-Sleep -Milliseconds 200
+        # Vẫn bị cửa sổ khác giữ: thu nhỏ rồi mở lại để Windows trả quyền đứng trước.
+        if ($i % 5 -eq 4) { [void][Win]::ShowWindow($script:Target, 6); [void][Win]::ShowWindow($script:Target, 9); Start-Sleep -Milliseconds 300 }
     }
-    if ([Win]::GetForegroundWindow() -ne $script:Target) { throw "Không đưa được cửa sổ thử lên trước" }
+    $front = [Win]::GetForegroundWindow()
+    if ($front -ne $script:Target) { throw "Không đưa được cửa sổ thử lên trước, đang bị '$([Win]::Title($front))' che" }
     Start-Sleep -Milliseconds 300
 }
 # '<' là phím xóa lùi.
@@ -122,6 +126,13 @@ function Open-Target([string]$File, [string[]]$Arguments) {
     if (-not (Wait-Until { [Win]::FindTarget() -ne [IntPtr]::Zero } 40)) { throw "Không mở được $File" }
     $script:Target = [Win]::FindTarget()
     Start-Sleep -Milliseconds 800
+    Wait-Ready $File
+}
+# Cửa sổ hiện ra chưa chắc ô chữ đã nhận phím (26/12: Chrome hồ sơ mới ra chuỗi rỗng trên CI).
+# Gõ thử một chữ số tới khi thấy chữ; chỉ chờ sẵn sàng, không gõ lại ca kiểm nào.
+function Wait-Ready([string]$File) {
+    $ready = Wait-Until { Focus-Target; Tap 0x31; Start-Sleep -Milliseconds 300; (Read-Target) -ne "" } 30
+    if (-not $ready) { throw "Ô chữ của $File không nhận phím" }
 }
 function Close-Window([IntPtr]$Window) { [void][Win]::PostMessage($Window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
 function Close-Target {
@@ -241,7 +252,7 @@ if ($Exe) {
         if (-not (Test-Path $browsers[$name])) { Write-Host "BO    $name chưa cài"; continue }
         foreach ($type in "text", "password", "remote") {
             $kind = if ($type -eq "password") { "password" } else { "text" }
-            Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$kind autofocus oninput=""document.title='THU['+this.value+']'"">"
+            Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$kind autofocus oninput=""document.title='THU['+this.value+']'""><script>onfocus=()=>document.querySelector('input').focus()</script>"
             $url = "file:///" + ($page -replace '\\', '/')
             # Tên miền điều khiển từ xa trỏ về máy này; tên tab không có gì gợi ý là phiên từ xa.
             if ($type -eq "remote") { $url = "http://thu.kasmweb.com:8391/thu.html" }
