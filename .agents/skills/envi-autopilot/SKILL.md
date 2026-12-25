@@ -10,7 +10,7 @@ Tự động áp dụng cho mọi thay đổi mã nguồn, sửa lỗi, tối ư
 
 ## Quy trình 5 bước bắt buộc
 1. **Đọc ngữ cảnh gốc trước khi sửa**:
-   - Kiểm tra [AGENTS.md](AGENTS.md), [docs/guides/LESSONS.md](docs/guides/LESSONS.md) và [docs/guides/AUTOPILOT.md](docs/guides/AUTOPILOT.md).
+   - Kiểm tra [AGENTS.md](../../../AGENTS.md), [docs/guides/LESSONS.md](../../../docs/guides/LESSONS.md) và [docs/guides/AUTOPILOT.md](../../../docs/guides/AUTOPILOT.md).
    - Không bao giờ để sót tên giao diện/app/dự án bên thứ 3 nào trong code, comment, UI, website hay README.
 2. **Red-Before-Fix**:
    - Mọi lỗi mới phải bổ sung ca kiểm thử hồi quy vào `crates/core-ime/tests/all_lessons_regression_tests.rs` (hoặc crate tương ứng) và ghi thêm 1 dòng vào `docs/guides/LESSONS.md`.
