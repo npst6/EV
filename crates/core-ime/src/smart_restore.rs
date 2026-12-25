@@ -226,6 +226,19 @@ pub fn should_smart_restore(raw_ascii: &str, rendered: &str) -> bool {
         }
     }
 
+    // 8b. Không có vần 3 nguyên âm tiếng Việt nào mở đầu bằng `a` hoặc `e` (`aoa` trong `baroa`, `eau` trong `beauty`).
+    for win in lower_chars.windows(3) {
+        if let (Some((b0, _, _)), Some(_), Some(_)) = (
+            decompose_vowel(win[0]),
+            decompose_vowel(win[1]),
+            decompose_vowel(win[2]),
+        ) {
+            if matches!(b0.to_ascii_lower(), 'a' | 'e') {
+                return true;
+            }
+        }
+    }
+
     false
 }
 
