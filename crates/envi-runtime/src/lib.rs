@@ -31,6 +31,12 @@ pub use recorder::TypingRecorder;
 mod update;
 pub use update::{verify_update, UPDATE_PUBLIC_KEY};
 
+mod linux_secret;
+pub use linux_secret::{
+    hmac_sha256, linux_secret_key_path, load_linux_secret_key, seal_linux_private, sha256,
+    unseal_linux_private, LINUX_SEALED_PREFIX, LINUX_SECRET_KEY_LEN,
+};
+
 /// Cấu hình chạy chung trên máy tính, đọc từ `config.json` (tự dự phòng `config.json.bak`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnViRuntimeConfig {
