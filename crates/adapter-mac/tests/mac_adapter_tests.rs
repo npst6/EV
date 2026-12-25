@@ -364,3 +364,44 @@ fn ffi_full_surface_coverage_and_null_guards() {
         envi_mac_free(h);
     }
 }
+
+/// Kiểm thử phủ sâu `imk_controller.rs` + `ffi.rs`: tất cả phím đặc biệt macOS (Return/KeypadEnter/Tab/Esc/Arrows),
+/// chế độ LegacyInject + SafeCommit + UnmarkText/InsertText.
+#[test]
+#[allow(unsafe_code)]
+fn mac_ffi_and_controller_exhaustive_keys_and_commit_modes() {
+    use adapter_mac::ffi::*;
+    let h = envi_mac_new(0, 1);
+    assert!(!h.is_null());
+    // SAFETY: `h` hợp lệ, dùng đơn luồng.
+    unsafe {
+        let bundle = CString::new("com.apple.TextEdit").unwrap_or_default();
+        let cls = CString::new("NSTextView").unwrap_or_default();
+        envi_mac_set_legacy_mode(h, 1);
+        let _ = envi_mac_focus_changed(h, bundle.as_ptr(), cls.as_ptr());
+        for (i, ch) in "vieetj ".chars().enumerate() {
+            let kc = if ch == ' ' { 49 } else { 0 };
+            let r = envi_mac_handle_key(h, kc, 0, ch as u32, (i as u64 + 1) * 15, 2, 0);
+            envi_mac_free_string(r.text_utf8);
+        }
+        // Các mã phím vật lý macOS: Return(36), KeypadEnter(76), Tab(48), Delete(51), Esc(53), Arrows(123..=126), synthetic=1.
+        for kc in [36u16, 76, 48, 51, 53, 123, 124, 125, 126] {
+            let r = envi_mac_handle_key(h, kc, 0, 0, 200 + u64::from(kc), 2, 0);
+            envi_mac_free_string(r.text_utf8);
+        }
+        let syn = envi_mac_handle_key(h, 0, 0, 'a' as u32, 400, 1, 1);
+        assert_eq!(syn.kind, EnViMacActionKind::HandledNoOp);
+        envi_mac_free_string(syn.text_utf8);
+
+        // Chế độ Remote SafeCommit qua FFI.
+        envi_mac_set_remote_policy(h, 1);
+        let rem = CString::new("com.carriez.rustdesk").unwrap_or_default();
+        let _ = envi_mac_focus_changed(h, rem.as_ptr(), cls.as_ptr());
+        for (i, ch) in "chaof ".chars().enumerate() {
+            let kc = if ch == ' ' { 49 } else { 0 };
+            let r = envi_mac_handle_key(h, kc, 0, ch as u32, 500 + (i as u64) * 10, 2, 0);
+            envi_mac_free_string(r.text_utf8);
+        }
+        envi_mac_free(h);
+    }
+}
