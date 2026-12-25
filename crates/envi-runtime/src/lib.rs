@@ -754,4 +754,27 @@ mod tests {
         let off = parse_config_json("{}");
         assert!(!off.engine.auto_capitalize && !off.engine.quick_typing);
     }
+
+    #[test]
+    fn broken_braced_json_falls_back_to_bak_and_does_not_overwrite_bak() {
+        let dir = std::env::temp_dir().join(format!("envi-bak-guard-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("config.json");
+        let bak = dir.join("config.json.bak");
+        let good = r#"{"schemaVersion": 1, "method": 1, "macros": {"vn": "Việt Nam"}}"#;
+        assert!(std::fs::write(&bak, good).is_ok());
+        assert!(std::fs::write(&path, "{ broken json }").is_ok());
+
+        let loaded = load_config_with_backup(&path);
+        assert_eq!(
+            loaded.macros.get("vn").map(String::as_str),
+            Some("Việt Nam")
+        );
+
+        // Lưu lại phải không được ghi đè `{ broken json }` lên `.bak` tốt.
+        assert!(save_config_atomic(&path, &loaded).is_ok());
+        let bak_after = std::fs::read_to_string(&bak).unwrap_or_default();
+        assert_eq!(bak_after, good);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -119,7 +119,9 @@ impl EnViEngine {
     /// "anhyeeu" → "anh yêu". Chỉ khi dòng đang là tiếng Việt, có gõ dấu, và chỉ có một cách tách.
     fn split_glued(&self) -> Option<(String, String)> {
         let raw = self.raw_ascii.as_str();
-        let plain_word = raw.len() >= 4
+        // Hai âm tiết tiếng Việt ghép dính tối đa ~16 phím; chặn chuỗi dài (URL, mã đơn, token)
+        // để không sinh hàng trăm `EnViEngine` tạm gây khựng luồng bắt phím hệ điều hành.
+        let plain_word = (4..=16).contains(&raw.len())
             && raw.chars().all(|c| c.is_ascii_alphanumeric())
             && !raw.chars().skip(1).any(|c| c.is_ascii_uppercase());
         let current = unhorn_open_uo(self.rendered.clone());

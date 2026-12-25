@@ -30,18 +30,23 @@ pub fn normalize_vietnamese_nfd_to_nfc(input: &str) -> String {
         };
         if let (Some(prev), Some((shape, tone_opt))) = (pending, combining) {
             if let Some((base, cur_tone, upper)) = decompose_vowel(prev) {
-                let next_base = match (base, shape) {
-                    (VowelBase::A, Some('c')) => VowelBase::ACirc,
-                    (VowelBase::A, Some('b')) => VowelBase::ABreve,
-                    (VowelBase::E, Some('c')) => VowelBase::ECirc,
-                    (VowelBase::O, Some('c')) => VowelBase::OCirc,
-                    (VowelBase::O, Some('h')) => VowelBase::OHorn,
-                    (VowelBase::U, Some('h')) => VowelBase::UHorn,
-                    _ => base,
+                let shaped = match (base, shape) {
+                    (VowelBase::A, Some('c')) => Some(VowelBase::ACirc),
+                    (VowelBase::A, Some('b')) => Some(VowelBase::ABreve),
+                    (VowelBase::E, Some('c')) => Some(VowelBase::ECirc),
+                    (VowelBase::O, Some('c')) => Some(VowelBase::OCirc),
+                    (VowelBase::O, Some('h')) => Some(VowelBase::OHorn),
+                    (VowelBase::U, Some('h')) => Some(VowelBase::UHorn),
+                    (_, None) => Some(base),
+                    // Dấu tổ hợp không tồn tại trong tiếng Việt (vd `i` + `^` = `î`, `u` + `^` = `û`):
+                    // giữ nguyên ký tự gốc và dấu tổ hợp thay vì xóa mất dấu.
+                    (_, Some(_)) => None,
                 };
-                let next_tone = tone_opt.unwrap_or(cur_tone);
-                pending = Some(compose_vowel(next_base, next_tone, upper));
-                continue;
+                if let Some(next_base) = shaped {
+                    let next_tone = tone_opt.unwrap_or(cur_tone);
+                    pending = Some(compose_vowel(next_base, next_tone, upper));
+                    continue;
+                }
             }
         }
         if let Some(prev) = pending.replace(ch) {
@@ -56,7 +61,7 @@ pub fn normalize_vietnamese_nfd_to_nfc(input: &str) -> String {
 
 /// Bảng ánh xạ `(unicode_char, tcvn3_codepoint)` cho nguyên âm tiếng Việt & `đ`/`Đ`.
 /// TCVN3 (ABC) dùng mã chữ hoa riêng (`Ă=0xA1..Đ=0xA7`) và quy nguyên âm hoa có dấu sang mã tương ứng.
-const TCVN3_TABLE: [(char, char); 73] = [
+const TCVN3_TABLE: [(char, char); 74] = [
     ('Ă', '\u{00A1}'),
     ('Â', '\u{00A2}'),
     ('Ê', '\u{00A3}'),
@@ -130,6 +135,7 @@ const TCVN3_TABLE: [(char, char); 73] = [
     ('ỷ', '\u{00FB}'),
     ('ỹ', '\u{00FC}'),
     ('ý', '\u{00FD}'),
+    ('ỵ', '\u{00FE}'),
 ];
 
 /// Chuyển văn bản Unicode (NFC hoặc NFD) tiếng Việt sang mã TCVN3 (ABC), gồm cả tiêu đề in hoa.
@@ -669,6 +675,9 @@ fn score_vietnamese_unicode(s: &str) -> usize {
     score
 }
 
+/// Giới hạn kích thước văn bản chuyển mã clipboard (2 MB) để tránh bùng RAM / treo máy.
+const MAX_TRANSFORM_BYTES: usize = 2 * 1024 * 1024;
+
 /// Bộ điều phối chuyển mã Clipboard dùng chung cho Windows, macOS và Linux:
 /// - `0`: Unicode → TCVN3 (ABC)
 /// - `1`: TCVN3 (ABC) → Unicode
@@ -682,6 +691,9 @@ fn score_vietnamese_unicode(s: &str) -> usize {
 /// - `9`: Auto-detect (TCVN3 / VNI Windows / NFD) -> Unicode NFC
 #[must_use]
 pub fn transform_vietnamese_text(input: &str, mode: u8) -> String {
+    if input.len() > MAX_TRANSFORM_BYTES {
+        return input.to_owned();
+    }
     match mode {
         0 => unicode_to_tcvn3(input),
         1 => tcvn3_to_unicode(input),
@@ -741,5 +753,14 @@ mod tests {
         );
         assert_eq!(invert_case_vietnamese("Tiếng Việt"), "tIẾNG vIỆT");
         assert_eq!(transform_vietnamese_text("Đà Nẵng", 4), "Da Nang");
+    }
+
+    #[test]
+    fn tcvn3_round_trips_y_dot_and_nfd_preserves_foreign_combining() {
+        let word = "kỵ tỵ mỵ lỵ";
+        assert_eq!(tcvn3_to_unicode(&unicode_to_tcvn3(word)), word);
+        // `i` + U+0302 (`î`) không phải nguyên âm tiếng Việt nên phải giữ nguyên dấu tổ hợp.
+        let foreign = "i\u{0302} u\u{0302}";
+        assert_eq!(normalize_vietnamese_nfd_to_nfc(foreign), foreign);
     }
 }

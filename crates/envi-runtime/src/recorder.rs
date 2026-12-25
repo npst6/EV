@@ -6,6 +6,21 @@ use std::collections::VecDeque;
 
 const MAX_STROKES: usize = 400;
 
+/// Xóa trắng toàn bộ dung lượng chuỗi trong RAM (không `unsafe`) để tránh lưu vết phím sau khi hủy.
+fn zeroize_string(s: &mut String) {
+    let cap = s.capacity();
+    if cap == 0 {
+        return;
+    }
+    s.clear();
+    for _ in 0..cap {
+        s.push('\0');
+    }
+    std::hint::black_box(s.as_bytes());
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    s.clear();
+}
+
 #[derive(Debug)]
 struct Stroke {
     key: char,
@@ -13,10 +28,23 @@ struct Stroke {
     insert: String,
 }
 
+impl Drop for Stroke {
+    fn drop(&mut self) {
+        self.key = '\0';
+        zeroize_string(&mut self.insert);
+    }
+}
+
 /// Ký hiệu phím trùng với ca kiểm `adversarial_tests`: `<` Backspace, `◎` bộ gõ bị đặt lại.
 #[derive(Debug, Default)]
 pub struct TypingRecorder {
     strokes: VecDeque<Stroke>,
+}
+
+impl Drop for TypingRecorder {
+    fn drop(&mut self) {
+        self.clear();
+    }
 }
 
 impl TypingRecorder {
