@@ -71,9 +71,10 @@ pub struct Palette {
 }
 
 pub const LIGHT: Palette = Palette {
-    window: Rgb(0xFF_FFFF),
-    sidebar: Rgb(0xF5_F5F7),
-    card: Rgb(0xF7_F7F7),
+    // Khớp chuẩn SwiftUI `.formStyle(.grouped)` trên macOS: thẻ trắng tinh nổi trên nền xám rất nhẹ.
+    window: Rgb(0xF5_F5F7),
+    sidebar: Rgb(0xEF_EFF2),
+    card: Rgb(0xFF_FFFF),
     line: black(0.10),
     text: black(0.85),
     muted: black(0.55),

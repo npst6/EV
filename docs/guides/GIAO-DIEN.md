@@ -10,9 +10,9 @@ Chữ Việt / Anh lấy nguyên từ `macos/EnViMenuBarApp/Sources/SettingsPage
 
 | Tên | Sáng | Tối |
 |---|---|---|
-| nền cửa sổ | FFFFFF | 1E1E1E |
-| tấm cột trái | F5F5F7 | 2A2A2C |
-| thẻ | F7F7F7 | 282828 |
+| nền cửa sổ | F5F5F7 | 1E1E1E |
+| tấm cột trái | EFEFF2 | 2A2A2C |
+| thẻ | FFFFFF | 282828 |
 | đường kẻ | đen 10% | trắng 12% |
 | chữ chính | 000000 85% | FFFFFF 85% |
 | chữ phụ | 000000 55% | FFFFFF 60% |
@@ -26,11 +26,11 @@ Hệ thống xám 8E8E93 / 98989D · Thông tin lam 00C3D0 / 00D2E0. Màu chuy�
 
 ## Kích thước (điểm, nhân theo tỉ lệ màn hình)
 
-- Cửa sổ 820 × 580, không đổi cỡ khi chuyển trang.
-- Cột trái: tấm nổi cách mép cửa sổ 8, rộng 196, bo 16. Mục cao 32, bo 8, cách nhau 2; ô biểu tượng 22, bo 6.
-- Nội dung: lề trái 24, lề phải 24, bề rộng thẻ **như nhau ở mọi trang** dù có thanh cuộn hay không.
-- Tên trang 22 đậm. Tên nhóm 13 nửa đậm, cách thẻ 8; nhóm cách nhóm 20.
-- Thẻ bo 12, viền mảnh 1px (đen 6% sáng / trắng 8% tối), không bóng. Hàng cao 52 (có dòng phụ) hoặc 42; lề trong 14; kẻ thụt 14 hai bên.
+- Cửa sổ 776 × 520, không đổi cỡ khi chuyển trang (gọn, hết khoảng trống thừa trên cả 5 trang).
+- Cột trái: tấm nổi cách mép cửa sổ 8, rộng 184, bo 14. Mục cao 30, bo 8, cách nhau 2; ô biểu tượng 22, bo 6; mục đang chọn chữ nửa đậm.
+- Nội dung: lề trái 20, lề phải 20, bề rộng thẻ **như nhau ở mọi trang** dù có thanh cuộn hay không.
+- Tên trang 22 đậm. Tên nhóm 13 nửa đậm, cách thẻ 6; nhóm cách nhóm 14.
+- Thẻ bo 12, nền trắng tinh ở Sáng (`#FFFFFF`) nổi trên nền `#F5F5F7` y hệt SwiftUI `.formStyle(.grouped)` của macOS, viền mảnh 1px (đen 6% sáng / trắng 8% tối), không bóng. Hàng cao 48 (có dòng phụ) hoặc 38; lề trong 14; kẻ thụt 14 hai bên.
 - Cột trái và nút phụ có viền mảnh cùng tông; ô biểu tượng có viền sáng mảnh bên trong để không chìm vào thanh chọn xanh.
 - Thanh chọn phân đoạn (Telex/VNI/VIQR, Sáng/Tối): rãnh bo 8 lót 2, mục đang chọn nổi khối trắng (sáng) hoặc xám sáng `#48484A` (tối) với chữ nửa đậm.
 - Chữ hàng 13 thường; dòng phụ 11. Công tắc 38 × 22. Nút cao 24, bo 7. Ô nhập cao 26, bo 7.
