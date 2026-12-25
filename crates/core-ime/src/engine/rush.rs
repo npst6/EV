@@ -67,12 +67,13 @@ impl EnViEngine {
         if previous.unfinished.is_some() || !previous.raw_ascii.is_ascii() {
             return None;
         }
-        let fine = is_syllable(&previous.rendered) && is_syllable(&self.rendered);
+        let current = unhorn_open_uo(self.rendered.clone());
+        let fine = is_syllable(&previous.rendered) && is_syllable(&current);
         if fine || is_known_word(&self.raw_ascii) {
             return None;
         }
         let (before, now) = (previous.raw_ascii.as_str(), self.raw_ascii.as_str());
-        let both_broken = !is_syllable(&previous.rendered) && !is_syllable(&self.rendered);
+        let both_broken = !is_syllable(&previous.rendered) && !is_syllable(&current);
         let repair = |keys: String, rest: String| {
             let next = if rest.is_empty() {
                 rest
@@ -121,10 +122,8 @@ impl EnViEngine {
         let plain_word = raw.len() >= 4
             && raw.chars().all(|c| c.is_ascii_alphanumeric())
             && !raw.chars().skip(1).any(|c| c.is_ascii_uppercase());
-        if !plain_word
-            || !self.line_has_vietnamese()
-            || is_syllable(&self.rendered)
-            || is_known_word(raw)
+        let current = unhorn_open_uo(self.rendered.clone());
+        if !plain_word || !self.line_has_vietnamese() || is_syllable(&current) || is_known_word(raw)
         {
             return None;
         }

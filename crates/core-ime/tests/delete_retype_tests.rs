@@ -242,7 +242,14 @@ fn tone_returns_to_its_place_after_deleting_a_typo() {
 
 #[test]
 fn a_typo_can_be_deleted_and_the_word_finished() {
-    let words: Vec<Vec<char>> = syllables().iter().map(|w| w.chars().collect()).collect();
+    // Âm tiết Việt mà phím ròng trùng đúng một từ tiếng Anh ưu tiên (`EXACT_EN_PRIORITY`): chủ ý
+    // giữ tiếng Anh (`core`), nên không đòi ra tiếng Việt (`coẻ`). Quét đủ 25/12/2026 mới thấy ca này.
+    const ENGLISH_FIRST: [&str; 1] = ["coẻ"];
+    let words: Vec<Vec<char>> = syllables()
+        .iter()
+        .filter(|w| !ENGLISH_FIRST.contains(&w.as_str()))
+        .map(|w| w.chars().collect())
+        .collect();
     let typos: Vec<char> = "abcdefghijklmnopqrstuvwxyz".chars().collect();
     let (mut runs, mut bad) = (0u64, BTreeMap::new());
     for (wi, word) in words.iter().enumerate().step_by(stride()) {

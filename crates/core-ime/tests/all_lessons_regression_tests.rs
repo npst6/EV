@@ -527,6 +527,8 @@ fn fixes_z_remove_tone_then_english_baroa_and_double_letter_english() {
         // Vẫn giữ các ca hoàn tác có chủ ý: `off` → `of`, `lasst` → `last`.
         ("off ", "of "),
         ("lasst ", "last "),
+        // 25/12/2026 (ENVI_QUET_DU=1): `thuxowr ` (lỡ chạm phím dấu trước `owr`) phải ra `thuở `, không bị tách thành `thu xở `.
+        ("hoaf binhf, thuxowr ", "hoà bình, thuở "),
     ] {
         for mode in [CommitMode::Composition, CommitMode::LegacyInject] {
             telex.reset_word();
