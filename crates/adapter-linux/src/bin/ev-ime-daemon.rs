@@ -104,6 +104,15 @@ fn main() {
         std::process::exit(if ok { 0 } else { 1 });
     }
     let loaded = load_linux_config();
+    let stdin = io::stdin();
+    let mut reader = stdin.lock();
+    let stdout = io::stdout();
+    let mut out = io::BufWriter::new(stdout.lock());
+    run_ipc_loop(&mut reader, &mut out, loaded);
+}
+
+/// Vòng lặp giao thức dòng IPC của `ev-ime-daemon` (tách riêng để kiểm thử đơn vị phủ kín mọi lệnh).
+fn run_ipc_loop<R: BufRead, W: Write>(reader: &mut R, out: &mut W, loaded: LoadedLinuxConfig) {
     let mut vietnamese_enabled = loaded.enabled;
     let mut bypass_apps = loaded.bypass_apps;
     let mut active_app_bypassed = false;
@@ -116,17 +125,13 @@ fn main() {
         LinuxDisplayServer::Wayland,
     );
     apply_linux_macros(&mut session, &loaded.macros);
-    let stdin = io::stdin();
-    let mut reader = stdin.lock();
-    let stdout = io::stdout();
-    let mut out = io::BufWriter::new(stdout.lock());
     let mut ts = 1u64;
     const MAX_IPC_LINE_BYTES: u64 = 16_384;
     let mut line = String::new();
 
     loop {
         line.clear();
-        let Ok(n) = io::Read::by_ref(&mut reader)
+        let Ok(n) = io::Read::by_ref(reader)
             .take(MAX_IPC_LINE_BYTES)
             .read_line(&mut line)
         else {
@@ -261,7 +266,41 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::verify_update_files;
+    use super::{run_ipc_loop, verify_update_files, LoadedLinuxConfig};
+    use ime_protocol::LayoutConfig;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn ipc_protocol_covers_all_commands_bypass_password_remote_and_recall() {
+        let mut macros = BTreeMap::new();
+        macros.insert("vn".to_owned(), "Việt Nam".to_owned());
+        let loaded = LoadedLinuxConfig {
+            cfg: LayoutConfig::default(),
+            enabled: true,
+            macros,
+            bypass_apps: vec!["kitty".to_owned()],
+        };
+        let script = "\nFOCUS gedit 0 0\nCHAR v\nCHAR n\nSPACE\nCHAR c\nCHAR a\nBACKSPACE\nENTER\nRECALL chao\nCHAR f\nSPACE\nRESET\nFOCUS kitty 0 0\nCHAR a\nFOCUS firefox 1 0\nRECALL secret\nCHAR a\nFOCUS rustdesk 0 1\nCHAR a\nUNKNOWN\nRELOAD\nQUIT\n";
+        let mut reader = std::io::Cursor::new(script.as_bytes());
+        let mut out = Vec::new();
+        run_ipc_loop(&mut reader, &mut out, loaded);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("EPOCH|"), "missing EPOCH: {text}");
+        assert!(
+            text.contains("COMMIT|Việt Nam "),
+            "missing macro commit: {text}"
+        );
+        assert!(
+            text.contains("PREEDIT|chào"),
+            "missing RECALL tone edit: {text}"
+        );
+        assert!(text.contains("HIDE"), "missing RESET HIDE: {text}");
+        assert!(
+            text.contains("PASS"),
+            "missing PASS for bypass/password/remote: {text}"
+        );
+        assert!(text.contains("OK"), "missing OK for RECALL/RELOAD: {text}");
+    }
 
     const TEST_KEY: [u8; 32] = [
         0x19, 0x2d, 0x14, 0xda, 0xb5, 0xd5, 0x03, 0xa0, 0x54, 0x50, 0xd5, 0x4a, 0x9d, 0xfa, 0xfc,

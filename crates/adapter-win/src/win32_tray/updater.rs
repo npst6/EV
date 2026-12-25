@@ -400,7 +400,12 @@ fn check_for_update(manual: bool) {
 }
 
 fn spawn_update_checker() {
-    // Dọn sạch thư mục cài đặt tạm của các lần cập nhật trước ở cả ProgramFiles lẫn LocalAppData.
+    // Dọn sạch thư mục cài đặt tạm và tệp `EnVi.exe.old` còn sót từ lần tự cập nhật trước.
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let _ = std::fs::remove_file(dir.join("EnVi.exe.old"));
+        }
+    }
     for env_var in ["ProgramFiles", "LOCALAPPDATA"] {
         if let Ok(base) = std::env::var(env_var) {
             let upd_root = std::path::PathBuf::from(base).join("EnVi").join("updates");
@@ -415,9 +420,11 @@ fn spawn_update_checker() {
                 if UPDATE_BUSY.load(Ordering::Relaxed) == 0 {
                     check_for_update(false);
                 }
-                // Tự cài, không hỏi (anh Tùng chốt 25/12/2026). Chưa có quyền quản trị thì Windows sẽ bật
-                // hộp hỏi, nên để người dùng tự bấm trong menu.
-                if !pending_update_tag().is_empty() && settings::is_admin() {
+                // Tự cài ngầm 100%, không hỏi: chạy cho CẢ bản Admin (`EnVi-Setup.exe`) lẫn bản portable
+                // không-Admin (`%LOCALAPPDATA%\EnVi` tự giải nén `.zip` qua `tar.exe` có sẵn của Windows).
+                if !pending_update_tag().is_empty()
+                    && (settings::is_admin() || portable_install_dir().is_some())
+                {
                     while idle_ms() < 30_000 {
                         std::thread::sleep(std::time::Duration::from_secs(10));
                     }
@@ -426,6 +433,89 @@ fn spawn_update_checker() {
                 std::thread::sleep(std::time::Duration::from_secs(1_800));
             }
         });
+}
+
+/// Trả về thư mục cài đặt nếu `EnVi.exe` đang chạy ở bản portable thuộc quyền ghi của user chuẩn
+/// (ví dụ `%LOCALAPPDATA%\EnVi`), cho phép tự thay tệp không cần UAC.
+fn portable_install_dir() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.to_path_buf();
+    let probe = dir.join(format!(".envi-write-test-{}", std::process::id()));
+    std::fs::write(&probe, b"ok").ok()?;
+    let _ = std::fs::remove_file(&probe);
+    Some(dir)
+}
+
+/// Tự cập nhật ngầm cho bản portable không-Admin: tải `.zip` qua WinHTTP, kiểm chữ ký Ed25519 + SHA-256
+/// trong RAM, giải nén bằng `tar.exe` có sẵn của Windows 10/11 (0 PowerShell), đổi tên `EnVi.exe` đang chạy
+/// sang `.old` rồi đặt bản mới vào chỗ cũ.
+fn download_and_apply_portable_zip(
+    tag: &str,
+    install_dir: &std::path::Path,
+) -> Result<String, String> {
+    #[cfg(target_arch = "x86")]
+    let zip_name = "EnVi-windows-x86.zip";
+    #[cfg(not(target_arch = "x86"))]
+    let zip_name = "EnVi-windows-x64.zip";
+
+    let base = format!("/npst6/EnVi/releases/download/{tag}");
+    let sums = winhttp_get_bytes("github.com", &format!("{base}/SHA256SUMS.txt"), 64 * 1024)?;
+    let sig = winhttp_get_bytes("github.com", &format!("{base}/SHA256SUMS.sig"), 4 * 1024)?;
+    let zip_bytes = winhttp_get_bytes("github.com", &format!("{base}/{zip_name}"), 32 * 1024 * 1024)?;
+    if zip_bytes.len() < 4096 {
+        return Err(tr("không tải được gói cập nhật", "update archive did not download").to_owned());
+    }
+    let sha_hex = envi_runtime::sha256_hex(&zip_bytes);
+    if !envi_runtime::verify_update(
+        &envi_runtime::UPDATE_PUBLIC_KEY,
+        tag,
+        &sums,
+        &sig,
+        zip_name,
+        &sha_hex,
+    ) {
+        return Err(tr("chữ ký không hợp lệ, không cài", "invalid signature, not installed").to_owned());
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let stage = install_dir
+        .join("updates")
+        .join(format!("p-{}-{stamp}", std::process::id()));
+    std::fs::create_dir_all(&stage)
+        .map_err(|e| format!("không tạo được thư mục tạm: {e}"))?;
+    let zip_path = stage.join(zip_name);
+    std::fs::write(&zip_path, &zip_bytes).map_err(|e| format!("không ghi được zip: {e}"))?;
+    let status = std::process::Command::new("tar.exe")
+        .args(["-xf"])
+        .arg(&zip_path)
+        .args(["-C"])
+        .arg(&stage)
+        .status()
+        .map_err(|e| format!("không giải nén được zip bằng tar.exe: {e}"))?;
+    if !status.success() || !stage.join("EnVi.exe").is_file() {
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err("gói cập nhật thiếu EnVi.exe".to_owned());
+    }
+    let cur_exe = install_dir.join("EnVi.exe");
+    let old_exe = install_dir.join("EnVi.exe.old");
+    let _ = std::fs::remove_file(&old_exe);
+    std::fs::rename(&cur_exe, &old_exe)
+        .map_err(|e| format!("không đổi tên được EnVi.exe đang chạy: {e}"))?;
+    if let Err(e) = std::fs::copy(stage.join("EnVi.exe"), &cur_exe) {
+        // Hoàn nguyên ngay nếu chép lỗi để không mất bản đang dùng.
+        let _ = std::fs::rename(&old_exe, &cur_exe);
+        let _ = std::fs::remove_dir_all(&stage);
+        return Err(format!("không ghi được EnVi.exe mới: {e}"));
+    }
+    if stage.join("adapter_win.dll").is_file() {
+        let _ = std::fs::copy(
+            stage.join("adapter_win.dll"),
+            install_dir.join("adapter_win.dll"),
+        );
+    }
+    let _ = std::fs::remove_dir_all(&stage);
+    Ok(cur_exe.to_string_lossy().into_owned())
 }
 
 /// Báo ở khay; gọi được từ luồng nền.
@@ -544,6 +634,33 @@ fn start_update_install(quiet: bool) {
                     notify(text);
                 }
             };
+            // Bản portable không-Admin trong thư mục user ghi được: tự cập nhật bằng `.zip` không cần UAC.
+            if !settings::is_admin() {
+                if let Some(dir) = portable_install_dir() {
+                    match download_and_apply_portable_zip(&tag, &dir) {
+                        Ok(new_exe) => {
+                            write_update_log(&format!("đã cập nhật portable {tag}, khởi động lại"));
+                            let _ = std::process::Command::new(&new_exe)
+                                .current_dir(&dir)
+                                .spawn();
+                            let tray = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+                            if !tray.is_null() {
+                                // SAFETY: gửi WM_CLOSE đóng sạch phiên cũ để bản mới tiếp quản khay.
+                                unsafe {
+                                    let _ = PostMessageW(tray, 0x0010, 0, 0);
+                                }
+                            }
+                            return;
+                        }
+                        Err(e) => {
+                            UPDATE_BUSY.store(0, Ordering::Relaxed);
+                            write_update_log(&format!("LỖI cập nhật portable {tag}: {e}"));
+                            notify(&format!("{}: {e}.", tr("Chưa cập nhật được", "Update failed")));
+                            return;
+                        }
+                    }
+                }
+            }
             let result = download_and_verify_installer(&tag);
             match result {
                 Ok(exe) => {

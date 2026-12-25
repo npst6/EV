@@ -110,16 +110,20 @@ def fetch_signed_release_tag(
 
 
 def is_user_install_writable(home: pathlib.Path | None = None) -> bool:
+    """Cho phép tự cập nhật ngầm cho cả bản cài `~/.local` lẫn bản cài `.deb` (`/usr/bin`):
+    khi cài từ `.deb`, bản cập nhật sẽ ghi vào `~/.local` và IBus tự ưu tiên `~/.local/share/ibus/component/ev.xml`
+    mà không bao giờ cần `sudo` hay hỏi mật khẩu."""
     h = home or pathlib.Path.home()
-    daemon = h / ".local" / "bin" / "ev-ime-daemon"
-    engine = h / ".local" / "bin" / "ibus-engine-ev"
-    return (
-        daemon.is_file()
-        and engine.is_file()
-        and os.access(daemon.parent, os.W_OK)
-        and os.access(daemon, os.W_OK)
-        and os.access(engine, os.W_OK)
-    )
+    local_bin = h / ".local" / "bin"
+    daemon = local_bin / "ev-ime-daemon"
+    engine = local_bin / "ibus-engine-ev"
+    if daemon.is_file() and engine.is_file():
+        return os.access(local_bin, os.W_OK) and os.access(daemon, os.W_OK) and os.access(engine, os.W_OK)
+    # Bản cài .deb toàn hệ thống: chỉ cần thư mục ~/.local hoặc $HOME ghi được.
+    local_dir = h / ".local"
+    if local_dir.exists():
+        return os.access(local_dir, os.W_OK)
+    return h.is_dir() and os.access(h, os.W_OK)
 
 
 def verify_signature(
@@ -412,6 +416,16 @@ def self_test() -> None:
             globals()["_atomic_install"] = orig_atomic
         assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "new-daemon"
         assert (fake_home / ".local/bin/ibus-engine-ev").read_text(encoding="utf-8") == "new-engine"
+
+        # Người dùng cài từ `.deb` (/usr/bin) chưa có `~/.local/bin` vẫn tự cập nhật ngầm sang `~/.local` không cần sudo.
+        deb_home = root / "deb_home"
+        deb_home.mkdir()
+        assert is_user_install_writable(deb_home)
+        assert perform_update(
+            "v0.2.0", "ev-ime-daemon", home=deb_home,
+            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False, machine="x86_64",
+        )
+        assert (deb_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "new-daemon"
 
         # Traversal tar must be rejected.
         bad_tar = root / "bad.tar.gz"

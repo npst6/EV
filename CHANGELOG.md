@@ -2,6 +2,17 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.39](https://github.com/npst6/EnVi/releases/tag/v1.0.39) — 2026-12-26
+
+- Sửa cú pháp đóng ngoặc Inno Setup EnVi.iss cho mục tự khởi động Windows và tăng hạn chờ release.py (`3c2073d`)
+- Đồng bộ giao diện 3 HĐH, sửa dấu giữa từ, kiểm chữ ký Ed25519 bộ cài và vá toàn bộ kiểm toán Tầng 4 (v1.0.39) (`2d21aab`)
+- Sửa triệt để toàn bộ nhược điểm kiểm toán Tầng 4 trên Bộ lõi, macOS, Windows, Linux, Bộ cài, Web và CI (`1f08870`)
+- Thêm sửa dấu giữa từ trên Windows/Linux (bỏ ô mật khẩu) và bộ tự đối chiếu chữ trong RAM (`d9a6099`)
+- Hoàn tất toàn bộ mục kiểm toán phản biện 3 HĐH, lõi gõ, Web và kiểm chữ ký Ed25519 bộ cài (`a774cc0`)
+- Cập nhật kích thước 776x520 cho script chụp ảnh Cài đặt Windows trên CI (`55b0e23`)
+- Đồng bộ và tối ưu giao diện Cài đặt cả 3 HĐH (Mac, Windows, Linux): 776x520 gọn gàng và thẻ trắng chuẩn Apple (`6351c91`)
+- Dọn sạch cảnh báo IDE: chú thích import-not-found cho GTK/IBus Linux và xóa CSS trùng/biến sai trong docs/index.html (`ec2c614`)
+
 ## [v1.0.38](https://github.com/npst6/EnVi/releases/tag/v1.0.38) — 2026-12-26
 
 - Sửa lỗi sâu đa nền tảng, cách ly luồng bắt phím, mã hóa Linux và chuẩn hóa cấu trúc (v1.0.38) (`74ae82f`)
@@ -121,9 +132,6 @@
 ## [v1.0.20](https://github.com/npst6/EnVi/releases/tag/v1.0.20) — 2026-12-24
 
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
-
-## [v1.0.19](https://github.com/npst6/EnVi/releases/tag/v1.0.19) — 2026-12-24
-
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
@@ -135,4 +143,3 @@
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
 - feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
-- fix: no macro loss, atomic config, DPI, Win settings parity, remote hosts, key log, release not blocked by macOS (v1.0.11) (`5455615`)

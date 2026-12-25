@@ -253,3 +253,114 @@ fn ffi_c_abi_roundtrip_and_null_pointer_safety() {
     // SAFETY: `handle` is live and freed exactly once here.
     unsafe { envi_mac_free(handle) };
 }
+
+/// Kiểm thử phủ kín toàn bộ 22 hàm C-ABI của `adapter-mac/src/ffi.rs` (cả giá trị hợp lệ lẫn con trỏ NULL).
+#[test]
+#[allow(unsafe_code)]
+fn ffi_full_surface_coverage_and_null_guards() {
+    use adapter_mac::ffi::*;
+    // SAFETY: Kiểm thử an toàn con trỏ NULL cho toàn bộ điểm vào C-ABI.
+    unsafe {
+        envi_mac_set_legacy_mode(ptr::null_mut(), 1);
+        envi_mac_set_smart_restore(ptr::null_mut(), 1);
+        envi_mac_set_config(ptr::null_mut(), 1, 0);
+        envi_mac_set_auto_capitalize(ptr::null_mut(), 1);
+        envi_mac_set_quick_typing(ptr::null_mut(), 1);
+        envi_mac_set_macros_only(ptr::null_mut(), 0);
+        envi_mac_set_remote_policy(ptr::null_mut(), 1);
+        envi_mac_set_auto_correct(ptr::null_mut(), 1);
+        envi_mac_set_w_standalone_u_horn(ptr::null_mut(), 1);
+        envi_mac_clear_macros(ptr::null_mut());
+        envi_mac_recall_text(ptr::null_mut(), ptr::null());
+        assert_eq!(
+            envi_mac_add_macro(ptr::null_mut(), ptr::null(), ptr::null()),
+            0
+        );
+        assert_eq!(envi_mac_is_key_slip(ptr::null_mut(), 0, 10, 1), 0);
+        assert!(envi_mac_convert_charset(ptr::null(), 0).is_null());
+        assert!(envi_mac_export_diagnostics_json(ptr::null_mut()).is_null());
+        assert!(envi_mac_take_typing_report(ptr::null_mut()).is_null());
+        assert_eq!(
+            envi_mac_verify_update(
+                ptr::null(),
+                ptr::null(),
+                0,
+                ptr::null(),
+                0,
+                ptr::null(),
+                ptr::null()
+            ),
+            0
+        );
+    }
+
+    let h = envi_mac_new(1, 0); // VNI, Classic
+    assert!(!h.is_null());
+    // SAFETY: `h` hợp lệ, dùng đơn luồng, giải phóng đúng 1 lần ở cuối hàm.
+    unsafe {
+        envi_mac_set_config(h, 0, 1); // Telex, Modern
+        envi_mac_set_legacy_mode(h, 1);
+        envi_mac_set_smart_restore(h, 1);
+        envi_mac_set_auto_capitalize(h, 1);
+        envi_mac_set_quick_typing(h, 1);
+        envi_mac_set_macros_only(h, 0);
+        envi_mac_set_remote_policy(h, 0);
+        envi_mac_set_auto_correct(h, 1);
+        envi_mac_set_w_standalone_u_horn(h, 1);
+
+        let k = CString::new("vn").unwrap_or_default();
+        let v = CString::new("Việt Nam").unwrap_or_default();
+        assert_eq!(envi_mac_add_macro(h, k.as_ptr(), v.as_ptr()), 1);
+        envi_mac_clear_macros(h);
+
+        // Chuyển mã qua FFI (bỏ dấu mode=4).
+        let sample = CString::new("Tiếng Việt").unwrap_or_default();
+        let conv = envi_mac_convert_charset(sample.as_ptr(), 4);
+        assert!(!conv.is_null());
+        assert_eq!(CStr::from_ptr(conv).to_string_lossy(), "Tieng Viet");
+        envi_mac_free_string(conv);
+
+        // Nhớ lại chữ trước con trỏ + kiểm tra chống giữ phím lỡ tay (`is_key_slip`).
+        let before = CString::new("xin chao").unwrap_or_default();
+        envi_mac_recall_text(h, before.as_ptr());
+        assert_eq!(envi_mac_is_key_slip(h, 12, 100, 0), 0);
+        assert_eq!(envi_mac_is_key_slip(h, 12, 200, 1), 1);
+        assert_eq!(envi_mac_is_key_slip(h, 12, 1200, 1), 0);
+
+        // Xuất chẩn đoán JSON và báo cáo gõ phím.
+        let diag = envi_mac_export_diagnostics_json(h);
+        assert!(!diag.is_null());
+        envi_mac_free_string(diag);
+        let rep = envi_mac_take_typing_report(h);
+        if !rep.is_null() {
+            envi_mac_free_string(rep);
+        }
+
+        // Các mã xung đột khác nhau.
+        for code in 0..=4u8 {
+            let r = envi_mac_report_conflict(h, code);
+            envi_mac_free_string(r.text_utf8);
+        }
+
+        // Xác thực chữ ký cập nhật sai -> phải trả 0.
+        let tag = CString::new("v1.0.39").unwrap_or_default();
+        let asset = CString::new("EnVi-macos-arm64.dmg").unwrap_or_default();
+        let sha = CString::new("0".repeat(64)).unwrap_or_default();
+        let sums = b"bad sums";
+        let sig = [0u8; 64];
+        assert_eq!(
+            envi_mac_verify_update(
+                tag.as_ptr(),
+                sums.as_ptr(),
+                sums.len(),
+                sig.as_ptr(),
+                sig.len(),
+                asset.as_ptr(),
+                sha.as_ptr()
+            ),
+            0
+        );
+
+        envi_mac_free(h);
+    }
+}

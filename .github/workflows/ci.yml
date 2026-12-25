@@ -107,10 +107,10 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Run project-wide coverage & enforce core-ime >= 75%
+      - name: Run project-wide coverage & enforce core-ime >= 90%
         run: |
           chmod +x scripts/coverage.sh
-          ./scripts/coverage.sh --min-core 75
+          ./scripts/coverage.sh --min-core 90
 
   # 7. Linux Adapter, IBus Daemon, .deb & Ảnh Cài đặt GTK (~40s)
   adapter-linux:
