@@ -454,10 +454,13 @@ fn dpi_changed(l: isize) {
     let suggested = unsafe { *(l as *const RECT) };
     let hwnd = window();
     let scale = system::scale_of(hwnd);
-    with(|st| st.set_scale(scale));
+    // Giữ bộ phông cũ sống cho tới sau khi `fit()` và `relayout()` gắn phông mới (WM_SETFONT)
+    // cho mọi ô EDIT con, tránh Use-After-Free HFONT khi Windows vẽ lại cửa sổ con.
+    let old_fonts = with(|st| st.set_scale(scale));
     set_icons(hwnd);
     fit(Some((suggested.left, suggested.top)));
     state::relayout();
+    drop(old_fonts);
 }
 
 fn activated(on: bool) {

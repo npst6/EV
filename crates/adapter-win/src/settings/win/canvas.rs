@@ -273,6 +273,17 @@ impl Logo {
     }
 }
 
+impl Drop for Logo {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: handle ảnh do `GdipLoadImageFromStream` cấp phát, giải phóng một lần khi đóng Cài đặt.
+            unsafe {
+                let _ = GdipDisposeImage(self.0);
+            }
+        }
+    }
+}
+
 /// Biểu tượng cho thanh tiêu đề và Alt + Tab.
 pub fn window_icon(size: i32) -> Handle {
     let Some(png) = ico::best_image(ICON_FILE, size.unsigned_abs()) else {

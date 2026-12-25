@@ -297,9 +297,10 @@ impl State {
         }
     }
 
-    pub fn set_scale(&mut self, scale: f32) {
+    /// Đổi tỉ lệ DPI và trả lại bộ phông cũ để bên gọi giữ sống cho tới sau khi `relayout()` gắn phông mới.
+    pub fn set_scale(&mut self, scale: f32) -> Rc<Fonts> {
         self.scale = scale;
-        self.fonts = Rc::new(Fonts::new(scale));
+        std::mem::replace(&mut self.fonts, Rc::new(Fonts::new(scale)))
     }
 }
 
