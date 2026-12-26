@@ -72,7 +72,7 @@ def main() -> int:
         ("packaging/windows/EnVi.iss", "CloseApplications=no", "Windows 1-click installer disables RestartManager wpPreparing page that hides NextButton"),
         ("packaging/windows/EnVi.iss", "function InitializeSetup: Boolean;", "Windows installer kills running EnVi.exe in InitializeSetup before wizard starts"),
         ("packaging/windows/EnVi.iss", "WizardForm.NextButton.BringToFront;", "Windows installer keeps NextButton/Install visible above OuterNotebook"),
-        ("packaging/windows/EnVi.iss", "procedure CurPageChanged(CurPageID: Integer);", "Windows 1-click installer auto-advances ready page without blocking user"),
+        ("packaging/windows/EnVi.iss", "if (not WizardSilent) and ((CurPageID = wpReady) or (CurPageID = wpWelcome)) then", "Windows 1-click installer auto-advances ready page only in interactive mode (keeps /VERYSILENT exit 0)"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

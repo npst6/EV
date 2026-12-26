@@ -4,7 +4,7 @@ version = 3
 
 [[package]]
 name = "adapter-linux"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "envi-runtime",
@@ -13,7 +13,7 @@ dependencies = [
 
 [[package]]
 name = "adapter-mac"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "envi-runtime",
@@ -22,7 +22,7 @@ dependencies = [
 
 [[package]]
 name = "adapter-mobile"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "adapter-win"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "envi-runtime",
@@ -39,14 +39,14 @@ dependencies = [
 
 [[package]]
 name = "core-ime"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "ime-protocol",
 ]
 
 [[package]]
 name = "diag-harness"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -60,7 +60,7 @@ checksum = "635a2c55660028df17abb43c09bcf7b7e04cad40f7cd4c6faf2f5edc8b0b7843"
 
 [[package]]
 name = "envi-runtime"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "ed25519-compact",
  "ime-protocol",
@@ -68,7 +68,7 @@ dependencies = [
 
 [[package]]
 name = "envi-wasm"
-version = "1.0.46"
+version = "1.0.47"
 dependencies = [
  "core-ime",
  "ime-protocol",
@@ -76,4 +76,4 @@ dependencies = [
 
 [[package]]
 name = "ime-protocol"
-version = "1.0.46"
+version = "1.0.47"

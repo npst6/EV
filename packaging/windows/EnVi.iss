@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for EnVi
 
 #ifndef ENVI_VERSION
-  #define ENVI_VERSION "1.0.46"
+  #define ENVI_VERSION "1.0.47"
 #endif
 
 [Setup]
@@ -128,8 +128,8 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  // Trải nghiệm 1-click thật: tự bấm nút Install ngay khi mở trang sẵn sàng (nút vẫn hiện rõ ở thanh đáy).
-  if (CurPageID = wpReady) or (CurPageID = wpWelcome) then
+  // Trải nghiệm 1-click thật khi người dùng mở tay: tự bấm Install (bỏ qua khi /VERYSILENT để giữ exit code 0).
+  if (not WizardSilent) and ((CurPageID = wpReady) or (CurPageID = wpWelcome)) then
     PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0);
 end;
 
