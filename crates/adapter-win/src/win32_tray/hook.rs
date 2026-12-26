@@ -438,7 +438,10 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 }
             }
             let directive = st.session.handle_key(&ev);
-            match directive {
+            let probe_web_sel = st.last_fg_is_browser
+                && !st.last_fg_remote
+                && uni_char.is_some_and(char::is_alphanumeric);
+            let swallowed = match directive {
                 WinDirective::PassThrough
                 | WinDirective::UipiElevatedPassThrough { .. }
                 | WinDirective::ResetWord { .. }
@@ -449,16 +452,21 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 WinDirective::LegacySendInput {
                     backspaces, text, ..
                 } => {
-                    // Tự nhận thanh địa chỉ (`CONTROL_EDIT` ngoài `CONTROL_DOCUMENT`) qua UIA;
-                    // tuyệt đối không bật xóa gợi ý trong trang web (Google Docs / Notion).
-                    let addr_bar = crate::win32_focus::is_address_bar(fg as usize);
-                    let fix_ac = st.last_fg_is_browser
-                        && !st.last_fg_remote
-                        && backspaces > 0
-                        && (addr_bar == Some(true)
-                            || (st.fix_autocomplete && addr_bar != Some(false)));
+                    // Tự nhận thanh địa chỉ (`CONTROL_EDIT` ngoài `CONTROL_DOCUMENT`) và ô gợi ý
+                    // trong trang đang có bôi đen; không chèn khoảng trắng phụ vào Docs / Notion.
+                    let field = crate::win32_focus::browser_suggestion_field(fg as usize);
+                    let fix_ac = crate::win_os::should_clear_browser_suggestion(
+                        st.last_fg_is_browser,
+                        st.last_fg_remote,
+                        backspaces,
+                        field,
+                        st.fix_autocomplete,
+                    );
                     match send_backspaces_and_unicode(fg, backspaces, &text, fix_ac) {
                         Ok(()) => {
+                            if fix_ac {
+                                crate::win32_focus::clear_web_selection(fg as usize);
+                            }
                             // Enter / Tab không nằm trong chữ chèn lại: gửi lại sau chữ.
                             if kb.vk_code == u32::from(VK_RETURN)
                                 || kb.vk_code == u32::from(VK_TAB)
@@ -491,7 +499,11 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                         }
                     }
                 }
+            };
+            if probe_web_sel {
+                crate::win32_focus::check_web_selection_fast();
             }
+            swallowed
         })
     }));
 
@@ -573,96 +585,6 @@ fn flip_vietnamese(st: &mut HostState) {
     }
     sound_the_switch(st.vietnamese_enabled);
     post_tray_sync(st.hwnd);
-}
-
-#[repr(C)]
-struct PROCESSENTRY32W {
-    size: u32,
-    usage: u32,
-    pid: u32,
-    heap_id: usize,
-    module_id: u32,
-    threads: u32,
-    parent_pid: u32,
-    priority: i32,
-    flags: u32,
-    exe: [u16; 260],
-}
-
-#[link(name = "kernel32")]
-extern "system" {
-    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut c_void;
-    fn Process32FirstW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
-    fn Process32NextW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
-    fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
-    fn GetCurrentProcessId() -> u32;
-    fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
-}
-
-/// Tắt các bộ gõ khác trong phiên đăng nhập này, trả về tên những app đã tắt.
-fn quit_rivals() -> Vec<String> {
-    const TH32CS_SNAPPROCESS: u32 = 2;
-    const PROCESS_TERMINATE: u32 = 1;
-    let mut quit = Vec::new();
-    // SAFETY: cấu trúc ra đúng kích thước, mọi handle được kiểm rồi đóng trong hàm này.
-    unsafe {
-        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if snapshot.is_null() || snapshot as isize == -1 {
-            return quit;
-        }
-        let mut own_session = 0;
-        let _ = ProcessIdToSessionId(GetCurrentProcessId(), &mut own_session);
-        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-        entry.size = size_of::<PROCESSENTRY32W>() as u32;
-        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
-        while more {
-            let len = entry.exe.iter().position(|&c| c == 0).unwrap_or(260);
-            let name = String::from_utf16_lossy(&entry.exe[..len]);
-            let mut session = 0;
-            // Quyền quản trị thấy cả app của người dùng khác trên máy: không đụng.
-            if envi_runtime::is_rival_ime_exe(&name)
-                && ProcessIdToSessionId(entry.pid, &mut session) != 0
-                && session == own_session
-            {
-                let process = OpenProcess(PROCESS_TERMINATE, 0, entry.pid);
-                if !process.is_null() {
-                    if TerminateProcess(process, 0) != 0 {
-                        quit.push(name);
-                    }
-                    let _ = CloseHandle(process);
-                }
-            }
-            more = Process32NextW(snapshot, &mut entry) != 0;
-        }
-        let _ = CloseHandle(snapshot);
-    }
-    quit
-}
-
-fn spawn_rival_watch() {
-    const WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
-    let _ = std::thread::Builder::new()
-        .name("envi-rival-watch".to_owned())
-        .spawn(|| {
-            let mut recent: Vec<std::time::Instant> = Vec::new();
-            loop {
-                recent.retain(|at| at.elapsed() < WINDOW);
-                // Bộ gõ kia tự mở lại thì thôi sau 3 lần, không giằng co cả ngày.
-                if QUIT_RIVALS.load(Ordering::Relaxed) && recent.len() < 3 {
-                    let quit = quit_rivals();
-                    if !quit.is_empty() {
-                        recent.push(std::time::Instant::now());
-                        let names = quit.join(", ");
-                        notify(&if english() {
-                            format!("Quit {names} so letters are not doubled.")
-                        } else {
-                            format!("Đã tắt {names} để không gõ chồng.")
-                        });
-                    }
-                }
-                std::thread::sleep(std::time::Duration::from_secs(10));
-            }
-        });
 }
 
 static KB_HOOK: AtomicUsize = AtomicUsize::new(0);

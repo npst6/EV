@@ -250,9 +250,28 @@ if ($Exe) {
     $server = Start-Process python -ArgumentList "-m", "http.server", "8391", "--bind", "127.0.0.1", "--directory", $Work -PassThru -WindowStyle Hidden
     foreach ($name in $browsers.Keys) {
         if (-not (Test-Path $browsers[$name])) { Write-Host "BO    $name chưa cài"; continue }
-        foreach ($type in "text", "password", "remote") {
+        foreach ($type in "text", "suggest", "password", "remote") {
             $kind = if ($type -eq "password") { "password" } else { "text" }
-            Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$kind autofocus oninput=""document.title='THU['+this.value+']'""><script>onfocus=()=>document.querySelector('input').focus()</script>"
+            if ($type -eq "suggest") {
+                Set-Content $page -Encoding utf8 -Value @'
+<meta charset=utf-8><title>THU[]</title><input id=i type=text autofocus><script>
+const el = document.getElementById('i'), sugg = ['dự án', 'nguồn gốc'];
+let prev = 0;
+el.addEventListener('input', ev => {
+  const v = el.value;
+  if (ev.inputType && ev.inputType.startsWith('insert') && v.length > prev && el.selectionStart === v.length) {
+    const hit = sugg.find(s => s.startsWith(v.toLowerCase()) && s.length > v.length);
+    if (hit) { el.value = v + hit.slice(v.length); el.setSelectionRange(v.length, el.value.length); }
+  }
+  prev = el.selectionStart;
+  document.title = 'THU[' + el.value + ']';
+});
+onfocus = () => el.focus();
+</script>
+'@
+            } else {
+                Set-Content $page -Encoding utf8 -Value "<meta charset=utf-8><title>THU[]</title><input type=$kind autofocus oninput=""document.title='THU['+this.value+']'""><script>onfocus=()=>document.querySelector('input').focus()</script>"
+            }
             $url = "file:///" + ($page -replace '\\', '/')
             # Tên miền điều khiển từ xa trỏ về máy này; tên tab không có gì gợi ý là phiên từ xa.
             if ($type -eq "remote") { $url = "http://thu.kasmweb.com:8391/thu.html" }
@@ -260,6 +279,10 @@ if ($Exe) {
             Start-Sleep -Seconds 2
             switch ($type) {
                 "text" { Test-Typing $name }
+                "suggest" {
+                    Expect "$name, ô gợi ý tự điền (đã)" "ddax " "đã " 30
+                    Expect "$name, ô gợi ý tự điền (người)" "nguwowif " "người " 30
+                }
                 "password" { Expect "$name, ô mật khẩu ra phím thô" "vieetj" "vieetj" }
                 "remote" {
                     Expect "$name, điều khiển máy khác thì nhường" "vieetj" "vieetj"
