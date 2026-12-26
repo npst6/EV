@@ -43,10 +43,46 @@ enum SettingsPage: Int, CaseIterable, Identifiable {
 struct SettingsRoot: View {
     @ObservedObject var model: SettingsModel
 
+    private var selectedPage: Binding<SettingsPage> {
+        Binding(
+            get: { model.page ?? .typing },
+            set: { model.page = $0 }
+        )
+    }
+
     var body: some View {
-        NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(184)
-        } detail: {
+        VStack(spacing: 0) {
+            // Cài đặt v2 đồng bộ 3 hệ: thanh đầu gọn + 5 Tab ngang viên thuốc trên cùng (584×468).
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 24, height: 24)
+                    Text("EnVi v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 7, height: 7)
+                        Text(model.L("Đang hoạt động", "Active"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Picker("", selection: selectedPage) {
+                    ForEach(SettingsPage.allCases) { page in
+                        Text(page.title(model)).tag(page)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+            .background(.bar)
+            Divider()
             Group {
                 switch model.page ?? .typing {
                 case .typing: TypingPage(model: model)
@@ -57,26 +93,6 @@ struct SettingsRoot: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle((model.page ?? .typing).title(model))
-        }
-    }
-
-    @ViewBuilder private var sidebar: some View {
-        let list = List(selection: $model.page) {
-            ForEach(SettingsPage.allCases) { page in
-                Label {
-                    Text(page.title(model))
-                } icon: {
-                    SymbolTile(symbol: page.symbol, color: page.color, size: 22)
-                }
-                .tag(page)
-            }
-        }
-        .listStyle(.sidebar)
-        if #available(macOS 14.0, *) {
-            list.toolbar(removing: .sidebarToggle)
-        } else {
-            list
         }
     }
 }
