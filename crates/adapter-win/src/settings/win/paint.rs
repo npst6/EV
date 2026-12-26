@@ -91,8 +91,24 @@ pub fn draw(canvas: &mut Canvas<'_>, layout: &Layout, look: &Look<'_>, view_h: f
         still.element(element);
     }
     if let Some(thumb) = scroll_thumb(layout.height, view_h, look.scroll) {
+        // Phủ dải mờ rất nhẹ ở mép dưới khi còn nội dung cuộn xuống để người dùng nhận ra ngay.
+        if look.scroll + view_h < layout.height - 2.0 {
+            let fade_x = 200.0;
+            let fade_w = WINDOW_W - fade_x - 10.0;
+            for (i, alpha) in [(0, 0.25_f32), (1, 0.55), (2, 0.85)] {
+                let y = view_h - 12.0 + (i as f32) * 4.0;
+                canvas.round(
+                    Rect::new(fade_x, y, fade_w, 4.0),
+                    0.0,
+                    Shade {
+                        color: colors.window,
+                        alpha,
+                    },
+                );
+            }
+        }
         let near = look.mouse.is_some_and(|(x, _)| x >= WINDOW_W - 14.0);
-        let alpha = if near { 0.45 } else { 0.22 };
+        let alpha = if near { 0.55 } else { 0.30 };
         canvas.round(
             thumb,
             2.5,

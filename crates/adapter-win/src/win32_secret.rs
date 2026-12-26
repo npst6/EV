@@ -45,7 +45,10 @@ fn seal(cfg: &EnViRuntimeConfig, protect: Cipher) -> EnViRuntimeConfig {
         remote_hosts: cfg.remote_hosts.clone(),
         ..EnViRuntimeConfig::default()
     };
-    if let Some(bytes) = protect(serialize_config(&private, None).as_bytes()) {
+    let mut plain_bytes = serialize_config(&private, None).into_bytes();
+    let sealed = protect(&plain_bytes);
+    plain_bytes.fill(0);
+    if let Some(bytes) = sealed {
         out.sealed = bytes.iter().map(|b| format!("{b:02x}")).collect();
         out.macros.clear();
         out.bypass_apps.clear();
@@ -55,13 +58,15 @@ fn seal(cfg: &EnViRuntimeConfig, protect: Cipher) -> EnViRuntimeConfig {
 }
 
 fn unseal(mut cfg: EnViRuntimeConfig, unprotect: Cipher) -> EnViRuntimeConfig {
-    let opened = from_hex(&cfg.sealed)
-        .and_then(|bytes| unprotect(&bytes))
-        .and_then(|bytes| String::from_utf8(bytes).ok());
-    let Some(json) = opened else {
+    let mut raw = match from_hex(&cfg.sealed).and_then(|bytes| unprotect(&bytes)) {
+        Some(b) => b,
+        None => return cfg,
+    };
+    let parsed = std::str::from_utf8(&raw).ok().map(parse_config_json);
+    raw.fill(0);
+    let Some(private) = parsed else {
         return cfg;
     };
-    let private = parse_config_json(&json);
     for (key, value) in private.macros {
         cfg.macros.entry(key).or_insert(value);
     }
