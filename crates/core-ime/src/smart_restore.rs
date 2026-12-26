@@ -280,6 +280,56 @@ pub fn is_english_exception_word(raw_ascii: &str, rendered: &str) -> bool {
     is_common_english_exception(raw_ascii)
 }
 
+/// Kiểm tra chuỗi ASCII có cặp phím dấu đôi (`ff`, `rr`, `ss`, `xx`, `jj`) đứng ngay trước nguyên âm
+/// tiếng Anh hay không (vd `buffer`, `error`, `coffee`, `message`, `sorry`, `worry`, `issue`).
+fn has_english_double_tone_key_before_vowel(raw: &str) -> bool {
+    let b = raw.as_bytes();
+    b.windows(3).any(|w| {
+        let c0 = w[0].to_ascii_lowercase();
+        let c1 = w[1].to_ascii_lowercase();
+        let c2 = w[2].to_ascii_lowercase();
+        c0 == c1
+            && matches!(c0, b'f' | b'r' | b's' | b'x' | b'j')
+            && matches!(c2, b'a' | b'e' | b'i' | b'o' | b'u' | b'y')
+    })
+}
+
+/// Từ ghép "off…" và "affront" (26/12): "ff" đứng trước phụ âm nên không lọt luật chữ đôi trước nguyên
+/// âm, từ điển lại thiếu từ hoặc nhận nhầm bản mất chữ. So đầu từ để bao cả "offloading", "offsides".
+const DOUBLED_F_WORDS: [&str; 10] = [
+    "affront",
+    "offline",
+    "offload",
+    "offpeak",
+    "offroad",
+    "offscreen",
+    "offshor",
+    "offside",
+    "offsite",
+    "offstag",
+];
+
+/// `true` khi hoàn tác dấu Telex đã nuốt một chữ của từ tiếng Anh và phải trả lại chữ thô.
+/// Chỉ xét đoạn chữ cái đầu: "pass." hay "pass_id" phải cho cùng kết quả với "pass" rồi dấu cách.
+pub(crate) fn swallowed_english_double(raw: &str, rendered: &str) -> bool {
+    if !raw.is_ascii() || !rendered.is_ascii() {
+        return false;
+    }
+    let head_len = |s: &str| {
+        s.find(|c: char| !c.is_ascii_alphabetic())
+            .unwrap_or(s.len())
+    };
+    let (raw, raw_tail) = raw.split_at(head_len(raw));
+    let (word, tail) = rendered.split_at(head_len(rendered));
+    if raw_tail != tail || raw.len() < 4 || raw.len() != word.len() + 1 {
+        return false;
+    }
+    let lower = raw.to_ascii_lowercase();
+    DOUBLED_F_WORDS.iter().any(|w| lower.starts_with(w))
+        || has_english_double_tone_key_before_vowel(raw)
+        || (!is_common_english_exception(word) && is_common_english_exception(raw))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

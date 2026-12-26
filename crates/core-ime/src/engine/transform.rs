@@ -596,20 +596,6 @@ impl EnViEngine {
     }
 }
 
-/// Kiểm tra chuỗi ASCII có cặp phím dấu đôi (`ff`, `rr`, `ss`, `xx`, `jj`) đứng ngay trước nguyên âm
-/// tiếng Anh hay không (vd `buffer`, `error`, `coffee`, `message`, `sorry`, `worry`, `issue`).
-pub(super) fn has_english_double_tone_key_before_vowel(raw: &str) -> bool {
-    let b = raw.as_bytes();
-    b.windows(3).any(|w| {
-        let c0 = w[0].to_ascii_lowercase();
-        let c1 = w[1].to_ascii_lowercase();
-        let c2 = w[2].to_ascii_lowercase();
-        c0 == c1
-            && matches!(c0, b'f' | b'r' | b's' | b'x' | b'j')
-            && matches!(c2, b'a' | b'e' | b'i' | b'o' | b'u' | b'y')
-    })
-}
-
 /// Đổi "ươ" đứng cuối từ thành "uơ" (giữ nguyên dấu thanh trên "ơ").
 pub(super) fn unhorn_open_uo(word: String) -> String {
     let mut chars: Vec<char> = word.chars().collect();
