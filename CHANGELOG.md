@@ -2,6 +2,17 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.42](https://github.com/npst6/EnVi/releases/tag/v1.0.42) — 2026-12-26
+
+- Đóng gói all-in-one, chống lag Windows, im lặng 3 hệ, sửa gợi ý web và Linux IBus (v1.0.42) (`b66581d`)
+- fix(win): không chặn đồng bộ Clipboard ngược sang máy điều khiển và thoát sớm Win+* (#59) (`d811d64`)
+- feat(linux,ci): đồng bộ Phím chuyển Cài đặt Linux & gộp đo phủ E2E Windows CI (#58) (`3009cdd`)
+- perf(win): chống lag khi máy CPU 100%, tăng nét UI Windows, thêm verify.ps1 và báo cáo hằng ngày (#56) (`38cdcf6`)
+- build(win): đóng gói EnVi.exe tất cả trong 1 (nhúng biểu tượng PE, bỏ DLL và .ico rời) (#55) (`cfe6f2c`)
+- fix(win): dọn gợi ý tự điền đang bôi đen trong trang web (#54) (`573bd46`)
+- docs: bàn giao việc Windows cho Antigravity (#53) (`7a3e629`)
+- docs: ghi các lỗi gõ trên web còn mở vào bảng việc (#52) (`a412525`)
+
 ## [v1.0.41](https://github.com/npst6/EnVi/releases/tag/v1.0.41) — 2026-12-26
 
 - Sửa tự cập nhật bản portable Windows, mất chữ khi sửa dấu, ô gợi ý tự điền trên web và chữ đôi tiếng Anh (v1.0.41) (`42103e2`)
@@ -143,9 +154,6 @@
 ## [v1.0.23](https://github.com/npst6/EnVi/releases/tag/v1.0.23) — 2026-12-24
 
 - fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
-
-## [v1.0.22](https://github.com/npst6/EnVi/releases/tag/v1.0.22) — 2026-12-24
-
 - fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
@@ -157,4 +165,3 @@
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
-- feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)

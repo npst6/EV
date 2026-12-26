@@ -36,7 +36,7 @@ if [ -n "$ONLY_TARGET" ]; then
         core)   cargo test -p ime-protocol -p core-ime -p envi-runtime --quiet ;;
         clippy)
             cargo clippy --workspace --all-targets --quiet -- -D warnings
-            if rustup target list --installed 2>/dev/null | grep -q "x86_64-pc-windows-gnu"; then
+            if rustup target list --installed 2>/dev/null | grep -qx "x86_64-pc-windows-gnu"; then
                 cargo check --target x86_64-pc-windows-gnu -p adapter-win --bins --lib --quiet
             fi
             ;;
@@ -47,7 +47,7 @@ if [ -n "$ONLY_TARGET" ]; then
             ;;
         win)
             cargo test -p adapter-win --quiet
-            if rustup target list --installed 2>/dev/null | grep -q "x86_64-pc-windows-gnu"; then
+            if rustup target list --installed 2>/dev/null | grep -qx "x86_64-pc-windows-gnu"; then
                 cargo clippy --target x86_64-pc-windows-gnu -p adapter-win --bin EnVi --quiet -- -D warnings
             fi
             ;;
@@ -173,7 +173,7 @@ fi
 if [ "$FAST_MODE" = "0" ]; then
     echo "==> [3/10] cargo clippy --workspace --all-targets -- -D warnings"
     cargo clippy --workspace --all-targets --quiet -- -D warnings
-    if rustup target list --installed 2>/dev/null | grep -q "x86_64-pc-windows-gnu"; then
+    if rustup target list --installed 2>/dev/null | grep -qx "x86_64-pc-windows-gnu"; then
         echo "==> [3b/10] Local cross-compile check for Windows (x86_64-pc-windows-gnu)"
         cargo check --target x86_64-pc-windows-gnu -p adapter-win --bins --lib --quiet
     fi

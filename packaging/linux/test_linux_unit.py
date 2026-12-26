@@ -645,6 +645,7 @@ class TestIBusEngine(unittest.TestCase):
                  "read_atspi_context": lambda: ("Firefox", "https://remotedesktop.google.com/access"),
                  "load_toggle_hotkey": lambda: "ctrl+shift",
              }), \
+             mock.patch.object(ns["signal"], "SIGUSR1", 10, create=True), \
              mock.patch("signal.signal") as m_sig:
             before = set(FakeIBus.Engine.__subclasses__())
             ns["run_ibus_engine"]()

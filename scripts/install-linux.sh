@@ -26,7 +26,7 @@ curl --proto '=https' --tlsv1.2 -fsSL "${BASE_URL}/SHA256SUMS.sig" -o "$TMP_DIR/
 echo "==> Verifying Ed25519 signature of SHA256SUMS.txt ($TAG)..."
 cat > "$TMP_DIR/pub.pem" <<'EOF'
 -----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA75ZOfGyYGW95oYgeuikbgneaNzKyd+PdfGveb/R12xw=
+MCowBQYDK2VwAyEAkRa1mIyGjfmLhz2imlooH/bq85zNZaskyYbvXNTStj4=
 -----END PUBLIC KEY-----
 EOF
 printf 'EnVi %s\n' "$TAG" | cat - "$TMP_DIR/SHA256SUMS.txt" > "$TMP_DIR/msg.bin"
@@ -39,7 +39,7 @@ P = 2**255 - 19
 L = 2**252 + 27742317777372353535851937790883648493
 D = (-121665 * pow(121666, P - 2, P)) % P
 I = pow(2, (P - 1) // 4, P)
-PUB = bytes.fromhex("ef964e7c6c98196f79a1881eba291b82779a3732b277e3dd7c6bde6ff475db1c")
+PUB = bytes.fromhex("9116b5988c868df98b873da29a5a281ff6eaf39ccd65ab24c986ef5cd4d2b63e")
 def add(p, q):
     x1, y1, z1, t1 = p; x2, y2, z2, t2 = q
     a = ((y1 - x1) * (y2 - x2)) % P; b = ((y1 + x1) * (y2 + x2)) % P

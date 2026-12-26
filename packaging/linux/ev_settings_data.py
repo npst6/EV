@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 
-VERSION = "1.0.42"
+VERSION = "1.0.43"
 RELEASES_URL = "https://github.com/npst6/EnVi/releases/latest"
 ISSUES_URL = "https://github.com/npst6/EnVi/issues"
 # Bộ lõi bỏ qua tệp lớn hơn mức này (crates/envi-runtime), nên không được ghi quá.
@@ -537,6 +537,7 @@ def reload_command(uid: int) -> list[str]:
 
 def notify_engine() -> None:
     try:
-        subprocess.run(reload_command(os.getuid()), check=False, timeout=2)
+        uid = getattr(os, "getuid", lambda: 0)()
+        subprocess.run(reload_command(uid), check=False, timeout=2)
     except (OSError, subprocess.SubprocessError):
         pass  # Không có pkill thì bộ gõ đọc cài đặt mới ở lần khởi động sau.

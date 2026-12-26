@@ -23,17 +23,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def find_bash() -> str:
-    # Tìm bash trên macOS/Linux và Git Bash trên Windows.
-    found = shutil.which("bash")
-    if found:
-        return found
-    for c in (
-        pathlib.Path(r"C:\Program Files\Git\bin\bash.exe"),
-        pathlib.Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
-    ):
-        if c.exists():
-            return str(c)
-    return "bash"
+    # Trên Windows ưu tiên Git Bash trước shutil.which (tránh dính WSL System32\bash.exe thiếu cargo).
+    if sys.platform == "win32":
+        for c in (
+            pathlib.Path(r"C:\Program Files\Git\bin\bash.exe"),
+            pathlib.Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
+        ):
+            if c.exists():
+                return str(c)
+    return shutil.which("bash") or "bash"
 
 
 def run_cmd(cmd: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:

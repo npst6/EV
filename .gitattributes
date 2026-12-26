@@ -1,0 +1,4 @@
+# Giữ chuẩn xuống dòng xuyên suốt 3 hệ điều hành (tránh lỗi Git Bash trên Windows).
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

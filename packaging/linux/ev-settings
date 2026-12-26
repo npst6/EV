@@ -47,8 +47,9 @@ def self_test() -> None:
         saved = json.loads(store.path.read_text(encoding="utf-8"))
         check(saved == {**first, "method": 2}, "đổi một khóa phải giữ nguyên khóa khác")
         check(json.loads(store.backup.read_text(encoding="utf-8")) == first, "sao lưu bản trước")
-        for path in (store.path, store.backup):
-            check(path.stat().st_mode & 0o777 == 0o600, f"quyền 0600: {path.name}")
+        if sys.platform != "win32":
+            for path in (store.path, store.backup):
+                check(path.stat().st_mode & 0o777 == 0o600, f"quyền 0600: {path.name}")
         check(not list(store.path.parent.glob("*.tmp")), "không để lại tệp tạm")
 
         store.path.write_text("{hong", encoding="utf-8")
@@ -74,7 +75,8 @@ def self_test() -> None:
         check("macros" not in disk_obj, "không lộ khóa macros bản rõ trên đĩa")
         check("Việt Nam" not in raw_on_disk and "Hà Nội" not in raw_on_disk, "không lộ chữ gõ tắt trên đĩa")
         check(str(disk_obj.get("sealed", "")).startswith(data.SEALED_PREFIX), "phải lưu ở dạng mã hóa v1:")
-        check(store.key_path.stat().st_mode & 0o777 == 0o600, "tệp khóa phải có quyền 0600")
+        if sys.platform != "win32":
+            check(store.key_path.stat().st_mode & 0o777 == 0o600, "tệp khóa phải có quyền 0600")
         data.remove_macro(store, "hn")
         check(data.macros_of(store.load()) == {"vn": "Việt Nam"}, "thêm và xóa gõ tắt")
         sample = "# ghi chú\nvn: Việt Nam\n\nkhong-co-hai-cham\nurl:https://vidu.test\n"
