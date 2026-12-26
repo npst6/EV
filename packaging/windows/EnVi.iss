@@ -100,25 +100,37 @@ end;
 
 procedure InitializeWizard;
 begin
-  // Compact, sleek Apple-style progress card (380x144) instead of the oversized default wizard.
+  // Compact, sleek progress card (380x188) leaving a dedicated bottom bar so Next/Install is NEVER occluded.
   WizardForm.ClientWidth := ScaleX(380);
-  WizardForm.ClientHeight := ScaleY(144);
+  WizardForm.ClientHeight := ScaleY(188);
   WizardForm.Position := poScreenCenter;
-  WizardForm.OuterNotebook.SetBounds(0, 0, WizardForm.ClientWidth, WizardForm.ClientHeight);
-  WizardForm.InnerPage.SetBounds(0, 0, WizardForm.ClientWidth, WizardForm.ClientHeight);
+  WizardForm.OuterNotebook.SetBounds(0, 0, WizardForm.ClientWidth, ScaleY(140));
+  WizardForm.InnerPage.SetBounds(0, 0, WizardForm.ClientWidth, ScaleY(140));
   WizardForm.MainPanel.SetBounds(0, 0, WizardForm.ClientWidth, ScaleY(54));
   WizardForm.WizardSmallBitmapImage.Visible := False;
   WizardForm.Bevel1.Visible := False;
-  WizardForm.Bevel.Visible := False;
-  WizardForm.CancelButton.Visible := False;
-  WizardForm.NextButton.SetBounds(ScaleX(280), ScaleY(108), ScaleX(80), ScaleY(26));
+  WizardForm.Bevel.SetBounds(0, ScaleY(142), WizardForm.ClientWidth, ScaleY(2));
+  WizardForm.Bevel.Visible := True;
   WizardForm.BackButton.Visible := False;
+  WizardForm.CancelButton.SetBounds(ScaleX(192), ScaleY(152), ScaleX(80), ScaleY(26));
+  WizardForm.CancelButton.Visible := True;
+  WizardForm.CancelButton.BringToFront;
+  WizardForm.NextButton.SetBounds(ScaleX(280), ScaleY(152), ScaleX(84), ScaleY(26));
+  WizardForm.NextButton.Visible := True;
+  WizardForm.NextButton.BringToFront;
   WizardForm.PageNameLabel.SetBounds(ScaleX(20), ScaleY(12), ScaleX(340), ScaleY(20));
   WizardForm.PageDescriptionLabel.SetBounds(ScaleX(20), ScaleY(31), ScaleX(340), ScaleY(16));
   WizardForm.InnerNotebook.SetBounds(ScaleX(20), ScaleY(60), ScaleX(340), ScaleY(76));
   WizardForm.StatusLabel.SetBounds(0, ScaleY(4), ScaleX(340), ScaleY(16));
   WizardForm.FilenameLabel.SetBounds(0, ScaleY(22), ScaleX(340), ScaleY(16));
   WizardForm.ProgressGauge.SetBounds(0, ScaleY(44), ScaleX(340), ScaleY(18));
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  // Trải nghiệm 1-click thật: tự bấm nút Install ngay khi mở trang sẵn sàng (nút vẫn hiện rõ ở thanh đáy).
+  if (CurPageID = wpReady) or (CurPageID = wpWelcome) then
+    PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
