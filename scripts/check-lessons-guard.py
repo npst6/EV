@@ -25,7 +25,7 @@ def main() -> int:
         ("macos/EnViMenuBarApp/Sources/EnViConfig.swift", "config.json.bak", "Rolling config.json.bak recovery"),
         ("packaging/android/EnViInputMethodService.kt", "TYPE_MASK_CLASS", "Android URL vs numeric password class guard"),
         ("packaging/android/EnViInputMethodService.kt", "isRemoteDesktopApp", "Android Remote Desktop anti-conflict guard"),
-        ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "SendMessageTimeoutW", "Windows non-blocking 15ms browser title guard"),
+        ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "GetWindowTextW", "Windows kernel-only 0-IPC browser title guard (never blocks WH_KEYBOARD_LL)"),
         ("packaging/linux/ibus-engine-ev", "detect_linux_remote_session", "Linux X11/Wayland Remote Desktop anti-conflict guard"),
         ("packaging/linux/ibus-engine-ev", "select.select", "Linux IBus bounded daemon read timeout"),
         ("macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "envi_mac_is_key_slip", "macOS drops accidental key repeats"),
@@ -63,6 +63,10 @@ def main() -> int:
         ("packaging/linux/ibus-engine-ev", "should_commit_after_burst", "Linux IBus keeps FIFO order for printable keys right after commit_text"),
         ("packaging/windows/EnVi.iss", r'Name: "{app}\EV.exe"', "Windows installer cleans up legacy EV.exe"),
         ("crates/adapter-win/build.rs", "envi_icon.res", "Windows EnVi.exe embeds its PE icon resource all-in-one"),
+        ("crates/adapter-win/src/win32_tray/window.rs", "THREAD_PRIORITY_TIME_CRITICAL", "Windows keyboard hook runs at time-critical priority"),
+        ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "spawn_keep_warm", "Windows keeps core-ime & dictionaries warm in RAM"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "is_stale_key_event", "Windows drops stale >800ms key events during system freeze"),
+        (".github/workflows/daily-maintenance.yml", "cron:", "Daily automated maintenance and GitHub reporting workflow"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
@@ -106,7 +110,7 @@ def main() -> int:
                 sys.stderr.write(f"FAIL: MD034 bare URL or email at {rel_md}:{i}\n")
                 return 1
 
-    for ps1 in ("scripts/install-windows.ps1",):
+    for ps1 in ("scripts/install-windows.ps1", "scripts/verify.ps1"):
         raw = (ROOT / ps1).read_bytes()
         if not raw.startswith(b"\xef\xbb\xbf"):
             sys.stderr.write(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)\n")

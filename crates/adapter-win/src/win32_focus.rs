@@ -212,7 +212,8 @@ pub(crate) fn start() {
         .name("envi-password-watch".to_owned())
         .spawn(move || {
             let mut automation = ptr::null_mut();
-            // SAFETY: khởi tạo COM cho riêng luồng này; con trỏ ra hợp lệ và được kiểm rỗng.
+            // SAFETY: giữ ưu tiên NORMAL (vẫn dưới luồng hook TIME_CRITICAL) để UIA đọc vùng
+            // bôi đen gợi ý kịp trước phím kế trên trình duyệt bận; khởi tạo COM riêng cho luồng này.
             unsafe {
                 let _ = CoInitializeEx(ptr::null_mut(), 0);
                 let _ = CoCreateInstance(
@@ -230,10 +231,10 @@ pub(crate) fn start() {
                 let mut mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
                 loop {
                     if mask & PROBE_FAST_SELECTION != 0 && mask & PROBE_FULL == 0 {
-                        // Kiểm 2 nhịp ngắn (4 ms, rồi 8 ms nếu chưa thấy bôi đen) để kịp cả nhịp gõ
-                        // nhanh lẫn độ trễ đồng bộ cây UIA đa tiến trình của Chrome.
+                        // Kiểm 3 nhịp ngắn (4 ms, 12 ms, 22 ms; dừng ngay khi thấy bôi đen) để kịp
+                        // cả nhịp gõ nhanh lẫn độ trễ đồng bộ cây UIA đa tiến trình của Chrome/Edge.
                         let mut interrupted = false;
-                        for wait in [4, 8] {
+                        for wait in [4, 8, 10] {
                             match receiver.recv_timeout(Duration::from_millis(wait)) {
                                 Ok(()) => {
                                     mask = PENDING_PROBE.swap(0, Ordering::AcqRel);

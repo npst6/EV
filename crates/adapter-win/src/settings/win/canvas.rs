@@ -156,17 +156,13 @@ impl Fonts {
         if let Some((_, handle)) = made.iter().find(|(f, _)| *f == font) {
             return *handle;
         }
-        // Phông Windows 11 trước, không có thì phông Windows 10.
+        // Dùng Segoe UI (có bảng ClearType GDI sắc nét nhất ở mọi DPI 100%–200% cho dấu tiếng Việt).
         let (size, weight, faces): (f32, i32, &[&str]) = match font {
-            Font::Title => (22.0, 700, &["Segoe UI Variable Display", "Segoe UI"]),
-            Font::Brand => (16.0, 700, &["Segoe UI Variable Text", "Segoe UI"]),
-            Font::Heading | Font::Strong => (
-                13.0,
-                600,
-                &["Segoe UI Variable Text Semibold", "Segoe UI Semibold"],
-            ),
-            Font::Body => (13.0, 400, &["Segoe UI Variable Text", "Segoe UI"]),
-            Font::Small => (11.0, 400, &["Segoe UI Variable Small", "Segoe UI"]),
+            Font::Title => (22.0, 700, &["Segoe UI"]),
+            Font::Brand => (16.0, 700, &["Segoe UI"]),
+            Font::Heading | Font::Strong => (13.0, 600, &["Segoe UI Semibold", "Segoe UI"]),
+            Font::Body => (13.0, 400, &["Segoe UI"]),
+            Font::Small => (11.5, 400, &["Segoe UI"]),
             Font::Icon(size) => (
                 f32::from(size),
                 400,

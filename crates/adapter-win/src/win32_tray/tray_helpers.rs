@@ -152,26 +152,99 @@ fn post_tray_sync(hwnd: *mut c_void) {
     }
 }
 
-fn update_tray_tip(state: &HostState) {
-    let mut nid = NOTIFYICONDATAW {
-        cb_size: size_of::<NOTIFYICONDATAW>() as u32,
-        h_wnd: state.hwnd,
-        u_id: 1,
-        u_flags: NIF_TIP | NIF_ICON,
-        u_callback_message: WM_TRAYICON,
-        h_icon: if state.vietnamese_enabled {
-            state.hicon_v
-        } else {
-            state.hicon_e
-        },
-        sz_tip: [0; 128],
-    };
-    let label = tray_tip_text(state.vietnamese_enabled, state.toggle_hotkey);
-    fill_tip(&mut nid.sz_tip, &label);
-    // SAFETY: `nid` is a valid initialized `NOTIFYICONDATAW` for `state.hwnd`.
+struct TraySyncMsg {
+    hwnd: usize,
+    hicon: usize,
+    tip: [u16; 128],
+}
+
+static TRAY_SYNC_TX: std::sync::OnceLock<std::sync::mpsc::SyncSender<TraySyncMsg>> =
+    std::sync::OnceLock::new();
+
+/// Hạ ưu tiên luồng nền xuống `BELOW_NORMAL` để không bao giờ tranh CPU với luồng hook bàn phím.
+fn lower_background_thread_priority() {
+    // SAFETY: `GetCurrentThread` trả về pseudo-handle hợp lệ của luồng hiện tại.
     unsafe {
-        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     }
+}
+
+/// Luồng nền chuyên gọi `Shell_NotifyIconW(NIM_MODIFY)` ngoài luồng hook bàn phím:
+/// khi Explorer khựng (có thể treo tới 4 giây), hook `WH_KEYBOARD_LL` vẫn phản hồi <0,1 ms.
+fn tray_sync_sender() -> &'static std::sync::mpsc::SyncSender<TraySyncMsg> {
+    TRAY_SYNC_TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<TraySyncMsg>(1);
+        let _ = std::thread::Builder::new()
+            .name("envi-tray-sync".to_owned())
+            .spawn(move || {
+                lower_background_thread_priority();
+                while let Ok(msg) = rx.recv() {
+                    let nid = NOTIFYICONDATAW {
+                        cb_size: size_of::<NOTIFYICONDATAW>() as u32,
+                        h_wnd: msg.hwnd as *mut c_void,
+                        u_id: 1,
+                        u_flags: NIF_TIP | NIF_ICON,
+                        u_callback_message: WM_TRAYICON,
+                        h_icon: msg.hicon as *mut c_void,
+                        sz_tip: msg.tip,
+                    };
+                    // SAFETY: `hwnd` và `hicon` sống suốt vòng đời ứng dụng.
+                    unsafe {
+                        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+                    }
+                }
+            });
+        tx
+    })
+}
+
+/// Giữ ấm các trang mã `core-ime` và bảng từ điển Bloom (250 KB) trong RAM khi máy bận/thiếu RAM,
+/// tránh Windows đẩy sang `pagefile.sys` gây khựng phím đầu tiên trong `WH_KEYBOARD_LL`.
+fn spawn_keep_warm() {
+    let _ = std::thread::Builder::new()
+        .name("envi-keep-warm".to_owned())
+        .spawn(|| {
+            lower_background_thread_priority();
+            let mut warm = WinSession::new(LayoutConfig::default());
+            let _ = warm.on_focus_changed(&WinFocusInfo {
+                hwnd: 1,
+                process_name: "warm.exe".to_owned(),
+                class_name: "Edit".to_owned(),
+                tsf_available: false,
+            });
+            let seq = ['v', 'i', 'e', 'e', 't', 'j', ' '];
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                for (idx, ch) in seq.iter().copied().enumerate() {
+                    let _ = warm.handle_key(&WinKeyEvent {
+                        scan_code: 0,
+                        virtual_key: if ch == ' ' { 0x20 } else { ch.to_ascii_uppercase() as u16 },
+                        unicode_char: Some(ch),
+                        modifiers: KeyModifiers::default(),
+                        timestamp_ms: idx as u64 + 1,
+                        rtt_ms: 1,
+                        is_synthetic: false,
+                    });
+                }
+                warm.reset_word();
+            }
+        });
+}
+
+fn update_tray_tip(state: &HostState) {
+    let mut tip = [0u16; 128];
+    let label = tray_tip_text(state.vietnamese_enabled, state.toggle_hotkey);
+    fill_tip(&mut tip, &label);
+    let msg = TraySyncMsg {
+        hwnd: state.hwnd as usize,
+        hicon: if state.vietnamese_enabled {
+            state.hicon_v as usize
+        } else {
+            state.hicon_e as usize
+        },
+        tip,
+    };
+    let _ = tray_sync_sender().try_send(msg);
 }
 
 fn foreground_window_title(hwnd: *mut c_void) -> String {
@@ -179,22 +252,11 @@ fn foreground_window_title(hwnd: *mut c_void) -> String {
         return String::new();
     }
     let mut buf = [0u16; 256];
-    let mut copied: usize = 0;
-    // SAFETY: Strictly bounded 15ms `SMTO_ABORTIFHUNG` query so a hung browser window can
-    // NEVER stall `WH_KEYBOARD_LL` past Windows' 300ms `LowLevelHooksTimeout`.
-    let ok = unsafe {
-        SendMessageTimeoutW(
-            hwnd,
-            WM_GETTEXT,
-            buf.len(),
-            buf.as_mut_ptr() as isize,
-            SMTO_ABORTIFHUNG | SMTO_BLOCK,
-            15,
-            &mut copied,
-        )
-    };
-    if ok != 0 && copied > 0 {
-        let n = copied.min(buf.len() - 1);
+    // SAFETY: Với cửa sổ thuộc tiến trình khác, `GetWindowTextW` đọc trực tiếp bộ đệm tiêu đề
+    // trong kernel (~1 µs, 0 IPC), KHÔNG gửi `WM_GETTEXT` nên không bao giờ treo khi trình duyệt lag.
+    let len = unsafe { GetWindowTextW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    if len > 0 {
+        let n = (len as usize).min(buf.len() - 1);
         String::from_utf16_lossy(&buf[..n])
     } else {
         String::new()
@@ -202,18 +264,7 @@ fn foreground_window_title(hwnd: *mut c_void) -> String {
 }
 
 fn is_browser_process(proc_name: &str) -> bool {
-    let lower = proc_name.to_ascii_lowercase();
-    matches!(
-        lower.as_str(),
-        "chrome.exe"
-            | "msedge.exe"
-            | "brave.exe"
-            | "firefox.exe"
-            | "opera.exe"
-            | "vivaldi.exe"
-            | "arc.exe"
-            | "coccoc.exe"
-    )
+    crate::win_os::is_browser_exe(proc_name)
 }
 
 fn foreground_process_name(hwnd: *mut c_void) -> String {
@@ -549,6 +600,7 @@ fn spawn_rival_watch() {
     let _ = std::thread::Builder::new()
         .name("envi-rival-watch".to_owned())
         .spawn(|| {
+            lower_background_thread_priority();
             let mut recent: Vec<std::time::Instant> = Vec::new();
             loop {
                 recent.retain(|at| at.elapsed() < WINDOW);

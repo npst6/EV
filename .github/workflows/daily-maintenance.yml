@@ -1,0 +1,74 @@
+name: Daily Maintenance, Audit & Upgrade Plan
+
+on:
+  schedule:
+    # 01:00 UTC = 08:00 giờ Việt Nam mỗi ngày
+    - cron: "0 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  daily-report:
+    name: Kiểm toán, lập kế hoạch bảo trì & báo cáo hằng ngày
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Kiểm tra sức khỏe kho mã, liên kết phát hành và tổng hợp kế hoạch hằng ngày
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DATE_VN="$(TZ=Asia/Ho_Chi_Minh date '+%Y-%m-%d %H:%M VN')"
+
+          LAYOUT_OUT="$(python3 scripts/check-layout.py 2>&1 || true)"
+          GUARD_OUT="$(python3 scripts/check-lessons-guard.py 2>&1 || true)"
+          AUDIT_OUT="$(python3 scripts/autopilot.py --audit-only 2>&1 | tail -n 12 || true)"
+
+          LINK_REPORT=""
+          for url in \
+            "https://npst6.github.io/EnVi/" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-Setup.exe" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-macos-arm64.dmg" \
+            "https://github.com/npst6/EnVi/releases/latest/download/EnVi-linux-x86_64.deb"; do
+            code="$(curl -sI -L -o /dev/null -w '%{http_code}' "$url" || echo "ERR")"
+            LINK_REPORT="${LINK_REPORT}- \`${code}\` ${url}"$'\n'
+          done
+
+          OPEN_PRS="$(gh pr list --state open --limit 10 --json number,title --jq '.[] | "- PR #\(.number): \(.title)"' 2>/dev/null || true)"
+          [ -n "$OPEN_PRS" ] || OPEN_PRS="- Không có PR mở."
+
+          TASKS_SUMMARY="$(grep -E '^\| ' docs/guides/TASKS.md | grep -v '^\| Việc ' | grep -v '^\|---' | head -n 10 || true)"
+          [ -n "$TASKS_SUMMARY" ] || TASKS_SUMMARY="Không còn đầu việc mở trong TASKS.md."
+
+          cat > /tmp/daily-report.md <<EOF
+          ## Báo cáo bảo trì & kế hoạch nâng cấp EnVi (${DATE_VN})
+
+          ### 1. Trạng thái kiểm toán tự động
+          - **Bố cục (≤ 800 dòng/tệp)**: \`${LAYOUT_OUT}\`
+          - **Chốt chống tái diễn (Gate 10)**: \`${GUARD_OUT}\`
+
+          ### 2. Liên kết trang chủ & bộ cài mới nhất
+          ${LINK_REPORT}
+          ### 3. PR đang mở
+          ${OPEN_PRS}
+
+          ### 4. Đầu việc tồn đọng ưu tiên (từ \`docs/guides/TASKS.md\`)
+          ${TASKS_SUMMARY}
+
+          ### 5. Kết quả Autopilot 14 lá chắn (tóm tắt)
+          \`\`\`text
+          ${AUDIT_OUT}
+          \`\`\`
+          EOF
+
+          # Cập nhật 1 Issue cố định duy nhất để tránh tạo rác 365 Issue/năm.
+          TITLE="[Báo cáo hằng ngày] Kế hoạch bảo trì & nâng cấp EnVi"
+          EXISTING="$(gh issue list --state open --search "in:title \"${TITLE}\"" --json number --jq '.[0].number // empty' || true)"
+          if [ -n "$EXISTING" ]; then
+            gh issue edit "$EXISTING" --body-file /tmp/daily-report.md
+          else
+            gh issue create --title "$TITLE" --body-file /tmp/daily-report.md
+          fi

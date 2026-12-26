@@ -8,9 +8,9 @@ fn synthetic_tag() -> usize {
 const WH_KEYBOARD_LL: i32 = 13;
 const VK_LWIN: i32 = 0x5B;
 const VK_RWIN: i32 = 0x5C;
-const WM_GETTEXT: u32 = 0x000D;
-const SMTO_BLOCK: u32 = 0x0001;
-const SMTO_ABORTIFHUNG: u32 = 0x0002;
+const HIGH_PRIORITY_CLASS: u32 = 0x0000_0080;
+const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
+const THREAD_PRIORITY_BELOW_NORMAL: i32 = -1;
 const VK_RMENU: i32 = 0xA5;
 const WH_MOUSE_LL: i32 = 14;
 const WM_KEYDOWN: usize = 0x0100;
@@ -333,15 +333,7 @@ extern "system" {
     fn SetClipboardData(u_format: u32, h_mem: *mut c_void) -> *mut c_void;
     fn CloseClipboard() -> i32;
     fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
-    fn SendMessageTimeoutW(
-        h_wnd: *mut c_void,
-        msg: u32,
-        w_param: usize,
-        l_param: isize,
-        fu_flags: u32,
-        u_timeout: u32,
-        lpdw_result: *mut usize,
-    ) -> isize;
+    fn GetWindowTextW(h_wnd: *mut c_void, lp_string: *mut u16, n_max_count: i32) -> i32;
     fn GetForegroundWindow() -> *mut c_void;
     fn ChangeWindowMessageFilterEx(
         h_wnd: *mut c_void,
@@ -427,6 +419,10 @@ struct LASTINPUTINFO {
 extern "system" {
     fn GetTickCount() -> u32;
     fn GlobalSize(h_mem: *mut c_void) -> usize;
+    fn GetCurrentProcess() -> *mut c_void;
+    fn GetCurrentThread() -> *mut c_void;
+    fn SetPriorityClass(h_process: *mut c_void, dw_priority_class: u32) -> i32;
+    fn SetThreadPriority(h_thread: *mut c_void, n_priority: i32) -> i32;
 }
 
 struct HostState {
