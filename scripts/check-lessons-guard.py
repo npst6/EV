@@ -84,6 +84,9 @@ def main() -> int:
         ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "item.autosaveName", "macOS keeps EnVi menu bar icon stably pinned across restarts"),
         ("crates/adapter-win/src/settings/pages.rs", "Cập nhật phần mềm", "Windows About page exposes Software Update button"),
         ("macos/EnViMenuBarApp/Sources/SettingsPages.swift", "Cập nhật phần mềm", "macOS About page exposes Software Update button"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "fn is_mod_down(", "Windows hook checks both GetAsyncKeyState and GetKeyState so remote Ctrl+C/Cmd+C never gets swallowed"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "WM_LBUTTONUP", "Windows mouse hook resets word and caret cache on drag-select release before Backspace"),
+        ("macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "isCmd || (isCtrl && !isOpt && !isShift)", "macOS EventTap passes Cmd+* and Ctrl+* shortcuts through immediately for 2-way remote copy/paste"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

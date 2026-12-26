@@ -664,6 +664,10 @@ def run_ibus_engine() -> None:
             else:
                 uni = IBus.keyval_to_unicode(keyval)
                 if not uni or ord(uni) < 0x20:
+                    if self._preedit:
+                        self.commit_text(IBus.Text.new_from_string(self._preedit))
+                        self._clear_preedit()
+                    self._send("RESET")
                     return False
                 if self._held.is_slip(keycode, time.monotonic()) and uni.isalnum() and not self._is_remote:
                     return True

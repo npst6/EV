@@ -379,17 +379,21 @@ extension EnViMenuBarAppDelegate {
         if (!snap.vietnameseEnabled && !snap.macrosOnly) || snap.isBypassApp || snap.isMacBuiltinVnActive {
             return Unmanaged.passUnretained(event)
         }
-        // Refresh cached remote-tab state ONLY on actual browser tab-switch shortcuts
-        // (Ctrl+Tab, Cmd+1..9, Cmd+T/W/L, Cmd+Opt+Left/Right) — never on Cmd+C/V/A/Z.
-        if snap.isBrowser && (isCmd || isCtrl) {
-            let isTabNav = (isCtrl && keyCode == 48)
-                || (isCmd && (keyCode == 17 || keyCode == 13 || keyCode == 37 || (keyCode >= 18 && keyCode <= 29)))
-                || (isCmd && isOpt && (keyCode == 123 || keyCode == 124))
-            if isTabNav {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
-                    self?.refreshRemoteBrowserAsync()
+        // Thoát sớm 0 µs cho mọi tổ hợp Cmd+* và Ctrl+* (Cmd+C/V/X/A/Z, Ctrl+C/V gửi sang máy Windows
+        // qua Chrome Remote Desktop / RustDesk) để không bao giờ cản copy/dán 2 chiều trên bất kỳ app nào.
+        if isCmd || (isCtrl && !isOpt && !isShift) {
+            if snap.isBrowser {
+                let isTabNav = (isCtrl && keyCode == 48)
+                    || (isCmd && (keyCode == 17 || keyCode == 13 || keyCode == 37 || (keyCode >= 18 && keyCode <= 29)))
+                    || (isCmd && isOpt && (keyCode == 123 || keyCode == 124))
+                if isTabNav {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        self?.refreshRemoteBrowserAsync()
+                    }
                 }
             }
+            notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
+            return Unmanaged.passUnretained(event)
         }
         // Trang có thể thành phiên từ xa mà không đổi tên tab: đang gõ thì thỉnh thoảng xem lại.
         if snap.isBrowser, Date().timeIntervalSince(lastRemoteCheck) > 2 {
@@ -424,12 +428,9 @@ extension EnViMenuBarAppDelegate {
             if isSlip { return nil }
         }
 
-        // Smooth 60fps auto-repeat bypass: holding ANY key (Backspace, WASD in games, or macOS Press-and-Hold)
-        // resets the composing word cleanly and passes straight through.
-        // Công cụ khác bơm cả chuỗi trong một phím: bộ lõi chỉ thấy ký tự đầu, giữ bộ đệm là lệch màn hình.
-        // Giữ Delete để xóa thì mỗi nhịp vẫn đúng một ký tự: đưa cho bộ lõi để còn nhớ từ phía trước.
-        let heldDelete = keyCode == 51 && !isCmd && !isOpt && !isCtrl
-        if (isRepeat && !heldDelete) || actualLen > 1 {
+        // Giữ lì bất kỳ phím nào (kể cả Backspace/Delete để xóa cả đoạn nhầm) hoặc công cụ khác bơm
+        // nhiều ký tự trong một sự kiện: xóa sạch bộ đệm để không lệch pha với màn hình khi gõ tiếp.
+        if isRepeat || actualLen > 1 {
             if actualLen > 1 { logEvent("phim-nhieu-ky-tu") }
             notifyRustFocus(bundleId: snap.activeBundleId, isRemoteBrowser: snap.isRemoteBrowser)
             return Unmanaged.passUnretained(event)
@@ -459,7 +460,7 @@ extension EnViMenuBarAppDelegate {
         keysSeen &+= 1
         let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         engineLock.unlock()
-        if isCmd || isCtrl || isOpt || Self.caretKeys.contains(keyCode) { recallTextSoon() }
+        if isCmd || isCtrl || isOpt || (!isShift && Self.caretKeys.contains(keyCode)) { recallTextSoon() }
         defer {
             if res.text_utf8 != nil {
                 envi_mac_free_string(res.text_utf8)

@@ -706,3 +706,61 @@ fn doubled_letter_english_survives_connectors_and_off_compounds() {
         );
     }
 }
+
+/// Xóa đi viết lại sau khi gõ nhầm và phím tắt copy/dán không được làm lệch chữ trên màn hình.
+#[test]
+fn delete_mistyped_word_and_retype_never_corrupts_screen() {
+    for (typed, want) in [
+        // Gõ nhầm cuối từ -> xóa 1-2 ký tự -> gõ lại
+        ("vieetj\x08\x08\x08\x08vieets ", "viết "),
+        ("khoong\x08\x08\x08asc ", "khác "),
+        // Gõ nhầm cả từ sau 1 từ đúng -> xóa sạch từ sai -> gõ từ mới
+        ("tooi vowis\x08\x08\x08vaf ", "tôi và "),
+        // Gõ sai thành chữ thô -> xóa 1 ký tự khôi phục tiếng Việt -> gõ tiếp
+        ("dduowcjk\x08 ", "được "),
+        // Xóa qua dấu cách vào từ cũ -> xóa hết từ cũ -> gõ từ mới
+        ("xinchao \x08\x08\x08\x08\x08\x08\x08\x08chaof ", "chào "),
+    ] {
+        let mut engine = EnViEngine::new(LayoutConfig::default());
+        assert_eq!(
+            type_sequence(&mut engine, typed, CommitMode::LegacyInject),
+            want,
+            "xóa đi viết lại sai trên `{typed:?}`"
+        );
+    }
+
+    // Mô phỏng kéo bôi đen xóa hoặc giữ lì Backspace (`reset_word`) rồi gõ tiếp: không xóa lẹm chữ trước.
+    let mut engine = EnViEngine::new(LayoutConfig::default());
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let _ = type_sequence(&mut engine, "tooi vowis", CommitMode::LegacyInject);
+    engine.reset_word();
+    assert_eq!(
+        type_sequence(&mut engine, "vaf ", CommitMode::LegacyInject),
+        "và "
+    );
+
+    // Ctrl+C / Meta+C giữa lúc đang gõ dở phải trả PassThrough và reset sạch bộ đệm.
+    let _ = type_sequence(&mut engine, "vieet", CommitMode::LegacyInject);
+    let ctrl_c = InputEvent {
+        epoch: EpochToken::new(1, 999),
+        timestamp_ms: 9990,
+        rtt_ms: 1,
+        scan_code: 0,
+        virtual_key: 0x43,
+        key: KeyCode::Char('c'),
+        modifiers: KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        },
+        is_synthetic: false,
+    };
+    assert!(matches!(
+        engine.process_event(&focus, &ctrl_c),
+        ImeAction::PassThrough
+    ));
+    assert!(engine.current_rendered().is_empty());
+}
