@@ -33,13 +33,21 @@ IDLE_THRESHOLD_S = 30.0
 RETRY_BACKOFF_S = 600.0
 
 
-SUPPORTED_ARCHES = ("x86_64", "amd64")
+SUPPORTED_ARCHES = ("x86_64", "amd64", "aarch64", "arm64")
+
+
+def archive_name_for_arch(machine: str | None = None) -> str | None:
+    """Trả về tên gói `.tar.gz` khớp kiến trúc hiện tại (x86_64 hoặc aarch64), từ chối kiến trúc lạ."""
+    arch = (machine if machine is not None else platform.machine()).strip().lower()
+    if arch in ("x86_64", "amd64"):
+        return "EnVi-linux-x86_64.tar.gz"
+    if arch in ("aarch64", "arm64"):
+        return "EnVi-linux-aarch64.tar.gz"
+    return None
 
 
 def is_supported_arch(machine: str | None = None) -> bool:
-    """Chỉ tự cập nhật gói Linux x86_64 trên máy cùng kiến trúc (tránh ghi đè nhầm bản ARM64)."""
-    arch = (machine if machine is not None else platform.machine()).strip().lower()
-    return arch in SUPPORTED_ARCHES
+    return archive_name_for_arch(machine) is not None
 
 
 def parse_version(tag: str) -> tuple[int, int, int] | None:
@@ -91,7 +99,8 @@ def fetch_signed_release_tag(
     fetcher: Callable[[str], bytes | None] = _http_get,
     machine: str | None = None,
 ) -> str | None:
-    if not is_supported_arch(machine):
+    archive_name = archive_name_for_arch(machine)
+    if not archive_name:
         return None
     raw = fetcher(f"https://api.github.com/repos/{REPO}/releases/latest")
     if not raw:
@@ -104,7 +113,7 @@ def fetch_signed_release_tag(
     if not isinstance(tag, str) or not is_newer_version(tag, current_version):
         return None
     assets = {a.get("name") for a in payload.get("assets", []) if isinstance(a, dict)}
-    if {ARCHIVE_NAME, "SHA256SUMS.txt", "SHA256SUMS.sig"}.issubset(assets):
+    if {archive_name, "SHA256SUMS.txt", "SHA256SUMS.sig"}.issubset(assets):
         return tag
     return None
 
@@ -132,10 +141,11 @@ def verify_signature(
     sums_path: pathlib.Path,
     sig_path: pathlib.Path,
     actual_sha: str,
+    archive_name: str = ARCHIVE_NAME,
 ) -> bool:
     try:
         res = subprocess.run(
-            [daemon_bin, "--verify-update", tag, str(sums_path), str(sig_path), ARCHIVE_NAME, actual_sha],
+            [daemon_bin, "--verify-update", tag, str(sums_path), str(sig_path), archive_name, actual_sha],
             capture_output=True,
             timeout=10,
             check=False,
@@ -259,7 +269,8 @@ def perform_update(
     restart_ibus: bool = True,
     machine: str | None = None,
 ) -> bool:
-    if not is_supported_arch(machine) or parse_version(tag) is None:
+    archive_name = archive_name_for_arch(machine)
+    if not archive_name or parse_version(tag) is None:
         return False
     target_home = home or pathlib.Path.home()
     if not is_user_install_writable(target_home):
@@ -267,7 +278,7 @@ def perform_update(
     base = f"https://github.com/{REPO}/releases/download/{tag}"
     sums = fetcher(f"{base}/SHA256SUMS.txt")
     sig = fetcher(f"{base}/SHA256SUMS.sig")
-    tar_bytes = fetcher(f"{base}/{ARCHIVE_NAME}")
+    tar_bytes = fetcher(f"{base}/{archive_name}")
     if not sums or not sig or not tar_bytes:
         log_update(f"loi-tai {tag}", target_home)
         return False
@@ -277,11 +288,16 @@ def perform_update(
     try:
         sums_path = tmp_dir / "SHA256SUMS.txt"
         sig_path = tmp_dir / "SHA256SUMS.sig"
-        tar_path = tmp_dir / ARCHIVE_NAME
+        tar_path = tmp_dir / archive_name
         sums_path.write_bytes(sums)
         sig_path.write_bytes(sig)
         tar_path.write_bytes(tar_bytes)
-        if not verifier(daemon_bin, tag, sums_path, sig_path, sha):
+        sig_ok = (
+            verifier(daemon_bin, tag, sums_path, sig_path, sha, archive_name)
+            if verifier is verify_signature
+            else verifier(daemon_bin, tag, sums_path, sig_path, sha)
+        )
+        if not sig_ok:
             log_update(f"chu-ky-khong-hop-le {tag}", target_home)
             return False
         src_dir = _safe_extract_tar(tar_path, tmp_dir / "extract")
@@ -339,9 +355,12 @@ def self_test() -> None:
         "assets": [{"name": ARCHIVE_NAME}, {"name": "SHA256SUMS.txt"}, {"name": "SHA256SUMS.sig"}],
     }).encode()
     assert is_supported_arch("x86_64")
-    assert not is_supported_arch("aarch64")
+    assert is_supported_arch("aarch64")
+    assert not is_supported_arch("riscv64")
+    assert archive_name_for_arch("aarch64") == "EnVi-linux-aarch64.tar.gz"
     assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json, machine="x86_64") == "v0.2.0"
     assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json, machine="aarch64") is None
+    assert fetch_signed_release_tag("0.1.0", lambda _u: ok_json, machine="riscv64") is None
     unsigned_json = json.dumps({
         "tag_name": "v0.2.0",
         "assets": [{"name": ARCHIVE_NAME}, {"name": "SHA256SUMS.txt"}],
@@ -381,7 +400,7 @@ def self_test() -> None:
         # Unsupported arch must be skipped cleanly.
         assert not perform_update(
             "v0.2.0", "ev-ime-daemon", home=fake_home,
-            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False, machine="aarch64",
+            fetcher=payloads.get, verifier=lambda *_a: True, restart_ibus=False, machine="riscv64",
         )
         assert (fake_home / ".local/bin/ev-ime-daemon").read_text(encoding="utf-8") == "old"
 

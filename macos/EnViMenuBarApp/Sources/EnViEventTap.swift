@@ -512,9 +512,9 @@ extension EnViMenuBarAppDelegate {
         return SuggestionPolicy.needsClearing(suggestionField, hasSelection: suggestionHasSelection)
     }
 
-    /// Trang chỉ bôi đen gợi ý sau khi đã nhận phím, nên đọc lại trễ một nhịp ở hàng đợi nền.
+    /// Trang chỉ bôi đen gợi ý sau khi đã nhận phím, nên đọc lại sớm ở 3 nhịp ngắn (kịp tốc độ gõ dồn 30 ms).
     func refreshSuggestionSelection() {
-        for delay in [0.012, 0.045] {
+        for delay in [0.004, 0.012, 0.025] {
             suggestionQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
                 guard let self = self else { return }
                 let (field, element) = self.currentSuggestionField()
@@ -650,14 +650,16 @@ extension EnViMenuBarAppDelegate {
         _ = isLowPower
         for units in InjectedText.events(text) {
             let isNewline = units == [0x0A]
+            let isSpace = units == [0x20]
             var units = units
             for isDown in [true, false] {
-                guard let item = CGEvent(keyboardEventSource: src, virtualKey: isNewline ? 0x24 : 0x2A, keyDown: isDown)
+                let vk: CGKeyCode = isNewline ? 0x24 : (isSpace ? 0x31 : 0x2A)
+                guard let item = CGEvent(keyboardEventSource: src, virtualKey: vk, keyDown: isDown)
                 else { continue }
                 // Shift+Return: trong khung chat, Return trần sẽ gửi đi tin nhắn đang soạn dở.
                 item.flags = isNewline ? .maskShift : []
                 item.setIntegerValueField(.eventSourceUserData, value: ENVI_SYNTHETIC_TAG)
-                if !isNewline {
+                if !isNewline && !isSpace {
                     item.keyboardSetUnicodeString(stringLength: units.count, unicodeString: &units)
                 }
                 item.tapPostEvent(proxy)

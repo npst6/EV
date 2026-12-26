@@ -20,7 +20,6 @@ MAX_LINES = 800
 # Nơi chứa số phiên bản phát hành; tệp nào ghi số này phải có trong khâu đồng bộ của autopilot.py.
 VERSIONED_DIRS = ("packaging/", "macos/", "scripts/")
 CEILING = {
-    "macos/EnViMenuBarApp/Sources/PreferencesWindow.swift": 1450,
     "crates/core-ime/tests/vietnamese_exhaustive_tests.rs": 900,
 }
 

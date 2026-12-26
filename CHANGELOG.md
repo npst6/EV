@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.43](https://github.com/npst6/EnVi/releases/tag/v1.0.43) — 2026-12-26
+
+- Hỗ trợ phát hành 1-click Windows và xoay khóa ký cập nhật Ed25519 (v1.0.43) (`19788c5`)
+- chore(release): hỗ trợ phát hành 1-click trên Windows và tự chờ CI ký đủ 3 hệ (`51d525a`)
+
 ## [v1.0.42](https://github.com/npst6/EnVi/releases/tag/v1.0.42) — 2026-12-26
 
 - Đóng gói all-in-one, chống lag Windows, im lặng 3 hệ, sửa gợi ý web và Linux IBus (v1.0.42) (`b66581d`)
@@ -150,9 +155,6 @@
 ## [v1.0.24](https://github.com/npst6/EnVi/releases/tag/v1.0.24) — 2026-12-24
 
 - perf: zero-alloc SendInput stack buffer, cached HKL, <5us remote bypass & broader remote app/web coverage (v1.0.24) (`419b84d`)
-
-## [v1.0.23](https://github.com/npst6/EnVi/releases/tag/v1.0.23) — 2026-12-24
-
 - fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
 - fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
@@ -164,4 +166,3 @@
 - fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
-- chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)

@@ -66,8 +66,9 @@ jobs:
       - name: Validate XML, Python, Layout, Gate 10 & 14 Autopilot shields
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
-          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py packaging/linux/fcitx5/fcitx5_envi_bridge.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
           python3 packaging/linux/test_linux_unit.py
+          python3 packaging/linux/fcitx5/fcitx5_envi_bridge.py --self-test
           python3 scripts/check-layout.py
           python3 scripts/check-lessons-guard.py
           python3 scripts/autopilot.py --audit-only
@@ -94,9 +95,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
-      - name: Run core-ime, ime-protocol, envi-runtime, diag-harness & envi-wasm tests
-        run: cargo test -p ime-protocol -p core-ime -p envi-runtime -p diag-harness -p envi-wasm
+      - name: Run core-ime, ime-protocol, envi-runtime, diag-harness, envi-wasm & Android target check
+        run: |
+          cargo test -p ime-protocol -p core-ime -p envi-runtime -p diag-harness -p envi-wasm
+          cargo check --target aarch64-linux-android -p adapter-mobile --lib
 
   # 4. Kiểm thử đột biến lõi 7/7 (tách riêng để lỗi đột biến chỉ chạy lại đúng job này) (~35s)
   mutation:
@@ -205,8 +210,11 @@ jobs:
           run_one t7 macos/EnViMenuBarApp/Sources/PreferencesWindow.swift macos/EnViMenuBarApp/Sources/SettingsPages.swift macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift & PIDS+=($!)
           run_one t8 macos/EnViMenuBarApp/Sources/SecretBox.swift macos/EnViMenuBarApp/Sources/EnViConfig.swift macos/EnViMenuBarApp/Tests/EnViConfigTests.swift & PIDS+=($!)
           for p in "${PIDS[@]}"; do wait "$p"; done
-      - name: Build & verify macOS Menu-Bar EnVi.app bundle
-        run: ./macos/EnViMenuBarApp/build_menubar_app.sh
+      - name: Build & verify macOS Menu-Bar EnVi.app & optional EnViIMK.app bundles
+        run: |
+          ./macos/EnViMenuBarApp/build_menubar_app.sh
+          chmod +x macos/EnViIMK/build_imk.sh
+          ./macos/EnViIMK/build_imk.sh
 
   # 9. Windows Adapter, gõ thật Edge, ảnh Cài đặt & MSVC TSF DLL (~55s)
   adapter-windows:

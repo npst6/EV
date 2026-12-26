@@ -3,11 +3,14 @@ set -euo pipefail
 
 REPO="npst6/EnVi"
 ARCH="$(uname -m)"
-if [ "$ARCH" != "x86_64" ] && [ "$ARCH" != "amd64" ]; then
-    echo "ERROR: EnVi Linux prebuilt package currently targets x86_64 (detected: $ARCH)." >&2
-    exit 1
-fi
-ARCHIVE="EnVi-linux-x86_64.tar.gz"
+case "$ARCH" in
+    x86_64|amd64) ARCHIVE="EnVi-linux-x86_64.tar.gz" ;;
+    aarch64|arm64) ARCHIVE="EnVi-linux-aarch64.tar.gz" ;;
+    *)
+        echo "ERROR: EnVi Linux prebuilt package targets x86_64 or aarch64 (detected: $ARCH)." >&2
+        exit 1
+        ;;
+esac
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
