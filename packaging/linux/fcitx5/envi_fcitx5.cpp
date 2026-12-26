@@ -150,6 +150,8 @@ public:
         auto key = keyEvent.key();
         if (key.states().testAny(fcitx::KeyStates{
                 fcitx::KeyState::Ctrl, fcitx::KeyState::Alt, fcitx::KeyState::Super})) {
+            ic->inputPanel().reset();
+            ic->updatePreedit();
             daemon_.query("RESET");
             return;
         }
@@ -158,7 +160,12 @@ public:
             resp = daemon_.query("BACKSPACE");
         } else if (key.check(FcitxKey_space)) {
             resp = daemon_.query("SPACE");
-        } else if (key.check(FcitxKey_Return) || key.check(FcitxKey_Tab) || key.check(FcitxKey_Escape)) {
+        } else if (key.check(FcitxKey_Return) || key.check(FcitxKey_Tab) || key.check(FcitxKey_Escape)
+                   || key.check(FcitxKey_Delete) || key.check(FcitxKey_Left) || key.check(FcitxKey_Right)
+                   || key.check(FcitxKey_Up) || key.check(FcitxKey_Down) || key.check(FcitxKey_Home)
+                   || key.check(FcitxKey_End)) {
+            ic->inputPanel().reset();
+            ic->updatePreedit();
             daemon_.query("RESET");
             return;
         } else {

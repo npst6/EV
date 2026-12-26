@@ -2,6 +2,14 @@
 // Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 // Bộ bắt phím WH_KEYBOARD_LL, chuột WH_MOUSE_LL, watchdog tự hồi phục và tắt bộ gõ xung đột.
 
+/// Kiểm tra phím bổ trợ đang giữ bằng cả `GetAsyncKeyState` và `GetKeyState` để không bị
+/// lệch trạng thái khi Chrome Remote Desktop / RustDesk / RDP bơm tổ hợp phím (`Ctrl+C`, `Cmd+C`).
+#[inline]
+fn is_mod_down(vk: i32) -> bool {
+    // SAFETY: `GetAsyncKeyState` và `GetKeyState` chỉ đọc trạng thái phím hệ thống, không có UB.
+    unsafe { GetAsyncKeyState(vk) < 0 || GetKeyState(vk) < 0 }
+}
+
 /// Xử lý phím tắt toàn cục (Panic Reset, lưu báo lỗi, phím tiện ích Clipboard/Cài đặt, phím chuyển Việt–Anh).
 /// Trả `true` nếu phím đã được tiêu thụ để không lọt sang ứng dụng đang mở.
 fn try_handle_global_shortcut(vk_code: u32, ctrl: bool, alt: bool, shift: bool) -> bool {
@@ -113,9 +121,11 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             });
             return false;
         }
-        let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
-        let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
-        let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
+        let shift = is_mod_down(VK_SHIFT);
+        let ctrl = is_mod_down(VK_CONTROL)
+            || is_mod_down(VK_LCONTROL as i32)
+            || is_mod_down(VK_RCONTROL as i32);
+        let alt = is_mod_down(VK_MENU);
 
         // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
         if is_ctrl_or_shift_vk(kb.vk_code) {
@@ -181,8 +191,7 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
 
         // Reset composing word cleanly on any Ctrl+* or Win+* shortcut (Ctrl+C/V/Z/A/X,
         // Ctrl+Shift+C, Win+C/Cmd+C từ máy Mac điều khiển) để copy/dán 2 chiều đi thẳng 0 µs.
-        let meta_held =
-            unsafe { GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0 };
+        let meta_held = is_mod_down(VK_LWIN) || is_mod_down(VK_RWIN);
         if (ctrl && !alt) || (meta_held && !alt) {
             crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {
@@ -227,7 +236,11 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 | VK_DELETE
         ) {
             crate::win32_focus::clear_caret_text();
-            crate::win32_focus::check_again();
+            // Shift+Arrow/Home/End là bôi đen đoạn chữ; Delete xóa ký tự phía sau: không nạp lại
+            // `caret_text` cũ để tránh lệch pha khi người dùng bấm Backspace hoặc gõ đè ngay sau đó.
+            if !shift && vk16 != VK_DELETE {
+                crate::win32_focus::check_again();
+            }
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
@@ -423,8 +436,9 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             {
                 return true;
             }
-            // Giữ Backspace: mỗi nhịp xóa đúng một ký tự, bộ lõi vẫn theo được.
-            if is_held_repeat && kb.vk_code != u32::from(VK_BACK) {
+            // Giữ lì Backspace để xóa cả đoạn nhầm: reset sạch bộ đệm để tránh lệch pha với màn hình khi gõ tiếp.
+            if is_held_repeat {
+                crate::win32_focus::clear_caret_text();
                 st.session.reset_word();
                 return false;
             }
@@ -719,8 +733,15 @@ unsafe extern "system" fn on_focus_changed(
 
 unsafe extern "system" fn ll_mouse_proc(code: i32, w_param: usize, l_param: isize) -> isize {
     hook_heartbeat();
-    if code >= 0 && (w_param == WM_LBUTTONDOWN || w_param == WM_RBUTTONDOWN) {
-        crate::win32_focus::check_again();
+    if code >= 0
+        && (w_param == WM_LBUTTONDOWN || w_param == WM_LBUTTONUP || w_param == WM_RBUTTONDOWN)
+    {
+        crate::win32_focus::clear_caret_text();
+        // Chỉ đọc lại chữ trước con trỏ khi nhấp đặt con trỏ; lúc thả chuột (`WM_LBUTTONUP`)
+        // có thể vừa kéo bôi đen xong nên chỉ xóa sạch bộ đệm để tránh lệch pha khi xóa/gõ đè.
+        if w_param != WM_LBUTTONUP {
+            crate::win32_focus::check_again();
+        }
         let _ = catch_unwind(AssertUnwindSafe(|| {
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
