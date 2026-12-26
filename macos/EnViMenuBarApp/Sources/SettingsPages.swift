@@ -43,13 +43,6 @@ enum SettingsPage: Int, CaseIterable, Identifiable {
 struct SettingsRoot: View {
     @ObservedObject var model: SettingsModel
 
-    private var selectedPage: Binding<SettingsPage> {
-        Binding(
-            get: { model.page ?? .typing },
-            set: { model.page = $0 }
-        )
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             // Cài đặt v2 đồng bộ 3 hệ: thanh đầu gọn + 5 Tab ngang viên thuốc trên cùng (584×468).
@@ -70,13 +63,31 @@ struct SettingsRoot: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Picker("", selection: selectedPage) {
+                // Thanh 5 Tab ngang dạng viên thuốc bằng nút SwiftUI thật (giống hệt Windows & Linux).
+                HStack(spacing: 3) {
                     ForEach(SettingsPage.allCases) { page in
-                        Text(page.title(model)).tag(page)
+                        let selected = (model.page ?? .typing) == page
+                        Button {
+                            model.page = page
+                        } label: {
+                            Text(page.title(model))
+                                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(selected ? Color.accentColor : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                .padding(3)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
