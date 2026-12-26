@@ -212,17 +212,17 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         if !config.launchAtLogin, isLaunchAtLoginEnabled() { setLaunchAtLogin(false) }
         observeAppFocus()
         startEventTap(promptIfUntrusted: true)
-        // Always-on silent background auto-update: check 5s after launch and every 30 minutes
-        // (with 3-minute coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
+        // Always-on silent background auto-update: check 5s after launch and every 15 minutes
+        // (with 90s coalesced tolerance = 0.0% idle CPU, TLS 1.2, bản tải về luôn phải đúng chữ ký).
         config.autoUpdate = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) { [weak self] in
             self?.checkForUpdates(silent: true)
         }
         autoUpdateTimer?.invalidate()
-        let updTimer = Timer.scheduledTimer(withTimeInterval: 1_800, repeats: true) { [weak self] _ in
+        let updTimer = Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in
             self?.checkForUpdates(silent: true)
         }
-        updTimer.tolerance = 180
+        updTimer.tolerance = 90
         autoUpdateTimer = updTimer
         // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {

@@ -170,12 +170,12 @@ extension EnViMenuBarAppDelegate {
         runAutoUpdateInstaller(tagName: pendingUpdateTag)
     }
 
-    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay 30 giây để không cắt
+    /// Tự cài rồi mở lại, không hỏi (anh Tùng chốt 25/12/2026). Chỉ làm khi đã ngơi tay 15 giây để không cắt
     /// ngang chữ đang gõ, và khi không phải hỏi mật khẩu quản trị. Hỏng tạm thời thì 10 phút sau thử lại.
     func installUpdateWhenIdle() {
         guard !pendingUpdateTag.isEmpty, Date() >= autoRetryAfter, !isUpdating, prefsWindow == nil,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 30,
-              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 30,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .keyDown) > 15,
+              CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: .leftMouseDown) > 15,
               isAppWritable else { return }
         autoRetryAfter = Date().addingTimeInterval(600)
         updateNeedsAnswer = false
