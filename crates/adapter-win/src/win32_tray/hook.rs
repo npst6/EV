@@ -168,9 +168,11 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             return true;
         }
 
-        // Reset composing word cleanly on any Ctrl+* shortcut (Ctrl+V/Z/A/X/Backspace)
-        // so pasting or undoing never leaves stale characters in the buffer.
-        if ctrl && !alt {
+        // Reset composing word cleanly on any Ctrl+* or Win+* shortcut (Ctrl+C/V/Z/A/X,
+        // Ctrl+Shift+C, Win+C/Cmd+C từ máy Mac điều khiển) để copy/dán 2 chiều đi thẳng 0 µs.
+        let meta_held =
+            unsafe { GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0 };
+        if (ctrl && !alt) || (meta_held && !alt) {
             crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {

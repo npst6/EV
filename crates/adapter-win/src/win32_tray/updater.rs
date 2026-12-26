@@ -99,10 +99,12 @@ fn convert_clipboard_charset(hwnd: *mut c_void, mode: u8) {
                     if SetClipboardData(CF_UNICODETEXT, h_mem).is_null() {
                         let _ = GlobalFree(h_mem);
                     } else {
-                        // Prevent converted text from polluting Windows Clipboard History (Win+V) & Cloud sync.
+                        // Chỉ tắt lưu vào lịch sử Win+V và đồng bộ đám mây Microsoft; KHÔNG gắn
+                        // `ExcludeClipboardContentFromMonitorProcessing` vì nó chặn Chrome Remote Desktop,
+                        // RustDesk, RDP và AnyDesk đồng bộ ngược Clipboard sang máy điều khiển.
                         for fmt_name in [
-                            "ExcludeClipboardContentFromMonitorProcessing",
                             "CanIncludeInClipboardHistory",
+                            "CanUploadToCloudClipboard",
                         ] {
                             let w_fmt = to_wide_null(fmt_name);
                             let fmt_id = RegisterClipboardFormatW(w_fmt.as_ptr());
