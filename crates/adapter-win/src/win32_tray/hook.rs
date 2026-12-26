@@ -121,11 +121,13 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             });
             return false;
         }
-        let shift = is_mod_down(VK_SHIFT);
+        let shift = is_mod_down(VK_SHIFT)
+            || is_mod_down(VK_LSHIFT as i32)
+            || is_mod_down(VK_RSHIFT as i32);
         let ctrl = is_mod_down(VK_CONTROL)
             || is_mod_down(VK_LCONTROL as i32)
             || is_mod_down(VK_RCONTROL as i32);
-        let alt = is_mod_down(VK_MENU);
+        let alt = is_mod_down(VK_MENU) || is_mod_down(VK_LMENU) || is_mod_down(VK_RMENU);
 
         // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
         if is_ctrl_or_shift_vk(kb.vk_code) {
@@ -189,10 +191,12 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             return true;
         }
 
-        // Reset composing word cleanly on any Ctrl+* or Win+* shortcut (Ctrl+C/V/Z/A/X,
-        // Ctrl+Shift+C, Win+C/Cmd+C từ máy Mac điều khiển) để copy/dán 2 chiều đi thẳng 0 µs.
+        // Reset composing word cleanly on any Ctrl+*, Alt+*, Win+*, or Ctrl+LAlt+* shortcut
+        // (Ctrl+C/V/X/A/Z, Ctrl+Shift+C/V, Win+C/Cmd+C từ máy Mac, Alt+Tab/F4...) để mọi phím tắt
+        // và copy/dán 2 chiều đi thẳng 0 µs; chỉ để duy nhất AltGr phải (Ctrl+RAlt) đi qua ToUnicodeEx.
         let meta_held = is_mod_down(VK_LWIN) || is_mod_down(VK_RWIN);
-        if (ctrl && !alt) || (meta_held && !alt) {
+        let is_altgr = ctrl && alt && is_mod_down(VK_RMENU);
+        if (ctrl || alt || meta_held) && !is_altgr {
             crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
@@ -233,12 +237,13 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
                 | VK_END
                 | VK_PRIOR
                 | VK_NEXT
+                | VK_INSERT
                 | VK_DELETE
         ) {
             crate::win32_focus::clear_caret_text();
-            // Shift+Arrow/Home/End là bôi đen đoạn chữ; Delete xóa ký tự phía sau: không nạp lại
-            // `caret_text` cũ để tránh lệch pha khi người dùng bấm Backspace hoặc gõ đè ngay sau đó.
-            if !shift && vk16 != VK_DELETE {
+            // Shift+Arrow/Home/End là bôi đen đoạn chữ; Insert (Shift+Insert dán) và Delete xóa sau:
+            // không nạp lại `caret_text` cũ để tránh lệch pha khi người dùng bấm Backspace hoặc gõ đè.
+            if !shift && vk16 != VK_DELETE && vk16 != VK_INSERT {
                 crate::win32_focus::check_again();
             }
             HOST.with(|cell| {
