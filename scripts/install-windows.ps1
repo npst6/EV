@@ -138,8 +138,10 @@ New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
 Remove-Item -Force $TmpZip
 
-# Settings window is native inside EnVi.exe; remove the legacy PowerShell GUI from old installs.
-Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "ev-settings.ps1")
+# Dọn tệp rời thừa từ bản cũ (EnVi.exe nay đã tự mang biểu tượng & Cài đặt tất cả trong 1).
+foreach ($Legacy in "ev-settings.ps1", "adapter_win.dll", "EnVi.ico") {
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir $Legacy)
+}
 
 # Tên cũ "EV", "VnKey": gỡ hết mục khởi động và lối tắt để không chạy hai bản.
 foreach ($Old in "EV", "VnKey") {
@@ -150,13 +152,12 @@ foreach ($Old in "EV", "VnKey") {
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath($Folder)) "$Old.lnk")
     }
 }
-$IcoPath = Join-Path $InstallDir "EnVi.ico"
-if (-not (Test-Path $IcoPath)) {
-    throw "Incomplete archive: missing EnVi.ico inside verified $Archive."
-}
 
-# Create Start Menu & Desktop shortcuts with real EnVi.ico icon so EnVi shows in Windows Search
+# Tạo lối tắt Start Menu & Desktop trỏ thẳng biểu tượng nhúng trong EnVi.exe
 $ExePath = Join-Path $InstallDir "EnVi.exe"
+if (-not (Test-Path $ExePath)) {
+    throw "Incomplete archive: missing EnVi.exe inside verified $Archive."
+}
 if (Test-Path $ExePath) {
     $WshShell = New-Object -ComObject WScript.Shell
     foreach ($lnkPath in @(
@@ -166,7 +167,7 @@ if (Test-Path $ExePath) {
         $Shortcut = $WshShell.CreateShortcut($lnkPath)
         $Shortcut.TargetPath = $ExePath
         $Shortcut.WorkingDirectory = $InstallDir
-        $Shortcut.IconLocation = "$IcoPath,0"
+        $Shortcut.IconLocation = "$ExePath,0"
         $Shortcut.Description = "EnVi — Bộ gõ Tiếng Việt (Rust)"
         $Shortcut.Save()
     }

@@ -37,8 +37,6 @@ const NIF_MESSAGE: u32 = 0x0000_0001;
 const NIF_ICON: u32 = 0x0000_0002;
 const NIF_TIP: u32 = 0x0000_0004;
 
-const IMAGE_ICON: u32 = 1;
-const LR_LOADFROMFILE: u32 = 0x0000_0010;
 const IDI_APPLICATION: *const u16 = 32512usize as *const u16;
 
 const MF_STRING: u32 = 0x0000_0000;
@@ -73,7 +71,6 @@ const IDM_SAVE_TYPING: usize = 1026;
 /// Yêu cầu luồng cửa sổ cập nhật biểu tượng khay ngoài `WH_KEYBOARD_LL` (0 RPC trên đường nóng).
 const IDM_SYNC_TRAY: usize = 1027;
 const SW_SHOWNORMAL: i32 = 1;
-const SM_CXSMICON: i32 = 49;
 const CF_UNICODETEXT: u32 = 13;
 const GMEM_MOVEABLE: u32 = 0x0002;
 
@@ -330,7 +327,6 @@ extern "system" {
         w_flags: u32,
         dwhkl: *mut c_void,
     ) -> i32;
-    fn GetSystemMetrics(n_index: i32) -> i32;
     fn OpenClipboard(h_wnd_new_owner: *mut c_void) -> i32;
     fn EmptyClipboard() -> i32;
     fn GetClipboardData(u_format: u32) -> *mut c_void;
@@ -391,14 +387,6 @@ extern "system" {
         prc_rect: *const c_void,
     ) -> i32;
     fn DestroyMenu(h_menu: *mut c_void) -> i32;
-    fn LoadImageW(
-        h_inst: *mut c_void,
-        name: *const u16,
-        r#type: u32,
-        cx: i32,
-        cy: i32,
-        fu_load: u32,
-    ) -> *mut c_void;
     fn LoadIconW(h_inst: *mut c_void, lp_icon_name: *const u16) -> *mut c_void;
     fn CreateIconIndirect(piconinfo: *const ICONINFO) -> *mut c_void;
     fn DestroyIcon(h_icon: *mut c_void) -> i32;
