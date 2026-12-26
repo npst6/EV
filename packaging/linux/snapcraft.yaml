@@ -1,6 +1,6 @@
 name: ev-ime
 base: core24
-version: "1.0.49"
+version: "1.0.50"
 summary: EnVi — 100% offline Vietnamese Input Method Engine in Rust
 description: |
   Cross-platform Vietnamese Input Method Engine (Telex, VNI, VIQR) written in Rust.

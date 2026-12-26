@@ -2,6 +2,13 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.49](https://github.com/npst6/EnVi/releases/tag/v1.0.49) — 2026-12-26
+
+- Hoàn thiện Quick Tray Popup Windows 11, link tải trực tiếp & ARM64, bảo mật RAM DPAPI và fcitx5 C++20 (v1.0.49) (`56a9c3b`)
+- Biên dịch thật fcitx5 C++ + kiểm cú pháp Android JNI trên CI & tách gọn hook.rs/test_linux_unit.py (#65) (`c656831`)
+- Thêm link tải trực tiếp EnVi.exe & ARM64 trên web, vệt mờ cuộn Cài đặt và xóa RAM bản rõ DPAPI (#64) (`df4a3c7`)
+- Nâng cấp UI/UX Bảng điều khiển nhanh Windows 11, điều hướng phím và siết bảo mật ARM64 updater (#63) (`b067582`)
+
 ## [v1.0.48](https://github.com/npst6/EnVi/releases/tag/v1.0.48) — 2026-12-26
 
 - Thay menu chuột phải Windows bằng Bảng điều khiển nhanh Windows 11 và cài đặt 0-click 3 HĐH (v1.0.48) (`affaaa4`)
@@ -157,9 +164,6 @@
 ## [v1.0.30](https://github.com/npst6/EnVi/releases/tag/v1.0.30) — 2026-12-24
 
 - fix: deep OS input stack, security, concurrency & core-ime fixes (pass/buffer/error, dDi/aA, VNI undo, Win32 15ms hook timeout, Shift preserve, Clipboard History exclude, macOS data-race & updater lock) (v1.0.30) (`f41fd65`)
-
-## [v1.0.29](https://github.com/npst6/EnVi/releases/tag/v1.0.29) — 2026-12-24
-
 - ui: add GDI+ vector icons, hover states & tactile depth on Win32 Settings + Sequoia material & breathing room on macOS Settings (v1.0.29) (`25519cb`)
 - fix: eliminate web-typing English fallback (strict URL remote check, no title reset, VN-first Smart Restore, streak repeat guard & default autocomplete fix) (v1.0.28) (`bc5cfad`)
 - feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
@@ -171,4 +175,3 @@
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
-- fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
