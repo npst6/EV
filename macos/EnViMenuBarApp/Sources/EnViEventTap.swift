@@ -379,9 +379,9 @@ extension EnViMenuBarAppDelegate {
         if (!snap.vietnameseEnabled && !snap.macrosOnly) || snap.isBypassApp || snap.isMacBuiltinVnActive {
             return Unmanaged.passUnretained(event)
         }
-        // Thoát sớm 0 µs cho mọi tổ hợp Cmd+* và Ctrl+* (Cmd+C/V/X/A/Z, Ctrl+C/V gửi sang máy Windows
-        // qua Chrome Remote Desktop / RustDesk) để không bao giờ cản copy/dán 2 chiều trên bất kỳ app nào.
-        if isCmd || (isCtrl && !isOpt && !isShift) {
+        // Thoát sớm 0 µs cho mọi tổ hợp Cmd+* và Ctrl+* (Cmd+C/V/X/A/Z, Ctrl+C/V, Ctrl+Shift+C/V
+        // trong Terminal/Linux/VS Code, Ctrl+Opt+* không phải hotkey) để không bao giờ cản copy/dán 2 chiều.
+        if isCmd || isCtrl {
             if snap.isBrowser {
                 let isTabNav = (isCtrl && keyCode == 48)
                     || (isCmd && (keyCode == 17 || keyCode == 13 || keyCode == 37 || (keyCode >= 18 && keyCode <= 29)))
@@ -460,7 +460,7 @@ extension EnViMenuBarAppDelegate {
         keysSeen &+= 1
         let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         engineLock.unlock()
-        if isCmd || isCtrl || isOpt || (!isShift && Self.caretKeys.contains(keyCode)) { recallTextSoon() }
+        if !isShift && keyCode != 51 && (isOpt || Self.caretKeys.contains(keyCode)) { recallTextSoon() }
         defer {
             if res.text_utf8 != nil {
                 envi_mac_free_string(res.text_utf8)
