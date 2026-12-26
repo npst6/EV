@@ -609,12 +609,6 @@ fn spawn_rival_watch() {
                     let quit = quit_rivals();
                     if !quit.is_empty() {
                         recent.push(std::time::Instant::now());
-                        let names = quit.join(", ");
-                        notify(&if english() {
-                            format!("Quit {names} so letters are not doubled.")
-                        } else {
-                            format!("Đã tắt {names} để không gõ chồng.")
-                        });
                     }
                 }
                 std::thread::sleep(std::time::Duration::from_secs(10));

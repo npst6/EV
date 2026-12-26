@@ -395,10 +395,9 @@ pub fn run() {
         INSTANCE_MUTEX.store(mutex as usize, Ordering::Release);
         if let Some(path) = win_config_path() {
             win32_secret::seal_old_file(&path);
-            // Bộ cài luôn đăng ký tự khởi động: người dùng đã tắt thì cập nhật xong phải tắt lại.
-            if !win32_secret::load(&path).launch_at_login {
-                crate::win32_startup::set_in_background(false);
-            }
+            // Tự đồng bộ khởi động cùng Windows (cả bản chạy thẳng không cần cài lẫn bản đã cài).
+            let want_startup = win32_secret::load(&path).launch_at_login;
+            crate::win32_startup::set_in_background(want_startup);
         }
         let tb_name = to_wide_null("TaskbarCreated");
         TASKBAR_CREATED_MSG.store(RegisterWindowMessageW(tb_name.as_ptr()), Ordering::Relaxed);

@@ -170,12 +170,6 @@ def main(argv: list[str]) -> int:
     except (ImportError, ValueError) as exc:
         message = f"{GTK_HELP}\n({exc})"
         sys.stderr.write(message + "\n")
-        # Mở từ menu thì không ai thấy stderr.
-        import shutil
-        import subprocess
-
-        if shutil.which("notify-send"):
-            subprocess.run(["notify-send", "EnVi", message], check=False)
         return 1
     if "--screenshot" in argv:
         where = argv.index("--screenshot") + 1

@@ -477,7 +477,7 @@ unsafe fn probe_web_selection_fast(automation: *mut c_void) -> bool {
         return cur >> 32 == window && (cur & PAGE_MASK) == PAGE_WEB_INPUT_SELECTED;
     }
     let kind = prev & PAGE_MASK;
-    if kind != PAGE_WEB_INPUT && kind != PAGE_WEB_INPUT_SELECTED {
+    if kind == PAGE_REMOTE || kind == PAGE_ADDRESS_BAR {
         return true;
     }
     let mut raw = ptr::null_mut();
@@ -493,8 +493,13 @@ unsafe fn probe_web_selection_fast(automation: *mut c_void) -> bool {
         return true;
     }
     let ctrl_type = element.int(GET_CURRENT_CONTROL_TYPE);
-    let selected =
-        matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX) && element.has_nonempty_selection();
+    if !matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX) {
+        if kind != PAGE_LOCAL && GetForegroundWindow() as u64 & 0xffff_ffff == window {
+            PAGE.store(window << 32 | PAGE_LOCAL, Ordering::Relaxed);
+        }
+        return true;
+    }
+    let selected = element.has_nonempty_selection();
     let next = if selected {
         PAGE_WEB_INPUT_SELECTED
     } else {
