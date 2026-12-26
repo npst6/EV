@@ -56,6 +56,17 @@ enum Runner {
         check("khong xoa", SuggestionPolicy.erase(0, clearingSuggestion: true), [])
         check("o thuong", SuggestionPolicy.erase(2, clearingSuggestion: false), [.backspace, .backspace])
 
+        // 26/12: gõ thật vào ô tự điền trong trang ra "dđã", "nguười".
+        check("o nhap trong trang", SuggestionPolicy.isWebInput(roles: ["AXTextField", "AXGroup", "AXWebArea"]), true)
+        check("o tim kiem trong trang", SuggestionPolicy.isWebInput(roles: ["AXComboBox", "AXGroup", "AXWebArea"]), true)
+        // Google Docs, Notion là vùng soạn thảo: chèn khoảng trắng phụ vào đó làm hỏng chữ.
+        check("vung soan thao", SuggestionPolicy.isWebInput(roles: ["AXTextArea", "AXGroup", "AXWebArea"]), false)
+        check("thanh dia chi khong phai o trong trang", SuggestionPolicy.isWebInput(roles: ["AXTextField", "AXToolbar", "AXWindow"]), false)
+        check("trong trang co boi den", SuggestionPolicy.needsClearing(.webInput, hasSelection: true), true)
+        check("trong trang khong boi den", SuggestionPolicy.needsClearing(.webInput, hasSelection: false), false)
+        check("dia chi luon don", SuggestionPolicy.needsClearing(.addressBar, hasSelection: false), true)
+        check("o thuong khong don", SuggestionPolicy.needsClearing(.none, hasSelection: true), false)
+
         check("thanh dia chi", SuggestionPolicy.isAddressBar(roles: ["AXTextField", "AXGroup", "AXToolbar", "AXWindow"]), true)
         check("o trong trang", SuggestionPolicy.isAddressBar(roles: ["AXTextField", "AXGroup", "AXWebArea"]), false)
         check("qua sau", SuggestionPolicy.isAddressBar(roles: ["AXTextField", "AXGroup", "AXGroup"]), false)
