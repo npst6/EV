@@ -15,10 +15,10 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango  # noqa: E402  #
 
 import ev_settings_data as data  # noqa: E402  # type: ignore[import-not-found]
 
-WIDTH, HEIGHT = 776, 520
-SIDE_MARGIN, SIDE_WIDTH, PAGE_MARGIN = 8, 184, 20
+WIDTH, HEIGHT = 584, 468
+PAGE_MARGIN = 16
 # Một bề rộng thẻ cho mọi trang; thanh cuộn kiểu phủ nên không ăn mất chỗ.
-CARD_WIDTH = WIDTH - SIDE_MARGIN - SIDE_WIDTH - 2 * PAGE_MARGIN
+CARD_WIDTH = WIDTH - 2 * PAGE_MARGIN
 
 
 def stylesheet(dark: bool, motion: bool) -> str:
@@ -291,40 +291,37 @@ class SettingsWindow:
             old.destroy()
         self.window.set_title(self.t(data.TEXT["title"]))
 
-        root = Gtk.Box()
-        side = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL), "side")
-        side.set_size_request(SIDE_WIDTH, -1)
-        for edge in ("top", "bottom", "start"):
-            side.set_property(f"margin-{edge}", SIDE_MARGIN)
-        inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
-        for edge in ("top", "bottom", "start", "end"):
-            inner.set_property(f"margin-{edge}", 10)
-        side.pack_start(inner, True, True, 0)
-        brand = Gtk.Box(spacing=9)
-        brand.pack_start(Gtk.Image.new_from_pixbuf(self._app_icon(34)), False, False, 0)
-        brand.pack_start(label("EnVi", "bold", wrap=False), False, False, 0)
-        inner.pack_start(brand, False, False, 0)
+        root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        header = styled(Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8), "side")
+        head_in = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8,
+                          margin_top=10, margin_bottom=10, margin_start=PAGE_MARGIN, margin_end=PAGE_MARGIN)
+        brand = Gtk.Box(spacing=8)
+        brand.pack_start(Gtk.Image.new_from_pixbuf(self._app_icon(24)), False, False, 0)
+        brand.pack_start(label(f"EnVi v{data.VERSION}", "bold", wrap=False), False, False, 0)
+        head_in.pack_start(brand, False, False, 0)
 
-        self.nav = Gtk.ListBox()
+        tab_box = styled(Gtk.Box(homogeneous=True), "seg")
+        self.tab_buttons = []
         self.stack = Gtk.Stack()
         self.stack.set_transition_type(
             Gtk.StackTransitionType.CROSSFADE if self.theme.motion else Gtk.StackTransitionType.NONE
         )
         self.stack.set_transition_duration(120)
         builders = (self._typing, self._macros, self._apps, self._system, self._about)
-        for (key, vi, en, icon, color), build_page in zip(data.PAGES, builders):
+        for index, ((key, vi, en, _icon, _color), build_page) in enumerate(zip(data.PAGES, builders)):
             title = self.t((vi, en))
-            entry = Gtk.Box(spacing=8)
-            entry.pack_start(tile(icon, color), False, False, 0)
-            entry.pack_start(label(title, wrap=False), False, False, 0)
-            self.nav.add(list_row(entry, title))
-            self.stack.add_named(self._scrolled(title if key != "about" else None, build_page()), key)
-        inner.pack_start(self.nav, False, False, 0)
-        root.pack_start(side, False, False, 0)
+            btn = Gtk.ToggleButton(label=title)
+            btn.set_relief(Gtk.ReliefStyle.NONE)
+            btn.connect("toggled", lambda w, i=index: w.get_active() and self.show_page(i))
+            tab_box.pack_start(btn, True, True, 0)
+            self.tab_buttons.append(btn)
+            self.stack.add_named(self._scrolled(None, build_page()), key)
+        head_in.pack_start(tab_box, False, False, 0)
+        header.pack_start(head_in, False, False, 0)
+        root.pack_start(header, False, False, 0)
         root.pack_start(self.stack, True, True, 0)
         self.window.add(root)
         root.show_all()
-        self.nav.connect("row-selected", self._selected)
         self.show_page(self.page)
 
     def _scrolled(self, title: str | None, blocks: list) -> Gtk.ScrolledWindow:
@@ -352,13 +349,10 @@ class SettingsWindow:
 
     def show_page(self, index: int) -> None:
         self.page = index
-        self.nav.select_row(self.nav.get_row_at_index(index))
+        for i, btn in enumerate(self.tab_buttons):
+            if btn.get_active() != (i == index):
+                btn.set_active(i == index)
         self.stack.set_visible_child_name(data.PAGES[index][0])
-
-    def _selected(self, _list, row) -> None:
-        if row is not None:
-            self.page = row.get_index()
-            self.stack.set_visible_child_name(data.PAGES[self.page][0])
 
     def _key(self, _window, event) -> bool:
         ctrl = event.state & Gdk.ModifierType.CONTROL_MASK

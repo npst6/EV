@@ -44,9 +44,56 @@ struct SettingsRoot: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        NavigationSplitView {
-            sidebar.navigationSplitViewColumnWidth(184)
-        } detail: {
+        VStack(spacing: 0) {
+            // Cài đặt v2 đồng bộ 3 hệ: thanh đầu gọn + 5 Tab ngang viên thuốc trên cùng (584×468).
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable()
+                        .frame(width: 24, height: 24)
+                    Text("EnVi v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
+                        .font(.system(size: 14, weight: .semibold))
+                    Spacer()
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(Color.green)
+                            .frame(width: 7, height: 7)
+                        Text(model.L("Đang hoạt động", "Active"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                // Thanh 5 Tab ngang dạng viên thuốc bằng nút SwiftUI thật (giống hệt Windows & Linux).
+                HStack(spacing: 3) {
+                    ForEach(SettingsPage.allCases) { page in
+                        let selected = (model.page ?? .typing) == page
+                        Button {
+                            model.page = page
+                        } label: {
+                            Text(page.title(model))
+                                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                .foregroundStyle(selected ? Color.white : Color.primary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(selected ? Color.accentColor : Color.clear)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(3)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 10)
+            .padding(.bottom, 10)
+            .background(.bar)
+            Divider()
             Group {
                 switch model.page ?? .typing {
                 case .typing: TypingPage(model: model)
@@ -57,26 +104,6 @@ struct SettingsRoot: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle((model.page ?? .typing).title(model))
-        }
-    }
-
-    @ViewBuilder private var sidebar: some View {
-        let list = List(selection: $model.page) {
-            ForEach(SettingsPage.allCases) { page in
-                Label {
-                    Text(page.title(model))
-                } icon: {
-                    SymbolTile(symbol: page.symbol, color: page.color, size: 22)
-                }
-                .tag(page)
-            }
-        }
-        .listStyle(.sidebar)
-        if #available(macOS 14.0, *) {
-            list.toolbar(removing: .sidebarToggle)
-        } else {
-            list
         }
     }
 }
