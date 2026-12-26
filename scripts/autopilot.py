@@ -267,8 +267,12 @@ def main() -> int:
         return 1
 
     if args.fix and not args.audit_only:
-        print("==> Running 10-gate ./scripts/verify.sh ...")
-        v = run_cmd(["bash", "scripts/verify.sh"])
+        if os.name == "nt":
+            print("==> Running Windows scripts/verify.ps1 ...")
+            v = run_cmd(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/verify.ps1"])
+        else:
+            print("==> Running 10-gate ./scripts/verify.sh ...")
+            v = run_cmd(["bash", "scripts/verify.sh"])
         if v.stdout:
             print(v.stdout.strip().splitlines()[-1])
         if v.returncode != 0:

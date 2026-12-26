@@ -23,6 +23,61 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+REQUIRED_RELEASE_ASSETS = (
+    "EnVi-Setup.exe",
+    "EnVi-macos-arm64.dmg",
+    "EnVi-linux-x86_64.tar.gz",
+    "EnVi-linux-x86_64.deb",
+    "SHA256SUMS.txt",
+)
+
+
+def find_gh() -> str:
+    for path in (
+        pathlib.Path("/opt/homebrew/bin/gh"),
+        pathlib.Path(r"C:\Program Files\GitHub CLI\gh.exe"),
+        pathlib.Path(r"C:\Program Files (x86)\GitHub CLI\gh.exe"),
+    ):
+        if path.exists():
+            return str(path)
+    return shutil.which("gh") or "gh"
+
+
+def find_bash() -> str:
+    # Trên Windows ưu tiên Git Bash (tránh WSL C:\Windows\System32\bash.exe).
+    if os.name == "nt":
+        for path in (
+            pathlib.Path(r"C:\Program Files\Git\bin\bash.exe"),
+            pathlib.Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
+            pathlib.Path(r"C:\Program Files (x86)\Git\bin\bash.exe"),
+        ):
+            if path.exists():
+                return str(path)
+    return shutil.which("bash") or "bash"
+
+
+def wait_for_release_assets(gh: str, tag: str, required: tuple[str, ...], max_wait_s: int = 1500) -> bool:
+    """Chờ GitHub Actions dựng xong đủ toàn bộ tệp phát hành của 3 hệ điều hành + SHA256SUMS.txt."""
+    deadline = time.time() + max_wait_s
+    last_log = 0.0
+    while time.time() < deadline:
+        probe = subprocess.run(
+            [gh, "release", "view", tag, "--repo", "npst6/EnVi", "--json", "assets", "--jq", ".assets[].name"],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        present = set(probe.stdout.splitlines()) if probe.returncode == 0 else set()
+        missing = [name for name in required if name not in present]
+        if not missing:
+            return True
+        now = time.time()
+        if now - last_log >= 30:
+            print(f"==> Đang đợi CI tải lên {tag}, còn thiếu: {', '.join(missing)}")
+            last_log = now
+        time.sleep(10)
+    return False
 
 
 def run(
@@ -62,7 +117,7 @@ def main() -> int:
     print(f"==> Releasing EnVi v{cur_ver} -> v{new_ver}")
 
     # Thiếu khóa ký thì dừng ngay: bản không có chữ ký sẽ không được mời cập nhật.
-    run(["python3", "scripts/sign-release.py", "--check-key"])
+    run([sys.executable, "scripts/sign-release.py", "--check-key"])
 
     # 1. Cập nhật phiên bản nguồn gốc trong Cargo.toml
     cargo.write_text(
@@ -76,11 +131,11 @@ def main() -> int:
     if wasm_src.exists():
         shutil.copy2(wasm_src, ROOT / "docs" / "envi_wasm.wasm")
 
-    # 2. Chạy Autopilot (đồng bộ 16 manifest, UTF-8 BOM, fmt, README, 14 lá chắn, 10 cổng verify.sh)
-    run(["python3", "scripts/autopilot.py", "--fix"])
+    # 2. Chạy Autopilot (đồng bộ 16 manifest, UTF-8 BOM, fmt, README, 14 lá chắn, cổng kiểm chứng)
+    run([sys.executable, "scripts/autopilot.py", "--fix"])
 
-    # 3. Run 7-mutant core invariant suite
-    run(["./scripts/mutate-core.sh"])
+    # 3. Run 7-mutant core invariant suite (qua Git Bash trên Windows)
+    run([find_bash(), "scripts/mutate-core.sh"])
 
     # 4. On macOS, rebuild & quietly install /Applications/EnVi.app + build local DMG
     #    (so macOS release assets upload immediately even when GitHub's macos-15 queue is congested)
@@ -126,50 +181,44 @@ def main() -> int:
     run(["git", "tag", "-a", f"v{new_ver}", "-m", f"EnVi v{new_ver}"])
     run(["git", "push", "origin", "main", f"v{new_ver}"])
 
-    # 7. Auto-attach locally signed macOS DMG + SHA256SUMS as soon as Windows/Linux publish the release
+    gh = find_gh()
+    tag = f"v{new_ver}"
+
+    # 7. Trên macOS: tự gắn DMG dựng cục bộ ngay khi Windows/Linux công bố SHA256SUMS.txt.
     if staged_dmg and tmp_dmg_dir:
-        gh = "/opt/homebrew/bin/gh" if pathlib.Path("/opt/homebrew/bin/gh").exists() else (shutil.which("gh") or "gh")
-        tag = f"v{new_ver}"
         print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
         try:
-            attached = False
-            for _ in range(90):
-                probe = subprocess.run(
-                    [gh, "release", "view", tag, "--repo", "npst6/EnVi", "--json", "assets", "--jq", ".assets[].name"],
-                    cwd=ROOT,
-                    text=True,
-                    capture_output=True,
-                    check=False,
-                )
-                if probe.returncode == 0 and "SHA256SUMS.txt" in probe.stdout.splitlines():
-                    sums_path = tmp_dmg_dir / "SHA256SUMS.txt"
-                    run(
-                        [gh, "release", "download", tag, "--repo", "npst6/EnVi", "-p", "SHA256SUMS.txt", "-D", str(tmp_dmg_dir), "--clobber"],
-                        check=False,
-                    )
-                    lines = [
-                        ln for ln in (sums_path.read_text(encoding="utf-8").splitlines() if sums_path.exists() else [])
-                        if not ln.endswith(f" {staged_dmg.name}") and not ln.endswith(f" *{staged_dmg.name}")
-                    ]
-                    digest = hashlib.sha256(staged_dmg.read_bytes()).hexdigest()
-                    lines.append(f"{digest}  {staged_dmg.name}")
-                    sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-                    run(
-                        [gh, "release", "upload", tag, "--repo", "npst6/EnVi", str(staged_dmg), str(sums_path), "--clobber"],
-                        check=True,
-                    )
-                    print(f"==> Auto-attached {staged_dmg.name} + SHA256SUMS.txt to {tag}.")
-                    attached = True
-                    break
-                time.sleep(8)
-            if not attached:
+            if not wait_for_release_assets(gh, tag, ("SHA256SUMS.txt",), max_wait_s=900):
                 sys.stderr.write(f"ERROR: Timed out waiting for GitHub Release {tag} (SHA256SUMS.txt).\n")
                 return 1
+            sums_path = tmp_dmg_dir / "SHA256SUMS.txt"
+            run(
+                [gh, "release", "download", tag, "--repo", "npst6/EnVi", "-p", "SHA256SUMS.txt", "-D", str(tmp_dmg_dir), "--clobber"],
+                check=False,
+            )
+            lines = [
+                ln for ln in (sums_path.read_text(encoding="utf-8").splitlines() if sums_path.exists() else [])
+                if not ln.endswith(f" {staged_dmg.name}") and not ln.endswith(f" *{staged_dmg.name}")
+            ]
+            digest = hashlib.sha256(staged_dmg.read_bytes()).hexdigest()
+            lines.append(f"{digest}  {staged_dmg.name}")
+            sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            run(
+                [gh, "release", "upload", tag, "--repo", "npst6/EnVi", str(staged_dmg), str(sums_path), "--clobber"],
+                check=True,
+            )
+            print(f"==> Auto-attached {staged_dmg.name} + SHA256SUMS.txt to {tag}.")
         finally:
             shutil.rmtree(tmp_dmg_dir, ignore_errors=True)
 
-    # 8. Ký SHA256SUMS bằng khóa giữ ngoài GitHub (chờ đủ tệp; chạy lại lệnh này nếu lỗi)
-    run(["python3", "scripts/sign-release.py", f"v{new_ver}"])
+    # 7b. Trên mọi HĐH (đặc biệt Windows/Linux): tự đợi GitHub Actions dựng đủ cả 4 tệp + SHA256SUMS.txt.
+    print(f"==> Đang đợi GitHub Release {tag} đủ cả 3 nền tảng để tự động ký SHA256SUMS.sig...")
+    if not wait_for_release_assets(gh, tag, REQUIRED_RELEASE_ASSETS, max_wait_s=1500):
+        sys.stderr.write(f"ERROR: Quá hạn chờ CI dựng đủ 4 tệp phát hành cho {tag}.\n")
+        return 1
+
+    # 8. Ký SHA256SUMS bằng khóa giữ ngoài GitHub
+    run([sys.executable, "scripts/sign-release.py", tag])
 
     print(f"RELEASE_OK: EnVi v{new_ver} live on Windows, macOS, Linux & Website.")
     return 0

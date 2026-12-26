@@ -69,6 +69,9 @@ def main() -> int:
         (".github/workflows/daily-maintenance.yml", "cron:", "Daily automated maintenance and GitHub reporting workflow"),
         ("packaging/linux/ev_settings_data.py", "HOTKEY_VALUES", "Linux Settings exposes toggleHotkey matching Windows/macOS"),
         ("crates/adapter-win/src/win32_tray/updater.rs", "CanUploadToCloudClipboard", "Windows clipboard conversion keeps Remote Desktop clipboard listeners working"),
+        ("scripts/release.py", "sys.executable", "Release script uses current Python interpreter instead of hardcoded python3"),
+        ("scripts/release.py", "wait_for_release_assets", "Release script waits for all 3 OS assets before auto-signing"),
+        ("scripts/deploy-windows.cmd", "sign-release.py --check-key", "Windows 1-click deploy verifies local Ed25519 key before releasing"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

@@ -33,9 +33,30 @@ def out(*cmd: str) -> bytes:
 
 
 def openssl() -> str:
-    # LibreSSL của macOS không ký được Ed25519, cần OpenSSL 3 (Homebrew).
-    brew = pathlib.Path("/opt/homebrew/opt/openssl/bin/openssl")
-    return str(brew) if brew.exists() else (shutil.which("openssl") or "openssl")
+    # macOS: LibreSSL không ký được Ed25519, ưu tiên OpenSSL 3 (Homebrew).
+    # Windows: ưu tiên openssl.exe đi kèm Git for Windows.
+    candidates = [
+        pathlib.Path("/opt/homebrew/opt/openssl/bin/openssl"),
+        pathlib.Path(r"C:\Program Files\Git\usr\bin\openssl.exe"),
+        pathlib.Path(r"C:\Program Files\Git\mingw64\bin\openssl.exe"),
+        pathlib.Path(r"C:\Program Files (x86)\Git\usr\bin\openssl.exe"),
+    ]
+    for path in candidates:
+        if path.exists():
+            return str(path)
+    return shutil.which("openssl") or "openssl"
+
+
+def gh_cli() -> str:
+    candidates = [
+        pathlib.Path("/opt/homebrew/bin/gh"),
+        pathlib.Path(r"C:\Program Files\GitHub CLI\gh.exe"),
+        pathlib.Path(r"C:\Program Files (x86)\GitHub CLI\gh.exe"),
+    ]
+    for path in candidates:
+        if path.exists():
+            return str(path)
+    return shutil.which("gh") or "gh"
 
 
 def check_key() -> None:
@@ -51,6 +72,12 @@ def check_key() -> None:
 
 
 def main() -> int:
+    if sys.argv[1:] == ["--self-test"]:
+        assert openssl(), "openssl path must not be empty"
+        assert gh_cli(), "gh path must not be empty"
+        assert len(REQUIRED) == 4
+        print(f"sign-release self-test: PASS (openssl={openssl()}, gh={gh_cli()})")
+        return 0
     if sys.argv[1:] == ["--check-key"]:
         check_key()
         return 0
@@ -64,9 +91,10 @@ def main() -> int:
     if refs.get(f"refs/tags/{tag}^{{}}", refs.get(f"refs/tags/{tag}")) != local:
         sys.exit(f"Tag {tag} trên GitHub không trỏ đúng commit ở máy này, không ký.")
 
+    gh = gh_cli()
     with tempfile.TemporaryDirectory(prefix="envi-sign-") as tmp:
         work = pathlib.Path(tmp)
-        out("gh", "release", "download", tag, "--repo", REPO, "-D", tmp)
+        out(gh, "release", "download", tag, "--repo", REPO, "-D", tmp)
         sums = (work / "SHA256SUMS.txt").read_bytes()
         listed = set()
         for line in sums.decode().splitlines():
@@ -85,7 +113,7 @@ def main() -> int:
         message.write_bytes(f"EnVi {tag}\n".encode() + sums)
         signature = work / "SHA256SUMS.sig"
         out(openssl(), "pkeyutl", "-sign", "-rawin", "-inkey", str(KEY), "-in", str(message), "-out", str(signature))
-        out("gh", "release", "upload", tag, "--repo", REPO, str(signature), "--clobber")
+        out(gh, "release", "upload", tag, "--repo", REPO, str(signature), "--clobber")
     print(f"Đã ký {tag}.")
     return 0
 
