@@ -174,8 +174,9 @@ pub enum Choice {
     RunningApp,
 }
 
-const HOTKEYS: [ToggleHotkey; 5] = [
+const HOTKEYS: [ToggleHotkey; 6] = [
     ToggleHotkey::CtrlShift,
+    ToggleHotkey::AltShift,
     ToggleHotkey::AltZ,
     ToggleHotkey::CtrlShiftZ,
     ToggleHotkey::CtrlShiftE,
@@ -240,6 +241,7 @@ impl Choice {
         ];
         const HOTKEY: &[Text] = &[
             text("Ctrl + Shift (Mặc định)", "Ctrl + Shift (Default)"),
+            text("Alt + Shift", "Alt + Shift"),
             text("Alt + Z", "Alt + Z"),
             text("Ctrl + Shift + Z", "Ctrl + Shift + Z"),
             text("Ctrl + Shift + E", "Ctrl + Shift + E"),

@@ -588,15 +588,14 @@ def run_ibus_engine() -> None:
             last_key_ts = time.monotonic()
             is_ctrl_key = keyval in (IBus.KEY_Control_L, IBus.KEY_Control_R)
             is_shift_key = keyval in (IBus.KEY_Shift_L, IBus.KEY_Shift_R)
+            is_alt_key = keyval in (IBus.KEY_Alt_L, IBus.KEY_Alt_R)
             is_release = bool(state & IBus.ModifierType.RELEASE_MASK)
-            # Xử lý phím tắt mặc định `Ctrl+Shift` (nhấn cả hai rồi thả, không bấm phím khác xen giữa).
             if is_release:
                 self._held.release(keycode)
-                if (
-                    self._toggle_hotkey == "ctrl+shift"
-                    and self._ctrl_shift_armed
-                    and (is_ctrl_key or is_shift_key)
-                ):
+                tap_ok = (self._toggle_hotkey == "ctrl+shift" and (is_ctrl_key or is_shift_key)) or (
+                    self._toggle_hotkey == "alt+shift" and (is_alt_key or is_shift_key)
+                )
+                if tap_ok and self._ctrl_shift_armed:
                     self._ctrl_shift_armed = False
                     if self._preedit:
                         self.commit_text(IBus.Text.new_from_string(self._preedit))
@@ -605,13 +604,14 @@ def run_ibus_engine() -> None:
                     self._send("RESET")
                 return False
 
-            if is_ctrl_key or is_shift_key:
+            if is_ctrl_key or is_shift_key or is_alt_key:
                 has_ctrl = bool(state & IBus.ModifierType.CONTROL_MASK) or is_ctrl_key
                 has_shift = bool(state & IBus.ModifierType.SHIFT_MASK) or is_shift_key
-                has_other = bool(
-                    state & (IBus.ModifierType.MOD1_MASK | IBus.ModifierType.SUPER_MASK)
-                )
-                if self._toggle_hotkey == "ctrl+shift" and has_ctrl and has_shift and not has_other:
+                has_alt = bool(state & IBus.ModifierType.MOD1_MASK) or is_alt_key
+                has_super = bool(state & IBus.ModifierType.SUPER_MASK)
+                if (self._toggle_hotkey == "ctrl+shift" and has_ctrl and has_shift and not has_alt and not has_super) or (
+                    self._toggle_hotkey == "alt+shift" and has_alt and has_shift and not has_ctrl and not has_super
+                ):
                     self._ctrl_shift_armed = True
                 return False
 

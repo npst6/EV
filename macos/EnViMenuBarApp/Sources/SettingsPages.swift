@@ -151,6 +151,7 @@ private struct TypingPage: View {
                 .pickerStyle(.segmented)
                 Picker(selection: $model.state.toggleHotkey) {
                     Text("Control + Shift").tag("ctrl+shift")
+                    Text("Option + Shift").tag("opt+shift")
                     Text("Option + Z").tag("opt+z")
                     Text("Control + Option + E").tag("ctrl+opt+e")
                     Text("Control + Shift + E").tag("ctrl+shift+e")
