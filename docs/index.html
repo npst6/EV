@@ -943,6 +943,10 @@
           </div>
           <div>
             <a class="dl-btn" href="https://github.com/npst6/EnVi/releases/latest/download/EnVi-macos-arm64.dmg" rel="noopener noreferrer" data-i18n="b_mac">Tải EnVi-macos.dmg (v1.0.52)</a>
+            <div style="margin-top:8px;font-size:12px;opacity:.85;text-align:center;">
+              <button class="copy-mini" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-macos.sh | bash" style="font-size:12px;padding:3px 8px;">Chép lệnh Terminal (khuyên dùng, không bị macOS chặn)</button>
+              <div style="margin-top:4px;opacity:.8;">Mở DMG bị chặn: chạy <code>xattr -cr /Applications/EnVi.app</code></div>
+            </div>
           </div>
         </div>
 
@@ -975,11 +979,15 @@
         </div>
       </div>
 
-      <details class="cli-box">
-        <summary data-i18n="cli_sum">Cài nhanh qua Terminal / PowerShell (tự kiểm tra SHA-256) ▾</summary>
+      <details class="cli-box" open>
+        <summary data-i18n="cli_sum">Cài nhanh qua Terminal / PowerShell / Homebrew (tự kiểm chữ ký Ed25519 + gỡ chặn macOS) ▾</summary>
         <div class="cli-row">
           <code>curl -fsSL https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-macos.sh | bash</code>
           <button class="copy-mini" type="button" data-copy="curl -fsSL https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-macos.sh | bash">macOS</button>
+        </div>
+        <div class="cli-row">
+          <code>brew install --cask --no-quarantine https://raw.githubusercontent.com/npst6/EnVi/main/packaging/macos/ev.rb</code>
+          <button class="copy-mini" type="button" data-copy="brew install --cask --no-quarantine https://raw.githubusercontent.com/npst6/EnVi/main/packaging/macos/ev.rb">Homebrew</button>
         </div>
         <div class="cli-row">
           <code>irm https://raw.githubusercontent.com/npst6/EnVi/main/scripts/install-windows.ps1 | iex</code>

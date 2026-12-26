@@ -3,11 +3,28 @@
 
 use ed25519_compact::{PublicKey, Signature};
 
-/// Khóa công khai của khóa phát hành; khóa bí mật chỉ nằm trên máy phát hành.
+/// Khóa công khai của khóa phát hành hiện tại.
 pub const UPDATE_PUBLIC_KEY: [u8; 32] = [
     0x91, 0x16, 0xb5, 0x98, 0x8c, 0x86, 0x8d, 0xf9, 0x8b, 0x87, 0x3d, 0xa2, 0x9a, 0x5a, 0x28, 0x1f,
     0xf6, 0xea, 0xf3, 0x9c, 0xcd, 0x65, 0xab, 0x24, 0xc9, 0x86, 0xef, 0x5c, 0xd4, 0xd2, 0xb6, 0x3e,
 ];
+
+/// Danh sách khóa công khai tin cậy để hỗ trợ xoay khóa không đứt chuỗi tự cập nhật trong tương lai.
+pub const TRUSTED_PUBLIC_KEYS: &[[u8; 32]] = &[UPDATE_PUBLIC_KEY];
+
+/// Kiểm tra chữ ký với bất kỳ khóa công khai nào trong `TRUSTED_PUBLIC_KEYS`.
+#[must_use]
+pub fn verify_update_trusted(
+    tag: &str,
+    sums: &[u8],
+    signature: &[u8],
+    asset: &str,
+    actual_sha: &str,
+) -> bool {
+    TRUSTED_PUBLIC_KEYS
+        .iter()
+        .any(|key| verify_update(key, tag, sums, signature, asset, actual_sha))
+}
 
 /// Chỉ trả `true` khi `SHA256SUMS` được ký cho đúng `tag` và mã băm của `asset` khớp `actual_sha`.
 pub fn verify_update(
@@ -90,5 +107,25 @@ mod tests {
     #[test]
     fn rejects_wrong_file_hash() {
         assert!(!check("v9.9.9", &sums(), &SIG, &"d".repeat(64)));
+    }
+
+    #[test]
+    fn dual_key_rotation_accepts_any_trusted_key() {
+        let keys: &[[u8; 32]] = &[[0x11; 32], KEY];
+        assert!(keys.iter().any(|k| verify_update(
+            k,
+            "v9.9.9",
+            sums().as_bytes(),
+            &SIG,
+            "EnVi-Setup.exe",
+            &"a".repeat(64)
+        )));
+        assert!(!verify_update_trusted(
+            "v9.9.9",
+            sums().as_bytes(),
+            &SIG,
+            "EnVi-Setup.exe",
+            &"a".repeat(64),
+        ));
     }
 }

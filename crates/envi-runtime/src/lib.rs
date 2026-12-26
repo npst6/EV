@@ -32,7 +32,7 @@ mod screen_audit;
 pub use screen_audit::{compare_screen_word, MismatchKind, ScreenAuditEvent, ScreenMismatchLog};
 
 mod update;
-pub use update::{verify_update, UPDATE_PUBLIC_KEY};
+pub use update::{verify_update, verify_update_trusted, TRUSTED_PUBLIC_KEYS, UPDATE_PUBLIC_KEY};
 
 mod linux_secret;
 pub use linux_secret::{

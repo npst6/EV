@@ -55,14 +55,21 @@ def auto_heal() -> list[str]:
     """Perform safe, deterministic self-healing fixes across the workspace."""
     actions: list[str] = []
 
-    # 1. Enforce UTF-8 BOM on Windows PowerShell scripts containing Vietnamese
-    for rel in ("scripts/install-windows.ps1",):
+    # 1. Enforce UTF-8 BOM on local PowerShell scripts containing Vietnamese;
+    # keep `install-windows.ps1` WITHOUT BOM so `irm ... | iex` works cleanly in PowerShell 5.1.
+    for rel in ("scripts/verify.ps1",):
         p = ROOT / rel
         if p.exists():
             raw = p.read_bytes()
             if not raw.startswith(b"\xef\xbb\xbf"):
                 p.write_bytes(b"\xef\xbb\xbf" + raw)
                 actions.append(f"Tự vá UTF-8 BOM cho `{rel}`")
+    inst_ps1 = ROOT / "scripts/install-windows.ps1"
+    if inst_ps1.exists():
+        raw = inst_ps1.read_bytes()
+        if raw.startswith(b"\xef\xbb\xbf"):
+            inst_ps1.write_bytes(raw[3:])
+            actions.append("Tự gỡ UTF-8 BOM trên `scripts/install-windows.ps1`")
 
     # 1b. Single-source version & URL sync from Cargo.toml across all platform manifests
     ver = read_version()

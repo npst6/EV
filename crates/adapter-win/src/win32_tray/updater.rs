@@ -358,12 +358,12 @@ fn spawn_update_checker() {
                 if !pending_update_tag().is_empty()
                     && (settings::is_admin() || portable_install_dir().is_some())
                 {
-                    while idle_ms() < 30_000 {
-                        std::thread::sleep(std::time::Duration::from_secs(10));
+                    while idle_ms() < 15_000 {
+                        std::thread::sleep(std::time::Duration::from_secs(5));
                     }
                     start_update_install(true);
                 }
-                std::thread::sleep(std::time::Duration::from_secs(1_800));
+                std::thread::sleep(std::time::Duration::from_secs(900));
             }
         });
 }

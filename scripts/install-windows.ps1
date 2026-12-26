@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "npst6/EnVi"
@@ -120,7 +120,14 @@ if (-not $ExpectedLine) {
     throw "SHA-256 entry missing for $Archive in SHA256SUMS.txt. Aborting safely."
 }
 $ExpectedSha = ($ExpectedLine -split '\s+')[0].Trim().ToLowerInvariant()
-$ActualSha = (Get-FileHash -Path $TmpZip -Algorithm SHA256).Hash.ToLowerInvariant()
+$ShaAlg = [System.Security.Cryptography.SHA256]::Create()
+$ZipStream = [System.IO.File]::OpenRead($TmpZip)
+try {
+    $ActualSha = ([BitConverter]::ToString($ShaAlg.ComputeHash($ZipStream))).Replace("-", "").ToLowerInvariant()
+} finally {
+    $ZipStream.Dispose()
+    $ShaAlg.Dispose()
+}
 if ($ExpectedSha -ne $ActualSha) {
     Remove-Item -Force $TmpZip, $TmpSums -ErrorAction SilentlyContinue
     throw "SHA-256 mismatch for $Archive (expected=$ExpectedSha actual=$ActualSha). Aborting safely."
@@ -135,7 +142,17 @@ Start-Sleep -Milliseconds 300
 
 Write-Host "==> Extracting to $InstallDir..."
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-Expand-Archive -Path $TmpZip -DestinationPath $InstallDir -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$ArchiveZip = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
+try {
+    foreach ($Entry in $ArchiveZip.Entries) {
+        if (-not $Entry.Name) { continue }
+        $DestFile = Join-Path $InstallDir $Entry.Name
+        [System.IO.Compression.ZipFileExtensions]::ExtractToFile($Entry, $DestFile, $true)
+    }
+} finally {
+    $ArchiveZip.Dispose()
+}
 Remove-Item -Force $TmpZip
 
 # Dọn tệp rời thừa từ bản cũ (EnVi.exe nay đã tự mang biểu tượng & Cài đặt tất cả trong 1).
@@ -145,7 +162,9 @@ foreach ($Legacy in "ev-settings.ps1", "adapter_win.dll", "EnVi.ico") {
 
 # Tên cũ "EV", "VnKey": gỡ hết mục khởi động và lối tắt để không chạy hai bản.
 foreach ($Old in "EV", "VnKey") {
-    Unregister-ScheduledTask -TaskName "$Old-AutoStart" -Confirm:$false -ErrorAction SilentlyContinue
+    if (Get-Command Unregister-ScheduledTask -ErrorAction SilentlyContinue) {
+        Unregister-ScheduledTask -TaskName "$Old-AutoStart" -Confirm:$false -ErrorAction SilentlyContinue
+    }
     Remove-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run" -Name $Old -ErrorAction SilentlyContinue
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $InstallDir "$Old.exe")
     foreach ($Folder in "Desktop", "Programs") {

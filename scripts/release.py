@@ -92,8 +92,38 @@ def main() -> int:
     new_ver = next_version(cur_ver, spec)
     print(f"==> Releasing EnVi v{cur_ver} -> v{new_ver}")
 
-    # Thiếu khóa ký thì dừng ngay: bản không có chữ ký sẽ không được mời cập nhật.
-    run([sys.executable, "scripts/sign-release.py", "--check-key"])
+    # Kiểm tra khả năng ký phát hành: ưu tiên khóa local nếu có, không thì dùng GitHub Secret `ENVI_SIGNING_KEY_PEM`
+    # để bất kỳ máy nào đã `gh auth login` đều deploy được ngay mà không cần mang theo khóa riêng.
+    gh = find_gh()
+    local_key_ok = (
+        subprocess.run(
+            [sys.executable, "scripts/sign-release.py", "--check-key"],
+            cwd=ROOT,
+            capture_output=True,
+            check=False,
+        ).returncode
+        == 0
+    )
+    ci_secret_ok = False
+    if not local_key_ok:
+        sec = subprocess.run(
+            [gh, "secret", "list", "--repo", "npst6/EnVi"],
+            cwd=ROOT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            capture_output=True,
+            check=False,
+        )
+        ci_secret_ok = sec.returncode == 0 and "ENVI_SIGNING_KEY_PEM" in sec.stdout
+        if not ci_secret_ok:
+            sys.exit(
+                "Thiếu cả khóa cục bộ (~/.vnkey-signing/update.key) lẫn GitHub Secret ENVI_SIGNING_KEY_PEM.\n"
+                "Hãy chạy `python scripts/bootstrap-dev.py` để kiểm tra môi trường deploy."
+            )
+        print("==> Using GitHub Actions Secret ENVI_SIGNING_KEY_PEM for automated Ed25519 signing.")
+    else:
+        print("==> Local Ed25519 signing key verified (CI Secret also supported).")
 
     # 1. Cập nhật phiên bản nguồn gốc trong Cargo.toml
     cargo.write_text(
@@ -157,10 +187,9 @@ def main() -> int:
     run(["git", "tag", "-a", f"v{new_ver}", "-m", f"EnVi v{new_ver}"])
     run(["git", "push", "origin", "main", f"v{new_ver}"])
 
-    # 7. Chờ GitHub Release: trên macOS thì gắn DMG cục bộ; trên Windows/Linux thì đợi CI dựng đủ 3 hệ
-    gh = find_gh()
+    # 7. Chờ GitHub Release: trên macOS (khi có khóa local) gắn DMG cục bộ; các máy khác đợi CI dựng + ký đủ 3 hệ
     tag = f"v{new_ver}"
-    if staged_dmg and tmp_dmg_dir:
+    if staged_dmg and tmp_dmg_dir and local_key_ok:
         print(f"==> Waiting for GitHub Release {tag} (Windows + Linux) to auto-attach {staged_dmg.name}...")
         try:
             attached = False
@@ -214,7 +243,8 @@ def main() -> int:
                 check=False,
             )
             present = set(probe.stdout.splitlines()) if probe.returncode == 0 else set()
-            missing = [a for a in REQUIRED_ASSETS if a not in present]
+            expected_assets = [*REQUIRED_ASSETS, "SHA256SUMS.sig"] if not local_key_ok else list(REQUIRED_ASSETS)
+            missing = [a for a in expected_assets if a not in present]
             if not missing:
                 print(f"==> All release assets ready on {tag}.")
                 ready = True
@@ -226,8 +256,22 @@ def main() -> int:
             sys.stderr.write(f"ERROR: Timed out waiting for GitHub Release {tag} assets.\n")
             return 1
 
-    # 8. Ký SHA256SUMS bằng khóa giữ ngoài GitHub (chờ đủ tệp; chạy lại lệnh này nếu lỗi)
-    run([sys.executable, "scripts/sign-release.py", tag])
+    # 8. Ký SHA256SUMS.sig nếu CI chưa tự ký (hoặc sau khi máy Mac vừa gắn DMG cục bộ đè lên SHA256SUMS.txt)
+    sig_check = subprocess.run(
+        [gh, "release", "view", tag, "--repo", "npst6/EnVi", "--json", "assets", "--jq", ".assets[].name"],
+        cwd=ROOT,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        capture_output=True,
+        check=False,
+    )
+    has_sig = sig_check.returncode == 0 and "SHA256SUMS.sig" in sig_check.stdout.splitlines()
+    if (staged_dmg and local_key_ok) or (not has_sig and local_key_ok):
+        run([sys.executable, "scripts/sign-release.py", tag])
+    elif not has_sig:
+        sys.stderr.write(f"ERROR: SHA256SUMS.sig missing on {tag} and no local key available.\n")
+        return 1
 
     print(f"RELEASE_OK: EnVi v{new_ver} live on Windows, macOS, Linux & Website.")
     return 0

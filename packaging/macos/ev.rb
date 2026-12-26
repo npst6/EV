@@ -9,6 +9,10 @@ cask "ev" do
 
   app "EnVi.app"
 
+  postflight do
+    system_command "/usr/bin/xattr", args: ["-cr", "#{appdir}/EnVi.app"], must_succeed: false
+  end
+
   uninstall quit: "io.github.npst6.EV",
             launchctl: "io.github.npst6.EnVi"
 
