@@ -15,6 +15,9 @@ AppPublisherURL=https://npst6.github.io/EnVi/
 AppSupportURL=https://github.com/npst6/EnVi/issues
 DefaultDirName={autopf}\EnVi
 DefaultGroupName=EnVi
+DirExistsWarning=no
+UsePreviousAppDir=no
+AppendDefaultDirName=no
 PrivilegesRequired=admin
 DisableWelcomePage=yes
 DisableDirPage=yes
@@ -128,8 +131,8 @@ end;
 
 procedure CurPageChanged(CurPageID: Integer);
 begin
-  // Trải nghiệm 1-click thật khi người dùng mở tay: tự bấm Install (bỏ qua khi /VERYSILENT để giữ exit code 0).
-  if (not WizardSilent) and ((CurPageID = wpReady) or (CurPageID = wpWelcome)) then
+  // Trải nghiệm 0-click sau UAC khi người dùng mở tay: tự qua mọi trang trước khi cài (bỏ qua khi /VERYSILENT).
+  if (not WizardSilent) and (CurPageID < wpInstalling) then
     PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0);
 end;
 

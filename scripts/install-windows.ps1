@@ -2,7 +2,7 @@
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $Repo = "npst6/EnVi"
-$Archive = if ([Environment]::Is64BitOperatingSystem) { "EnVi-windows-x64.zip" } else { "EnVi-windows-x86.zip" }
+$Archive = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "EnVi-windows-arm64.zip" } elseif ([Environment]::Is64BitOperatingSystem) { "EnVi-windows-x64.zip" } else { "EnVi-windows-x86.zip" }
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 # CWE-426 protection: Admin installs MUST live under Program Files (non-writable by standard users);
 # standard-user installs stay in LocalAppData and never register an Admin scheduled task.
@@ -101,7 +101,7 @@ public static class EnViEd25519 {
     }
 }
 "@
-[byte[]]$PubKey = @(0xef,0x96,0x4e,0x7c,0x6c,0x98,0x19,0x6f,0x79,0xa1,0x88,0x1e,0xba,0x29,0x1b,0x82,0x77,0x9a,0x37,0x32,0xb2,0x77,0xe3,0xdd,0x7c,0x6b,0xde,0x6f,0xf4,0x75,0xdb,0x1c)
+[byte[]]$PubKey = @(0x91,0x16,0xb5,0x98,0x8c,0x86,0x8d,0xf9,0x8b,0x87,0x3d,0xa2,0x9a,0x5a,0x28,0x1f,0xf6,0xea,0xf3,0x9c,0xcd,0x65,0xab,0x24,0xc9,0x86,0xef,0x5c,0xd4,0xd2,0xb6,0x3e)
 [byte[]]$PrefixBytes = [System.Text.Encoding]::UTF8.GetBytes("EnVi $Tag`n")
 [byte[]]$SumsBytes = [System.IO.File]::ReadAllBytes($TmpSums)
 [byte[]]$MsgBytes = New-Object byte[] ($PrefixBytes.Length + $SumsBytes.Length)

@@ -150,6 +150,13 @@ rm -f "$HOME/.config/systemd/user/ev-ime.service" 2>/dev/null || true
 if command -v ibus >/dev/null 2>&1; then
     ibus write-cache 2>/dev/null || true
     ibus restart 2>/dev/null || true
+    sleep 1
+    ibus engine ev-telex 2>/dev/null || true
+fi
+if [ -d "$TMP_DIR/EnVi-linux/fcitx5" ] && command -v fcitx5 >/dev/null 2>&1; then
+    mkdir -p "$HOME/.local/share/fcitx5/inputmethod" "$HOME/.local/share/fcitx5/addon"
+    install -m 644 "$TMP_DIR/EnVi-linux/fcitx5/envi.conf" "$HOME/.local/share/fcitx5/inputmethod/envi.conf"
+    install -m 644 "$TMP_DIR/EnVi-linux/fcitx5/envi-addon.conf" "$HOME/.local/share/fcitx5/addon/envi.conf"
 fi
 # Auto-activate `ev-telex` input source on GNOME desktops so user needs zero manual Settings clicks
 if command -v gsettings >/dev/null 2>&1; then

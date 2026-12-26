@@ -70,9 +70,13 @@ def main() -> int:
         ("packaging/linux/ev_settings_data.py", "HOTKEY_VALUES", "Linux Settings exposes toggleHotkey matching Windows/macOS"),
         ("crates/adapter-win/src/win32_tray/updater.rs", "CanUploadToCloudClipboard", "Windows clipboard conversion keeps Remote Desktop clipboard listeners working"),
         ("packaging/windows/EnVi.iss", "CloseApplications=no", "Windows 1-click installer disables RestartManager wpPreparing page that hides NextButton"),
+        ("packaging/windows/EnVi.iss", "DirExistsWarning=no", "Windows 1-click installer never pops up folder-exists confirmation"),
+        ("packaging/windows/EnVi.iss", "UsePreviousAppDir=no", "Windows 1-click installer always installs cleanly to DefaultDirName without prompting"),
         ("packaging/windows/EnVi.iss", "function InitializeSetup: Boolean;", "Windows installer kills running EnVi.exe in InitializeSetup before wizard starts"),
         ("packaging/windows/EnVi.iss", "WizardForm.NextButton.BringToFront;", "Windows installer keeps NextButton/Install visible above OuterNotebook"),
-        ("packaging/windows/EnVi.iss", "if (not WizardSilent) and ((CurPageID = wpReady) or (CurPageID = wpWelcome)) then", "Windows 1-click installer auto-advances ready page only in interactive mode (keeps /VERYSILENT exit 0)"),
+        ("packaging/windows/EnVi.iss", "if (not WizardSilent) and (CurPageID < wpInstalling) then", "Windows 1-click installer auto-advances every pre-install page in interactive mode"),
+        ("scripts/install-macos.sh", "xattr -dr com.apple.quarantine", "macOS installer clears quarantine attribute for zero-prompt first launch"),
+        ("scripts/install-linux.sh", "ibus engine ev-telex", "Linux installer activates ev-telex immediately without manual clicks"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
@@ -120,6 +124,24 @@ def main() -> int:
         raw = (ROOT / ps1).read_bytes()
         if not raw.startswith(b"\xef\xbb\xbf"):
             sys.stderr.write(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)\n")
+            return 1
+
+    # Chốt đồng bộ khóa công khai Ed25519 trên cả 4 tệp (update.rs + 3 script cài đặt OS).
+    upd_rs = (ROOT / "crates/envi-runtime/src/update.rs").read_text(encoding="utf-8")
+    m_pub = re.search(r"UPDATE_PUBLIC_KEY:\s*\[u8;\s*32\]\s*=\s*\[(.*?)\];", upd_rs, re.S)
+    if not m_pub:
+        sys.stderr.write("FAIL: Cannot parse UPDATE_PUBLIC_KEY in update.rs\n")
+        return 1
+    pub_bytes = [int(x, 16) for x in re.findall(r"0x([0-9a-fA-F]{2})", m_pub.group(1))]
+    pub_hex = bytes(pub_bytes).hex()
+    pub_ps1 = ",".join(f"0x{b:02x}" for b in pub_bytes)
+    for rel_sc, expected in (
+        ("scripts/install-macos.sh", pub_hex),
+        ("scripts/install-linux.sh", pub_hex),
+        ("scripts/install-windows.ps1", pub_ps1),
+    ):
+        if expected not in (ROOT / rel_sc).read_text(encoding="utf-8"):
+            sys.stderr.write(f"FAIL: Public key mismatch in {rel_sc} (out of sync with UPDATE_PUBLIC_KEY)\n")
             return 1
 
     # Cấm gắn ExcludeClipboardContentFromMonitorProcessing vì nó chặn Chrome Remote Desktop / RustDesk đồng bộ Clipboard ngược.

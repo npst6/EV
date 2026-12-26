@@ -177,6 +177,8 @@ if ! cp -R "$MOUNT_POINT/EnVi.app" "/Applications/EnVi.app" || ! codesign --veri
     exit 1
 fi
 rm -rf "/Applications/EnVi.app.prev"
+# Gỡ cờ quarantine sau khi đã xác thực Ed25519 + SHA-256 + codesign để lần mở đầu không bật hộp thoại chặn.
+xattr -dr com.apple.quarantine "/Applications/EnVi.app" 2>/dev/null || true
 INSTALL_OK=1
 # Tên cũ VnKey (đổi 24/12): chỉ gỡ sau khi bản EnVi đã cài và qua kiểm chữ ký.
 rm -rf "/Applications/VnKey.app"
