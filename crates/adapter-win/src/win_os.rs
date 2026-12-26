@@ -139,9 +139,42 @@ impl WinOsProbe for WinHostStubProbe {
     }
 }
 
+/// Loại ô đang gõ trong trình duyệt, dùng để quyết định có cần dọn gợi ý bôi đen trước khi xóa lùi.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserSuggestionField {
+    /// Chưa xác định được qua UIA.
+    Unknown,
+    /// Thanh địa chỉ (`CONTROL_EDIT` nằm ngoài `CONTROL_DOCUMENT`).
+    AddressBar,
+    /// Ô nhập / ô gợi ý nằm trong trang web (`CONTROL_EDIT` / `CONTROL_COMBOBOX`).
+    /// Chỉ dọn khi thật sự có vùng chữ đang được bôi đen (`has_selection == true`).
+    WebInput { has_selection: bool },
+    /// Vùng soạn thảo trang (Google Docs, Notion, `contenteditable`...): không chèn khoảng trắng phụ.
+    WebDocument,
+}
+
+/// Quyết định có chèn cặp hủy gợi ý trước chuỗi xóa lùi khi gõ trong trình duyệt không.
+pub fn should_clear_browser_suggestion(
+    is_browser: bool,
+    is_remote: bool,
+    backspaces: usize,
+    field: BrowserSuggestionField,
+    fix_autocomplete: bool,
+) -> bool {
+    if !is_browser || is_remote || backspaces == 0 {
+        return false;
+    }
+    match field {
+        BrowserSuggestionField::AddressBar => true,
+        BrowserSuggestionField::WebInput { has_selection } => has_selection,
+        BrowserSuggestionField::WebDocument => false,
+        BrowserSuggestionField::Unknown => fix_autocomplete,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::is_edit_class;
+    use super::{is_edit_class, should_clear_browser_suggestion, BrowserSuggestionField};
 
     #[test]
     fn dotnet_and_delphi_text_boxes_are_edit_controls() {
@@ -154,5 +187,70 @@ mod tests {
             assert!(is_edit_class(class), "{class}");
         }
         assert!(!is_edit_class("Chrome_RenderWidgetHostHWND"));
+    }
+
+    #[test]
+    fn web_input_with_selection_clears_suggestion_but_docs_never_do() {
+        for fix_ac in [false, true] {
+            assert!(should_clear_browser_suggestion(
+                true,
+                false,
+                1,
+                BrowserSuggestionField::AddressBar,
+                fix_ac,
+            ));
+            assert!(
+                should_clear_browser_suggestion(
+                    true,
+                    false,
+                    1,
+                    BrowserSuggestionField::WebInput {
+                        has_selection: true
+                    },
+                    fix_ac,
+                ),
+                "ô gợi ý trong trang có bôi đen phải được dọn (fix_ac={fix_ac})"
+            );
+            assert!(
+                !should_clear_browser_suggestion(
+                    true,
+                    false,
+                    1,
+                    BrowserSuggestionField::WebInput {
+                        has_selection: false
+                    },
+                    fix_ac,
+                ),
+                "ô nhập trong trang không có bôi đen không được chèn khoảng trắng phụ"
+            );
+            assert!(
+                !should_clear_browser_suggestion(
+                    true,
+                    false,
+                    1,
+                    BrowserSuggestionField::WebDocument,
+                    fix_ac,
+                ),
+                "Google Docs / Notion tuyệt đối không được chèn khoảng trắng phụ"
+            );
+        }
+        assert!(!should_clear_browser_suggestion(
+            true,
+            false,
+            0,
+            BrowserSuggestionField::WebInput {
+                has_selection: true
+            },
+            true,
+        ));
+        assert!(!should_clear_browser_suggestion(
+            true,
+            true,
+            1,
+            BrowserSuggestionField::WebInput {
+                has_selection: true
+            },
+            true,
+        ));
     }
 }

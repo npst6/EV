@@ -58,6 +58,10 @@ def main() -> int:
         ("packaging/linux/ibus-engine-ev", "if not self._surrounding_fresh:", "IBus never recalls another field's surrounding text"),
         (".github/workflows/ci.yml", "scripts/dev/test-linux-ibus.sh", "CI types through a real IBus session"),
         ("macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift", "let deadline = Date().addingTimeInterval(3)", "macOS settings test waits for the page instead of a fixed sleep"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "should_clear_browser_suggestion", "Windows clears selected inline suggestions in web inputs without touching Docs/Notion"),
+        ("crates/adapter-win/src/win32_focus.rs", "PAGE_WEB_INPUT_SELECTED", "Windows UIA distinguishes selected web input suggestions"),
+        ("packaging/linux/ibus-engine-ev", "should_commit_after_burst", "Linux IBus keeps FIFO order for printable keys right after commit_text"),
+        ("packaging/windows/EnVi.iss", r'Name: "{app}\EV.exe"', "Windows installer cleans up legacy EV.exe"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

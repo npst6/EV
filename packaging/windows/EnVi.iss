@@ -59,6 +59,10 @@ Name: "{autodesktop}\EnVi"; Filename: "{app}\EnVi.exe"; IconFilename: "{app}\EnV
 Type: files; Name: "{app}\VnKey.exe"
 Type: files; Name: "{autoprograms}\VnKey.lnk"
 Type: files; Name: "{autodesktop}\VnKey.lnk"
+Type: files; Name: "{app}\EV.exe"
+Type: files; Name: "{app}\EV.ico"
+Type: files; Name: "{autoprograms}\EV.lnk"
+Type: files; Name: "{autodesktop}\EV.lnk"
 
 [Run]
 ; Cleanly stop any legacy EV.exe instance & remove legacy startup entries

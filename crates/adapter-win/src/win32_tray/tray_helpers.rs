@@ -480,3 +480,93 @@ fn send_backspaces_and_unicode(
     Ok(())
 }
 
+#[repr(C)]
+struct PROCESSENTRY32W {
+    size: u32,
+    usage: u32,
+    pid: u32,
+    heap_id: usize,
+    module_id: u32,
+    threads: u32,
+    parent_pid: u32,
+    priority: i32,
+    flags: u32,
+    exe: [u16; 260],
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> *mut c_void;
+    fn Process32FirstW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
+    fn Process32NextW(snapshot: *mut c_void, entry: *mut PROCESSENTRY32W) -> i32;
+    fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
+    fn GetCurrentProcessId() -> u32;
+    fn TerminateProcess(process: *mut c_void, exit_code: u32) -> i32;
+}
+
+/// Tắt các bộ gõ khác trong phiên đăng nhập này, trả về tên những app đã tắt.
+fn quit_rivals() -> Vec<String> {
+    const TH32CS_SNAPPROCESS: u32 = 2;
+    const PROCESS_TERMINATE: u32 = 1;
+    let mut quit = Vec::new();
+    // SAFETY: cấu trúc ra đúng kích thước, mọi handle được kiểm rồi đóng trong hàm này.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot.is_null() || snapshot as isize == -1 {
+            return quit;
+        }
+        let mut own_session = 0;
+        let _ = ProcessIdToSessionId(GetCurrentProcessId(), &mut own_session);
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.size = size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            let len = entry.exe.iter().position(|&c| c == 0).unwrap_or(260);
+            let name = String::from_utf16_lossy(&entry.exe[..len]);
+            let mut session = 0;
+            // Quyền quản trị thấy cả app của người dùng khác trên máy: không đụng.
+            if envi_runtime::is_rival_ime_exe(&name)
+                && ProcessIdToSessionId(entry.pid, &mut session) != 0
+                && session == own_session
+            {
+                let process = OpenProcess(PROCESS_TERMINATE, 0, entry.pid);
+                if !process.is_null() {
+                    if TerminateProcess(process, 0) != 0 {
+                        quit.push(name);
+                    }
+                    let _ = CloseHandle(process);
+                }
+            }
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        let _ = CloseHandle(snapshot);
+    }
+    quit
+}
+
+fn spawn_rival_watch() {
+    const WINDOW: std::time::Duration = std::time::Duration::from_secs(600);
+    let _ = std::thread::Builder::new()
+        .name("envi-rival-watch".to_owned())
+        .spawn(|| {
+            let mut recent: Vec<std::time::Instant> = Vec::new();
+            loop {
+                recent.retain(|at| at.elapsed() < WINDOW);
+                // Bộ gõ kia tự mở lại thì thôi sau 3 lần, không giằng co cả ngày.
+                if QUIT_RIVALS.load(Ordering::Relaxed) && recent.len() < 3 {
+                    let quit = quit_rivals();
+                    if !quit.is_empty() {
+                        recent.push(std::time::Instant::now());
+                        let names = quit.join(", ");
+                        notify(&if english() {
+                            format!("Quit {names} so letters are not doubled.")
+                        } else {
+                            format!("Đã tắt {names} để không gõ chồng.")
+                        });
+                    }
+                }
+                std::thread::sleep(std::time::Duration::from_secs(10));
+            }
+        });
+}
+
