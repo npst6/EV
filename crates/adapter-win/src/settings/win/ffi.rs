@@ -54,6 +54,15 @@ pub struct WNDCLASSW {
 
 #[repr(C)]
 #[derive(Debug)]
+pub struct TRACKMOUSEEVENT {
+    pub size: u32,
+    pub flags: u32,
+    pub hwnd_track: Handle,
+    pub hover_time: u32,
+}
+
+#[repr(C)]
+#[derive(Debug)]
 pub struct PAINTSTRUCT {
     pub hdc: Handle,
     pub erase: i32,
@@ -267,6 +276,8 @@ extern "system" {
     pub fn SetTimer(hwnd: Handle, id: usize, millis: u32, proc: Option<TimerProc>) -> usize;
     pub fn KillTimer(hwnd: Handle, id: usize) -> i32;
     pub fn GetCursorPos(point: *mut POINT) -> i32;
+    pub fn SetCursor(cursor: Handle) -> Handle;
+    pub fn TrackMouseEvent(event: *mut TRACKMOUSEEVENT) -> i32;
     pub fn ScreenToClient(hwnd: Handle, point: *mut POINT) -> i32;
     pub fn WindowFromPoint(point: POINT) -> Handle;
     pub fn SetCapture(hwnd: Handle) -> Handle;

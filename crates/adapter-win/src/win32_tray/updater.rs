@@ -386,9 +386,11 @@ fn download_and_apply_portable_zip(
     tag: &str,
     install_dir: &std::path::Path,
 ) -> Result<String, String> {
+    #[cfg(target_arch = "aarch64")]
+    let zip_name = "EnVi-windows-arm64.zip";
     #[cfg(target_arch = "x86")]
     let zip_name = "EnVi-windows-x86.zip";
-    #[cfg(not(target_arch = "x86"))]
+    #[cfg(not(any(target_arch = "x86", target_arch = "aarch64")))]
     let zip_name = "EnVi-windows-x64.zip";
 
     let base = format!("/npst6/EnVi/releases/download/{tag}");
@@ -426,6 +428,7 @@ fn download_and_apply_portable_zip(
         .arg(&zip_path)
         .args(["-C"])
         .arg(&stage)
+        .arg("EnVi.exe")
         .status()
         .map_err(|e| format!("không giải nén được zip bằng tar.exe: {e}"))?;
     if !status.success() || !stage.join("EnVi.exe").is_file() {

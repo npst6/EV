@@ -269,6 +269,7 @@ unsafe fn show_context_menu(hwnd: *mut c_void) {
         cmd_strip: IDM_CLIP_STRIP,
         cmd_upper: IDM_CLIP_UPPER,
         cmd_lower: IDM_CLIP_LOWER,
+        cmd_title: IDM_CLIP_TITLE,
         cmd_elevate: IDM_ELEVATE,
         cmd_settings: IDM_SETTINGS,
         cmd_exit: IDM_EXIT,

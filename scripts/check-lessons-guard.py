@@ -77,6 +77,8 @@ def main() -> int:
         ("packaging/windows/EnVi.iss", "if (not WizardSilent) and (CurPageID < wpInstalling) then", "Windows 1-click installer auto-advances every pre-install page in interactive mode"),
         ("scripts/install-macos.sh", "xattr -dr com.apple.quarantine", "macOS installer clears quarantine attribute for zero-prompt first launch"),
         ("scripts/install-linux.sh", "ibus engine ev-telex", "Linux installer activates ev-telex immediately without manual clicks"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "EnVi-windows-arm64.zip", "Windows portable updater selects ARM64 archive on aarch64"),
+        ("crates/adapter-win/src/settings/win/quick_menu.rs", "WM_MOUSELEAVE", "Windows Quick Tray Popup clears hover state cleanly on mouse leave"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
