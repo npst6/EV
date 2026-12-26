@@ -204,18 +204,21 @@ jobs:
           $env:RUSTFLAGS = "-C instrument-coverage"
           $env:LLVM_PROFILE_FILE = Join-Path $profDir "win-%p-%m.profraw"
           cargo test -p adapter-win --quiet
+          cargo build -p adapter-win --bin EnVi --quiet
+          ./target/debug/EnVi.exe --self-test
+          ./scripts/dev/capture-windows-settings.ps1 -Exe target/debug/EnVi.exe -Out dist/cai-dat-windows
           $sysroot = (rustc --print sysroot).Trim()
           $profdata = Get-ChildItem -Path "$sysroot\lib\rustlib" -Recurse -Filter "llvm-profdata.exe" | Select-Object -First 1 -ExpandProperty FullName
           $llvmcov = Get-ChildItem -Path "$sysroot\lib\rustlib" -Recurse -Filter "llvm-cov.exe" | Select-Object -First 1 -ExpandProperty FullName
           if ($profdata -and $llvmcov) {
             & $profdata merge -sparse (Get-ChildItem $profDir -Filter "*.profraw").FullName -o "$profDir\win.profdata"
-            $bins = cargo test -p adapter-win --no-run --message-format=json 2>$null | ForEach-Object { try { ($_ | ConvertFrom-Json).executable } catch { $null } } | Where-Object { $_ } | Select-Object -Unique
+            $bins = @(cargo test -p adapter-win --no-run --message-format=json 2>$null | ForEach-Object { try { ($_ | ConvertFrom-Json).executable } catch { $null } } | Where-Object { $_ }) + @((Resolve-Path target/debug/EnVi.exe).Path) | Select-Object -Unique
             $objArgs = @()
             foreach ($b in $bins) { $objArgs += @("-object", $b) }
             $rep = & $llvmcov report --instr-profile="$profDir\win.profdata" --ignore-filename-regex="(\\.cargo|rustc|\\tests\\)" @objArgs
             $totLine = ($rep | Select-String "^TOTAL" | Select-Object -Last 1).ToString()
             if ($env:GITHUB_STEP_SUMMARY -and $totLine) {
-              "### Windows `adapter-win` Coverage`n``````$totLine``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              "### Windows `adapter-win` Coverage (Unit + Settings UI E2E)`n``````$totLine``````" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             }
           }
           Remove-Item -Recurse -Force $profDir -ErrorAction SilentlyContinue
@@ -223,9 +226,6 @@ jobs:
       - name: Gõ phím thật trên Windows
         shell: pwsh
         run: ./scripts/dev/test-windows-typing.ps1 -Exe target/release/EnVi.exe
-      - name: Chụp cửa sổ Cài đặt
-        shell: pwsh
-        run: ./scripts/dev/capture-windows-settings.ps1 -Exe target/release/EnVi.exe -Out dist/cai-dat-windows
       - name: Tải ảnh Cài đặt lên để xem
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

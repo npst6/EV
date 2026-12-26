@@ -81,11 +81,23 @@ ENABLED = Row(
     ("Bộ gõ chạy hoàn toàn trên máy này, không gửi phím đi đâu", "Runs entirely on this computer; no keys are ever sent"),
 )
 
+HOTKEY_VALUES = ("ctrl+shift", "alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
+
 TYPING_GROUPS: tuple[tuple[tuple[str, str], tuple[Row, ...]], ...] = (
     (("Cơ bản", "Basics"), (
         Row("method", "segment", ("Kiểu gõ", "Input Method"),
             ("Telex: aa → â, s → sắc · VNI: a6 → â, 1 → sắc", "Telex: aa → â, s → acute · VNI: a6 → â, 1 → acute"),
             (("Telex", "Telex"), ("VNI", "VNI"), ("VIQR", "VIQR"))),
+        Row("toggleHotkey", "choice", ("Phím chuyển Việt – Anh", "Switch Shortcut"),
+            ("Bấm rồi nhả cùng lúc để đổi nhanh giữa tiếng Việt và tiếng Anh",
+             "Press and release together to switch between Vietnamese and English"),
+            (
+                ("Ctrl + Shift (Mặc định)", "Ctrl + Shift (Default)"),
+                ("Alt + Z", "Alt + Z"),
+                ("Ctrl + Shift + Z", "Ctrl + Shift + Z"),
+                ("Ctrl + Shift + E", "Ctrl + Shift + E"),
+                ("Ctrl + Alt + E", "Ctrl + Alt + E"),
+            )),
     )),
     (("Đặt dấu và chính tả", "Tones and spelling"), (
         Row("modernTone", "switch", ("Đặt dấu kiểu mới (hoà, thuý)", "Modern Tone Marks (hoà, thuý)"),
@@ -123,9 +135,10 @@ ALL_ROWS = (ENABLED, MACRO_ENABLED, APPEARANCE, LANGUAGE) + tuple(r for _, rows 
 
 # Mặc định trùng bộ lõi, để công tắc hiện đúng việc bộ gõ đang làm khi tệp chưa có khóa.
 DEFAULTS = {
-    "vietnameseEnabled": True, "method": 0, "modernTone": 1, "smartRestore": True, "autoCorrect": True,
-    "autoCapitalize": False, "quickTyping": False, "wStandaloneUHorn": True, "remoteMode": 0,
-    "macroEnabled": True, "appearanceMode": 0, "uiLanguage": "auto",
+    "vietnameseEnabled": True, "method": 0, "toggleHotkey": "ctrl+shift", "modernTone": 1,
+    "smartRestore": True, "autoCorrect": True, "autoCapitalize": False, "quickTyping": False,
+    "wStandaloneUHorn": True, "remoteMode": 0, "macroEnabled": True, "appearanceMode": 0,
+    "uiLanguage": "auto",
 }
 
 TEXT = {
@@ -385,6 +398,9 @@ def value_of(data: dict, row: Row):
     raw = data.get(row.key, DEFAULTS[row.key])
     if row.key == "uiLanguage":
         return LANGUAGE_VALUES.index(raw) if raw in LANGUAGE_VALUES else 0
+    if row.key == "toggleHotkey":
+        key = raw.strip().lower() if isinstance(raw, str) else ""
+        return HOTKEY_VALUES.index(key) if key in HOTKEY_VALUES else 0
     if row.key == "modernTone":
         return raw != 0
     if row.kind == "switch":
@@ -396,6 +412,8 @@ def value_of(data: dict, row: Row):
 def set_value(store: Store, row: Row, value) -> dict:
     if row.key == "uiLanguage":
         stored = LANGUAGE_VALUES[value]
+    elif row.key == "toggleHotkey":
+        stored = HOTKEY_VALUES[value]
     elif row.key == "modernTone":
         stored = 1 if value else 0
     elif row.kind == "switch":

@@ -449,9 +449,8 @@ class SettingsWindow:
     def _typing(self) -> list:
         head = item(tile("input-keyboard-symbolic", "blue", big=True), self.t(data.ENABLED.title),
                     self.t(data.ENABLED.subtitle), styled(self.control(data.ENABLED), "big"))
-        # Gộp hàng Kiểu gõ ngay dưới thẻ Gõ tiếng Việt (bỏ tiêu đề thừa "Cơ bản") đồng bộ với macOS & Windows.
-        first_rows = [self.setting(r) for r in data.TYPING_GROUPS[0][1]]
-        blocks = [card([head] + first_rows)]
+        # Tách thẻ đầu "Gõ tiếng Việt" và nhóm Cơ bản (Kiểu gõ + Phím chuyển) khớp Windows & macOS.
+        blocks = [card([head]), card([self.setting(r) for r in data.TYPING_GROUPS[0][1]])]
         for title, rows in data.TYPING_GROUPS[1:]:
             blocks.append(self._group(self.t(title), card([self.setting(r) for r in rows])))
         return blocks
