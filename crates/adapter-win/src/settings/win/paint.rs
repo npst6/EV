@@ -179,15 +179,79 @@ impl Painter<'_> {
         let id = element.id;
         match &element.kind {
             Kind::Sidebar => {
+                // Bóng đổ mềm tạo chiều sâu tách biệt thanh bên với vùng nội dung (Apple HIG / Win11 Fluent).
+                let sh_alpha = if self.look.dark { 0.24 } else { 0.05 };
+                canvas.round(
+                    Rect {
+                        x: rect.x + 1.0,
+                        y: rect.y + 1.5,
+                        ..rect
+                    },
+                    16.0,
+                    Shade {
+                        color: Rgb::BLACK,
+                        alpha: sh_alpha,
+                    },
+                );
                 canvas.round(rect, 16.0, solid(colors.sidebar));
                 self.hairline(rect, 16.0);
                 self.edge(rect, 16.0);
             }
             Kind::NavSelected => {
+                // Kết hợp tinh hoa Win11 Fluent (vạch nhấn dọc tinh tế) + macOS (viên chọn bo 8px nổi khối).
+                canvas.round(
+                    Rect {
+                        y: rect.y + 1.0,
+                        ..rect
+                    },
+                    8.0,
+                    Shade {
+                        color: Rgb::BLACK,
+                        alpha: if self.look.dark { 0.26 } else { 0.12 },
+                    },
+                );
                 canvas.round(rect, 8.0, solid(colors.accent));
+                let pill_h = 14.0_f32.min(rect.h - 10.0).max(8.0);
+                let pill = Rect::new(rect.x + 3.0, rect.y + (rect.h - pill_h) * 0.5, 3.0, pill_h);
+                canvas.round(
+                    pill,
+                    1.5,
+                    Shade {
+                        color: Rgb::WHITE,
+                        alpha: 0.90,
+                    },
+                );
                 self.focus_ring(id, rect, 8.0);
             }
             Kind::Card => {
+                // Bóng đổ mềm 2 tầng chuẩn Apple HIG & Windows 11 giúp thẻ nổi khối sắc nét trên nền cửa sổ.
+                let (a1, a2) = if self.look.dark {
+                    (0.24, 0.12)
+                } else {
+                    (0.05, 0.025)
+                };
+                canvas.round(
+                    Rect {
+                        y: rect.y + 3.0,
+                        ..rect
+                    },
+                    12.0,
+                    Shade {
+                        color: Rgb::BLACK,
+                        alpha: a2,
+                    },
+                );
+                canvas.round(
+                    Rect {
+                        y: rect.y + 1.2,
+                        ..rect
+                    },
+                    12.0,
+                    Shade {
+                        color: Rgb::BLACK,
+                        alpha: a1,
+                    },
+                );
                 canvas.round(rect, 12.0, solid(colors.card));
                 self.hairline(rect, 12.0);
                 self.edge(rect, 12.0);
