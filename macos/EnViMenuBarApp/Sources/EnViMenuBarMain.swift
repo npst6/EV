@@ -17,9 +17,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         case ctrlShiftE = 2
         case cmdShiftE = 3
         case ctrlOptE = 4
+        case optShift = 5
 
         static func from(_ raw: String) -> ToggleHotkeyKind {
             switch raw {
+            case "opt+shift", "alt+shift": return .optShift
             case "opt+z": return .optZ
             case "ctrl+shift+e": return .ctrlShiftE
             case "cmd+shift+e": return .cmdShiftE

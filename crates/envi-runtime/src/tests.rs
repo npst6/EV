@@ -223,6 +223,16 @@ fn remote_host_matching_is_exact_after_stripping_browser_suffix() {
     assert!(!title_matches_remote_host("", &["".to_owned()]));
     assert_eq!(host_from_browser_title("A - B - Microsoft Edge"), "A - B");
     assert_eq!(ToggleHotkey::CtrlShift.label(), "Ctrl+Shift");
+    assert_eq!(
+        ToggleHotkey::from_config_str("alt+shift"),
+        ToggleHotkey::AltShift
+    );
+    assert_eq!(
+        ToggleHotkey::from_config_str("opt+shift"),
+        ToggleHotkey::AltShift
+    );
+    assert_eq!(ToggleHotkey::AltShift.as_config_str(), "alt+shift");
+    assert_eq!(ToggleHotkey::AltShift.label(), "Alt+Shift");
 }
 
 #[test]

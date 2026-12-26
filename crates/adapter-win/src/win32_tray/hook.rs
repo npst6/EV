@@ -97,14 +97,15 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             let kb = unsafe { &*(l_param as *const KBDLLHOOKSTRUCT) };
             if kb.dw_extra_info != synthetic_tag() && (kb.vk_code as usize) < 256 {
                 let is_cs_up = is_ctrl_or_shift_vk(kb.vk_code);
+                let is_as_up = matches!(kb.vk_code as i32, VK_MENU | VK_LMENU | VK_RMENU)
+                    || matches!(kb.vk_code, VK_LSHIFT | VK_RSHIFT | 0x10);
                 HOST.with(|cell| {
                     if let Ok(mut guard) = cell.try_borrow_mut() {
                         if let Some(st) = guard.as_mut() {
                             st.key_is_down[kb.vk_code as usize] = false;
-                            if is_cs_up
-                                && st.pending_ctrl_shift
-                                && st.toggle_hotkey == ToggleHotkey::CtrlShift
-                            {
+                            let tap_ok = (st.toggle_hotkey == ToggleHotkey::CtrlShift && is_cs_up)
+                                || (st.toggle_hotkey == ToggleHotkey::AltShift && is_as_up);
+                            if tap_ok && st.pending_ctrl_shift {
                                 st.pending_ctrl_shift = false;
                                 adopt_foreground_app(st);
                                 if !yields_to_remote(st) {
@@ -162,18 +163,18 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             || is_mod_down_tracked(VK_LMENU)
             || is_mod_down_tracked(VK_RMENU);
 
-        // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
-        if is_ctrl_or_shift_vk(kb.vk_code) {
+        // Track pure Ctrl+Shift / Alt+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
+        let is_alt_vk = matches!(kb.vk_code as i32, VK_MENU | VK_LMENU | VK_RMENU);
+        if is_ctrl_or_shift_vk(kb.vk_code) || is_alt_vk {
             let ctrl_eff = ctrl || matches!(kb.vk_code, VK_LCONTROL | VK_RCONTROL | 0x11);
             let shift_eff = shift || matches!(kb.vk_code, VK_LSHIFT | VK_RSHIFT | 0x10);
+            let alt_eff = alt || is_alt_vk;
             HOST.with(|cell| {
                 if let Ok(mut guard) = cell.try_borrow_mut() {
                     if let Some(st) = guard.as_mut() {
-                        if st.toggle_hotkey == ToggleHotkey::CtrlShift
-                            && ctrl_eff
-                            && shift_eff
-                            && !alt
-                        {
+                        let arm_cs = st.toggle_hotkey == ToggleHotkey::CtrlShift && ctrl_eff && shift_eff && !alt_eff;
+                        let arm_as = st.toggle_hotkey == ToggleHotkey::AltShift && alt_eff && shift_eff && !ctrl_eff;
+                        if arm_cs || arm_as {
                             st.pending_ctrl_shift = true;
                         }
                     }

@@ -275,12 +275,27 @@ extension EnViMenuBarAppDelegate {
             let flags = event.flags
             let hasCtrl = flags.contains(.maskControl)
             let hasShift = flags.contains(.maskShift)
-            let hasOther = flags.contains(.maskAlternate) || flags.contains(.maskCommand)
+            let hasOpt = flags.contains(.maskAlternate)
+            let hasCmd = flags.contains(.maskCommand)
             if snap.toggleHotkeyKind == .ctrlShift {
+                let hasOther = hasOpt || hasCmd
                 if hasCtrl && hasShift && !hasOther {
                     if !pendingCtrlShiftToggle { ctrlShiftDownAt = ProcessInfo.processInfo.systemUptime }
                     pendingCtrlShiftToggle = true
                 } else if pendingCtrlShiftToggle && !hasCtrl && !hasShift && !hasOther {
+                    pendingCtrlShiftToggle = false
+                    if isCleanModifierTap(), !yieldsToRemote {
+                        DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
+                    }
+                } else if hasOther {
+                    pendingCtrlShiftToggle = false
+                }
+            } else if snap.toggleHotkeyKind == .optShift {
+                let hasOther = hasCtrl || hasCmd
+                if hasOpt && hasShift && !hasOther {
+                    if !pendingCtrlShiftToggle { ctrlShiftDownAt = ProcessInfo.processInfo.systemUptime }
+                    pendingCtrlShiftToggle = true
+                } else if pendingCtrlShiftToggle && !hasOpt && !hasShift && !hasOther {
                     pendingCtrlShiftToggle = false
                     if isCleanModifierTap(), !yieldsToRemote {
                         DispatchQueue.main.async { [weak self] in self?.toggleVietnamese() }
@@ -355,7 +370,7 @@ extension EnViMenuBarAppDelegate {
         case .ctrlShiftE: isCtrl && isShift && !isOpt && !isCmd && isKeyE
         case .cmdShiftE: isCmd && isShift && !isCtrl && !isOpt && isKeyE
         case .ctrlOptE: isCtrl && isOpt && !isShift && !isCmd && isKeyE
-        case .ctrlShift: false
+        case .ctrlShift, .optShift: false
         }
         if matchedHotkey, !yieldsToRemote {
             // Giữ phím tắt: hệ thống lặp phím, chuyển qua lại liên tục rồi dừng ở chế độ ngẫu nhiên.

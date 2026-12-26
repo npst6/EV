@@ -81,7 +81,7 @@ ENABLED = Row(
     ("Bộ gõ chạy hoàn toàn trên máy này, không gửi phím đi đâu", "Runs entirely on this computer; no keys are ever sent"),
 )
 
-HOTKEY_VALUES = ("ctrl+shift", "alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
+HOTKEY_VALUES = ("ctrl+shift", "alt+shift", "alt+z", "ctrl+shift+z", "ctrl+shift+e", "ctrl+alt+e")
 
 TYPING_GROUPS: tuple[tuple[tuple[str, str], tuple[Row, ...]], ...] = (
     (("Cơ bản", "Basics"), (
@@ -93,6 +93,7 @@ TYPING_GROUPS: tuple[tuple[tuple[str, str], tuple[Row, ...]], ...] = (
              "Press and release together to switch between Vietnamese and English"),
             (
                 ("Ctrl + Shift (Mặc định)", "Ctrl + Shift (Default)"),
+                ("Alt + Shift", "Alt + Shift"),
                 ("Alt + Z", "Alt + Z"),
                 ("Ctrl + Shift + Z", "Ctrl + Shift + Z"),
                 ("Ctrl + Shift + E", "Ctrl + Shift + E"),
