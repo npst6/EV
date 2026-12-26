@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.52](https://github.com/npst6/EnVi/releases/tag/v1.0.52) — 2026-12-27
+
+- Bịt nốt kẽ hở phím tắt đa nền tảng và bổ sung bộ kiểm thử 120 trường hợp xấu (v1.0.52) (`fc42886`)
+- Bịt nốt kẽ hở phím tắt đa nền tảng (Win/macOS/Linux) (#68) (`39203c3`)
+
 ## [v1.0.51](https://github.com/npst6/EnVi/releases/tag/v1.0.51) — 2026-12-27
 
 - Sửa lỗi copy 2 chiều điều khiển từ xa và lệch chữ khi xóa đi viết lại trên Win/macOS/Linux (v1.0.51) (`a050642`)
@@ -162,9 +167,6 @@
 - feat: đổi tên bộ gõ VnKey thành EnVi (trùng tên bộ gõ khác) (`2b094f6`)
 - fix: hết xóa nhầm chữ sau hai dấu cách, mất Enter/Tab và giữ bộ đệm cũ khi đổi Việt/Anh (`d309198`)
 - fix: gõ tiếng Việt không còn tự nhảy sang tiếng Anh khi đổi app (Mac + Windows) (`a4abee6`)
-
-## [v1.0.32](https://github.com/npst6/EnVi/releases/tag/v1.0.32) — 2026-12-24
-
 - v1.0.32: cross-window focus-epoch & HWND guards, Shift re-press safety, and remote URL probe pre-filter (v1.0.32) (`72b474c`)
 - v1.0.31: familiar Ctrl+Shift & F5/F6/F9 defaults, Rust FFI/memory soundness, zero-PowerShell WinHTTP + macOS IPC/RAM optimization, and website upgrades (v1.0.31) (`9f095dc`)
 - fix: deep OS input stack, security, concurrency & core-ime fixes (pass/buffer/error, dDi/aA, VNI undo, Win32 15ms hook timeout, Shift preserve, Clipboard History exclude, macOS data-race & updater lock) (v1.0.30) (`f41fd65`)
@@ -173,7 +175,3 @@
 - feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
 - ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
 - feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
-- perf: zero-alloc SendInput stack buffer, cached HKL, <5us remote bypass & broader remote app/web coverage (v1.0.24) (`419b84d`)
-- fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
-- fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
-- style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)

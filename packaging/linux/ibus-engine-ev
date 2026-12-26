@@ -756,7 +756,7 @@ def run_ibus_engine() -> None:
         comp = IBus.Component.new(
             "io.github.npst6.EV",
             "EnVi Vietnamese Input Method (Rust)",
-            "1.0.52",
+            "1.0.53",
             "MIT OR Apache-2.0",
             "Nguyen Phuc Son Tung",
             "https://npst6.github.io/EnVi/",
