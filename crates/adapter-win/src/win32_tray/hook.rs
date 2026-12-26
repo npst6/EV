@@ -10,6 +10,23 @@ fn is_mod_down(vk: i32) -> bool {
     unsafe { GetAsyncKeyState(vk) < 0 || GetKeyState(vk) < 0 }
 }
 
+/// Kiểm tra phím bổ trợ qua cả 3 nguồn (`GetAsyncKeyState`, `GetKeyState`, và `key_is_down` tự
+/// theo dõi ngay trong `WH_KEYBOARD_LL`) để chống race khi app điều khiển từ xa bơm `SendInput([Ctrl, C])`.
+#[inline]
+fn is_mod_down_tracked(vk: i32) -> bool {
+    if is_mod_down(vk) {
+        return true;
+    }
+    usize::try_from(vk).ok().filter(|&i| i < 256).is_some_and(|i| {
+        HOST.with(|cell| {
+            cell.try_borrow()
+                .ok()
+                .and_then(|g| g.as_ref().map(|st| st.key_is_down[i]))
+                .unwrap_or(false)
+        })
+    })
+}
+
 /// Xử lý phím tắt toàn cục (Panic Reset, lưu báo lỗi, phím tiện ích Clipboard/Cài đặt, phím chuyển Việt–Anh).
 /// Trả `true` nếu phím đã được tiêu thụ để không lọt sang ứng dụng đang mở.
 fn try_handle_global_shortcut(vk_code: u32, ctrl: bool, alt: bool, shift: bool) -> bool {
@@ -121,13 +138,29 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             });
             return false;
         }
-        let shift = is_mod_down(VK_SHIFT)
-            || is_mod_down(VK_LSHIFT as i32)
-            || is_mod_down(VK_RSHIFT as i32);
-        let ctrl = is_mod_down(VK_CONTROL)
-            || is_mod_down(VK_LCONTROL as i32)
-            || is_mod_down(VK_RCONTROL as i32);
-        let alt = is_mod_down(VK_MENU) || is_mod_down(VK_LMENU) || is_mod_down(VK_RMENU);
+        // Lưu trạng thái phím bổ trợ ngay tại thời điểm KEYDOWN để thắng race `SendInput([Ctrl, C])`.
+        let is_mod_vk = matches!(
+            kb.vk_code as i32,
+            VK_SHIFT | VK_CONTROL | VK_MENU | VK_LMENU | VK_RMENU | VK_LWIN | VK_RWIN
+        ) || is_ctrl_or_shift_vk(kb.vk_code);
+        if is_mod_vk && (kb.vk_code as usize) < 256 {
+            HOST.with(|cell| {
+                if let Ok(mut guard) = cell.try_borrow_mut() {
+                    if let Some(st) = guard.as_mut() {
+                        st.key_is_down[kb.vk_code as usize] = true;
+                    }
+                }
+            });
+        }
+        let shift = is_mod_down_tracked(VK_SHIFT)
+            || is_mod_down_tracked(VK_LSHIFT as i32)
+            || is_mod_down_tracked(VK_RSHIFT as i32);
+        let ctrl = is_mod_down_tracked(VK_CONTROL)
+            || is_mod_down_tracked(VK_LCONTROL as i32)
+            || is_mod_down_tracked(VK_RCONTROL as i32);
+        let alt = is_mod_down_tracked(VK_MENU)
+            || is_mod_down_tracked(VK_LMENU)
+            || is_mod_down_tracked(VK_RMENU);
 
         // Track pure Ctrl+Shift tap-to-toggle (cancels if any non-modifier key is pressed).
         if is_ctrl_or_shift_vk(kb.vk_code) {
@@ -194,8 +227,8 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
         // Reset composing word cleanly on any Ctrl+*, Alt+*, Win+*, or Ctrl+LAlt+* shortcut
         // (Ctrl+C/V/X/A/Z, Ctrl+Shift+C/V, Win+C/Cmd+C từ máy Mac, Alt+Tab/F4...) để mọi phím tắt
         // và copy/dán 2 chiều đi thẳng 0 µs; chỉ để duy nhất AltGr phải (Ctrl+RAlt) đi qua ToUnicodeEx.
-        let meta_held = is_mod_down(VK_LWIN) || is_mod_down(VK_RWIN);
-        let is_altgr = ctrl && alt && is_mod_down(VK_RMENU);
+        let meta_held = is_mod_down_tracked(VK_LWIN) || is_mod_down_tracked(VK_RWIN);
+        let is_altgr = ctrl && alt && is_mod_down_tracked(VK_RMENU);
         if (ctrl || alt || meta_held) && !is_altgr {
             crate::win32_focus::clear_caret_text();
             HOST.with(|cell| {

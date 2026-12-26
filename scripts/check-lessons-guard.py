@@ -85,6 +85,7 @@ def main() -> int:
         ("crates/adapter-win/src/settings/pages.rs", "Cập nhật phần mềm", "Windows About page exposes Software Update button"),
         ("macos/EnViMenuBarApp/Sources/SettingsPages.swift", "Cập nhật phần mềm", "macOS About page exposes Software Update button"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "fn is_mod_down(", "Windows hook checks both GetAsyncKeyState and GetKeyState so remote Ctrl+C/Cmd+C never gets swallowed"),
+        ("crates/adapter-win/src/win32_tray/hook.rs", "fn is_mod_down_tracked(", "Windows hook also tracks modifier keydown/keyup in key_is_down to beat SendInput race from Chrome Remote Desktop"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "VK_LMENU", "Windows hook checks left/right Shift and Alt and passes Alt+*/Ctrl+LAlt+*/Win+* through immediately"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "VK_INSERT", "Windows hook resets composing word on Shift+Insert paste in terminals and remote apps"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "WM_LBUTTONUP", "Windows mouse hook resets word and caret cache on drag-select release before Backspace"),
