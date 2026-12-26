@@ -2,6 +2,14 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.41](https://github.com/npst6/EnVi/releases/tag/v1.0.41) — 2026-12-26
+
+- Sửa tự cập nhật bản portable Windows, mất chữ khi sửa dấu, ô gợi ý tự điền trên web và chữ đôi tiếng Anh (v1.0.41) (`42103e2`)
+- Sửa tự cập nhật bản portable và mất chữ trên IBus; thêm bài gõ thật trên Linux (#50) (`67caeeb`)
+- fix(mac): ô gợi ý tự điền trong trang web không còn ra 'dđã', 'nguười' (#51) (`e8611fd`)
+- fix(core): không nuốt chữ đôi trong "pass.", "offline", "offshore", "affront" (#49) (`a3df857`)
+- docs: cập nhật bảng việc sau khi kiểm vòng tự cập nhật và Windows trên máy CI (#48) (`273ed52`)
+
 ## [v1.0.40](https://github.com/npst6/EnVi/releases/tag/v1.0.40) — 2026-12-26
 
 - Phát hành bản mới để kiểm trọn vòng tự cập nhật; gia cố bài gõ thử Windows (v1.0.40) (`6a656b3`)
@@ -139,9 +147,6 @@
 ## [v1.0.22](https://github.com/npst6/EnVi/releases/tag/v1.0.22) — 2026-12-24
 
 - fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
-
-## [v1.0.21](https://github.com/npst6/EnVi/releases/tag/v1.0.21) — 2026-12-24
-
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
@@ -153,4 +158,3 @@
 - feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
-- feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
