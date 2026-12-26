@@ -63,7 +63,7 @@ final class EnViOnboardingViewController: UIViewController {
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let tag = json["tag_name"] as? String else { return }
-            let cur = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.51"
+            let cur = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.52"
             DispatchQueue.main.async {
                 let alert = UIAlertController(
                     title: tag == "v\(cur)" ? "EnVi đang ở bản mới nhất" : "Đã có EnVi \(tag)",
