@@ -172,9 +172,57 @@ pub fn should_clear_browser_suggestion(
     }
 }
 
+/// Phím nằm trong hàng đợi quá 800 ms lúc hệ thống đơ cứng thì không chèn xóa lùi trễ (tránh lệch chữ).
+/// Xử lý đúng quay vòng `GetTickCount()` sau 49,7 ngày và trường hợp đồng hồ phím chạy nhỉnh hơn `now` vài ms.
+pub fn is_stale_key_event(now_tick_ms: u32, key_time_ms: u32) -> bool {
+    if key_time_ms == 0 {
+        return false;
+    }
+    let elapsed = now_tick_ms.wrapping_sub(key_time_ms);
+    elapsed > 800 && elapsed < 0x8000_0000
+}
+
+/// Kiểm tra tên tiến trình có phải trình duyệt phổ biến trên Windows không.
+pub fn is_browser_exe(proc_name: &str) -> bool {
+    let lower = proc_name.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        "chrome.exe"
+            | "msedge.exe"
+            | "brave.exe"
+            | "firefox.exe"
+            | "opera.exe"
+            | "vivaldi.exe"
+            | "arc.exe"
+            | "coccoc.exe"
+    )
+}
+
+/// Trích trường `"tag_name"` từ phản hồi JSON GitHub Releases (0 phụ thuộc serde).
+pub fn extract_release_tag(body: &str) -> String {
+    let Some(pos) = body.find("\"tag_name\"") else {
+        return String::new();
+    };
+    let rest = &body[pos + "\"tag_name\"".len()..];
+    let Some(colon) = rest.find(':') else {
+        return String::new();
+    };
+    let after_colon = rest[colon + 1..].trim_start();
+    let Some(stripped) = after_colon.strip_prefix('"') else {
+        return String::new();
+    };
+    let Some(end) = stripped.find('"') else {
+        return String::new();
+    };
+    stripped[..end].trim().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{is_edit_class, should_clear_browser_suggestion, BrowserSuggestionField};
+    use super::{
+        extract_release_tag, is_browser_exe, is_edit_class, is_stale_key_event,
+        should_clear_browser_suggestion, BrowserSuggestionField,
+    };
 
     #[test]
     fn dotnet_and_delphi_text_boxes_are_edit_controls() {
@@ -187,6 +235,35 @@ mod tests {
             assert!(is_edit_class(class), "{class}");
         }
         assert!(!is_edit_class("Chrome_RenderWidgetHostHWND"));
+    }
+
+    #[test]
+    fn stale_key_guard_catches_freeze_and_handles_tick_wraparound() {
+        assert!(!is_stale_key_event(10_000, 0));
+        assert!(!is_stale_key_event(10_000, 10_000));
+        assert!(!is_stale_key_event(10_800, 10_000));
+        assert!(is_stale_key_event(10_801, 10_000));
+        // Đồng hồ phím nhỉnh hơn `GetTickCount()` vài ms không được coi là quá hạn.
+        assert!(!is_stale_key_event(10_000, 10_005));
+        // Quay vòng `u32::MAX` sau 49,7 ngày.
+        assert!(!is_stale_key_event(50, u32::MAX - 10));
+        assert!(is_stale_key_event(900, u32::MAX - 10));
+    }
+
+    #[test]
+    fn browser_detection_and_release_tag_parser_cover_edge_cases() {
+        for exe in ["chrome.exe", "MSEDGE.EXE", "brave.exe", "CocCoc.exe"] {
+            assert!(is_browser_exe(exe), "{exe}");
+        }
+        for exe in ["notepad.exe", "WINWORD.EXE", "Zalo.exe", ""] {
+            assert!(!is_browser_exe(exe), "{exe}");
+        }
+        assert_eq!(
+            extract_release_tag(r#"{"id":1,"tag_name": "v1.0.42", "draft":false}"#),
+            "v1.0.42"
+        );
+        assert_eq!(extract_release_tag(r#"{"name":"no tag"}"#), "");
+        assert_eq!(extract_release_tag(r#"{"tag_name": 123}"#), "");
     }
 
     #[test]

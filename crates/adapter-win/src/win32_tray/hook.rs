@@ -44,6 +44,17 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
         if kb.dw_extra_info == synthetic_tag() {
             return false;
         }
+        // Máy đơ cứng khiến sự kiện phím bị trễ >800 ms: bỏ qua không chèn xóa lùi để không làm lệch chữ.
+        if crate::win_os::is_stale_key_event(unsafe { GetTickCount() }, kb.time) {
+            HOST.with(|cell| {
+                if let Ok(mut guard) = cell.try_borrow_mut() {
+                    if let Some(st) = guard.as_mut() {
+                        st.session.reset_word();
+                    }
+                }
+            });
+            return false;
+        }
         let shift = unsafe { GetAsyncKeyState(VK_SHIFT) } < 0;
         let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL) } < 0;
         let alt = unsafe { GetAsyncKeyState(VK_MENU) } < 0;
@@ -673,7 +684,7 @@ unsafe extern "system" fn on_foreground_changed(
                     st.key_is_down = [false; 256];
                     adopt_foreground_app(st);
                     if st.vietnamese_enabled != before {
-                        update_tray_tip(st);
+                        post_tray_sync(st.hwnd);
                     }
                 }
             }

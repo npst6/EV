@@ -254,7 +254,7 @@ impl Painter<'_> {
                         shadow,
                     );
                     let fill = if self.look.dark {
-                        Rgb(0x48_484A)
+                        Rgb(0x52_5256)
                     } else {
                         Rgb::WHITE
                     };

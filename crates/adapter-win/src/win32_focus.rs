@@ -109,6 +109,12 @@ extern "system" {
     fn GetForegroundWindow() -> *mut c_void;
 }
 
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentThread() -> *mut c_void;
+    fn SetThreadPriority(h_thread: *mut c_void, n_priority: i32) -> i32;
+}
+
 type Release = unsafe extern "system" fn(*mut c_void) -> u32;
 type GetElement = unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32;
 type GetInt = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
@@ -212,8 +218,9 @@ pub(crate) fn start() {
         .name("envi-password-watch".to_owned())
         .spawn(move || {
             let mut automation = ptr::null_mut();
-            // SAFETY: khởi tạo COM cho riêng luồng này; con trỏ ra hợp lệ và được kiểm rỗng.
+            // SAFETY: hạ ưu tiên luồng nền UIA (-1 = BELOW_NORMAL) và khởi tạo COM riêng cho luồng này.
             unsafe {
+                let _ = SetThreadPriority(GetCurrentThread(), -1);
                 let _ = CoInitializeEx(ptr::null_mut(), 0);
                 let _ = CoCreateInstance(
                     &CLSID_UI_AUTOMATION,

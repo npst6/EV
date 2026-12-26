@@ -507,14 +507,21 @@ pub fn run() {
                 per_app_enabled: BTreeMap::new(),
             });
         });
+        // Nâng ưu tiên tiến trình và luồng hook bàn phím lên mức thời gian thực để khi máy CPU 100%
+        // Windows vẫn ưu tiên xử lý phím <0,1 ms (không làm lag bàn phím toàn máy).
+        let _ = SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
+
         // Background update check (20s after launch, then every 6h) -> tray balloon, 1-click install
         TRAY_HWND_G.store(hwnd as usize, Ordering::Relaxed);
         crate::win32_focus::start();
+        spawn_keep_warm();
         spawn_update_checker();
         spawn_rival_watch();
 
         install_hooks();
-        SetTimer(ptr::null_mut(), 0, 3_000, Some(hook_watchdog));
+        // Watchdog 1 giây (rút từ 3 giây) để nối lại hook ngay nếu Windows gỡ lúc máy quá tải.
+        SetTimer(ptr::null_mut(), 0, 1_000, Some(hook_watchdog));
         // EVENT_SYSTEM_FOREGROUND = 3; cờ 2 = bỏ qua cửa sổ của chính mình.
         let fg_hook = SetWinEventHook(3, 3, ptr::null_mut(), on_foreground_changed, 0, 0, 2);
 

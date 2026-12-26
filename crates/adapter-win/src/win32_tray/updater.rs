@@ -339,21 +339,7 @@ fn winhttp_get_https(host: &str, path: &str, max_bytes: usize) -> Result<String,
 }
 
 fn extract_json_tag_name(body: &str) -> String {
-    let Some(pos) = body.find("\"tag_name\"") else {
-        return String::new();
-    };
-    let rest = &body[pos + "\"tag_name\"".len()..];
-    let Some(colon) = rest.find(':') else {
-        return String::new();
-    };
-    let after_colon = rest[colon + 1..].trim_start();
-    let Some(stripped) = after_colon.strip_prefix('"') else {
-        return String::new();
-    };
-    let Some(end) = stripped.find('"') else {
-        return String::new();
-    };
-    stripped[..end].trim().to_owned()
+    crate::win_os::extract_release_tag(body)
 }
 
 /// Query GitHub for the latest release via native `winhttp.dll` (zero `powershell.exe` spawn).
@@ -415,6 +401,7 @@ fn spawn_update_checker() {
     let _ = std::thread::Builder::new()
         .name("envi-update-check".to_owned())
         .spawn(|| {
+            lower_background_thread_priority();
             std::thread::sleep(std::time::Duration::from_secs(5));
             loop {
                 if UPDATE_BUSY.load(Ordering::Relaxed) == 0 {
