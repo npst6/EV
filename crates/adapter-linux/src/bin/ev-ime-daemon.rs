@@ -16,7 +16,7 @@ use std::io::{self, BufRead, Read, Write};
 
 use adapter_linux::{
     LinuxDirective, LinuxDisplayServer, LinuxImeFrontend, LinuxKeyEvent, LinuxSession,
-    XKB_KEY_BACKSPACE, XKB_KEY_SPACE,
+    XKB_KEY_BACKSPACE, XKB_KEY_ESCAPE, XKB_KEY_SPACE,
 };
 use envi_runtime::{load_config_with_backup, load_linux_secret_key, unseal_linux_private};
 use ime_protocol::{KeyModifiers, LayoutConfig};
@@ -226,6 +226,16 @@ fn run_ipc_loop<R: BufRead, W: Write>(reader: &mut R, out: &mut W, loaded: Loade
             session.process_key(&LinuxKeyEvent {
                 keysym: 0xff0d, // XKB_KEY_Return
                 keycode: 36,
+                unicode_char: None,
+                modifiers: KeyModifiers::default(),
+                is_release: false,
+                timestamp_ms: ts,
+                rtt_ms: 1,
+            })
+        } else if trimmed == "ESCAPE" {
+            session.process_key(&LinuxKeyEvent {
+                keysym: XKB_KEY_ESCAPE,
+                keycode: 9,
                 unicode_char: None,
                 modifiers: KeyModifiers::default(),
                 is_release: false,

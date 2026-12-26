@@ -96,6 +96,8 @@ pub struct LayoutConfig {
     pub auto_capitalize: bool,
     /// Gõ nhanh: `cc`→`ch`…, `f`/`j`/`w` đầu từ → `ph`/`gi`/`qu`, `g`/`h`/`k` cuối từ → `ng`/`nh`/`ch`.
     pub quick_typing: bool,
+    /// Bấm phím `ESC` khi đang gõ từ có dấu để hoàn tác 1 chạm về chuỗi phím ASCII gốc.
+    pub esc_restore_raw: bool,
     /// Đang ở chế độ tiếng Anh nhưng vẫn bung gõ tắt: chữ giữ nguyên, không đặt dấu.
     pub macros_only: bool,
 }
@@ -115,6 +117,7 @@ impl Default for LayoutConfig {
             w_standalone_u_horn: true,
             auto_capitalize: false,
             quick_typing: false,
+            esc_restore_raw: false,
             macros_only: false,
         }
     }

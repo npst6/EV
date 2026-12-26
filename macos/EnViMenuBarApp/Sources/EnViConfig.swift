@@ -15,6 +15,7 @@ struct EnViMenuConfig: Codable {
     var autoCorrect: Bool = true
     var autoCapitalize: Bool = false
     var quickTyping: Bool = false
+    var escRestoreRaw: Bool = false
     var macroInEnglish: Bool = false
     var toggleSound: Bool = false
     /// Ghi ý người dùng, để bản cập nhật / dọn máy làm mất mục khởi động thì tự đăng ký lại.
@@ -45,7 +46,7 @@ struct EnViMenuConfig: Codable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, macroInEnglish, toggleSound, launchAtLogin, quitRivals, wStandaloneUHorn, macroEnabled
+        case method, modernTone, vietnameseEnabled, smartRestore, autoCorrect, autoCapitalize, quickTyping, escRestoreRaw, macroInEnglish, toggleSound, launchAtLogin, quitRivals, wStandaloneUHorn, macroEnabled
         case badgeStyle, remoteMode, knownRemoteHosts, autoUpdate, toggleHotkey, uiLanguage, appearanceMode
     }
 
@@ -60,6 +61,7 @@ struct EnViMenuConfig: Codable {
         autoCorrect = try c.decodeIfPresent(Bool.self, forKey: .autoCorrect) ?? true
         autoCapitalize = try c.decodeIfPresent(Bool.self, forKey: .autoCapitalize) ?? false
         quickTyping = try c.decodeIfPresent(Bool.self, forKey: .quickTyping) ?? false
+        escRestoreRaw = try c.decodeIfPresent(Bool.self, forKey: .escRestoreRaw) ?? false
         macroInEnglish = try c.decodeIfPresent(Bool.self, forKey: .macroInEnglish) ?? false
         toggleSound = try c.decodeIfPresent(Bool.self, forKey: .toggleSound) ?? false
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
@@ -85,6 +87,7 @@ struct EnViMenuConfig: Codable {
         try c.encode(autoCorrect, forKey: .autoCorrect)
         try c.encode(autoCapitalize, forKey: .autoCapitalize)
         try c.encode(quickTyping, forKey: .quickTyping)
+        try c.encode(escRestoreRaw, forKey: .escRestoreRaw)
         try c.encode(macroInEnglish, forKey: .macroInEnglish)
         try c.encode(toggleSound, forKey: .toggleSound)
         try c.encode(launchAtLogin, forKey: .launchAtLogin)

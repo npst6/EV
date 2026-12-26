@@ -343,6 +343,7 @@ extension EnViMenuBarAppDelegate {
             autoCorrect: config.autoCorrect,
             autoCapitalize: config.autoCapitalize,
             quickTyping: config.quickTyping,
+            escRestoreRaw: config.escRestoreRaw,
             macroInEnglish: config.macroInEnglish,
             toggleSound: config.toggleSound,
             wStandaloneUHorn: config.wStandaloneUHorn,
@@ -382,6 +383,7 @@ extension EnViMenuBarAppDelegate {
                 self.config.autoCorrect = st.autoCorrect
                 self.config.autoCapitalize = st.autoCapitalize
                 self.config.quickTyping = st.quickTyping
+                self.config.escRestoreRaw = st.escRestoreRaw
                 self.config.macroInEnglish = st.macroInEnglish
                 self.config.toggleSound = st.toggleSound
                 self.config.wStandaloneUHorn = st.wStandaloneUHorn
@@ -412,6 +414,7 @@ extension EnViMenuBarAppDelegate {
                     envi_mac_set_auto_correct(h, st.autoCorrect ? 1 : 0)
                     envi_mac_set_auto_capitalize(h, st.autoCapitalize ? 1 : 0)
                     envi_mac_set_quick_typing(h, st.quickTyping ? 1 : 0)
+                    envi_mac_set_esc_restore_raw(h, st.escRestoreRaw ? 1 : 0)
                     envi_mac_set_w_standalone_u_horn(h, st.wStandaloneUHorn ? 1 : 0)
                     envi_mac_set_remote_policy(h, st.remoteMode)
                 }

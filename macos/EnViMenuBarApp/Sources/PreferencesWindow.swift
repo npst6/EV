@@ -14,6 +14,7 @@ struct EnViPrefsState: Equatable {
     var autoCorrect: Bool
     var autoCapitalize: Bool
     var quickTyping: Bool
+    var escRestoreRaw: Bool
     var macroInEnglish: Bool
     var toggleSound: Bool
     var wStandaloneUHorn: Bool

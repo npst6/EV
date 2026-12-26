@@ -32,6 +32,7 @@ enum Runner {
         cfg.autoCorrect = false
         cfg.autoCapitalize = true
         cfg.quickTyping = true
+        cfg.escRestoreRaw = true
         cfg.macroInEnglish = true
         cfg.toggleSound = true
         cfg.launchAtLogin = false
@@ -57,6 +58,7 @@ enum Runner {
         check("bat tieng viet", decoded.vietnameseEnabled, false)
         check("viet hoa dau cau", decoded.autoCapitalize, true)
         check("go nhanh", decoded.quickTyping, true)
+        check("esc khoi phuc", decoded.escRestoreRaw, true)
         check("go tat tieng anh", decoded.macroInEnglish, true)
         check("am thanh", decoded.toggleSound, true)
         check("che do tu xa", decoded.remoteMode, 1)

@@ -100,6 +100,9 @@ pub fn parse_config_json(raw: &str) -> EnViRuntimeConfig {
     if let Some(on) = parse_json_bool(raw, "quickTyping") {
         out.engine.quick_typing = on;
     }
+    if let Some(on) = parse_json_bool(raw, "escRestoreRaw") {
+        out.engine.esc_restore_raw = on;
+    }
     if let Some(rm) = parse_json_int(raw, "remoteMode") {
         out.engine.remote_policy = if rm == 1 {
             RemoteCommitPolicy::LocalSafeCommit
@@ -158,6 +161,7 @@ const KNOWN_CONFIG_KEYS: &[&str] = &[
     "autoCorrect",
     "autoCapitalize",
     "quickTyping",
+    "escRestoreRaw",
     "macroEnabled",
     "autoUpdate",
     "fixAutocomplete",
@@ -319,6 +323,10 @@ pub fn serialize_config(cfg: &EnViRuntimeConfig, existing_raw: Option<&str>) -> 
             cfg.engine.auto_capitalize.to_string(),
         ),
         ("quickTyping".into(), cfg.engine.quick_typing.to_string()),
+        (
+            "escRestoreRaw".into(),
+            cfg.engine.esc_restore_raw.to_string(),
+        ),
         ("macroEnabled".into(), cfg.macro_enabled.to_string()),
         ("autoUpdate".into(), cfg.auto_update.to_string()),
         ("fixAutocomplete".into(), cfg.fix_autocomplete.to_string()),

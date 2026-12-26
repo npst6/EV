@@ -12,7 +12,7 @@ enum Runner {
     static func state(_ lang: String, _ mode: UInt8) -> EnViPrefsState {
         EnViPrefsState(
             enabled: true, launchAtLogin: true, method: 0, modernTone: true, smartRestore: true, autoCorrect: true,
-            autoCapitalize: false, quickTyping: false, macroInEnglish: false, toggleSound: false,
+            autoCapitalize: false, quickTyping: false, escRestoreRaw: false, macroInEnglish: false, toggleSound: false,
             wStandaloneUHorn: true, quitRivals: true, macroEnabled: true, badgeStyle: 0, remoteMode: 0,
             autoUpdate: true, toggleHotkey: "ctrl+shift", uiLanguage: lang, appearanceMode: mode,
             macros: ["hn": "Ha Noi", "kg": "Dear"], bypassApps: ["com.apple.Terminal"]
