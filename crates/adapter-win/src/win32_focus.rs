@@ -273,6 +273,13 @@ pub(crate) fn start() {
                                 Err(_) => {
                                     // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
                                     unsafe { look_at_focus(automation) };
+                                    // Nếu nhịp đầu (30 ms) đã xác định rõ trạng thái ô của cửa sổ hiện tại
+                                    // thì dừng ngay, không ngủ thêm 150 ms tránh chặn `PROBE_FAST_SELECTION`.
+                                    let win = unsafe { GetForegroundWindow() } as u64 & 0xffff_ffff;
+                                    let cur = PAGE.load(Ordering::Relaxed);
+                                    if wait == 30 && cur != 0 && cur >> 32 == win {
+                                        break;
+                                    }
                                 }
                             }
                         }
