@@ -134,6 +134,12 @@ jobs:
           python3 packaging/linux/ev_updater.py --self-test
           ./packaging/linux/build_deb.sh
           dpkg-deb --info dist/ev-ime_*.deb
+      - name: Gõ phím thật qua phiên IBus
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool openbox dbus-x11 ibus ibus-gtk3 python3-gi gir1.2-gtk-3.0 gir1.2-ibus-1.0
+          sudo dpkg -i dist/ev-ime_*.deb
+          xvfb-run -a -s "-screen 0 1280x800x24" dbus-run-session -- bash scripts/dev/test-linux-ibus.sh
       - name: Chụp cửa sổ Cài đặt Linux (5 trang × vi/en × sáng/tối)
         run: |
           sudo apt-get update -qq

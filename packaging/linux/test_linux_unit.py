@@ -88,6 +88,8 @@ def _make_fake_gi():
         def delete_surrounding_text(self, offset: int, nchars: int) -> None:
             self.deleted_surrounding.append((offset, nchars))
         def do_destroy(self) -> None: self.destroyed = True
+        def do_set_surrounding_text(self, text_obj, cursor_pos: int, anchor_pos: int) -> None:
+            self._surrounding = (text_obj.get_text(), cursor_pos, anchor_pos)
 
     class FakeModifierType:
         RELEASE_MASK, CONTROL_MASK, SHIFT_MASK, MOD1_MASK, SUPER_MASK = (1 << 30, 1 << 2, 1 << 0, 1 << 3, 1 << 26)
@@ -709,11 +711,23 @@ class TestIBusEngine(unittest.TestCase):
 
                 # 3. Sửa dấu giữa từ bằng SURROUNDING_TEXT: cả nhánh thành công lẫn hoàn nguyên khi PASS.
                 eng.client_capabilities = FakeIBus.Capabilite.SURROUNDING_TEXT
-                eng._surrounding = ("xin chao", 8, 8)
+                eng.do_set_surrounding_text(FakeIBus.Text.new_from_string("xin chao"), 8, 8)
                 fake_proc._responses = ["OK", "PASS"]
                 self.assertFalse(eng.do_process_key_event(ord("f"), 33, 0))
                 self.assertEqual(eng.deleted_surrounding[-1], (-4, 4))
                 self.assertEqual(eng.committed[-1], "chao")
+
+                # Hồi quy 26/12/2026: IBus giữ chữ xung quanh của ô trước; sang ô khác mà ứng dụng chưa gửi
+                # lại thì tuyệt đối không mở "từ cũ" đó (đã thấy: gõ ở ô trống ra chữ của ô trước).
+                eng.do_focus_out()
+                eng.do_focus_in()
+                eng._preedit = ""
+                deleted_before = list(eng.deleted_surrounding)
+                fake_proc._responses = ["PREEDIT|t"]
+                self.assertTrue(eng.do_process_key_event(ord("t"), 20, 0))
+                self.assertEqual(eng.deleted_surrounding, deleted_before)
+                self.assertEqual(eng._preedit, "t")
+                eng._preedit = ""
 
                 # 4. Phím tắt Ctrl+Shift chuyển V/E và phím tắt tùy chỉnh Alt+Z.
                 eng._preedit = "tam"

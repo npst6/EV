@@ -197,3 +197,33 @@ fn linux_session_exhaustive_xkb_keys_conflict_and_safe_commit() {
     });
     assert!(matches!(sp, LinuxDirective::CommitText { ref text, .. } if text == "c "));
 }
+
+/// Hồi quy 26/12/2026 (gõ thật qua IBus): gõ `toan `, xóa lùi dấu cách rồi bấm `s` thì mất cả chữ
+/// `toan`. Ứng dụng gọi `reset` sau Backspace nên kỷ nguyên tiêu điểm đổi; bộ lõi chỉ nhận ra ở phím
+/// kế tiếp và xóa luôn từ vừa mở lại, trong khi chữ trên màn hình đã bị xóa.
+#[test]
+fn linux_recall_right_after_reset_keeps_the_word() {
+    let mut session = LinuxSession::new(
+        LayoutConfig::default(),
+        LinuxImeFrontend::IBus,
+        LinuxDisplayServer::Wayland,
+    );
+    let key = |ch: char, ts: u64| LinuxKeyEvent {
+        keysym: u32::from(ch),
+        keycode: 0,
+        unicode_char: Some(ch),
+        modifiers: KeyModifiers::default(),
+        is_release: false,
+        timestamp_ms: ts,
+        rtt_ms: 1,
+    };
+    let _ = session.on_focus_in("org.gnome.TextEditor", false, false);
+    let _ = session.process_key(&key('a', 10));
+    let _ = session.on_focus_out();
+    assert!(session.recall_word("toan"));
+    let toned = session.process_key(&key('s', 20));
+    assert!(
+        matches!(toned, LinuxDirective::UpdatePreedit { ref text, .. } if text == "toán"),
+        "{toned:?}"
+    );
+}
