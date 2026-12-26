@@ -19,9 +19,7 @@ MAX_LINES = 800
 # Tệp lớn có từ trước: chỉ được nhỏ đi. Kế hoạch tách nằm ở docs/guides/TASKS.md.
 # Nơi chứa số phiên bản phát hành; tệp nào ghi số này phải có trong khâu đồng bộ của autopilot.py.
 VERSIONED_DIRS = ("packaging/", "macos/", "scripts/")
-CEILING = {
-    "crates/core-ime/tests/vietnamese_exhaustive_tests.rs": 900,
-}
+CEILING: dict[str, int] = {}
 
 
 def problems(files: list[str], lines, guides_index: str) -> list[str]:
