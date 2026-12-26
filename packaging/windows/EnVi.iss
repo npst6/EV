@@ -40,20 +40,19 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "..\..\dist\EnVi-windows-x64\EnVi.exe"; DestDir: "{app}"; Check: Is64BitInstallMode; Flags: ignoreversion
-Source: "..\..\dist\EnVi-windows-x64\adapter_win.dll"; DestDir: "{app}"; Check: Is64BitInstallMode; Flags: ignoreversion
 Source: "..\..\dist\EnVi-windows-x86\EnVi.exe"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
-Source: "..\..\dist\EnVi-windows-x86\adapter_win.dll"; DestDir: "{app}"; Check: not Is64BitInstallMode; Flags: ignoreversion
-Source: "..\..\dist\EnVi-windows-x64\EnVi.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\EnVi-windows-x64\LICENSE-MIT"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\EnVi-windows-x64\LICENSE-APACHE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\dist\EnVi-windows-x64\NOTICE"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 Type: files; Name: "{app}\ev-settings.ps1"
+Type: files; Name: "{app}\adapter_win.dll"
+Type: files; Name: "{app}\EnVi.ico"
 
 [Icons]
-Name: "{autoprograms}\EnVi"; Filename: "{app}\EnVi.exe"; IconFilename: "{app}\EnVi.ico"; Comment: "EnVi — Bộ gõ Tiếng Việt (Rust)"
-Name: "{autodesktop}\EnVi"; Filename: "{app}\EnVi.exe"; IconFilename: "{app}\EnVi.ico"; Comment: "EnVi — Bộ gõ Tiếng Việt (Rust)"
+Name: "{autoprograms}\EnVi"; Filename: "{app}\EnVi.exe"; IconFilename: "{app}\EnVi.exe"; Comment: "EnVi — Bộ gõ Tiếng Việt (Rust)"
+Name: "{autodesktop}\EnVi"; Filename: "{app}\EnVi.exe"; IconFilename: "{app}\EnVi.exe"; Comment: "EnVi — Bộ gõ Tiếng Việt (Rust)"
 
 [InstallDelete]
 Type: files; Name: "{app}\VnKey.exe"

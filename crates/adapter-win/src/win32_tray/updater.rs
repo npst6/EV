@@ -510,12 +510,9 @@ fn download_and_apply_portable_zip(
         let _ = std::fs::remove_dir_all(&stage);
         return Err(format!("không ghi được EnVi.exe mới: {e}"));
     }
-    if stage.join("adapter_win.dll").is_file() {
-        let _ = std::fs::copy(
-            stage.join("adapter_win.dll"),
-            install_dir.join("adapter_win.dll"),
-        );
-    }
+    // Dọn các tệp rời thừa từ bản cũ (EnVi.exe nay đã tự mang biểu tượng & lõi tất cả trong 1).
+    let _ = std::fs::remove_file(install_dir.join("adapter_win.dll"));
+    let _ = std::fs::remove_file(install_dir.join("EnVi.ico"));
     let _ = std::fs::remove_dir_all(&stage);
     Ok(cur_exe.to_string_lossy().into_owned())
 }

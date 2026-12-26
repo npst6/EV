@@ -62,6 +62,7 @@ def main() -> int:
         ("crates/adapter-win/src/win32_focus.rs", "PAGE_WEB_INPUT_SELECTED", "Windows UIA distinguishes selected web input suggestions"),
         ("packaging/linux/ibus-engine-ev", "should_commit_after_burst", "Linux IBus keeps FIFO order for printable keys right after commit_text"),
         ("packaging/windows/EnVi.iss", r'Name: "{app}\EV.exe"', "Windows installer cleans up legacy EV.exe"),
+        ("crates/adapter-win/build.rs", "envi_icon.res", "Windows EnVi.exe embeds its PE icon resource all-in-one"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

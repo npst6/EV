@@ -441,24 +441,8 @@ pub fn run() {
             ChangeWindowMessageFilterEx(hwnd, allowed, 1, ptr::null_mut());
         }
 
-        let mut fallback_icon: *mut c_void = ptr::null_mut();
-        let sm_cx = GetSystemMetrics(SM_CXSMICON).clamp(16, 64);
-        if let Ok(exe) = std::env::current_exe() {
-            if let Some(dir) = exe.parent() {
-                let ico = dir.join("EnVi.ico");
-                if let Some(ico_str) = ico.to_str() {
-                    let w_ico = to_wide_null(ico_str);
-                    fallback_icon = LoadImageW(
-                        ptr::null_mut(),
-                        w_ico.as_ptr(),
-                        IMAGE_ICON,
-                        sm_cx,
-                        sm_cx,
-                        LR_LOADFROMFILE,
-                    );
-                }
-            }
-        }
+        // Biểu tượng ứng dụng (ID 1) đã nhúng thẳng vào PE resource của EnVi.exe (0 tệp .ico rời).
+        let mut fallback_icon = LoadIconW(h_inst, 1usize as *const u16);
         if fallback_icon.is_null() {
             fallback_icon = LoadIconW(ptr::null_mut(), IDI_APPLICATION);
         }

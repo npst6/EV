@@ -94,12 +94,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist/EnVi-windows-x64, dist/EnVi-windows-x86 | Out-Null
+          # Đóng gói gọn nhẹ tất cả trong 1: EnVi.exe đã tự nhúng lõi, Cài đặt, manifest và biểu tượng.
           Copy-Item target/x86_64-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x64/
-          Copy-Item target/x86_64-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x64/
           Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
-          Copy-Item target/i686-pc-windows-msvc/release/adapter_win.dll dist/EnVi-windows-x86/
-          Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
-          Copy-Item crates/adapter-win/include/envi_win.h, packaging/windows/AppxManifest.xml, packaging/windows/EnVi.ico, LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x86/
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x86/
           Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
           Compress-Archive -Path dist/EnVi-windows-x86/* -DestinationPath dist/EnVi-windows-x86.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
