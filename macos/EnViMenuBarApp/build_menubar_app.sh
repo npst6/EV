@@ -123,7 +123,9 @@ if [ "$SIGN_ID" = "-" ]; then
     echo "WARN: no stable signing identity — ad-hoc signature (Accessibility must be re-granted after each rebuild)."
     codesign --force --deep --sign - --entitlements "$ROOT_DIR/macos/EnViMenuBarApp/EnVi.entitlements" "$APP_DIR"
 elif [ "$SIGN_ID" = "EV Local Dev" ]; then
-    codesign --force --deep --options runtime --timestamp=none --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EnViMenuBarApp/EnVi.entitlements" "$APP_DIR"
+    # KHÔNG bật `--options runtime` (Hardened Runtime) trên chứng chỉ tự ký: macOS Sonoma/Sequoia
+    # đánh dấu app tự ký có Hardened Runtime là "damaged / Move to Trash" trên máy chưa tin cậy cert.
+    codesign --force --deep --timestamp=none --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EnViMenuBarApp/EnVi.entitlements" "$APP_DIR"
 else
     codesign --force --deep --options runtime --timestamp --sign "$SIGN_ID" --entitlements "$ROOT_DIR/macos/EnViMenuBarApp/EnVi.entitlements" "$APP_DIR"
 fi
