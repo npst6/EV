@@ -339,7 +339,11 @@ fn check_for_update(manual: bool) {
             } else {
                 write_update_log("đang ở bản mới nhất");
                 if manual {
-                    tell(tr("Đang ở bản mới nhất", "Up to date"));
+                    tell(&format!(
+                        "{} (v{})",
+                        tr("Đang ở bản mới nhất", "Up to date"),
+                        env!("CARGO_PKG_VERSION")
+                    ));
                 }
             }
         }
@@ -425,14 +429,7 @@ fn download_and_apply_portable_zip(
         return Err(tr("không tải được gói cập nhật", "update archive did not download").to_owned());
     }
     let sha_hex = envi_runtime::sha256_hex(&zip_bytes);
-    if !envi_runtime::verify_update(
-        &envi_runtime::UPDATE_PUBLIC_KEY,
-        tag,
-        &sums,
-        &sig,
-        zip_name,
-        &sha_hex,
-    ) {
+    if !envi_runtime::verify_update_trusted(tag, &sums, &sig, zip_name, &sha_hex) {
         return Err(tr("chữ ký không hợp lệ, không cài", "invalid signature, not installed").to_owned());
     }
     let stamp = std::time::SystemTime::now()
@@ -508,14 +505,7 @@ fn download_and_verify_installer(tag: &str) -> Result<String, String> {
         return Err(tr("không tải được bộ cài", "the installer did not download").to_owned());
     }
     let sha_hex = envi_runtime::sha256_hex(&exe_bytes);
-    if !envi_runtime::verify_update(
-        &envi_runtime::UPDATE_PUBLIC_KEY,
-        tag,
-        &sums,
-        &sig,
-        "EnVi-Setup.exe",
-        &sha_hex,
-    ) {
+    if !envi_runtime::verify_update_trusted(tag, &sums, &sig, "EnVi-Setup.exe", &sha_hex) {
         return Err(tr(
             "chữ ký không hợp lệ, không cài",
             "invalid signature, not installed",
