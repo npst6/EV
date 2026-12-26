@@ -448,6 +448,17 @@ private struct AboutPage: View {
             Section {
                 LabeledContent(model.L("Phiên bản", "Version"), value: version)
                 LabeledContent {
+                    Button(model.L("Kiểm tra ngay", "Check Now")) { model.onCheckUpdates() }
+                        .disabled(model.isUpdating)
+                } label: {
+                    Text(model.L("Cập nhật phần mềm", "Software Update"))
+                    if model.updateText.isEmpty {
+                        Text(model.L("Tự kiểm tra và cài ngầm khi có bản mới", "Checks and installs updates silently in the background"))
+                    } else {
+                        Text(model.updateText).foregroundStyle(model.updateColor)
+                    }
+                }
+                LabeledContent {
                     Button(model.L("Lưu đoạn vừa gõ", "Save Last Typing")) { model.onSaveTypingReport() }
                 } label: {
                     Text(model.L("Gặp lỗi gõ?", "Typing Glitch?"))

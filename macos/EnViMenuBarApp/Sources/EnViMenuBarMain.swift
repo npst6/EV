@@ -277,6 +277,9 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
 
     func setupStatusBar() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        // Ghim ổn định biểu tượng V/E trên thanh menu macOS qua các lần mở lại và cập nhật.
+        item.autosaveName = "io.github.npst6.EnVi.status"
+        item.isVisible = true
         self.statusItem = item
         updateStatusIcon()
         rebuildMenu()

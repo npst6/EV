@@ -441,18 +441,29 @@ fn about(lang: Lang) -> Vec<Block> {
         },
         group(
             None,
-            vec![setting(
-                lang,
-                text(
-                    "Gặp lỗi gõ? (Ctrl + Alt + L)",
-                    "Typing glitch? (Ctrl + Alt + L)",
+            vec![
+                setting(
+                    lang,
+                    text("Cập nhật phần mềm", "Software Update"),
+                    Some(text(
+                        "Tự kiểm tra và cài ngầm khi có bản mới",
+                        "Checks and installs updates silently in the background",
+                    )),
+                    Control::Buttons(&[Action::CheckUpdates]),
                 ),
-                Some(text(
-                    "Lưu vài trăm phím gần nhất vào tệp trên máy, không gửi đi đâu",
-                    "Saves recent keys to a local file, never sent anywhere",
-                )),
-                Control::Buttons(&[Action::SaveTyping]),
-            )],
+                setting(
+                    lang,
+                    text(
+                        "Gặp lỗi gõ? (Ctrl + Alt + L)",
+                        "Typing glitch? (Ctrl + Alt + L)",
+                    ),
+                    Some(text(
+                        "Lưu vài trăm phím gần nhất vào tệp trên máy, không gửi đi đâu",
+                        "Saves recent keys to a local file, never sent anywhere",
+                    )),
+                    Control::Buttons(&[Action::SaveTyping]),
+                ),
+            ],
         ),
     ]
 }

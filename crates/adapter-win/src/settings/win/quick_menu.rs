@@ -23,6 +23,8 @@ const WM_DESTROY: u32 = 0x0002;
 const WM_ACTIVATE: u32 = 0x0006;
 const WM_PAINT: u32 = 0x000F;
 const WM_ERASEBKGND: u32 = 0x0014;
+const WM_SYSCOLORCHANGE: u32 = 0x0015;
+const WM_SETTINGCHANGE: u32 = 0x001A;
 const WM_SETCURSOR: u32 = 0x0020;
 const WM_KEYDOWN: u32 = 0x0100;
 const WM_COMMAND: u32 = 0x0111;
@@ -361,6 +363,16 @@ unsafe extern "system" fn popup_proc(hwnd: Handle, msg: u32, w: usize, l: isize)
 unsafe fn popup_proc_inner(hwnd: Handle, msg: u32, w: usize, l: isize) -> isize {
     match msg {
         WM_ERASEBKGND => 1,
+        WM_SYSCOLORCHANGE | WM_SETTINGCHANGE => {
+            let dark = POPUP.with(|cell| {
+                cell.borrow()
+                    .as_ref()
+                    .is_some_and(|s| system::is_dark(s.model.appearance))
+            });
+            system::dress_window(hwnd, dark);
+            let _ = InvalidateRect(hwnd, ptr::null(), 0);
+            0
+        }
         WM_ACTIVATE => {
             if (w & 0xFFFF) == 0 {
                 let _ = DestroyWindow(hwnd);
@@ -598,21 +610,45 @@ fn paint_popup(dc: Handle, dirty: &RECT, st: &PopupState) {
                         p.switch_off
                     },
                 );
-                let knob_x = if st.model.enabled {
-                    sw.x + 18.0
-                } else {
-                    sw.x + 2.0
-                };
-                c.round(
-                    Rect::new(knob_x, sw.y + 2.0, 18.0, 18.0),
-                    9.0,
-                    solid(Rgb::WHITE),
+                let knob = Rect::new(
+                    if st.model.enabled {
+                        sw.x + 18.0
+                    } else {
+                        sw.x + 2.0
+                    },
+                    sw.y + 2.0,
+                    18.0,
+                    18.0,
                 );
+                c.round(
+                    Rect {
+                        y: knob.y + 0.9,
+                        ..knob
+                    },
+                    9.0,
+                    Shade {
+                        color: Rgb::BLACK,
+                        alpha: if dark { 0.30 } else { 0.16 },
+                    },
+                );
+                c.round(knob, 9.0, solid(Rgb::WHITE));
             }
             HitKind::Method(m) => {
                 let active = st.model.method == m;
                 if active {
+                    c.round(
+                        Rect {
+                            y: item.rect.y + 0.8,
+                            ..item.rect
+                        },
+                        6.0,
+                        Shade {
+                            color: Rgb::BLACK,
+                            alpha: if dark { 0.24 } else { 0.12 },
+                        },
+                    );
                     c.round(item.rect, 6.0, solid(seg_active));
+                    c.outline(item.rect, 6.0, 1.0, p.line);
                 } else if hovered {
                     c.round(item.rect, 6.0, p.hover);
                 }
@@ -716,62 +752,5 @@ fn paint_popup(dc: Handle, dirty: &RECT, st: &PopupState) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn sample_model(update_tag: &str, is_admin: bool) -> QuickMenuModel {
-        QuickMenuModel {
-            tray_hwnd: ptr::null_mut(),
-            enabled: true,
-            method: InputMethod::Telex,
-            hotkey_label: "Ctrl + Shift".to_owned(),
-            update_tag: update_tag.to_owned(),
-            update_busy: false,
-            is_admin,
-            appearance: Appearance::System,
-            cmd_toggle: 1,
-            cmd_telex: 2,
-            cmd_vni: 3,
-            cmd_viqr: 4,
-            cmd_update: 5,
-            cmd_tcvn3_uni: 6,
-            cmd_vni_uni: 7,
-            cmd_strip: 8,
-            cmd_upper: 9,
-            cmd_lower: 10,
-            cmd_title: 11,
-            cmd_elevate: 12,
-            cmd_settings: 13,
-            cmd_exit: 14,
-        }
-    }
-
-    #[test]
-    fn quick_menu_layout_has_no_overlapping_items_and_fits_height() {
-        for (upd, admin) in [("", true), ("v1.0.49", false)] {
-            let (items, dividers, h) = build_layout(&sample_model(upd, admin));
-            assert!(items.len() >= 12);
-            assert_eq!(dividers.len(), 2);
-            for (i, a) in items.iter().enumerate() {
-                assert!(a.rect.right() <= POPUP_W);
-                assert!(a.rect.bottom() <= h);
-                for b in &items[i + 1..] {
-                    let overlap = a.rect.x < b.rect.right()
-                        && b.rect.x < a.rect.right()
-                        && a.rect.y < b.rect.bottom()
-                        && b.rect.y < a.rect.bottom();
-                    assert!(!overlap, "overlapping quick menu buttons");
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn keyboard_focus_wraps_cleanly_both_directions() {
-        assert_eq!(step_focus(None, 5, true), Some(0));
-        assert_eq!(step_focus(None, 5, false), Some(4));
-        assert_eq!(step_focus(Some(4), 5, true), Some(0));
-        assert_eq!(step_focus(Some(0), 5, false), Some(4));
-        assert_eq!(step_focus(None, 0, true), None);
-    }
-}
+#[path = "quick_menu_tests.rs"]
+mod tests;

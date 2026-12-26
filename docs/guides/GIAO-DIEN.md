@@ -44,7 +44,7 @@ Hệ thống xám 8E8E93 / 98989D · Thông tin lam 00C3D0 / 00D2E0. Màu chuy�
 3. **Ứng dụng**: một câu giải thích; danh sách app có **biểu tượng thật** và tên, nút xóa ở cuối hàng khi rê chuột hoặc
    chọn; hàng cuối là chọn app đang mở và nút Thêm.
 4. **Hệ thống**: giao diện, ngôn ngữ, khởi động cùng máy, quyền, cập nhật, chuyển bảng mã.
-5. **Thông tin**: biểu tượng app 96 ở giữa, tên, phiên bản, một câu về riêng tư; thẻ báo lỗi gõ bên dưới.
+5. **Thông tin**: biểu tượng app 96 ở giữa, tên, phiên bản, một câu về riêng tư; thẻ cập nhật phần mềm và báo lỗi gõ bên dưới.
 
 Danh sách trống thì thẻ co lại, hiện một câu hướng dẫn; không để khung trống lớn.
 

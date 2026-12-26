@@ -672,8 +672,9 @@ class SettingsWindow:
             line.set_halign(Gtk.Align.CENTER)
             head.pack_start(line, False, False, 0)
         text = data.TEXT
+        updates = self._link(text["updates"], text["updates_sub"], text["check"], data.RELEASES_URL, "primary")
         report = self._link(text["report"], text["report_sub"], text["report_btn"], data.ISSUES_URL)
-        return [head, card([report])]
+        return [head, card([updates, report])]
 
 
 def run() -> int:
