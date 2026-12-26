@@ -29,6 +29,14 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 |---|---|---|
 | Gõ dồn dưới 30 ms qua IBus: dấu cách sau dấu phẩy đôi khi nhảy chỗ (cần anh Tùng chọn hướng) | Máy CI đo 26/12: bản 1.0.40 hỏng 2/20 lượt. Bộ gõ trả phím về ứng dụng nên `ibus-gtk` xếp lại hàng; thử cho bộ gõ tự chốt ký tự in được thì đạt 20/20, nhưng ứng dụng không còn thấy phím đó | Chọn hướng, rồi `scripts/dev/test-linux-ibus.sh` chạy thêm nhịp 5 và 30 ms đều đạt |
 
+## Gõ trên web (đo bằng phím thật trên Mac, 26/12)
+
+| Việc | Vì sao | Coi là xong khi |
+|---|---|---|
+| Trang nặng (mỗi lần nhập bận 60 ms) làm dấu cách nhảy chỗ | Gõ `Toois nay` ra `Tối. naymình.` | Câu mẫu đúng ở nhịp 60 ms/phím trên trang thử chậm |
+| Gõ dồn 0–12 ms/phím đôi khi mất chữ cuối; ô gợi ý còn sai ở 30 ms | EnVi đọc phần bôi đen chậm hơn phím kế tiếp; phần mất chữ chưa rõ do đâu | Không sai ở 30 ms/phím, và có kết luận cho mức 0–12 ms |
+| Gõ thử trên Gemini thật (không bấm gửi) | Chủ dự án báo còn lỗi, mới kiểm bằng trang thử | Gõ đúng bộ câu mẫu trong ô soạn của Gemini |
+
 ## Để sau
 
 - Ký bằng tài khoản Apple Developer và chứng thư Windows để hết cảnh báo khi cài: cần chủ dự án trả phí.
