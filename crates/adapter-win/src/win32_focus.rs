@@ -231,10 +231,10 @@ pub(crate) fn start() {
                 let mut mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
                 loop {
                     if mask & PROBE_FAST_SELECTION != 0 && mask & PROBE_FULL == 0 {
-                        // Kiểm 3 nhịp ngắn (4 ms, 12 ms, 22 ms; dừng ngay khi thấy bôi đen) để kịp
-                        // cả nhịp gõ nhanh lẫn độ trễ đồng bộ cây UIA đa tiến trình của Chrome/Edge.
+                        // Kiểm 4 nhịp ngắn (4, 12, 22, 38 ms; dừng ngay khi thấy bôi đen) để kịp cả
+                        // nhịp gõ nhanh lẫn lúc Chrome/Edge mới dựng cây UIA cho tab mới.
                         let mut interrupted = false;
-                        for wait in [4, 8, 10] {
+                        for wait in [4, 8, 10, 16] {
                             match receiver.recv_timeout(Duration::from_millis(wait)) {
                                 Ok(()) => {
                                     mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
