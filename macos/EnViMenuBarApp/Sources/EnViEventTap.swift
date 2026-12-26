@@ -443,6 +443,7 @@ extension EnViMenuBarAppDelegate {
             probeSuggestionField(inBrowser: snap.isBrowser)
         }
         typingWord = letter
+        if letter { refreshSuggestionSelection() }
         if keyCode == 51, !isCmd, !isOpt, !isCtrl,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
            deleteOnlyRemovesSuggestion(snap) {
@@ -485,7 +486,7 @@ extension EnViMenuBarAppDelegate {
                 return Unmanaged.passUnretained(event)
             }
             let text = res.text_utf8.map { String(cString: $0) } ?? ""
-            let clearing = currentSuggestionField().0 != .none
+            let clearing = suggestionNeedsClearing()
             injectBackspacesAndText(proxy: proxy, backspaces: res.backspaces, text: text, isLowPower: snap.isLowPower, clearingSuggestion: clearing)
             // Enter / Tab không nằm trong chữ chèn lại: nuốt đi thì tin nhắn không gửi (24/12).
             // Chữ đã vào hàng bằng tapPostEvent nên phím thật đến sau, đúng thứ tự.
@@ -505,6 +506,27 @@ extension EnViMenuBarAppDelegate {
         return (suggestionField, suggestionElement)
     }
 
+    func suggestionNeedsClearing() -> Bool {
+        tapStateLock.lock()
+        defer { tapStateLock.unlock() }
+        return SuggestionPolicy.needsClearing(suggestionField, hasSelection: suggestionHasSelection)
+    }
+
+    /// Trang chỉ bôi đen gợi ý sau khi đã nhận phím, nên đọc lại trễ một nhịp ở hàng đợi nền.
+    func refreshSuggestionSelection() {
+        for delay in [0.012, 0.045] {
+            suggestionQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self = self else { return }
+                let (field, element) = self.currentSuggestionField()
+                guard field == .webInput, let element else { return }
+                let selected = (SuggestionProbe.selectedLength(element) ?? 0) > 0
+                self.tapStateLock.lock()
+                self.suggestionHasSelection = selected
+                self.tapStateLock.unlock()
+            }
+        }
+    }
+
     /// Chạy ở phím đầu của từ trên hàng đợi nền: đọc luôn trạng thái bôi đen gợi ý để `tapThread` không bao giờ gọi AX IPC.
     func probeSuggestionField(inBrowser: Bool) {
         suggestionQueue.async { [weak self] in
@@ -517,7 +539,7 @@ extension EnViMenuBarAppDelegate {
             self.suggestionElement = element
             self.suggestionHasSelection = hasSelection
             self.tapStateLock.unlock()
-            if changed, field != .none { self.logEvent("o-co-goi-y-\(field)") }
+            if changed, field != .none, field != .webInput { self.logEvent("o-co-goi-y-\(field)") }
         }
     }
 

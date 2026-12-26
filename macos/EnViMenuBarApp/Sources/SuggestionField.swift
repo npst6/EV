@@ -8,6 +8,8 @@ enum SuggestionField {
     case none
     case addressBar
     case launcher
+    /// Ô nhập một dòng trong trang web: chỉ dọn khi đang thật sự có phần bôi đen.
+    case webInput
 }
 
 enum InjectStep: Equatable {
@@ -24,6 +26,24 @@ enum SuggestionPolicy {
         guard count > 0 else { return [] }
         let deletes = [InjectStep](repeating: .backspace, count: clearingSuggestion ? count + 1 : count)
         return clearingSuggestion ? [.text(breaker)] + deletes : deletes
+    }
+
+    /// Ô nhập/ô tìm kiếm nằm trong trang. Vùng soạn thảo (`AXTextArea`) không tính, vì Google Docs và
+    /// Notion hỏng khi bị chèn khoảng trắng phụ.
+    static func isWebInput(roles: [String]) -> Bool {
+        guard let first = roles.first, ["AXTextField", "AXComboBox", "AXSearchField"].contains(first) else {
+            return false
+        }
+        return roles.contains("AXWebArea")
+    }
+
+    /// Trong trang, chèn thừa có thể phạm giới hạn độ dài của ô rồi xóa mất chữ thật, nên chỉ dọn khi có bôi đen.
+    static func needsClearing(_ field: SuggestionField, hasSelection: Bool) -> Bool {
+        switch field {
+        case .none: false
+        case .addressBar, .launcher: true
+        case .webInput: hasSelection
+        }
     }
 
     /// `com.apple.campo` là Spotlight của macOS 27, đo trên máy thật 25/12/2026.
@@ -68,7 +88,8 @@ enum SuggestionProbe {
             if role == "AXWebArea" || role == "AXWindow" { break }
             next = attribute(node, kAXParentAttribute).flatMap(asElement)
         }
-        return SuggestionPolicy.isAddressBar(roles: roles) ? (.addressBar, element) : (.none, nil)
+        if SuggestionPolicy.isAddressBar(roles: roles) { return (.addressBar, element) }
+        return SuggestionPolicy.isWebInput(roles: roles) ? (.webInput, element) : (.none, nil)
     }
 
     /// Số ký tự đang bôi đen; `nil` khi app không trả lời.
