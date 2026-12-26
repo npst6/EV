@@ -33,9 +33,28 @@ def out(*cmd: str) -> bytes:
 
 
 def openssl() -> str:
-    # LibreSSL của macOS không ký được Ed25519, cần OpenSSL 3 (Homebrew).
-    brew = pathlib.Path("/opt/homebrew/opt/openssl/bin/openssl")
-    return str(brew) if brew.exists() else (shutil.which("openssl") or "openssl")
+    # LibreSSL của macOS không ký được Ed25519, cần OpenSSL 3 (Homebrew hoặc Git for Windows).
+    candidates = (
+        pathlib.Path("/opt/homebrew/opt/openssl/bin/openssl"),
+        pathlib.Path(r"C:\Program Files\Git\usr\bin\openssl.exe"),
+        pathlib.Path(r"C:\Program Files\Git\mingw64\bin\openssl.exe"),
+    )
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return shutil.which("openssl") or "openssl"
+
+
+def find_gh() -> str:
+    # Tìm GitHub CLI trên cả macOS (Homebrew), Linux và Windows (winget).
+    candidates = (
+        pathlib.Path("/opt/homebrew/bin/gh"),
+        pathlib.Path(r"C:\Program Files\GitHub CLI\gh.exe"),
+    )
+    for c in candidates:
+        if c.exists():
+            return str(c)
+    return shutil.which("gh") or "gh"
 
 
 def check_key() -> None:
@@ -66,7 +85,8 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="envi-sign-") as tmp:
         work = pathlib.Path(tmp)
-        out("gh", "release", "download", tag, "--repo", REPO, "-D", tmp)
+        gh = find_gh()
+        out(gh, "release", "download", tag, "--repo", REPO, "-D", tmp)
         sums = (work / "SHA256SUMS.txt").read_bytes()
         listed = set()
         for line in sums.decode().splitlines():
@@ -85,7 +105,7 @@ def main() -> int:
         message.write_bytes(f"EnVi {tag}\n".encode() + sums)
         signature = work / "SHA256SUMS.sig"
         out(openssl(), "pkeyutl", "-sign", "-rawin", "-inkey", str(KEY), "-in", str(message), "-out", str(signature))
-        out("gh", "release", "upload", tag, "--repo", REPO, str(signature), "--clobber")
+        out(gh, "release", "upload", tag, "--repo", REPO, str(signature), "--clobber")
     print(f"Đã ký {tag}.")
     return 0
 

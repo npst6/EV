@@ -22,12 +22,29 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
+def find_bash() -> str:
+    # Tìm bash trên macOS/Linux và Git Bash trên Windows.
+    found = shutil.which("bash")
+    if found:
+        return found
+    for c in (
+        pathlib.Path(r"C:\Program Files\Git\bin\bash.exe"),
+        pathlib.Path(r"C:\Program Files\Git\usr\bin\bash.exe"),
+    ):
+        if c.exists():
+            return str(c)
+    return "bash"
+
+
 def run_cmd(cmd: list[str], check: bool = False) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     cargo_bin = os.path.expanduser("~/.cargo/bin")
     if cargo_bin not in env.get("PATH", ""):
-        env["PATH"] = f"{cargo_bin}:{env.get('PATH', '')}"
-    return subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True, env=env, check=check)
+        env["PATH"] = f"{cargo_bin}{os.pathsep}{env.get('PATH', '')}"
+    return subprocess.run(
+        cmd, cwd=ROOT, text=True, encoding="utf-8", errors="replace",
+        capture_output=True, env=env, check=check,
+    )
 
 
 def read_version() -> str:
@@ -268,7 +285,7 @@ def main() -> int:
 
     if args.fix and not args.audit_only:
         print("==> Running 10-gate ./scripts/verify.sh ...")
-        v = run_cmd(["bash", "scripts/verify.sh"])
+        v = run_cmd([find_bash(), "scripts/verify.sh"])
         if v.stdout:
             print(v.stdout.strip().splitlines()[-1])
         if v.returncode != 0:
