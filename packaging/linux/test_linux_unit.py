@@ -450,7 +450,8 @@ class TestLinuxUpdater(unittest.TestCase):
             home = root / "home"
             home.mkdir()
             self.assertFalse(upd.perform_update("bad-tag", "d", home=home, machine="x86_64"))
-            self.assertFalse(upd.perform_update("v0.2.0", "d", home=home, machine="aarch64"))
+            self.assertFalse(upd.perform_update("v0.2.0", "d", home=home, machine="riscv64"))
+            self.assertEqual(upd.archive_name_for_arch("aarch64"), "EnVi-linux-aarch64.tar.gz")
             self.assertFalse(upd.perform_update("v0.2.0", "d", home=home, fetcher=lambda _u: None, machine="x86_64"))
             # Chữ ký sai phải bị chặn trước khi giải nén.
             self.assertFalse(

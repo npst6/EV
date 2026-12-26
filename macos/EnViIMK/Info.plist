@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>vi</string>
+    <key>CFBundleExecutable</key>
+    <string>EnViIMK</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.npst6.EnVi.inputmethod</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>EnVi (IMK)</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__ENVI_VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__ENVI_VERSION__</string>
+    <key>LSBackgroundOnly</key>
+    <true/>
+    <key>InputMethodConnectionName</key>
+    <string>EnViIMK_Connection</string>
+    <key>InputMethodServerControllerClass</key>
+    <string>EnViIMKController</string>
+    <key>tsInputMethodCharacterRepertoireKey</key>
+    <array>
+        <string>Latn</string>
+    </array>
+    <key>tisInputSourceID</key>
+    <string>io.github.npst6.EnVi.inputmethod.Vietnamese</string>
+    <key>tisIntendedLanguage</key>
+    <string>vi</string>
+</dict>
+</plist>

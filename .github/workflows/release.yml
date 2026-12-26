@@ -44,10 +44,20 @@ jobs:
       - name: Build Universal Menu-Bar EnVi.app (arm64 + x86_64) and DMG
         env:
           UNIVERSAL: "1"
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: |
           chmod +x macos/EnViMenuBarApp/build_menubar_app.sh packaging/macos/build_dmg.sh
           ./macos/EnViMenuBarApp/build_menubar_app.sh
           ./packaging/macos/build_dmg.sh
+          # Tùy chọn công chứng Apple Notarization khi đã nạp đủ bí mật Apple Developer.
+          if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_SPECIFIC_PASSWORD:-}" ]; then
+            for dmg in dist/EnVi-macos-*.dmg; do
+              xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD" --wait
+              xcrun stapler staple "$dmg"
+            done
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: EnVi-macos
@@ -78,31 +88,48 @@ jobs:
           gh release upload "$TAG" EnVi-macos-*.dmg SHA256SUMS.txt --clobber
 
   build-windows:
-    name: Windows Universal Installer (64-bit + 32-bit)
+    name: Windows Universal Installer (x64 + x86 + ARM64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+          targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc,aarch64-pc-windows-msvc
       - uses: Swatinem/rust-cache@v2
-      - name: Build adapter-win release & EnVi.exe (x64 + x86)
+      - name: Build adapter-win release & EnVi.exe (x64 + x86 + ARM64)
         run: |
           cargo build --release --target x86_64-pc-windows-msvc -p adapter-win --bins --lib
           cargo build --release --target i686-pc-windows-msvc -p adapter-win --bins --lib
+          cargo build --release --target aarch64-pc-windows-msvc -p adapter-win --bins --lib
       - name: Stage Windows release archives & Universal EnVi-Setup.exe
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/EnVi-windows-x64, dist/EnVi-windows-x86 | Out-Null
+          New-Item -ItemType Directory -Force -Path dist/EnVi-windows-x64, dist/EnVi-windows-x86, dist/EnVi-windows-arm64 | Out-Null
           # Đóng gói gọn nhẹ tất cả trong 1: EnVi.exe đã tự nhúng lõi, Cài đặt, manifest và biểu tượng.
           Copy-Item target/x86_64-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x64/
           Copy-Item target/i686-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-x86/
+          Copy-Item target/aarch64-pc-windows-msvc/release/EnVi.exe dist/EnVi-windows-arm64/
           Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x64/
           Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-x86/
+          Copy-Item LICENSE-MIT, LICENSE-APACHE, docs/legal/NOTICE dist/EnVi-windows-arm64/
           Compress-Archive -Path dist/EnVi-windows-x64/* -DestinationPath dist/EnVi-windows-x64.zip -Force
           Compress-Archive -Path dist/EnVi-windows-x86/* -DestinationPath dist/EnVi-windows-x86.zip -Force
+          Compress-Archive -Path dist/EnVi-windows-arm64/* -DestinationPath dist/EnVi-windows-arm64.zip -Force
           $ver = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
           iscc "/DENVI_VERSION=$ver" packaging/windows/EnVi.iss
+      - name: Sign Windows binaries via SignPath OSS (optional when secrets configured)
+        if: env.SIGNPATH_API_TOKEN != '' && env.SIGNPATH_ORG_ID != ''
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
+          SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG || 'envi' }}
+          SIGNPATH_POLICY_SLUG: ${{ secrets.SIGNPATH_POLICY_SLUG || 'release-signing' }}
+        shell: pwsh
+        run: |
+          Install-Module SignPath -Force -Scope CurrentUser
+          foreach ($bin in @('dist/EnVi-windows-x64/EnVi.exe', 'dist/EnVi-Setup.exe')) {
+            Submit-SigningRequest -OrganizationId $env:SIGNPATH_ORG_ID -ApiToken $env:SIGNPATH_API_TOKEN -ProjectSlug $env:SIGNPATH_PROJECT_SLUG -SigningPolicySlug $env:SIGNPATH_POLICY_SLUG -InputArtifactPath $bin -OutputArtifactPath $bin -WaitForCompletion
+          }
       - name: Gõ phím thật và cài thử (hỏng thì không phát hành)
         shell: pwsh
         run: |
@@ -116,6 +143,7 @@ jobs:
             dist/EnVi-Setup.exe
             dist/EnVi-windows-x64.zip
             dist/EnVi-windows-x86.zip
+            dist/EnVi-windows-arm64.zip
 
   build-linux:
     name: Linux Shared Lib + Store Metadata
@@ -136,6 +164,7 @@ jobs:
           cp target/release/ev-ime-daemon dist/EnVi-linux/
           cp target/release/libadapter_linux.so dist/EnVi-linux/
           cp packaging/linux/ibus-engine-ev dist/EnVi-linux/
+          cp -r packaging/linux/fcitx5 dist/EnVi-linux/
           cp packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py dist/EnVi-linux/
           cp packaging/linux/ev.png dist/EnVi-linux/
           cp packaging/linux/ev.xml dist/EnVi-linux/
@@ -153,9 +182,36 @@ jobs:
             dist/EnVi-linux-x86_64.deb
             dist/ev-ime_*.deb
 
+  build-linux-arm64:
+    name: Linux ARM64 Tarball (aarch64)
+    runs-on: ubuntu-24.04-arm
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build adapter-linux release & ev-ime-daemon (aarch64)
+        run: cargo build --release -p adapter-linux --bins --lib
+      - name: Stage Linux ARM64 tarball
+        run: |
+          chmod +x packaging/linux/ibus-engine-ev
+          mkdir -p dist/EnVi-linux
+          cp target/release/ev-ime-daemon dist/EnVi-linux/
+          cp target/release/libadapter_linux.so dist/EnVi-linux/
+          cp packaging/linux/ibus-engine-ev dist/EnVi-linux/
+          cp -r packaging/linux/fcitx5 dist/EnVi-linux/
+          cp packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py dist/EnVi-linux/
+          cp packaging/linux/ev.png packaging/linux/ev.xml packaging/linux/ev.desktop packaging/linux/io.github.npst6.EV.metainfo.xml packaging/linux/snapcraft.yaml dist/EnVi-linux/
+          cp LICENSE-MIT LICENSE-APACHE docs/legal/NOTICE dist/EnVi-linux/
+          tar -czf dist/EnVi-linux-aarch64.tar.gz -C dist EnVi-linux
+      - uses: actions/upload-artifact@v7
+        with:
+          name: EnVi-linux-arm64
+          path: dist/EnVi-linux-aarch64.tar.gz
+
   publish-release:
     name: Publish GitHub Release with SHA256SUMS
-    needs: [build-windows, build-linux]
+    needs: [build-windows, build-linux, build-linux-arm64]
     # macOS attaches its own DMG + checksum later, so a congested macOS runner queue can never
     # block Windows/Linux users from getting a fix.
     if: startsWith(github.ref, 'refs/tags/v')
