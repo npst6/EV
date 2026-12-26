@@ -46,6 +46,8 @@ mod win32_impl {
     static OPEN_SETTINGS_MSG: AtomicU32 = AtomicU32::new(0);
     static QUIT_RIVALS: AtomicBool = AtomicBool::new(true);
     static TOGGLE_SOUND: AtomicBool = AtomicBool::new(false);
+    /// Mutex "chỉ một bản chạy"; bộ cập nhật phải nhả trước khi mở bản mới.
+    static INSTANCE_MUTEX: AtomicUsize = AtomicUsize::new(0);
 
     include!("win32_tray/ffi.rs");
     include!("win32_tray/updater.rs");

@@ -392,6 +392,7 @@ pub fn run() {
             }
             return;
         }
+        INSTANCE_MUTEX.store(mutex as usize, Ordering::Release);
         if let Some(path) = win_config_path() {
             win32_secret::seal_old_file(&path);
             // Bộ cài luôn đăng ký tự khởi động: người dùng đã tắt thì cập nhật xong phải tắt lại.
@@ -572,7 +573,16 @@ pub fn run() {
         if !raw_e.is_null() {
             let _ = DestroyIcon(raw_e);
         }
-        if !mutex.is_null() {
+        release_instance_lock();
+    }
+}
+
+/// Nhả mutex "chỉ một bản chạy"; gọi nhiều lần vẫn chỉ đóng một lần.
+fn release_instance_lock() {
+    let mutex = INSTANCE_MUTEX.swap(0, Ordering::AcqRel) as *mut c_void;
+    if !mutex.is_null() {
+        // SAFETY: tay cầm do CreateMutexW trả về, `swap` bảo đảm chỉ đóng một lần.
+        unsafe {
             let _ = CloseHandle(mutex);
         }
     }

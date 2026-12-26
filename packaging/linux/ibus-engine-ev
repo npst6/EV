@@ -387,6 +387,8 @@ def run_ibus_engine() -> None:
             self._toggle_hotkey = load_toggle_hotkey()
             self._ctrl_shift_armed = False
             self._focus_gen = 0
+            # IBus giữ chữ xung quanh của ô trước trong bộ gõ: chỉ tin sau khi ô hiện tại gửi lại.
+            self._surrounding_fresh = False
             self._held = HeldKey()
             self._ensure_daemon()
             active_engines.append(self)
@@ -496,6 +498,10 @@ def run_ibus_engine() -> None:
             self._clear_preedit()
             self._send(f"FOCUS {self._app_token} {1 if is_pw else 0} {1 if self._is_remote else 0}")
 
+        def do_set_surrounding_text(self, text: object, cursor_pos: int, anchor_pos: int) -> None:
+            IBus.Engine.do_set_surrounding_text(self, text, cursor_pos, anchor_pos)
+            self._surrounding_fresh = True
+
         def _try_recall_surrounding_word(self) -> bool:
             """Kéo từ đứng ngay trước con trỏ vào preedit khi ứng dụng hỗ trợ `SURROUNDING_TEXT`
             (tuyệt đối bỏ qua ô mật khẩu và phiên điều khiển từ xa)."""
@@ -504,7 +510,10 @@ def run_ibus_engine() -> None:
             if not (self.client_capabilities & IBus.Capabilite.SURROUNDING_TEXT):
                 return False
             try:
+                # Vẫn phải hỏi dù chưa dùng: lần hỏi đầu mới khiến ứng dụng bắt đầu gửi chữ xung quanh.
                 surr_text, cursor_pos, anchor_pos = self.get_surrounding_text()
+                if not self._surrounding_fresh:
+                    return False
                 raw = surr_text.get_text() if surr_text else ""
                 word = extract_word_before_caret(raw, cursor_pos, anchor_pos)
                 if not word:
@@ -523,6 +532,7 @@ def run_ibus_engine() -> None:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
             self._is_password = False
+            self._surrounding_fresh = False
             self._ctrl_shift_armed = False
             self._focus_gen += 1
             self._send("RESET")
@@ -537,6 +547,7 @@ def run_ibus_engine() -> None:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
             self._clear_preedit()
             self._is_password = False
+            self._surrounding_fresh = False
             self._ctrl_shift_armed = False
             self._send("RESET")
 

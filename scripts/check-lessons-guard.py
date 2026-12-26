@@ -53,6 +53,10 @@ def main() -> int:
         ("scripts/autopilot.py", "## 1. Chỉ số Sức khỏe Hệ thống\n\n| Chỉ số", "Autopilot generates markdownlint-clean proposals"),
         (".github/workflows/ci.yml", "$PSNativeCommandUseErrorActionPreference = $true", "Windows pwsh CI never swallows native command failures"),
         ("scripts/dev/test-windows-typing.ps1", "    Wait-Ready $File", "Windows typing test waits until the target really receives keys"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "quiet_command(tar)", "Portable updater runs tar.exe with null std handles"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "release_instance_lock();\n", "Portable updater frees the instance lock before relaunch"),
+        ("packaging/linux/ibus-engine-ev", "if not self._surrounding_fresh:", "IBus never recalls another field's surrounding text"),
+        (".github/workflows/ci.yml", "scripts/dev/test-linux-ibus.sh", "CI types through a real IBus session"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

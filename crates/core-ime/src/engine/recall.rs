@@ -16,6 +16,8 @@ impl EnViEngine {
         if !idle || self.touching.is_some() || self.config.macros_only {
             return;
         }
+        // Đọc ngay sau khi đổi cửa sổ: nhận kỷ nguyên tiêu điểm của phím kế tiếp (xem `recall_active_word`).
+        self.state_epoch = 0;
         let line = text.rsplit(['\n', '\r']).next().unwrap_or("");
         // Dấu tổ hợp hay biểu tượng cảm xúc: một lần xóa không bằng một ký tự, chỉ tin phần phía sau.
         let countable = |c: char| {
@@ -62,6 +64,9 @@ impl EnViEngine {
             return;
         }
         self.reset_word();
+        // Ứng dụng gọi `reset` rồi mở lại từ ngay (IBus, 26/12/2026): kỷ nguyên tiêu điểm đã đổi mà bộ lõi
+        // chưa thấy phím nào. Để 0 thì phím kế tiếp nhận kỷ nguyên mới, không xóa mất từ vừa mở lại.
+        self.state_epoch = 0;
         self.raw_ascii = keys_for(word, self.config.method);
         self.rendered = word.to_owned();
         self.push_snapshot();

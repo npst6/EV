@@ -420,3 +420,41 @@ fn retyping_the_tail_out_of_habit_keeps_the_tone() {
         assert_eq!(typed(keys), want, "{keys}");
     }
 }
+
+/// Hồi quy 26/12/2026: chuyển sang cửa sổ khác, bấm vào sau một từ cũ rồi xóa lùi và gõ dấu. Kỷ nguyên
+/// tiêu điểm đã đổi nên phím kế tiếp xóa luôn từ vừa đọc được trước con trỏ, sửa dấu không ăn.
+#[test]
+fn recall_right_after_a_focus_change_is_not_wiped() {
+    let mut eng = EnViEngine::new(LayoutConfig::default());
+    let mut focus = FocusContext {
+        focus_epoch: 1,
+        app_id: "notepad.exe".to_owned(),
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let press = |eng: &mut EnViEngine, focus: &FocusContext, seq: u64, key: KeyCode| {
+        eng.process_event(
+            focus,
+            &InputEvent {
+                epoch: EpochToken::new(focus.focus_epoch, seq),
+                timestamp_ms: seq * 100,
+                rtt_ms: 1,
+                scan_code: 0,
+                virtual_key: 0,
+                key,
+                modifiers: KeyModifiers::default(),
+                is_synthetic: false,
+            },
+        )
+    };
+    let _ = press(&mut eng, &focus, 1, KeyCode::Char('a'));
+    focus.focus_epoch = 2;
+    eng.reset_word();
+    eng.recall_text_before_caret("toan ");
+    let _ = press(&mut eng, &focus, 2, KeyCode::Backspace);
+    let toned = press(&mut eng, &focus, 3, KeyCode::Char('s'));
+    assert!(
+        matches!(toned, ImeAction::LegacyReplace { backspaces: 2, ref text, .. } if text == "án"),
+        "{toned:?}"
+    );
+}

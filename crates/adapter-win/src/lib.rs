@@ -23,6 +23,8 @@ mod win32_secret;
 #[allow(unsafe_code)]
 mod win32_sound;
 #[cfg(target_os = "windows")]
+pub mod win32_spawn;
+#[cfg(target_os = "windows")]
 mod win32_startup;
 pub mod win32_tray;
 pub mod win_controller;

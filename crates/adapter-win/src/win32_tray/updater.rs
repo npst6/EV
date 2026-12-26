@@ -486,7 +486,9 @@ fn download_and_apply_portable_zip(
         .map_err(|e| format!("không tạo được thư mục tạm: {e}"))?;
     let zip_path = stage.join(zip_name);
     std::fs::write(&zip_path, &zip_bytes).map_err(|e| format!("không ghi được zip: {e}"))?;
-    let status = std::process::Command::new("tar.exe")
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+    let tar = std::path::PathBuf::from(root).join("System32").join("tar.exe");
+    let status = crate::win32_spawn::quiet_command(tar)
         .args(["-xf"])
         .arg(&zip_path)
         .args(["-C"])
@@ -640,9 +642,17 @@ fn start_update_install(quiet: bool) {
                     match download_and_apply_portable_zip(&tag, &dir) {
                         Ok(new_exe) => {
                             write_update_log(&format!("đã cập nhật portable {tag}, khởi động lại"));
-                            let _ = std::process::Command::new(&new_exe)
+                            // Nhả mutex trước khi mở: bản mới thấy còn mutex sẽ tưởng EnVi đang chạy
+                            // và tự thoát, rồi bản cũ đóng theo nên không còn bộ gõ nào.
+                            release_instance_lock();
+                            if let Err(e) = crate::win32_spawn::quiet_command(&new_exe)
                                 .current_dir(&dir)
-                                .spawn();
+                                .spawn()
+                            {
+                                // Tệp đã thay xong, lần mở sau dùng bản mới; giữ bản cũ chạy tiếp.
+                                write_update_log(&format!("LỖI mở lại sau cập nhật {tag}: {e}"));
+                                return;
+                            }
                             let tray = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
                             if !tray.is_null() {
                                 // SAFETY: gửi WM_CLOSE đóng sạch phiên cũ để bản mới tiếp quản khay.
