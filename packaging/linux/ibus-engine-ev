@@ -316,11 +316,33 @@ class HeldKey:
         return False
 
 
+BURST_COMMIT_WINDOW_S = 0.08
+
+
+def should_commit_after_burst(
+    last_commit_ts: float,
+    now: float,
+    ch: str,
+    is_password: bool,
+    is_remote: bool,
+) -> bool:
+    """Khi vừa mới `commit_text` trong 80 ms, chốt luôn ký tự in được kế tiếp (như dấu cách sau
+    dấu phẩy) qua cùng kênh D-Bus FIFO để `ibus-gtk` không xếp nó nhảy trước chữ vừa chốt.
+    Ngoài cửa sổ 80 ms vẫn trả phím gốc về ứng dụng (giữ nguyên phím tắt 1 phím trong game/Vim)."""
+    if is_password or is_remote or len(ch) != 1 or ord(ch) < 0x20:
+        return False
+    return last_commit_ts > 0.0 and 0.0 <= (now - last_commit_ts) < BURST_COMMIT_WINDOW_S
+
+
 def run_self_test() -> None:
     held = HeldKey()
     assert [held.is_slip(5, t) for t in (1.0, 1.25, 1.8)] == [False, True, False]
     held.release(5)
     assert not held.is_slip(5, 1.9), "bấm lại sau khi nhả là phím mới"
+    assert should_commit_after_burst(10.0, 10.02, " ", False, False)
+    assert not should_commit_after_burst(10.0, 10.12, " ", False, False)
+    assert not should_commit_after_burst(10.0, 10.01, " ", True, False)
+    assert not should_commit_after_burst(10.0, 10.01, " ", False, True)
 
     # "Luôn gõ tiếng Anh" so tên lớp cửa sổ: trước đây bộ gõ luôn gửi "ibus" nên danh sách vô tác dụng.
     xprop = 'WM_CLASS(STRING) = "code", "Ung Dung"\nWM_NAME(STRING) = "a"'
@@ -389,6 +411,7 @@ def run_ibus_engine() -> None:
             self._focus_gen = 0
             # IBus giữ chữ xung quanh của ô trước trong bộ gõ: chỉ tin sau khi ô hiện tại gửi lại.
             self._surrounding_fresh = False
+            self._last_commit_ts = 0.0
             self._held = HeldKey()
             self._ensure_daemon()
             active_engines.append(self)
@@ -533,12 +556,14 @@ def run_ibus_engine() -> None:
             self._clear_preedit()
             self._is_password = False
             self._surrounding_fresh = False
+            self._last_commit_ts = 0.0
             self._ctrl_shift_armed = False
             self._focus_gen += 1
             self._send("RESET")
 
         def do_reset(self) -> None:
             self._clear_preedit()
+            self._last_commit_ts = 0.0
             self._ctrl_shift_armed = False
             self._send("RESET")
 
@@ -548,6 +573,7 @@ def run_ibus_engine() -> None:
             self._clear_preedit()
             self._is_password = False
             self._surrounding_fresh = False
+            self._last_commit_ts = 0.0
             self._ctrl_shift_armed = False
             self._send("RESET")
 
@@ -660,6 +686,7 @@ def run_ibus_engine() -> None:
                 self._clear_preedit()
                 if text:
                     self.commit_text(IBus.Text.new_from_string(text))
+                    self._last_commit_ts = time.monotonic()
                 return True
             if resp in ("HIDE", "CLEAR"):
                 self._clear_preedit()
@@ -669,7 +696,15 @@ def run_ibus_engine() -> None:
             # Nếu đã xóa từ cũ bằng `delete_surrounding_text` mà daemon trả PASS, phải chốt lại ngay để không mất chữ.
             if recalled and self._preedit:
                 self.commit_text(IBus.Text.new_from_string(self._preedit))
+                self._last_commit_ts = time.monotonic()
                 self._clear_preedit()
+            pass_ch = " " if keyval == IBus.KEY_space else (IBus.keyval_to_unicode(keyval) or "")
+            if should_commit_after_burst(
+                self._last_commit_ts, time.monotonic(), pass_ch, self._is_password, self._is_remote
+            ):
+                self.commit_text(IBus.Text.new_from_string(pass_ch))
+                self._last_commit_ts = time.monotonic()
+                return True
             return False
 
     def _reload_all_engines() -> bool:

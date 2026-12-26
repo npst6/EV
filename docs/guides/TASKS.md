@@ -23,12 +23,6 @@ Chỉ tệp này ghi việc cần làm. Mở phiên: đọc bảng, chọn việ
 | Thu quyền Trợ năng rồi cấp lại lúc app đang chạy | Chưa thử thật, có thể phải mở lại app | Gõ lại được mà không cần mở lại app |
 | Bộ gõ đăng ký chính thức với macOS (InputMethodKit) làm đường thứ hai | Khóa bàn phím chặn mọi cách bắt phím hiện tại | Thử thật: app khác giữ khóa mà vẫn gõ được dấu; đổi cách cài nên cần anh Tùng duyệt |
 
-## Linux
-
-| Việc | Vì sao | Coi là xong khi |
-|---|---|---|
-| Gõ dồn dưới 30 ms qua IBus: dấu cách sau dấu phẩy đôi khi nhảy chỗ (cần anh Tùng chọn hướng) | Máy CI đo 26/12: bản 1.0.40 hỏng 2/20 lượt. Bộ gõ trả phím về ứng dụng nên `ibus-gtk` xếp lại hàng; thử cho bộ gõ tự chốt ký tự in được thì đạt 20/20, nhưng ứng dụng không còn thấy phím đó | Chọn hướng, rồi `scripts/dev/test-linux-ibus.sh` chạy thêm nhịp 5 và 30 ms đều đạt |
-
 ## Gõ trên web (đo bằng phím thật trên Mac, 26/12)
 
 | Việc | Vì sao | Coi là xong khi |

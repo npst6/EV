@@ -227,19 +227,45 @@ pub(crate) fn start() {
                 return;
             }
             while receiver.recv().is_ok() {
-                let mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
-                if mask & PROBE_FULL != 0 {
-                    // Lúc click hay Tab tới nơi, con trỏ còn ở ô cũ; xem lần nữa vì trang web chuyển ô chậm.
-                    for wait in [30, 150] {
-                        std::thread::sleep(Duration::from_millis(wait));
+                let mut mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
+                loop {
+                    if mask & PROBE_FAST_SELECTION != 0 && mask & PROBE_FULL == 0 {
+                        // Chờ vừa đủ để JS gợi ý tự điền đặt vùng bôi đen, vẫn kịp trước phím kế.
+                        std::thread::sleep(Duration::from_millis(5));
                         // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
-                        unsafe { look_at_focus(automation) };
+                        unsafe { probe_web_selection_fast(automation) };
+                        break;
                     }
-                } else if mask & PROBE_FAST_SELECTION != 0 {
-                    // Chờ vừa đủ để JS gợi ý tự điền đặt vùng bôi đen, vẫn kịp trước phím kế ở nhịp 30 ms.
-                    std::thread::sleep(Duration::from_millis(8));
-                    // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
-                    unsafe { probe_web_selection_fast(automation) };
+                    if mask & PROBE_FULL != 0 {
+                        // Lúc click hay Tab tới nơi, con trỏ còn ở ô cũ; xem 2 nhịp (30 ms, 150 ms).
+                        // Dùng recv_timeout thay sleep để phím gõ mới (PROBE_FAST_SELECTION) đánh thức
+                        // ngay lập tức, không bị kẹt 150 ms khiến phím thứ hai (vd `dd`) trượt chọn.
+                        let mut interrupted = false;
+                        for wait in [30, 150] {
+                            match receiver.recv_timeout(Duration::from_millis(wait)) {
+                                Ok(()) => {
+                                    mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
+                                    if mask != 0 {
+                                        interrupted = true;
+                                        break;
+                                    }
+                                }
+                                Err(_) => {
+                                    // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
+                                    unsafe { look_at_focus(automation) };
+                                }
+                            }
+                        }
+                        if interrupted {
+                            continue;
+                        }
+                        // Nếu vừa có yêu cầu mới trong lúc look_at_focus đang chạy thì xử lý nốt.
+                        mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
+                        if mask != 0 {
+                            continue;
+                        }
+                    }
+                    break;
                 }
             }
         });
