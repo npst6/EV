@@ -2,6 +2,12 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.54](https://github.com/npst6/EnVi/releases/tag/v1.0.54) — 2026-12-27
+
+- Sửa tự cập nhật nền trên macOS/Windows/Linux (0% rate limit api.github.com và không bị launchd giết) (v1.0.54) (`10f6e80`)
+- Sửa tự cập nhật đa nền tảng: bỏ api.github.com rate limit và chặn launchd giết trình cài macOS (#70) (`a4d9a62`)
+- Dùng OpenSSL 3 của Homebrew khi ký lại SHA256SUMS.sig trên runner macOS (`46462be`)
+
 ## [v1.0.53](https://github.com/npst6/EnVi/releases/tag/v1.0.53) — 2026-12-27
 
 - Bổ sung sparse-checkout update.rs cho job publish-release để tự ký Ed25519 trên CI (`15aac1e`)
@@ -161,18 +167,3 @@
 - feat: gõ nhanh phụ âm, gõ tắt khi ở tiếng Anh; sửa lỗi mũ sai vần, phím tắt lặp, báo kết quả giả (`4846fc8`)
 - feat: cửa sổ cài đặt mới, viết hoa đầu câu, nhập / xuất gõ tắt, sẵn bước công chứng (`2309c71`)
 - fix: vừa gõ vừa xóa không còn mất dấu / dư chữ; thêm phím tắt lưu đoạn gõ lỗi (`388a01d`)
-
-## [v1.0.34](https://github.com/npst6/EnVi/releases/tag/v1.0.34) — 2026-12-24
-
-- v1.0.34: sửa bản Windows không build được sau khi đổi tên thành EnVi (v1.0.34) (`618bdbb`)
-- fix: đổi tên tệp manifest Windows theo tên EnVi (v1.0.33 build lỗi) (`b3d5192`)
-- v1.0.33: đổi tên thành EnVi, sửa gõ chập chờn và xóa nhầm chữ (v1.0.33) (`9c73b10`)
-- feat: đổi tên bộ gõ VnKey thành EnVi (trùng tên bộ gõ khác) (`2b094f6`)
-- fix: hết xóa nhầm chữ sau hai dấu cách, mất Enter/Tab và giữ bộ đệm cũ khi đổi Việt/Anh (`d309198`)
-- fix: gõ tiếng Việt không còn tự nhảy sang tiếng Anh khi đổi app (Mac + Windows) (`a4abee6`)
-- v1.0.32: cross-window focus-epoch & HWND guards, Shift re-press safety, and remote URL probe pre-filter (v1.0.32) (`72b474c`)
-- v1.0.31: familiar Ctrl+Shift & F5/F6/F9 defaults, Rust FFI/memory soundness, zero-PowerShell WinHTTP + macOS IPC/RAM optimization, and website upgrades (v1.0.31) (`9f095dc`)
-- fix: deep OS input stack, security, concurrency & core-ime fixes (pass/buffer/error, dDi/aA, VNI undo, Win32 15ms hook timeout, Shift preserve, Clipboard History exclude, macOS data-race & updater lock) (v1.0.30) (`f41fd65`)
-- ui: add GDI+ vector icons, hover states & tactile depth on Win32 Settings + Sequoia material & breathing room on macOS Settings (v1.0.29) (`25519cb`)
-- fix: eliminate web-typing English fallback (strict URL remote check, no title reset, VN-first Smart Restore, streak repeat guard & default autocomplete fix) (v1.0.28) (`bc5cfad`)
-- feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)

@@ -18,7 +18,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 
-VERSION = "1.0.54"
+VERSION = "1.0.55"
 RELEASES_URL = "https://github.com/npst6/EnVi/releases/latest"
 ISSUES_URL = "https://github.com/npst6/EnVi/issues"
 # Bộ lõi bỏ qua tệp lớn hơn mức này (crates/envi-runtime), nên không được ghi quá.
