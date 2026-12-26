@@ -14,8 +14,8 @@ Chữ Việt / Anh lấy nguyên từ `macos/EnViMenuBarApp/Sources/SettingsPage
 | tấm cột trái | EFEFF2 | 2A2A2C |
 | thẻ | FFFFFF | 282828 |
 | đường kẻ | đen 10% | trắng 12% |
-| chữ chính | 000000 85% | FFFFFF 85% |
-| chữ phụ | 000000 55% | FFFFFF 60% |
+| chữ chính | 000000 90% | FFFFFF 92% |
+| chữ phụ | 000000 66% | FFFFFF 70% |
 | rê chuột lên hàng | đen 3% | trắng 4,5% |
 | nút phụ | đen 6% | trắng 10% |
 | công tắc tắt | đen 12% | trắng 18% |
@@ -26,11 +26,11 @@ Hệ thống xám 8E8E93 / 98989D · Thông tin lam 00C3D0 / 00D2E0. Màu chuy�
 
 ## Kích thước (điểm, nhân theo tỉ lệ màn hình)
 
-- Cửa sổ 776 × 520, không đổi cỡ khi chuyển trang (gọn, hết khoảng trống thừa trên cả 5 trang).
-- Cột trái: tấm nổi cách mép cửa sổ 8, rộng 184, bo 14. Mục cao 30, bo 8, cách nhau 2; ô biểu tượng 22, bo 6; mục đang chọn chữ nửa đậm.
-- Nội dung: lề trái 20, lề phải 20, bề rộng thẻ **như nhau ở mọi trang** dù có thanh cuộn hay không.
-- Tên trang 22 đậm. Tên nhóm 13 nửa đậm, cách thẻ 6; nhóm cách nhóm 14.
-- Thẻ bo 12, nền trắng tinh ở Sáng (`#FFFFFF`) nổi trên nền `#F5F5F7` y hệt SwiftUI `.formStyle(.grouped)` của macOS, viền mảnh 1px (đen 6% sáng / trắng 8% tối), không bóng. Hàng cao 48 (có dòng phụ) hoặc 38; lề trong 14; kẻ thụt 14 hai bên.
+- Cửa sổ gọn **584 × 468**, không đổi cỡ khi chuyển trang (kết hợp tinh hoa gọn gàng 1 tầm mắt + vật liệu nổi khối Apple HIG / Windows 11 Fluent).
+- Thanh đầu cố định cao 86: hàng 1 hiển thị logo 26 + `EnVi vX.Y.Z` bên trái và chấm xanh trạng thái bên phải; hàng 2 là **thanh 5 Tab ngang dạng viên thuốc** (`Gõ · Gõ tắt · Ứng dụng · Hệ thống · Thông tin`, cao 30, bo 6), tab đang chọn nổi khối xanh dương có bóng mềm.
+- Nội dung: lề trái 16, lề phải 16, bề rộng thẻ **như nhau ở mọi trang** (`552px`) dù có thanh cuộn hay không.
+- Tên nhóm 13 nửa đậm, cách thẻ 5; nhóm cách nhóm 10.
+- Thẻ bo 12, nền trắng tinh ở Sáng (`#FFFFFF`) nổi trên nền `#F5F5F7` có **bóng đổ mềm 2 tầng** + viền mảnh 1px. Hàng cao 44 (có dòng phụ) hoặc 36; lề trong 14; kẻ thụt 14 hai bên.
 - Cột trái và nút phụ có viền mảnh cùng tông; ô biểu tượng có viền sáng mảnh bên trong để không chìm vào thanh chọn xanh.
 - Thanh chọn phân đoạn (Telex/VNI/VIQR, Sáng/Tối): rãnh bo 8 lót 2, mục đang chọn nổi khối trắng (sáng) hoặc xám sáng `#48484A` (tối) với chữ nửa đậm.
 - Chữ hàng 13 thường; dòng phụ 11. Công tắc 38 × 22. Nút cao 24, bo 7. Ô nhập cao 26, bo 7.

@@ -403,7 +403,7 @@ fn colors_match_the_design_document() {
     let (light, dark) = (palette(false), palette(true));
     assert_eq!((light.accent, dark.accent), (Rgb(0x0088FF), Rgb(0x0091FF)));
     assert_eq!((light.card, dark.card), (Rgb(0xFFFFFF), Rgb(0x282828)));
-    assert_eq!(light.text.over(light.card), Rgb(0x262626));
+    assert_eq!(light.text.over(light.card), Rgb(0x1A1A1A));
     assert_eq!(dark.hover.over(Rgb(0)), Rgb(0x0B0B0B));
     assert_eq!(Rgb(0).mix(Rgb::WHITE, 2.0), Rgb::WHITE);
     for page in Page::ALL {

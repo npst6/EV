@@ -43,15 +43,16 @@ struct Painter<'a> {
     mouse: Option<(f32, f32)>,
 }
 
-/// Thanh cuộn: vị trí núm kéo, hoặc `None` nếu trang vừa cửa sổ.
+/// Thanh cuộn: vị trí núm kéo nằm gọn bên dưới thanh đầu cố định, hoặc `None` nếu trang vừa cửa sổ.
 pub fn scroll_thumb(height: f32, view_h: f32, scroll: f32) -> Option<Rect> {
     let most = height - view_h;
     if most <= 0.5 {
         return None;
     }
-    let track = view_h - 16.0;
-    let h = (track * view_h / height).max(32.0);
-    let y = 8.0 + (track - h) * (scroll / most).clamp(0.0, 1.0);
+    let top = 92.0_f32;
+    let track = (view_h - top - 8.0).max(32.0);
+    let h = (track * view_h / height).max(28.0).min(track);
+    let y = top + (track - h) * (scroll / most).clamp(0.0, 1.0);
     Some(Rect::new(WINDOW_W - 10.0, y, 5.0, h))
 }
 
@@ -93,7 +94,7 @@ pub fn draw(canvas: &mut Canvas<'_>, layout: &Layout, look: &Look<'_>, view_h: f
     if let Some(thumb) = scroll_thumb(layout.height, view_h, look.scroll) {
         // Phủ dải mờ rất nhẹ ở mép dưới khi còn nội dung cuộn xuống để người dùng nhận ra ngay.
         if look.scroll + view_h < layout.height - 2.0 {
-            let fade_x = 200.0;
+            let fade_x = CONTENT_X;
             let fade_w = WINDOW_W - fade_x - 10.0;
             for (i, alpha) in [(0, 0.25_f32), (1, 0.55), (2, 0.85)] {
                 let y = view_h - 12.0 + (i as f32) * 4.0;
@@ -179,49 +180,30 @@ impl Painter<'_> {
         let id = element.id;
         match &element.kind {
             Kind::Sidebar => {
-                // Bóng đổ mềm tạo chiều sâu tách biệt thanh bên với vùng nội dung (Apple HIG / Win11 Fluent).
-                let sh_alpha = if self.look.dark { 0.24 } else { 0.05 };
+                // Thanh đầu cố định với nền tinh gọn và vạch phân cách hairline phía dưới.
+                canvas.round(rect, 0.0, solid(colors.sidebar));
+                let px = 1.0 / canvas.scale;
                 canvas.round(
-                    Rect {
-                        x: rect.x + 1.0,
-                        y: rect.y + 1.5,
-                        ..rect
-                    },
-                    16.0,
-                    Shade {
-                        color: Rgb::BLACK,
-                        alpha: sh_alpha,
-                    },
+                    Rect::new(rect.x, rect.bottom() - px, rect.w, px),
+                    0.0,
+                    colors.line,
                 );
-                canvas.round(rect, 16.0, solid(colors.sidebar));
-                self.hairline(rect, 16.0);
-                self.edge(rect, 16.0);
             }
             Kind::NavSelected => {
-                // Kết hợp tinh hoa Win11 Fluent (vạch nhấn dọc tinh tế) + macOS (viên chọn bo 8px nổi khối).
+                // Viên chọn Tab ngang nổi khối màu xanh dương chuẩn Win11 Fluent + Apple HIG.
                 canvas.round(
                     Rect {
                         y: rect.y + 1.0,
                         ..rect
                     },
-                    8.0,
+                    6.0,
                     Shade {
                         color: Rgb::BLACK,
-                        alpha: if self.look.dark { 0.26 } else { 0.12 },
+                        alpha: if self.look.dark { 0.26 } else { 0.14 },
                     },
                 );
-                canvas.round(rect, 8.0, solid(colors.accent));
-                let pill_h = 14.0_f32.min(rect.h - 10.0).max(8.0);
-                let pill = Rect::new(rect.x + 3.0, rect.y + (rect.h - pill_h) * 0.5, 3.0, pill_h);
-                canvas.round(
-                    pill,
-                    1.5,
-                    Shade {
-                        color: Rgb::WHITE,
-                        alpha: 0.90,
-                    },
-                );
-                self.focus_ring(id, rect, 8.0);
+                canvas.round(rect, 6.0, solid(colors.accent));
+                self.focus_ring(id, rect, 6.0);
             }
             Kind::Card => {
                 // Bóng đổ mềm 2 tầng chuẩn Apple HIG & Windows 11 giúp thẻ nổi khối sắc nét trên nền cửa sổ.

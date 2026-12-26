@@ -48,15 +48,15 @@ function Test-Picture($Picture, [string]$Name, [bool]$Dark, [double]$Scale) {
         for ($x = 4; $x -lt $Picture.Width; $x += 9) { $colors[$Picture.GetPixel($x, $y).ToArgb()] = $true }
     }
     if ($colors.Count -lt 12) { Fail "$Name chỉ có $($colors.Count) màu, có vẻ trắng hoặc đen toàn bộ" }
-    # Khe giữa cột trái (8+184=192) và nội dung (212): chỉ có nền cửa sổ.
-    $back = $Picture.GetPixel([int](202 * $Scale), [int]($Picture.Height / 2)).GetBrightness()
+    # Lề trái vùng nội dung (x=6): chỉ có nền cửa sổ.
+    $back = $Picture.GetPixel([int](6 * $Scale), [int]($Picture.Height / 2)).GetBrightness()
     if ($Dark -ne ($back -lt 0.4)) { Fail "$Name sai nền Sáng / Tối (độ sáng $back)" }
 }
 
 function Save-Picture([IntPtr]$Window, [string]$Name, [bool]$Dark) {
     $scale = [Shot]::GetDpiForWindow($Window) / 96.0
     $r = [Shot]::Client($Window)
-    $want = "$([math]::Round(776 * $scale))x$([math]::Round(520 * $scale))"
+    $want = "$([math]::Round(584 * $scale))x$([math]::Round(468 * $scale))"
     if ("$($r.right)x$($r.bottom)" -ne $want) { Fail "$Name cỡ $($r.right)x$($r.bottom), đúng ra $want" }
     if ($r.right -le 0 -or $r.bottom -le 0) { return $Name }
     $picture = New-Object System.Drawing.Bitmap $r.right, $r.bottom
@@ -69,7 +69,8 @@ function Save-Picture([IntPtr]$Window, [string]$Name, [bool]$Dark) {
         $file = Join-Path $Out "$Name.png"
         $picture.Save($file, [System.Drawing.Imaging.ImageFormat]::Png)
         Write-Host "CHUP  $Name"
-        return (Get-FileHash $file).Hash
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        try { return ([BitConverter]::ToString($sha.ComputeHash([IO.File]::ReadAllBytes($file)))).Replace("-", "") } finally { $sha.Dispose() }
     } finally { $graphics.Dispose(); $picture.Dispose() }
 }
 

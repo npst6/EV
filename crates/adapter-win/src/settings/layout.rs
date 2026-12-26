@@ -7,16 +7,15 @@ use super::model::{Action, Choice, Field, Item, Page, Toggle};
 use super::pages::{self, Block, Control, Line, View};
 use super::text::{text, Lang};
 
-pub const WINDOW_W: f32 = 776.0;
-pub const WINDOW_H: f32 = 520.0;
-const SIDE: Rect = Rect::new(8.0, 8.0, 184.0, WINDOW_H - 16.0);
-const NAV_TOP: f32 = 68.0;
+pub const WINDOW_W: f32 = 584.0;
+pub const WINDOW_H: f32 = 468.0;
+const HEADER_H: f32 = 86.0;
+const NAV_Y: f32 = 46.0;
 const NAV_H: f32 = 30.0;
-pub const CONTENT_X: f32 = SIDE.x + SIDE.w + 20.0;
+pub const CONTENT_X: f32 = 16.0;
 /// Thanh cuộn nằm trong lề phải nên thẻ rộng như nhau dù trang có cuộn hay không.
-pub const CONTENT_W: f32 = WINDOW_W - 20.0 - CONTENT_X;
-const TOP: f32 = 14.0;
-const TITLE_H: f32 = 26.0;
+pub const CONTENT_W: f32 = WINDOW_W - 32.0;
+const TOP: f32 = HEADER_H + 10.0;
 const GAP: f32 = 10.0;
 const HEADING_H: f32 = 17.0;
 const HEADING_GAP: f32 = 5.0;
@@ -182,7 +181,7 @@ struct Builder<'a> {
     y: f32,
 }
 
-pub fn build(page: Page, view: &View, lang: Lang, window_h: f32, measure: &dyn Measure) -> Layout {
+pub fn build(page: Page, view: &View, lang: Lang, _window_h: f32, measure: &dyn Measure) -> Layout {
     let mut b = Builder {
         out: Layout::default(),
         view,
@@ -190,15 +189,7 @@ pub fn build(page: Page, view: &View, lang: Lang, window_h: f32, measure: &dyn M
         measure,
         y: TOP,
     };
-    b.sidebar(page, window_h);
-    b.text(
-        Rect::new(CONTENT_X, b.y, CONTENT_W, TITLE_H),
-        page.title().get(lang),
-        Font::Title,
-        Tone::Main,
-        Align::Left,
-    );
-    b.y += TITLE_H + 14.0;
+    b.top_tabs(page);
     for block in pages::build(page, view, lang) {
         b.block(block);
     }
@@ -240,40 +231,46 @@ impl Builder<'_> {
         &mut self.out.widgets[at]
     }
 
-    fn sidebar(&mut self, page: Page, window_h: f32) {
-        let mut side = Vec::new();
-        let mut add = |rect, id, kind| side.push(Element { rect, id, kind });
-        let label = |text: &str, font, tone| Kind::Text {
-            text: text.to_owned(),
-            font,
-            tone,
-            align: Align::Left,
-        };
-        let panel = Rect {
-            h: window_h - 16.0,
-            ..SIDE
-        };
+    fn top_tabs(&mut self, page: Page) {
+        let mut top = Vec::new();
+        let mut add = |rect, id, kind| top.push(Element { rect, id, kind });
+        // Nền thanh đầu cố định che phần nội dung cuộn phía trên.
+        let panel = Rect::new(0.0, 0.0, WINDOW_W, HEADER_H);
         add(panel, 0, Kind::Sidebar);
-        let x = SIDE.x + 8.0;
-        let w = SIDE.w - 16.0;
-        add(Rect::new(x + 6.0, 22.0, 34.0, 34.0), 0, Kind::AppIcon);
+        // Hàng 1: Logo + tên EnVi + phiên bản bên trái; chấm xanh + trạng thái hoạt động bên phải.
+        add(Rect::new(CONTENT_X, 10.0, 26.0, 26.0), 0, Kind::AppIcon);
         add(
-            Rect::new(x + 49.0, 20.0, w - 49.0, 21.0),
+            Rect::new(CONTENT_X + 34.0, 12.0, 180.0, 22.0),
             0,
-            label("EnVi", Font::Brand, Tone::Main),
+            Kind::Text {
+                text: format!("EnVi v{}", env!("CARGO_PKG_VERSION")),
+                font: Font::Brand,
+                tone: Tone::Main,
+                align: Align::Left,
+            },
         );
-        add(Rect::new(x + 49.0, 46.0, 7.0, 7.0), 0, Kind::Dot);
+        let active_txt = text("Đang hoạt động", "Active").get(self.lang);
+        let status_w = self.measure.width(active_txt, Font::Small) + 8.0;
+        let status_x = WINDOW_W - CONTENT_X - status_w;
+        add(Rect::new(status_x - 12.0, 20.0, 7.0, 7.0), 0, Kind::Dot);
         add(
-            Rect::new(x + 60.0, 41.0, w - 60.0, 16.0),
+            Rect::new(status_x, 15.0, status_w, 16.0),
             0,
-            label(
-                text("Đang hoạt động", "Active").get(self.lang),
-                Font::Small,
-                Tone::Muted,
-            ),
+            Kind::Text {
+                text: active_txt.to_owned(),
+                font: Font::Small,
+                tone: Tone::Muted,
+                align: Align::Left,
+            },
         );
+        // Hàng 2: Thanh 5 Tab ngang dạng viên thuốc bo tròn (`Gõ · Gõ tắt · Ứng dụng · Hệ thống · Thông tin`).
+        let track = Rect::new(CONTENT_X, NAV_Y, CONTENT_W, NAV_H);
+        add(track, 0, Kind::Track);
+        let count = Page::ALL.len() as f32;
+        let inner = track.inset(2.0);
+        let tab_w = inner.w / count;
         for (i, item) in Page::ALL.into_iter().enumerate() {
-            let rect = Rect::new(x, NAV_TOP + i as f32 * (NAV_H + 2.0), w, NAV_H);
+            let rect = Rect::new(inner.x + i as f32 * tab_w, inner.y, tab_w, inner.h);
             let selected = item == page;
             add(
                 rect,
@@ -288,21 +285,18 @@ impl Builder<'_> {
                     }
                 },
             );
-            add(
-                rect.middle(x + 6.0, 22.0, 22.0),
-                0,
-                Kind::Tile {
-                    page: item,
-                    glyph: 13,
-                },
-            );
             let tone = if selected { Tone::OnAccent } else { Tone::Main };
             let nav_font = if selected { Font::Strong } else { Font::Body };
             let title = item.title().get(self.lang);
             add(
-                Rect::new(x + 36.0, rect.y, w - 42.0, NAV_H),
+                rect,
                 0,
-                label(title, nav_font, tone),
+                Kind::Text {
+                    text: title.to_owned(),
+                    font: nav_font,
+                    tone,
+                    align: Align::Center,
+                },
             );
             let name = self.chosen(title, selected);
             let widget = self.widget(item.id(), rect, name);
@@ -310,7 +304,7 @@ impl Builder<'_> {
             widget.tab_stop = selected;
             widget.fixed = true;
         }
-        self.out.side = side;
+        self.out.side = top;
     }
 
     /// Windows không cho nút tự vẽ báo trạng thái, nên trạng thái nằm ngay trong tên.
