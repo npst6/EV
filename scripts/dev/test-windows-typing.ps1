@@ -163,8 +163,11 @@ function Send-Command([IntPtr]$Window, [int]$Id) {
 function Read-Config { Get-Content $ConfigFile -Raw -Encoding utf8 | ConvertFrom-Json }
 # Phần riêng tư mã hóa bằng khóa của tài khoản Windows đang chạy.
 function Read-Private {
-    Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue
-    $bytes = [Convert]::FromHexString((Read-Config).sealed)
+    try { Add-Type -AssemblyName System.Security -ErrorAction SilentlyContinue } catch {}
+    try { Add-Type -AssemblyName System.Security.Cryptography.ProtectedData -ErrorAction SilentlyContinue } catch {}
+    $hex = (Read-Config).sealed
+    $bytes = New-Object byte[] ($hex.Length / 2)
+    for ($i = 0; $i -lt $bytes.Length; $i++) { $bytes[$i] = [Convert]::ToByte($hex.Substring($i * 2, 2), 16) }
     $plain = [Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, "CurrentUser")
     [Text.Encoding]::UTF8.GetString($plain) | ConvertFrom-Json
 }
