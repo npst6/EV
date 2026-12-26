@@ -89,9 +89,11 @@ run_static_gates() {
     python3 packaging/linux/ev_updater.py --self-test >/dev/null
     python3 packaging/linux/fcitx5/fcitx5_envi_bridge.py --self-test >/dev/null
     python3 packaging/linux/test_linux_unit.py >/dev/null
+    python3 packaging/linux/test_linux_ibus_unit.py >/dev/null
     python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings \
         packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py \
         packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py \
+        packaging/linux/test_linux_ibus_unit.py \
         packaging/linux/fcitx5/fcitx5_envi_bridge.py \
         scripts/autopilot.py scripts/check-lessons-guard.py \
         scripts/check-layout.py scripts/release.py scripts/sign-release.py
