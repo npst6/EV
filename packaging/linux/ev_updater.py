@@ -72,8 +72,13 @@ def _tls_context() -> ssl.SSLContext:
     return ctx
 
 
-def _http_get(url: str, timeout: float = 20.0, max_bytes: int = 32 * 1024 * 1024) -> bytes | None:
-    req = urllib.request.Request(url, headers={"User-Agent": "EnVi-AutoUpdater"})
+def _http_get(
+    url: str, timeout: float = 20.0, max_bytes: int = 32 * 1024 * 1024, accept: str | None = None
+) -> bytes | None:
+    headers = {"User-Agent": "EnVi-AutoUpdater"}
+    if accept:
+        headers["Accept"] = accept
+    req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=_tls_context()) as resp:
             if getattr(resp, "status", 200) != 200:
@@ -101,6 +106,23 @@ def fetch_signed_release_tag(
 ) -> str | None:
     archive_name = archive_name_for_arch(machine)
     if not archive_name:
+        return None
+    # Tránh giới hạn 60 req/giờ của api.github.com khi dùng fetcher thật.
+    if fetcher is _http_get:
+        raw = _http_get(f"https://github.com/{REPO}/releases/latest", accept="application/json")
+        if not raw:
+            return None
+        try:
+            tag = json.loads(raw.decode("utf-8")).get("tag_name")
+        except Exception:
+            return None
+        if not isinstance(tag, str) or not is_newer_version(tag, current_version):
+            return None
+        base = f"https://github.com/{REPO}/releases/download/{tag}"
+        sums = _http_get(f"{base}/SHA256SUMS.txt", max_bytes=64 * 1024)
+        sig = _http_get(f"{base}/SHA256SUMS.sig", max_bytes=4 * 1024)
+        if sums and sig and len(sig) == 64 and archive_name in sums.decode("utf-8", errors="ignore"):
+            return tag
         return None
     raw = fetcher(f"https://api.github.com/repos/{REPO}/releases/latest")
     if not raw:

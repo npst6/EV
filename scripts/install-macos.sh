@@ -188,12 +188,15 @@ rm -f "$HOME/Library/LaunchAgents/io.github.npst6.VnKey.plist"
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/EnVi.app" 2>/dev/null || true
 mdimport "/Applications/EnVi.app" 2>/dev/null || true
 
-echo "==> Registering LaunchAgent for automatic startup after reboot..."
-PLIST_DIR="$HOME/Library/LaunchAgents"
-PLIST_PATH="$PLIST_DIR/io.github.npst6.EnVi.plist"
-mkdir -p "$PLIST_DIR"
-rm -f "$PLIST_DIR/io.github.npst6.ev.plist" 2>/dev/null || true
-cat > "$PLIST_PATH" <<'EOF'
+# Khi gọi từ tự cập nhật trong app (`$1` khác rỗng), KHÔNG chạy `launchctl bootout` vì `launchd`
+# sẽ giết chính tiến trình con `install-macos.sh` trước khi kịp mở lại bản mới.
+if [ -z "${1:-}" ]; then
+    echo "==> Registering LaunchAgent for automatic startup after reboot..."
+    PLIST_DIR="$HOME/Library/LaunchAgents"
+    PLIST_PATH="$PLIST_DIR/io.github.npst6.EnVi.plist"
+    mkdir -p "$PLIST_DIR"
+    rm -f "$PLIST_DIR/io.github.npst6.ev.plist" 2>/dev/null || true
+    cat > "$PLIST_PATH" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -214,8 +217,9 @@ cat > "$PLIST_PATH" <<'EOF'
 </dict>
 </plist>
 EOF
-launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
+    launchctl bootout "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$PLIST_PATH" 2>/dev/null || launchctl load "$PLIST_PATH" 2>/dev/null || true
+fi
 
 echo "==> Launching EnVi.app quietly in the menu bar (look for 'V' in your top-right menu bar)..."
 # Mở ngay sau khi thay tệp có lúc bị macOS từ chối (lỗi -600, gặp 25/12): thử lại, không để máy mất bộ gõ.

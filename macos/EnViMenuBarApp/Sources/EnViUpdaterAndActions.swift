@@ -81,10 +81,13 @@ extension EnViMenuBarAppDelegate {
                 color: .secondaryLabelColor
             )
         }
-        guard let url = URL(string: "https://api.github.com/repos/npst6/EnVi/releases/latest") else { return }
+        // Dùng chuyển hướng github.com/releases/latest (Accept: application/json) thay cho api.github.com
+        // để không bao giờ dính giới hạn 60 req/giờ trên IP văn phòng dùng chung.
+        guard let url = URL(string: "https://github.com/npst6/EnVi/releases/latest") else { return }
         var req = URLRequest(url: url)
         req.timeoutInterval = 8
         req.setValue("EnVi-AutoUpdater", forHTTPHeaderField: "User-Agent")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
 
         // Use an ephemeral URLSession (zero disk/SQLite cache) with strict TLS 1.2+
         let cfg = URLSessionConfiguration.ephemeral
@@ -92,16 +95,20 @@ extension EnViMenuBarAppDelegate {
         cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
         cfg.tlsMinimumSupportedProtocolVersion = .TLSv12
         let session = URLSession(configuration: cfg)
-        session.dataTask(with: req) { [weak self] data, _, err in
+        session.dataTask(with: req) { [weak self] data, response, err in
             defer { session.finishTasksAndInvalidate() }
             guard let self = self else { return }
             let currentVer = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.8"
             // Dùng `lang` đã chụp trên luồng chính để tránh data race đọc `self.config` từ luồng mạng nền.
             let curLang = lang
-            guard err == nil,
-                  let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let tagName = json["tag_name"] as? String else {
+            let jsonTag = data
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+                .flatMap { $0["tag_name"] as? String }
+            let urlTag = response?.url?.lastPathComponent
+            let resolvedTag = [jsonTag, urlTag].compactMap { $0 }.first {
+                $0.range(of: #"^v[0-9]+\.[0-9]+\.[0-9]+$"#, options: .regularExpression) != nil
+            }
+            guard err == nil, let tagName = resolvedTag else {
                 DispatchQueue.main.async {
                     self.isCheckingUpdates = false
                     if !silent {
@@ -115,12 +122,19 @@ extension EnViMenuBarAppDelegate {
                 return
             }
 
-            // Only offer releases that actually ship the macOS DMG (a congested macOS CI runner can
-            // publish Windows/Linux first) so clicking "Update" never hits a 404.
-            let assets = (json["assets"] as? [[String: Any]]) ?? []
-            // Chưa có chữ ký thì chưa mời cập nhật (máy phát hành ký sau khi CI dựng xong).
-            let names = Set(assets.compactMap { $0["name"] as? String })
-            let hasDmg = names.contains(Self.macDmgName) && names.contains("SHA256SUMS.sig")
+            // Kiểm tra trực tiếp SHA256SUMS.txt + SHA256SUMS.sig (0% dính rate limit api.github.com):
+            // chỉ mời cập nhật khi đã có DMG macOS và chữ ký Ed25519 64 byte.
+            var hasDmg = false
+            if self.isNewerVersion(tagName, than: currentVer) {
+                let base = "https://github.com/npst6/EnVi/releases/download/\(tagName)"
+                if let sumsData = self.download("\(base)/SHA256SUMS.txt"),
+                   let sigData = self.download("\(base)/SHA256SUMS.sig"),
+                   sigData.count == 64,
+                   let sumsText = String(data: sumsData, encoding: .utf8),
+                   sumsText.contains(Self.macDmgName) {
+                    hasDmg = true
+                }
+            }
 
             DispatchQueue.main.async {
                 self.isCheckingUpdates = false

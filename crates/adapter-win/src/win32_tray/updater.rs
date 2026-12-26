@@ -176,6 +176,15 @@ fn write_update_log(line: &str) {
 /// Tải dữ liệu nhị phân HTTPS qua WinHTTP gốc (không gọi `powershell.exe`, không kéo CLR .NET,
 /// tự theo chuyển hướng HTTPS 302 của GitHub Releases).
 fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>, String> {
+    winhttp_get_bytes_with_headers(host, path, max_bytes, None)
+}
+
+fn winhttp_get_bytes_with_headers(
+    host: &str,
+    path: &str,
+    max_bytes: usize,
+    extra_headers: Option<&str>,
+) -> Result<Vec<u8>, String> {
     const WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY: u32 = 4;
     const WINHTTP_FLAG_SECURE: u32 = 0x0080_0000;
     const INTERNET_DEFAULT_HTTPS_PORT: u16 = 443;
@@ -215,7 +224,12 @@ fn winhttp_get_bytes(host: &str, path: &str, max_bytes: usize) -> Result<Vec<u8>
             let _ = WinHttpCloseHandle(h_sess);
             return Err("WinHttpOpenRequest failed".to_owned());
         }
-        let ok = WinHttpSendRequest(h_req, ptr::null(), 0, ptr::null(), 0, 0, 0) != 0
+        let wide_hdr = extra_headers.map(to_wide_null);
+        let (hdr_ptr, hdr_len) = match wide_hdr.as_ref() {
+            Some(w) => (w.as_ptr(), w.len().saturating_sub(1) as u32),
+            None => (ptr::null(), 0),
+        };
+        let ok = WinHttpSendRequest(h_req, hdr_ptr, hdr_len, ptr::null(), 0, 0, 0) != 0
             && WinHttpReceiveResponse(h_req, ptr::null_mut()) != 0;
         // Kiểm tra mã trạng thái HTTP == 200 để không nhầm trang lỗi 403/404/502 thành JSON hoặc bộ cài hỏng chữ ký.
         const WINHTTP_QUERY_STATUS_CODE: u32 = 19;
@@ -289,22 +303,32 @@ fn extract_json_tag_name(body: &str) -> String {
 }
 
 /// Query GitHub for the latest release via native `winhttp.dll` (zero `powershell.exe` spawn).
-/// Only reports tags that actually ship `EnVi-Setup.exe`.
+/// Dùng `github.com/npst6/EnVi/releases/latest` (Accept: application/json) thay cho `api.github.com`
+/// để không bao giờ dính giới hạn 60 req/giờ trên IP văn phòng dùng chung.
 fn check_for_update(manual: bool) {
-    match winhttp_get_https(
-        "api.github.com",
-        "/repos/npst6/EnVi/releases/latest",
-        256 * 1024,
+    match winhttp_get_bytes_with_headers(
+        "github.com",
+        "/npst6/EnVi/releases/latest",
+        64 * 1024,
+        Some("Accept: application/json\r\n"),
     ) {
-        Ok(body) => {
+        Ok(raw) => {
+            let body = String::from_utf8_lossy(&raw);
             let tag = extract_json_tag_name(&body);
-            // Chưa có chữ ký thì chưa mời cập nhật.
-            let has_setup =
-                body.contains("\"EnVi-Setup.exe\"") && body.contains("\"SHA256SUMS.sig\"");
-            if has_setup
-                && envi_runtime::parse_semver_tag(&tag).is_some()
+            let mut has_setup = false;
+            if envi_runtime::parse_semver_tag(&tag).is_some()
                 && envi_runtime::is_newer_version(&tag, env!("CARGO_PKG_VERSION"))
             {
+                // Chỉ mời cập nhật khi đã có đủ SHA256SUMS.txt chứa EnVi-Setup.exe và SHA256SUMS.sig (64 byte).
+                let base = format!("/npst6/EnVi/releases/download/{tag}");
+                if let (Ok(sums), Ok(sig)) = (
+                    winhttp_get_https("github.com", &format!("{base}/SHA256SUMS.txt"), 64 * 1024),
+                    winhttp_get_bytes("github.com", &format!("{base}/SHA256SUMS.sig"), 4 * 1024),
+                ) {
+                    has_setup = sums.contains("EnVi-Setup.exe") && sig.len() == 64;
+                }
+            }
+            if has_setup {
                 if let Ok(mut t) = UPDATE_TAG.lock() {
                     *t = tag.clone();
                 }

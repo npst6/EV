@@ -224,6 +224,11 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
         }
         updTimer.tolerance = 90
         autoUpdateTimer = updTimer
+        // Timer độc lập với `eventTap` để tự cài bản mới ngay cả khi người dùng chưa cấp quyền Trợ năng.
+        let idleUpd = Timer.scheduledTimer(withTimeInterval: 10.0, repeats: true) { [weak self] _ in
+            self?.installUpdateWhenIdle()
+        }
+        idleUpd.tolerance = 3.0
         // Reclaim one-time AppKit/CoreText startup scratch pages back to macOS after launch settles
         DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
             malloc_zone_pressure_relief(nil, 0)
