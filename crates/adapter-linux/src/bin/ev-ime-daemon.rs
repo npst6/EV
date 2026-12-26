@@ -79,6 +79,7 @@ fn apply_linux_macros(session: &mut LinuxSession, macros: &BTreeMap<String, Stri
     }
 }
 
+#[cfg(test)]
 fn verify_update_files(
     public_key: &[u8; 32],
     tag: &str,
@@ -93,13 +94,26 @@ fn verify_update_files(
     envi_runtime::verify_update(public_key, tag, &sums, &sig, asset, actual_sha)
 }
 
+fn verify_update_trusted_files(
+    tag: &str,
+    sums_path: &str,
+    sig_path: &str,
+    asset: &str,
+    actual_sha: &str,
+) -> bool {
+    let (Ok(sums), Ok(sig)) = (std::fs::read(sums_path), std::fs::read(sig_path)) else {
+        return false;
+    };
+    envi_runtime::verify_update_trusted(tag, &sums, &sig, asset, actual_sha)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--verify-update") {
         let ok = matches!(
             args.as_slice(),
             [_, _, tag, sums, sig, asset, sha]
-                if verify_update_files(&envi_runtime::UPDATE_PUBLIC_KEY, tag, sums, sig, asset, sha)
+                if verify_update_trusted_files(tag, sums, sig, asset, sha)
         );
         std::process::exit(if ok { 0 } else { 1 });
     }

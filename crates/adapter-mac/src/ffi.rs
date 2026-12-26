@@ -42,8 +42,7 @@ pub unsafe extern "C" fn envi_mac_verify_update(
         // SAFETY: Con trỏ đã kiểm khác NULL; bên gọi bảo đảm độ dài và kết thúc NUL.
         unsafe {
             let text = |p| CStr::from_ptr(p).to_str().unwrap_or("");
-            envi_runtime::verify_update(
-                &envi_runtime::UPDATE_PUBLIC_KEY,
+            envi_runtime::verify_update_trusted(
                 text(tag),
                 std::slice::from_raw_parts(sums, sums_len),
                 std::slice::from_raw_parts(sig, sig_len),
