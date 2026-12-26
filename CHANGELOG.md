@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.45](https://github.com/npst6/EnVi/releases/tag/v1.0.45) — 2026-12-26
+
+- Sửa lỗi EnVi-Setup.exe không cài đè được khi bản cũ đang chạy nền (v1.0.45) (`20a16b8`)
+- Sửa lỗi EnVi-Setup.exe không cài đè được khi bản cũ đang chạy nền (`d305cf5`)
+
 ## [v1.0.44](https://github.com/npst6/EnVi/releases/tag/v1.0.44) — 2026-12-26
 
 - Bổ sung ARM64 Windows/Linux, chế độ macOS IMK, Linux fcitx5, Android JNI và khung ký OS (v1.0.44) (`ef83450`)
@@ -154,9 +159,6 @@
 ## [v1.0.26](https://github.com/npst6/EnVi/releases/tag/v1.0.26) — 2026-12-24
 
 - ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
-
-## [v1.0.25](https://github.com/npst6/EnVi/releases/tag/v1.0.25) — 2026-12-24
-
 - feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
 - perf: zero-alloc SendInput stack buffer, cached HKL, <5us remote bypass & broader remote app/web coverage (v1.0.24) (`419b84d`)
 - fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
@@ -168,4 +170,3 @@
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
 - docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
 - fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
-- feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
