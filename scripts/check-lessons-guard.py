@@ -133,11 +133,15 @@ def main() -> int:
                 sys.stderr.write(f"FAIL: MD034 bare URL or email at {rel_md}:{i}\n")
                 return 1
 
-    for ps1 in ("scripts/install-windows.ps1", "scripts/verify.ps1"):
+    for ps1 in ("scripts/verify.ps1",):
         raw = (ROOT / ps1).read_bytes()
         if not raw.startswith(b"\xef\xbb\xbf"):
             sys.stderr.write(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)\n")
             return 1
+    # `install-windows.ps1` chạy qua `irm ... | iex`: PowerShell 5.1 lỗi đỏ ở dòng 1 nếu tệp có UTF-8 BOM.
+    if (ROOT / "scripts/install-windows.ps1").read_bytes().startswith(b"\xef\xbb\xbf"):
+        sys.stderr.write("FAIL: scripts/install-windows.ps1 must NOT have UTF-8 BOM (breaks irm | iex in PowerShell 5.1)\n")
+        return 1
 
     # Chốt đồng bộ khóa công khai Ed25519 trên cả 4 tệp (update.rs + 3 script cài đặt OS).
     upd_rs = (ROOT / "crates/envi-runtime/src/update.rs").read_text(encoding="utf-8")

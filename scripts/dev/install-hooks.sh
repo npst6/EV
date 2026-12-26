@@ -16,10 +16,13 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # 1. Verify UTF-8 BOM on PowerShell scripts & valid WPF XAML XML
 python3 - <<'PY'
 import pathlib, re, sys, xml.etree.ElementTree as ET
-for rel in ("scripts/install-windows.ps1",):
+for rel in ("scripts/verify.ps1",):
     p = pathlib.Path(rel)
     if p.exists() and not p.read_bytes().startswith(b"\xef\xbb\xbf"):
         sys.exit(f"PRE-COMMIT FAIL: Missing UTF-8 BOM on {rel}")
+inst = pathlib.Path("scripts/install-windows.ps1")
+if inst.exists() and inst.read_bytes().startswith(b"\xef\xbb\xbf"):
+    sys.exit("PRE-COMMIT FAIL: scripts/install-windows.ps1 must NOT have UTF-8 BOM (breaks irm | iex)")
 PY
 
 # 2. Enforce Rust formatting
