@@ -2,6 +2,12 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.53](https://github.com/npst6/EnVi/releases/tag/v1.0.53) — 2026-12-27
+
+- Bổ sung sparse-checkout update.rs cho job publish-release để tự ký Ed25519 trên CI (`15aac1e`)
+- Theo dõi modifier WH_KEYBOARD_LL, sửa install-windows.ps1, macOS DMG UDZO + Homebrew Cask và deploy đa máy (v1.0.53) (`65c6b1b`)
+- Theo dõi trực tiếp phím modifier trong WH_KEYBOARD_LL chống race SendInput (#69) (`c94d976`)
+
 ## [v1.0.52](https://github.com/npst6/EnVi/releases/tag/v1.0.52) — 2026-12-27
 
 - Bịt nốt kẽ hở phím tắt đa nền tảng và bổ sung bộ kiểm thử 120 trường hợp xấu (v1.0.52) (`fc42886`)
@@ -160,9 +166,6 @@
 
 - v1.0.34: sửa bản Windows không build được sau khi đổi tên thành EnVi (v1.0.34) (`618bdbb`)
 - fix: đổi tên tệp manifest Windows theo tên EnVi (v1.0.33 build lỗi) (`b3d5192`)
-
-## [v1.0.33](https://github.com/npst6/EnVi/releases/tag/v1.0.33) — 2026-12-24
-
 - v1.0.33: đổi tên thành EnVi, sửa gõ chập chờn và xóa nhầm chữ (v1.0.33) (`9c73b10`)
 - feat: đổi tên bộ gõ VnKey thành EnVi (trùng tên bộ gõ khác) (`2b094f6`)
 - fix: hết xóa nhầm chữ sau hai dấu cách, mất Enter/Tab và giữ bộ đệm cũ khi đổi Việt/Anh (`d309198`)
@@ -173,5 +176,3 @@
 - ui: add GDI+ vector icons, hover states & tactile depth on Win32 Settings + Sequoia material & breathing room on macOS Settings (v1.0.29) (`25519cb`)
 - fix: eliminate web-typing English fallback (strict URL remote check, no title reset, VN-first Smart Restore, streak repeat guard & default autocomplete fix) (v1.0.28) (`bc5cfad`)
 - feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
-- ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
-- feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
