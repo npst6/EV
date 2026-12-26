@@ -70,3 +70,86 @@ pub fn set_in_background(on: bool) {
         .name("envi-startup".to_owned())
         .spawn(move || set(on));
 }
+
+const NOTIFY_ICON_KEY: &str = r"HKCU\Control Panel\NotifyIconSettings";
+
+/// Trích xuất mọi khóa con `NotifyIconSettings` trên Windows 11 thuộc về `EnVi.exe`.
+fn find_envi_notify_icon_keys(reg_output: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut current_key = String::new();
+    for raw_line in reg_output.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with("HKEY_CURRENT_USER\\") || line.starts_with("HKCU\\") {
+            current_key = line.replace("HKEY_CURRENT_USER\\", "HKCU\\");
+            continue;
+        }
+        if !current_key.is_empty()
+            && line.to_ascii_lowercase().ends_with("\\envi.exe")
+            && !keys.contains(&current_key)
+        {
+            keys.push(current_key.clone());
+        }
+    }
+    keys
+}
+
+/// Tự động ghim biểu tượng chữ `V`/`E` của EnVi ra thanh ngoài Windows 11 (`IsPromoted = 1`),
+/// không bị giấu trong nút mũi tên `^`, chạy ngầm sau khi `NIM_ADD` (0 Admin, 0 hộp thoại).
+pub fn promote_tray_icon_in_background() {
+    let _ = std::thread::Builder::new()
+        .name("envi-pin-tray".to_owned())
+        .spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let Some(out) = run(
+                "reg.exe",
+                &["query", NOTIFY_ICON_KEY, "/s", "/v", "ExecutablePath"],
+            ) else {
+                return;
+            };
+            for subkey in find_envi_notify_icon_keys(&out) {
+                let _ = run(
+                    "reg.exe",
+                    &[
+                        "add",
+                        &subkey,
+                        "/v",
+                        "IsPromoted",
+                        "/t",
+                        "REG_DWORD",
+                        "/d",
+                        "1",
+                        "/f",
+                    ],
+                );
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::find_envi_notify_icon_keys;
+
+    #[test]
+    fn finds_only_envi_notify_icon_subkeys_on_windows_11() {
+        let sample = "\
+HKEY_CURRENT_USER\\Control Panel\\NotifyIconSettings\\111111
+    ExecutablePath    REG_SZ    C:\\Program Files\\Other\\app.exe
+
+HKEY_CURRENT_USER\\Control Panel\\NotifyIconSettings\\5862330056280123581
+    ExecutablePath    REG_SZ    {6D809377-6AF0-444B-9557-A3773F02200E}\\EnVi\\EnVi.exe
+
+HKEY_CURRENT_USER\\Control Panel\\NotifyIconSettings\\8924898918437337958
+    ExecutablePath    REG_SZ    C:\\Users\\Admin\\AppData\\Local\\EnVi\\EnVi.exe
+";
+        assert_eq!(
+            find_envi_notify_icon_keys(sample),
+            vec![
+                r"HKCU\Control Panel\NotifyIconSettings\5862330056280123581",
+                r"HKCU\Control Panel\NotifyIconSettings\8924898918437337958",
+            ]
+        );
+    }
+}

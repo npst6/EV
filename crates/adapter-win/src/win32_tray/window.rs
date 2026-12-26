@@ -378,6 +378,7 @@ pub fn run() {
         };
         fill_tip(&mut nid.sz_tip, &tray_tip_text(true, loaded.toggle_hotkey));
         let _ = Shell_NotifyIconW(NIM_ADD, &nid);
+        crate::win32_startup::promote_tray_icon_in_background();
 
         let init_method = loaded.cfg.method;
         let mut init_session = WinSession::new(loaded.cfg.clone());

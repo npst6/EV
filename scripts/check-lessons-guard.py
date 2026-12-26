@@ -79,6 +79,11 @@ def main() -> int:
         ("scripts/install-linux.sh", "ibus engine ev-telex", "Linux installer activates ev-telex immediately without manual clicks"),
         ("crates/adapter-win/src/win32_tray/updater.rs", "EnVi-windows-arm64.zip", "Windows portable updater selects ARM64 archive on aarch64"),
         ("crates/adapter-win/src/settings/win/quick_menu.rs", "WM_MOUSELEAVE", "Windows Quick Tray Popup clears hover state cleanly on mouse leave"),
+        ("crates/adapter-win/src/settings/win/quick_menu.rs", "WM_SETTINGCHANGE", "Windows Quick Tray Popup follows live OS Light/Dark changes"),
+        ("crates/adapter-win/src/win32_startup.rs", "promote_tray_icon_in_background", "Windows 11 auto-pins EnVi tray icon out of overflow chevron"),
+        ("macos/EnViMenuBarApp/Sources/EnViMenuBarMain.swift", "item.autosaveName", "macOS keeps EnVi menu bar icon stably pinned across restarts"),
+        ("crates/adapter-win/src/settings/pages.rs", "Cập nhật phần mềm", "Windows About page exposes Software Update button"),
+        ("macos/EnViMenuBarApp/Sources/SettingsPages.swift", "Cập nhật phần mềm", "macOS About page exposes Software Update button"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

@@ -18,6 +18,15 @@ pub fn load(path: &Path) -> EnViRuntimeConfig {
 }
 
 pub fn save(path: &Path, cfg: &EnViRuntimeConfig) -> std::io::Result<()> {
+    // Chống symlink/reparse-point hijacking trước khi ghi cấu hình nhạy cảm.
+    if let Ok(meta) = std::fs::symlink_metadata(path) {
+        if meta.file_type().is_symlink() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "refusing to overwrite symlink config file",
+            ));
+        }
+    }
     save_config_atomic(path, &seal(cfg, dpapi::protect))
 }
 

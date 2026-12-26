@@ -360,16 +360,20 @@ pub fn seal_linux_private(
         .map(|(k, v)| format!("{}:{}", json_escape(k), json_escape(v)))
         .collect();
     let app_entries: Vec<String> = bypass_apps.iter().map(|a| json_escape(a)).collect();
-    let plaintext = format!(
+    let mut plaintext = format!(
         "{{\"macros\":{{{}}},\"bypassApps\":[{}]}}",
         macro_entries.join(","),
         app_entries.join(",")
-    );
+    )
+    .into_bytes();
 
-    let k_enc = hmac_sha256(key, DOMAIN_ENC);
-    let k_mac = hmac_sha256(key, DOMAIN_MAC);
-    let ciphertext = xor_keystream(&k_enc, nonce, plaintext.as_bytes());
+    let mut k_enc = hmac_sha256(key, DOMAIN_ENC);
+    let mut k_mac = hmac_sha256(key, DOMAIN_MAC);
+    let ciphertext = xor_keystream(&k_enc, nonce, &plaintext);
+    plaintext.fill(0);
     let tag = compute_sealed_tag(&k_mac, nonce, &ciphertext);
+    k_enc.fill(0);
+    k_mac.fill(0);
 
     let mut raw = Vec::with_capacity(NONCE_LEN + TAG_LEN + ciphertext.len());
     raw.extend_from_slice(nonce);
@@ -399,22 +403,27 @@ pub fn unseal_linux_private(
     let given_tag: [u8; TAG_LEN] = raw.get(NONCE_LEN..NONCE_LEN + TAG_LEN)?.try_into().ok()?;
     let ciphertext = raw.get(NONCE_LEN + TAG_LEN..)?;
 
-    let k_mac = hmac_sha256(key, DOMAIN_MAC);
+    let mut k_mac = hmac_sha256(key, DOMAIN_MAC);
     let expected_tag = compute_sealed_tag(&k_mac, &nonce, ciphertext);
+    k_mac.fill(0);
     if !ct_eq_32(&given_tag, &expected_tag) {
         return None;
     }
 
-    let k_enc = hmac_sha256(key, DOMAIN_ENC);
-    let plain_bytes = xor_keystream(&k_enc, &nonce, ciphertext);
-    let plain_str = String::from_utf8(plain_bytes).ok()?;
-    let trimmed = plain_str.trim();
-    if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
-        return None;
-    }
-    let macros = parse_json_string_map(trimmed, "macros");
-    let bypass_apps = parse_json_string_array(trimmed, "bypassApps");
-    Some((macros, bypass_apps))
+    let mut k_enc = hmac_sha256(key, DOMAIN_ENC);
+    let mut plain_bytes = xor_keystream(&k_enc, &nonce, ciphertext);
+    k_enc.fill(0);
+    let parsed = std::str::from_utf8(&plain_bytes).ok().and_then(|s| {
+        let trimmed = s.trim();
+        if !trimmed.starts_with('{') || !trimmed.ends_with('}') {
+            return None;
+        }
+        let macros = parse_json_string_map(trimmed, "macros");
+        let bypass_apps = parse_json_string_array(trimmed, "bypassApps");
+        Some((macros, bypass_apps))
+    });
+    plain_bytes.fill(0);
+    parsed
 }
 
 #[cfg(test)]
