@@ -1,4 +1,4 @@
-# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.44`)
+# EnVi Autopilot — Báo cáo Tự động hóa & Đề xuất Nâng cấp (`v1.0.45`)
 
 *Tự động sinh ngày 2026-12-26 bởi `scripts/autopilot.py` (tuân thủ `docs/guides/AUTOPILOT.md`).*
 
@@ -6,16 +6,16 @@
 
 | Chỉ số | Giá trị đo thực tế | Ngưỡng chuẩn |
 |---|---|---|
-| Phiên bản hiện tại | `v1.0.44` | Đồng bộ 16 manifest |
+| Phiên bản hiện tại | `v1.0.45` | Đồng bộ 16 manifest |
 | Lá chắn tình huống xấu (Adversarial Shields) | **14/14 PASS** | 14/14 (100%) |
-| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `141` bài học | Tăng dần, 0 tái diễn |
+| Số bài học chống tái diễn (`docs/guides/LESSONS.md`) | `142` bài học | Tăng dần, 0 tái diễn |
 | Số tệp nguồn Rust (`crates/`) | `95` tệp | 0 `unwrap`/`panic` |
 | Dung lượng từ điển nhị phân (`en + vn`) | `60.7 KiB` | ≤ 300 KiB |
 | Dung lượng lõi WebAssembly (`docs/envi_wasm.wasm`) | `170.7 KiB` | ≤ 450 KiB |
 
 ## 2. Hành động Tự chữa lành vừa thực hiện
 
-- Tự đồng bộ phiên bản `v1.0.44` & URL trên 17 manifest đa nền tảng
+- Tự đồng bộ phiên bản `v1.0.45` & URL trên 17 manifest đa nền tảng
 - Tự dọn 3 mục rác (`__pycache__` / `.DS_Store`)
 - Đã chuẩn hóa định dạng Rust (`cargo fmt --all`)
 - Đã đồng bộ `README.md` & `docs/legal/CITATION.cff`

@@ -2,6 +2,13 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.44](https://github.com/npst6/EnVi/releases/tag/v1.0.44) — 2026-12-26
+
+- Bổ sung ARM64 Windows/Linux, chế độ macOS IMK, Linux fcitx5, Android JNI và khung ký OS (v1.0.44) (`ef83450`)
+- Sửa tương thích PowerShell 5.1 khi giải mã DPAPI trong test-windows-typing.ps1 (`53ad297`)
+- Bổ sung Android JNI + Manifest, mô-đun C++ fcitx5 và tách gọn tệp nguồn vượt trần 800 dòng (#62) (`e534c54`)
+- Bổ sung ARM64, khung ký OS, chế độ macOS IMK, cầu nối Linux fcitx5 và kiểm biên dịch Android (#61) (`c142b25`)
+
 ## [v1.0.43](https://github.com/npst6/EnVi/releases/tag/v1.0.43) — 2026-12-26
 
 - Hỗ trợ phát hành 1-click Windows và xoay khóa ký cập nhật Ed25519 (v1.0.43) (`19788c5`)
@@ -151,9 +158,6 @@
 ## [v1.0.25](https://github.com/npst6/EnVi/releases/tag/v1.0.25) — 2026-12-24
 
 - feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
-
-## [v1.0.24](https://github.com/npst6/EnVi/releases/tag/v1.0.24) — 2026-12-24
-
 - perf: zero-alloc SendInput stack buffer, cached HKL, <5us remote bypass & broader remote app/web coverage (v1.0.24) (`419b84d`)
 - fix: load UIAutomationTypes + Document URL probe on Windows PS 5.1 & normalize macOS Fullscreen remote hosts for true dual-V (v1.0.23) (`9cc1c39`)
 - fix: true dual-V auto-yield (Win UIAutomation URL probe + Mac Fullscreen title strip), aligned Apple icon grid, release launch race (v1.0.22) (`1fdec69`)
@@ -165,4 +169,3 @@
 - docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)
 - fix(release): prefer brew gh for macOS DMG auto-attach (`ed8f06e`)
 - feat(win): macOS-style pill toggle switches, segmented Telex/VNI/VIQR, solid accent Save & Close button (v1.0.16) (`24dfb68`)
-- feat(win): modern Windows 11 Fluent tabbed card Settings UI with Dark Mode & ComCtl32 v6 manifest (v1.0.15) (`d1f306f`)
