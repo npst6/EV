@@ -66,8 +66,9 @@ jobs:
       - name: Validate XML, Python, Layout, Gate 10 & 14 Autopilot shields
         run: |
           python3 -c "import xml.etree.ElementTree as ET; ET.parse('packaging/linux/io.github.npst6.EV.metainfo.xml'); ET.parse('packaging/windows/AppxManifest.xml')"
-          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py packaging/linux/fcitx5/fcitx5_envi_bridge.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
+          python3 -m py_compile packaging/linux/ibus-engine-ev packaging/linux/ev-settings packaging/linux/ev_settings_data.py packaging/linux/ev_settings_gtk.py packaging/linux/ev_updater.py packaging/linux/test_linux_unit.py packaging/linux/test_linux_ibus_unit.py packaging/linux/fcitx5/fcitx5_envi_bridge.py scripts/autopilot.py scripts/sync-dictionaries.py scripts/update-readme.py scripts/release.py scripts/sign-release.py scripts/check-lessons-guard.py
           python3 packaging/linux/test_linux_unit.py
+          python3 packaging/linux/test_linux_ibus_unit.py
           python3 packaging/linux/fcitx5/fcitx5_envi_bridge.py --self-test
           python3 scripts/check-layout.py
           python3 scripts/check-lessons-guard.py
@@ -176,6 +177,15 @@ jobs:
           /usr/bin/python3 packaging/linux/ev-settings --self-test
           HOME="$(mktemp -d)" LANG=C.UTF-8 xvfb-run -a -s "-screen 0 1280x800x24" \
             /usr/bin/python3 packaging/linux/ev-settings --screenshot "$PWD/cai-dat-linux"
+      - name: Build native fcitx5 C++ addon & verify Android JNI C syntax
+        run: |
+          sudo apt-get install -y -qq cmake g++ pkg-config libfcitx5core-dev libfcitx5utils-dev
+          cmake -S packaging/linux/fcitx5 -B dist/fcitx5-build
+          cmake --build dist/fcitx5-build --parallel
+          test -f dist/fcitx5-build/envi.so
+          if [ -n "${JAVA_HOME:-}" ] && [ -f "$JAVA_HOME/include/jni.h" ]; then
+            gcc -fsyntax-only -Wall -Wextra -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" -I crates/adapter-mobile/include packaging/android/jni/envi_jni.c
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with:

@@ -2,6 +2,64 @@
 // Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 // Bộ bắt phím WH_KEYBOARD_LL, chuột WH_MOUSE_LL, watchdog tự hồi phục và tắt bộ gõ xung đột.
 
+/// Xử lý phím tắt toàn cục (Panic Reset, lưu báo lỗi, phím tiện ích Clipboard/Cài đặt, phím chuyển Việt–Anh).
+/// Trả `true` nếu phím đã được tiêu thụ để không lọt sang ứng dụng đang mở.
+fn try_handle_global_shortcut(vk_code: u32, ctrl: bool, alt: bool, shift: bool) -> bool {
+    // Instant Panic Reset: Ctrl + Alt + Esc clears any stuck composing buffer
+    if ctrl && alt && !shift && vk_code as u16 == VK_ESCAPE {
+        HOST.with(|cell| {
+            if let Ok(mut guard) = cell.try_borrow_mut() {
+                if let Some(st) = guard.as_mut() {
+                    st.session.reset_word();
+                    st.last_title_check_ms = 0;
+                }
+            }
+        });
+        return true;
+    }
+
+    // Ctrl + Alt + L: lưu đoạn vừa gõ. Chừa Alt phải vì AltGr + L là chữ "ł" của bàn phím Ba Lan.
+    if ctrl
+        && alt
+        && !shift
+        && vk_code as u16 == VK_L
+        && unsafe { GetAsyncKeyState(VK_RMENU) } >= 0
+    {
+        let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+        // SAFETY: tray_hwnd do chính app tạo; PostMessageW chịu được HWND đã hủy.
+        unsafe {
+            let _ = PostMessageW(tray_hwnd, WM_COMMAND, IDM_SAVE_TYPING, 0);
+        }
+        return true;
+    }
+
+    // Familiar global utility shortcuts (dispatched asynchronously via PostMessageW
+    // so the WH_KEYBOARD_LL hook returns in <0.05ms):
+    // - Ctrl + Shift + F5: Open Settings window
+    // - Ctrl + Shift + F6: Quick-convert Clipboard (TCVN3/VNI/NFD -> Unicode NFC)
+    // - Ctrl + Shift + F9: Quick-strip Vietnamese diacritics in Clipboard
+    if ctrl && shift && !alt {
+        let util_cmd = match vk_code as u16 {
+            VK_F5 => Some(IDM_SETTINGS),
+            VK_F6 => Some(IDM_CLIP_AUTO_UNI),
+            VK_F9 => Some(IDM_CLIP_STRIP),
+            _ => None,
+        };
+        if let Some(cmd) = util_cmd {
+            let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
+            if !tray_hwnd.is_null() {
+                // SAFETY: tray_hwnd do chính app tạo; PostMessageW chịu được HWND đã hủy.
+                unsafe {
+                    let _ = PostMessageW(tray_hwnd, WM_COMMAND, cmd, 0);
+                }
+            }
+            return true;
+        }
+    }
+
+    false
+}
+
 unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: isize) -> isize {
     hook_heartbeat();
     if code < 0 || l_param == 0 {
@@ -86,55 +144,8 @@ unsafe extern "system" fn ll_keyboard_proc(code: i32, w_param: usize, l_param: i
             }
         });
 
-        // Instant Panic Reset: Ctrl + Alt + Esc clears any stuck composing buffer
-        if ctrl && alt && !shift && kb.vk_code as u16 == VK_ESCAPE {
-            HOST.with(|cell| {
-                if let Ok(mut guard) = cell.try_borrow_mut() {
-                    if let Some(st) = guard.as_mut() {
-                        st.session.reset_word();
-                        st.last_title_check_ms = 0;
-                    }
-                }
-            });
+        if try_handle_global_shortcut(kb.vk_code, ctrl, alt, shift) {
             return true;
-        }
-
-        // Ctrl + Alt + L: lưu đoạn vừa gõ. Chừa Alt phải vì AltGr + L là chữ "ł" của bàn phím Ba Lan.
-        if ctrl
-            && alt
-            && !shift
-            && kb.vk_code as u16 == VK_L
-            && unsafe { GetAsyncKeyState(VK_RMENU) } >= 0
-        {
-            let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
-            // SAFETY: tray_hwnd do chính app tạo; PostMessageW chịu được HWND đã hủy.
-            unsafe {
-                let _ = PostMessageW(tray_hwnd, WM_COMMAND, IDM_SAVE_TYPING, 0);
-            }
-            return true;
-        }
-
-        // Familiar global utility shortcuts (dispatched asynchronously via PostMessageW
-        // so the WH_KEYBOARD_LL hook returns in <0.05ms):
-        // - Ctrl + Shift + F5: Open Settings window
-        // - Ctrl + Shift + F6: Quick-convert Clipboard (TCVN3/VNI/NFD -> Unicode NFC)
-        // - Ctrl + Shift + F9: Quick-strip Vietnamese diacritics in Clipboard
-        if ctrl && shift && !alt {
-            let util_cmd = match kb.vk_code as u16 {
-                VK_F5 => Some(IDM_SETTINGS),
-                VK_F6 => Some(IDM_CLIP_AUTO_UNI),
-                VK_F9 => Some(IDM_CLIP_STRIP),
-                _ => None,
-            };
-            if let Some(cmd) = util_cmd {
-                let tray_hwnd = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
-                if !tray_hwnd.is_null() {
-                    unsafe {
-                        let _ = PostMessageW(tray_hwnd, WM_COMMAND, cmd, 0);
-                    }
-                }
-                return true;
-            }
         }
 
         // Customizable global toggle hotkey (`envi_runtime::ToggleHotkey`) with per-app memory
