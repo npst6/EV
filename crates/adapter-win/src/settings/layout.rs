@@ -8,7 +8,7 @@ use super::pages::{self, Block, Control, Line, View};
 use super::text::{text, Lang};
 
 pub const WINDOW_W: f32 = 776.0;
-pub const WINDOW_H: f32 = 568.0;
+pub const WINDOW_H: f32 = 520.0;
 const SIDE: Rect = Rect::new(8.0, 8.0, 184.0, WINDOW_H - 16.0);
 const NAV_TOP: f32 = 68.0;
 const NAV_H: f32 = 30.0;
