@@ -67,15 +67,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          ENVI_SIGNING_KEY_PEM: ${{ secrets.ENVI_SIGNING_KEY_PEM }}
         run: |
+          set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
           for i in $(seq 1 90); do
             gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx SHA256SUMS.txt && break
             sleep 20
           done
-          # Tránh ghi đè SHA256SUMS.txt nếu bản DMG cục bộ hoặc chữ ký SHA256SUMS.sig đã được gắn lên release.
-          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qxE 'EnVi-macos-arm64\.dmg|SHA256SUMS\.sig'; then
-            echo "macOS DMG or SHA256SUMS.sig already attached to $TAG — skipping duplicate upload."
+          # Chỉ bỏ qua nếu DMG macOS đã được gắn sẵn (vd từ máy Mac cục bộ).
+          if gh release view "$TAG" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx 'EnVi-macos-arm64\.dmg'; then
+            echo "macOS DMG already attached to $TAG — skipping duplicate upload."
             exit 0
           fi
           cd dist
@@ -85,7 +87,19 @@ jobs:
             mv SHA256SUMS.tmp SHA256SUMS.txt
             shasum -a 256 "$f" >> SHA256SUMS.txt
           done
-          gh release upload "$TAG" EnVi-macos-*.dmg SHA256SUMS.txt --clobber
+          UPLOAD_FILES=(EnVi-macos-*.dmg SHA256SUMS.txt)
+          if [ -n "${ENVI_SIGNING_KEY_PEM:-}" ]; then
+            KEY_FILE="$(mktemp)"
+            MSG_FILE="$(mktemp)"
+            trap 'rm -f "$KEY_FILE" "$MSG_FILE"' EXIT
+            chmod 600 "$KEY_FILE"
+            printf '%s\n' "$ENVI_SIGNING_KEY_PEM" > "$KEY_FILE"
+            printf 'EnVi %s\n' "$TAG" > "$MSG_FILE"
+            cat SHA256SUMS.txt >> "$MSG_FILE"
+            openssl pkeyutl -sign -inkey "$KEY_FILE" -rawin -in "$MSG_FILE" -out SHA256SUMS.sig
+            UPLOAD_FILES+=(SHA256SUMS.sig)
+          fi
+          gh release upload "$TAG" "${UPLOAD_FILES[@]}" --clobber
 
   build-windows:
     name: Windows Universal Installer (x64 + x86 + ARM64)

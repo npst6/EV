@@ -23,7 +23,7 @@ hdiutil create \
     -volname "EnVi" \
     -srcfolder "$STAGING" \
     -ov \
-    -format ULMO \
+    -format UDZO \
     "$DMG_PATH"
 
 echo "SUCCESS: Created $DMG_PATH"
