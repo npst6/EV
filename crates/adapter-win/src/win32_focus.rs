@@ -230,10 +230,29 @@ pub(crate) fn start() {
                 let mut mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
                 loop {
                     if mask & PROBE_FAST_SELECTION != 0 && mask & PROBE_FULL == 0 {
-                        // Chờ vừa đủ để JS gợi ý tự điền đặt vùng bôi đen, vẫn kịp trước phím kế.
-                        std::thread::sleep(Duration::from_millis(5));
-                        // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
-                        unsafe { probe_web_selection_fast(automation) };
+                        // Kiểm 2 nhịp ngắn (4 ms, rồi 8 ms nếu chưa thấy bôi đen) để kịp cả nhịp gõ
+                        // nhanh lẫn độ trễ đồng bộ cây UIA đa tiến trình của Chrome.
+                        let mut interrupted = false;
+                        for wait in [4, 8] {
+                            match receiver.recv_timeout(Duration::from_millis(wait)) {
+                                Ok(()) => {
+                                    mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
+                                    if mask != 0 {
+                                        interrupted = true;
+                                        break;
+                                    }
+                                }
+                                Err(_) => {
+                                    // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
+                                    if unsafe { probe_web_selection_fast(automation) } {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if interrupted {
+                            continue;
+                        }
                         break;
                     }
                     if mask & PROBE_FULL != 0 {
@@ -441,39 +460,41 @@ impl Element {
 }
 
 /// Kiểm nhanh vùng bôi đen của ô nhập trong trang web (không leo cây `MAX_PARENTS`).
+/// Trả về `true` nếu đã phát hiện có vùng bôi đen (dừng sớm nhịp kiểm thứ hai).
 ///
 /// # Safety
 /// `automation` là một `IUIAutomation` còn sống.
-unsafe fn probe_web_selection_fast(automation: *mut c_void) {
+unsafe fn probe_web_selection_fast(automation: *mut c_void) -> bool {
     if !WATCH_PAGE.load(Ordering::Relaxed) || PASSWORD.load(Ordering::Relaxed) {
-        return;
+        return true;
     }
     let window = GetForegroundWindow() as u64 & 0xffff_ffff;
     let prev = PAGE.load(Ordering::Relaxed);
     if prev == 0 || prev >> 32 != window {
         look_at_focus(automation);
-        return;
+        let cur = PAGE.load(Ordering::Relaxed);
+        return cur >> 32 == window && (cur & PAGE_MASK) == PAGE_WEB_INPUT_SELECTED;
     }
     let kind = prev & PAGE_MASK;
     if kind != PAGE_WEB_INPUT && kind != PAGE_WEB_INPUT_SELECTED {
-        return;
+        return true;
     }
     let mut raw = ptr::null_mut();
     let get_focused: GetElement = std::mem::transmute(method(automation, GET_FOCUSED_ELEMENT));
     let ok = get_focused(automation, &mut raw) >= 0;
     let Some(element) = Element::new(raw).filter(|_| ok) else {
-        return;
+        return false;
     };
     if element.int(GET_CURRENT_IS_PASSWORD) != 0 {
         if GetForegroundWindow() as u64 & 0xffff_ffff == window {
             PASSWORD.store(true, Ordering::Relaxed);
         }
-        return;
+        return true;
     }
     let ctrl_type = element.int(GET_CURRENT_CONTROL_TYPE);
-    let next = if matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX)
-        && element.has_nonempty_selection()
-    {
+    let selected =
+        matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX) && element.has_nonempty_selection();
+    let next = if selected {
         PAGE_WEB_INPUT_SELECTED
     } else {
         PAGE_WEB_INPUT
@@ -481,6 +502,7 @@ unsafe fn probe_web_selection_fast(automation: *mut c_void) {
     if GetForegroundWindow() as u64 & 0xffff_ffff == window {
         PAGE.store(window << 32 | next, Ordering::Relaxed);
     }
+    selected
 }
 
 /// # Safety

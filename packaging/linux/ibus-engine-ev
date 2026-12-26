@@ -326,10 +326,10 @@ def should_commit_after_burst(
     is_password: bool,
     is_remote: bool,
 ) -> bool:
-    """Khi vừa mới `commit_text` trong 80 ms, chốt luôn ký tự in được kế tiếp (như dấu cách sau
-    dấu phẩy) qua cùng kênh D-Bus FIFO để `ibus-gtk` không xếp nó nhảy trước chữ vừa chốt.
-    Ngoài cửa sổ 80 ms vẫn trả phím gốc về ứng dụng (giữ nguyên phím tắt 1 phím trong game/Vim)."""
-    if is_password or is_remote or len(ch) != 1 or ord(ch) < 0x20:
+    """Khi vừa mới `commit_text` trong 80 ms, chốt luôn dấu cách kế tiếp (như sau dấu phẩy)
+    qua cùng kênh D-Bus FIFO để `ibus-gtk` không xếp nó nhảy trước chữ vừa chốt.
+    Ngoài cửa sổ 80 ms hoặc mọi phím khác vẫn trả phím gốc về ứng dụng."""
+    if is_password or is_remote or ch != " ":
         return False
     return last_commit_ts > 0.0 and 0.0 <= (now - last_commit_ts) < BURST_COMMIT_WINDOW_S
 
