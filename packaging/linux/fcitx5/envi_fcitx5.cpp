@@ -5,6 +5,7 @@
 #include <fcitx-utils/capabilityflags.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
+#include <fcitx/addonmanager.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputmethodengine.h>
 #include <fcitx/inputpanel.h>
@@ -147,7 +148,8 @@ public:
             return;
         }
         auto key = keyEvent.key();
-        if (key.states().testAny(fcitx::KeyState::Ctrl_Alt_Super)) {
+        if (key.states().testAny(fcitx::KeyStates{
+                fcitx::KeyState::Ctrl, fcitx::KeyState::Alt, fcitx::KeyState::Super})) {
             daemon_.query("RESET");
             return;
         }
