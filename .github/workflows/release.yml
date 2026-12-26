@@ -89,6 +89,10 @@ jobs:
           done
           UPLOAD_FILES=(EnVi-macos-*.dmg SHA256SUMS.txt)
           if [ -n "${ENVI_SIGNING_KEY_PEM:-}" ]; then
+            OPENSSL_BIN="openssl"
+            for cand in /opt/homebrew/opt/openssl@3/bin/openssl /usr/local/opt/openssl@3/bin/openssl; do
+              if [ -x "$cand" ]; then OPENSSL_BIN="$cand"; break; fi
+            done
             KEY_FILE="$(mktemp)"
             MSG_FILE="$(mktemp)"
             trap 'rm -f "$KEY_FILE" "$MSG_FILE"' EXIT
@@ -96,7 +100,7 @@ jobs:
             printf '%s\n' "$ENVI_SIGNING_KEY_PEM" > "$KEY_FILE"
             printf 'EnVi %s\n' "$TAG" > "$MSG_FILE"
             cat SHA256SUMS.txt >> "$MSG_FILE"
-            openssl pkeyutl -sign -inkey "$KEY_FILE" -rawin -in "$MSG_FILE" -out SHA256SUMS.sig
+            "$OPENSSL_BIN" pkeyutl -sign -inkey "$KEY_FILE" -rawin -in "$MSG_FILE" -out SHA256SUMS.sig
             UPLOAD_FILES+=(SHA256SUMS.sig)
           fi
           gh release upload "$TAG" "${UPLOAD_FILES[@]}" --clobber
