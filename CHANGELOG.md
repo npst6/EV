@@ -2,6 +2,10 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.47](https://github.com/npst6/EnVi/releases/tag/v1.0.47) — 2026-12-26
+
+- Sửa CurPageChanged chỉ tự bấm Install khi mở tay (giữ exit 0 cho /VERYSILENT) (v1.0.47) (`397a06d`)
+
 ## [v1.0.46](https://github.com/npst6/EnVi/releases/tag/v1.0.46) — 2026-12-26
 
 - Sửa lỗi EnVi-Setup.exe bị che nút Cài đặt và tự bấm Install 1-click (v1.0.46) (`aa6ed30`)
@@ -156,9 +160,6 @@
 ## [v1.0.28](https://github.com/npst6/EnVi/releases/tag/v1.0.28) — 2026-12-24
 
 - fix: eliminate web-typing English fallback (strict URL remote check, no title reset, VN-first Smart Restore, streak repeat guard & default autocomplete fix) (v1.0.28) (`bc5cfad`)
-
-## [v1.0.27](https://github.com/npst6/EnVi/releases/tag/v1.0.27) — 2026-12-24
-
 - feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
 - ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
 - feat: quiet menu-only updates (Win+Mac), crisp Segoe UI Win32 Settings, compact installer & Apple-style website spacing (v1.0.25) (`7144334`)
@@ -170,4 +171,3 @@
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
 - fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
-- docs(rules): bổ sung Luật 13 bắt buộc kèm đề xuất xử lý và phản biện khi nêu nhược điểm (`e1421ff`)

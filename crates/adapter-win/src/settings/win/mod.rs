@@ -9,6 +9,7 @@ mod canvas;
 mod children;
 mod ffi;
 mod paint;
+pub mod quick_menu;
 mod state;
 mod system;
 

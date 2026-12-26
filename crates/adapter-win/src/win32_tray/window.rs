@@ -236,10 +236,6 @@ unsafe fn wnd_proc_inner(hwnd: *mut c_void, msg: u32, w_param: usize, l_param: i
 }
 
 unsafe fn show_context_menu(hwnd: *mut c_void) {
-    let menu = CreatePopupMenu();
-    if menu.is_null() {
-        return;
-    }
     let (enabled, method, hk) = HOST.with(|cell| {
         cell.try_borrow()
             .ok()
@@ -250,122 +246,33 @@ unsafe fn show_context_menu(hwnd: *mut c_void) {
             })
             .unwrap_or((true, InputMethod::Telex, ToggleHotkey::CtrlShift))
     });
+    let appearance = win_config_path()
+        .map(|p| win32_secret::load(&p).appearance)
+        .unwrap_or_default();
 
-    let upd_tag = pending_update_tag();
-    if !upd_tag.is_empty() {
-        let busy = UPDATE_BUSY.load(Ordering::Relaxed) != 0;
-        let lbl_upd = to_wide_null(&if busy {
-            format!("{} {upd_tag}…", tr("Đang cập nhật lên", "Updating to"))
-        } else {
-            format!("⬆ {} {upd_tag}", tr("Cập nhật lên", "Update to"))
-        });
-        let _ = AppendMenuW(menu, MF_STRING, IDM_UPDATE_NOW, lbl_upd.as_ptr());
-        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-    }
-
-    let lbl_toggle = to_wide_null(&if enabled {
-        format!(
-            "{}  ({})",
-            tr("Tiếng Việt [V]", "Vietnamese [V]"),
-            hk.label()
-        )
-    } else {
-        format!("{}  ({})", tr("Tiếng Anh [E]", "English [E]"), hk.label())
+    settings::quick_menu::show(settings::quick_menu::QuickMenuModel {
+        tray_hwnd: hwnd,
+        enabled,
+        method,
+        hotkey_label: hk.label().to_string(),
+        update_tag: pending_update_tag(),
+        update_busy: UPDATE_BUSY.load(Ordering::Relaxed) != 0,
+        is_admin: settings::is_admin(),
+        appearance,
+        cmd_toggle: IDM_TOGGLE,
+        cmd_telex: IDM_TELEX,
+        cmd_vni: IDM_VNI,
+        cmd_viqr: IDM_VIQR,
+        cmd_update: IDM_UPDATE_NOW,
+        cmd_tcvn3_uni: IDM_CLIP_TO_UNI,
+        cmd_vni_uni: IDM_CLIP_VNI_TO_UNI,
+        cmd_strip: IDM_CLIP_STRIP,
+        cmd_upper: IDM_CLIP_UPPER,
+        cmd_lower: IDM_CLIP_LOWER,
+        cmd_elevate: IDM_ELEVATE,
+        cmd_settings: IDM_SETTINGS,
+        cmd_exit: IDM_EXIT,
     });
-    let _ = AppendMenuW(
-        menu,
-        MF_STRING | if enabled { MF_CHECKED } else { 0 },
-        IDM_TOGGLE,
-        lbl_toggle.as_ptr(),
-    );
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-
-    // Compact "Kiểu gõ" submenu (matches macOS menu bar)
-    let method_menu = CreatePopupMenu();
-    if !method_menu.is_null() {
-        for (id, name, m) in [
-            (
-                IDM_TELEX,
-                tr("Telex (mở rộng)", "Telex (extended)"),
-                InputMethod::Telex,
-            ),
-            (IDM_VNI, "VNI", InputMethod::Vni),
-            (IDM_VIQR, "VIQR", InputMethod::Viqr),
-        ] {
-            let w = to_wide_null(name);
-            let _ = AppendMenuW(
-                method_menu,
-                MF_STRING | if method == m { MF_CHECKED } else { 0 },
-                id,
-                w.as_ptr(),
-            );
-        }
-        let cur_method = match method {
-            InputMethod::Vni => "VNI",
-            InputMethod::Viqr => "VIQR",
-            _ => "Telex",
-        };
-        let lbl_method =
-            to_wide_null(&format!("{}: {cur_method}", tr("Kiểu gõ", "Input Method")));
-        let _ = AppendMenuW(menu, MF_POPUP, method_menu as usize, lbl_method.as_ptr());
-    }
-
-    // Clipboard text toolkit submenu (100% parity with macOS)
-    let clip_menu = CreatePopupMenu();
-    if !clip_menu.is_null() {
-        for (id, name) in [
-            (IDM_CLIP_TCVN3, "Unicode → TCVN3 (ABC)"),
-            (IDM_CLIP_TO_UNI, "TCVN3 (ABC) → Unicode"),
-            (IDM_CLIP_VNI, "Unicode → VNI Windows"),
-            (IDM_CLIP_VNI_TO_UNI, "VNI Windows → Unicode"),
-        ] {
-            let w = to_wide_null(name);
-            let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
-        }
-        let _ = AppendMenuW(clip_menu, MF_SEPARATOR, 0, ptr::null());
-        for (id, name) in [
-            (
-                IDM_CLIP_STRIP,
-                tr("Loại bỏ dấu tiếng Việt", "Remove Vietnamese Tone Marks"),
-            ),
-            (IDM_CLIP_UPPER, tr("CHUYỂN SANG CHỮ HOA", "UPPERCASE")),
-            (IDM_CLIP_LOWER, tr("chuyển sang chữ thường", "lowercase")),
-            (
-                IDM_CLIP_TITLE,
-                tr("Viết Hoa Chữ Cái Đầu", "Capitalize Each Word"),
-            ),
-            (
-                IDM_CLIP_INVERT,
-                tr("Đảo chữ HOA ↔ thường", "Swap Upper ↔ Lower Case"),
-            ),
-        ] {
-            let w = to_wide_null(name);
-            let _ = AppendMenuW(clip_menu, MF_STRING, id, w.as_ptr());
-        }
-        let lbl_clip = to_wide_null(tr("Chuyển mã, đổi chữ", "Convert Copied Text"));
-        let _ = AppendMenuW(menu, MF_POPUP, clip_menu as usize, lbl_clip.as_ptr());
-    }
-
-    if !settings::is_admin() {
-        let lbl_elev = to_wide_null(tr(
-            "Chạy quyền quản trị (gõ trong app Admin)",
-            "Run as Administrator (type in Admin apps)",
-        ));
-        let _ = AppendMenuW(menu, MF_STRING, IDM_ELEVATE, lbl_elev.as_ptr());
-    }
-    let lbl_cfg = to_wide_null(tr("Cài đặt EnVi…", "EnVi Settings…"));
-    let _ = AppendMenuW(menu, MF_STRING, IDM_SETTINGS, lbl_cfg.as_ptr());
-    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, ptr::null());
-    let lbl_exit = to_wide_null(tr("Thoát EnVi", "Quit EnVi"));
-    let _ = AppendMenuW(menu, MF_STRING, IDM_EXIT, lbl_exit.as_ptr());
-
-    let mut pt = POINT { x: 0, y: 0 };
-    let _ = GetCursorPos(&mut pt);
-    let _ = SetForegroundWindow(hwnd);
-    let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON, pt.x, pt.y, 0, hwnd, ptr::null());
-    // Theo khuyến nghị Win32 (KB135788): gửi WM_NULL sau TrackPopupMenu để menu đóng dứt điểm.
-    let _ = PostMessageW(hwnd, 0, 0, 0);
-    let _ = DestroyMenu(menu);
 }
 
 pub fn run() {

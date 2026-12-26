@@ -39,12 +39,6 @@ const NIF_TIP: u32 = 0x0000_0004;
 
 const IDI_APPLICATION: *const u16 = 32512usize as *const u16;
 
-const MF_STRING: u32 = 0x0000_0000;
-const MF_POPUP: u32 = 0x0000_0010;
-const MF_SEPARATOR: u32 = 0x0000_0800;
-const MF_CHECKED: u32 = 0x0000_0008;
-const TPM_RIGHTBUTTON: u32 = 0x0002;
-
 const IDM_TOGGLE: usize = 1001;
 const IDM_TELEX: usize = 1002;
 const IDM_VNI: usize = 1003;
@@ -360,25 +354,6 @@ extern "system" {
     fn UnhookWinEvent(hook: *mut c_void) -> i32;
     fn GetClassNameW(h_wnd: *mut c_void, lp_class_name: *mut u16, n_max_count: i32) -> i32;
     fn GetWindowThreadProcessId(h_wnd: *mut c_void, lpdw_process_id: *mut u32) -> u32;
-    fn GetCursorPos(lp_point: *mut POINT) -> i32;
-    fn SetForegroundWindow(h_wnd: *mut c_void) -> i32;
-    fn CreatePopupMenu() -> *mut c_void;
-    fn AppendMenuW(
-        h_menu: *mut c_void,
-        u_flags: u32,
-        u_id: usize,
-        lp_new_item: *const u16,
-    ) -> i32;
-    fn TrackPopupMenu(
-        h_menu: *mut c_void,
-        u_flags: u32,
-        x: i32,
-        y: i32,
-        n_reserved: i32,
-        h_wnd: *mut c_void,
-        prc_rect: *const c_void,
-    ) -> i32;
-    fn DestroyMenu(h_menu: *mut c_void) -> i32;
     fn LoadIconW(h_inst: *mut c_void, lp_icon_name: *const u16) -> *mut c_void;
     fn CreateIconIndirect(piconinfo: *const ICONINFO) -> *mut c_void;
     fn DestroyIcon(h_icon: *mut c_void) -> i32;
