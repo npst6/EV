@@ -315,11 +315,15 @@ fn fuzz_malformed_json_never_panics() {
 
 #[test]
 fn typing_options_survive_a_save_and_default_to_off() {
-    let on = parse_config_json(r#"{"autoCapitalize": true, "quickTyping": true}"#);
+    let on = parse_config_json(
+        r#"{"autoCapitalize": true, "quickTyping": true, "escRestoreRaw": true}"#,
+    );
     let saved = parse_config_json(&serialize_config(&on, None));
-    assert!(saved.engine.auto_capitalize && saved.engine.quick_typing);
+    assert!(
+        saved.engine.auto_capitalize && saved.engine.quick_typing && saved.engine.esc_restore_raw
+    );
     let off = parse_config_json("{}");
-    assert!(!off.engine.auto_capitalize && !off.engine.quick_typing);
+    assert!(!off.engine.auto_capitalize && !off.engine.quick_typing && !off.engine.esc_restore_raw);
 }
 
 #[test]

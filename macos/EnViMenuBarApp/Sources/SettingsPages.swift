@@ -193,6 +193,11 @@ private struct TypingPage: View {
                     $model.state.quickTyping
                 )
                 Switch(
+                    model.L("Bấm ESC khôi phục chữ gốc", "Press ESC to Restore Raw Text"),
+                    model.L("Hoàn tác 1 chạm về phím gốc khi đang gõ từ có dấu", "One-tap restore to raw ASCII while typing an accented word"),
+                    $model.state.escRestoreRaw
+                )
+                Switch(
                     model.L("Gõ W đứng riêng ra chữ ư", "Standalone W → ư"),
                     model.L("Tắt thì chỉ uw mới ra ư", "Turn off to require uw"), $model.state.wStandaloneUHorn
                 )

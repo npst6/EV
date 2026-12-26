@@ -460,7 +460,7 @@ extension EnViMenuBarAppDelegate {
         keysSeen &+= 1
         let res = envi_mac_handle_key(h, keyCode, nsMods, scalar, tsMs, 0, 0)
         engineLock.unlock()
-        if !isShift && keyCode != 51 && (isOpt || Self.caretKeys.contains(keyCode)) { recallTextSoon() }
+        if !isShift && keyCode != 51 && res.kind != ENVI_MAC_INSERT_TEXT && (isOpt || Self.caretKeys.contains(keyCode)) { recallTextSoon() }
         defer {
             if res.text_utf8 != nil {
                 envi_mac_free_string(res.text_utf8)

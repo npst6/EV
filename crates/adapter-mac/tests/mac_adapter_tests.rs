@@ -266,6 +266,7 @@ fn ffi_full_surface_coverage_and_null_guards() {
         envi_mac_set_config(ptr::null_mut(), 1, 0);
         envi_mac_set_auto_capitalize(ptr::null_mut(), 1);
         envi_mac_set_quick_typing(ptr::null_mut(), 1);
+        envi_mac_set_esc_restore_raw(ptr::null_mut(), 1);
         envi_mac_set_macros_only(ptr::null_mut(), 0);
         envi_mac_set_remote_policy(ptr::null_mut(), 1);
         envi_mac_set_auto_correct(ptr::null_mut(), 1);
@@ -303,6 +304,7 @@ fn ffi_full_surface_coverage_and_null_guards() {
         envi_mac_set_smart_restore(h, 1);
         envi_mac_set_auto_capitalize(h, 1);
         envi_mac_set_quick_typing(h, 1);
+        envi_mac_set_esc_restore_raw(h, 1);
         envi_mac_set_macros_only(h, 0);
         envi_mac_set_remote_policy(h, 0);
         envi_mac_set_auto_correct(h, 1);

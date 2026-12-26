@@ -191,6 +191,14 @@ fn typing(lang: Lang) -> Vec<Block> {
                     Control::Switch(Toggle::QuickTyping),
                 ),
                 row(
+                    text("Bấm ESC khôi phục chữ gốc", "Press ESC to Restore Raw Text"),
+                    text(
+                        "Hoàn tác 1 chạm về phím gốc khi đang gõ từ có dấu",
+                        "One-tap restore to raw ASCII while typing an accented word",
+                    ),
+                    Control::Switch(Toggle::EscRestoreRaw),
+                ),
+                row(
                     text("Gõ W đứng riêng ra chữ ư", "Standalone W → ư (Telex)"),
                     text(
                         "Bật: gõ w hoặc tw ra ư/tư · Tắt: chỉ dùng uw",

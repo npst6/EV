@@ -646,6 +646,17 @@ def run_ibus_engine() -> None:
                 resp = self._send("BACKSPACE")
             elif keyval == IBus.KEY_space:
                 resp = self._send("SPACE")
+            elif keyval == IBus.KEY_Escape:
+                if self._preedit:
+                    resp = self._send("ESCAPE")
+                    if not resp.startswith("PREEDIT|"):
+                        self.commit_text(IBus.Text.new_from_string(self._preedit))
+                        self._clear_preedit()
+                        self._send("RESET")
+                        return False
+                else:
+                    self._send("RESET")
+                    return False
             elif keyval in (IBus.KEY_Return, IBus.KEY_KP_Enter):
                 if self._preedit:
                     resp = self._send("ENTER")

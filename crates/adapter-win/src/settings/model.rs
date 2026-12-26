@@ -65,6 +65,7 @@ pub enum Toggle {
     AutoCorrect,
     AutoCapitalize,
     QuickTyping,
+    EscRestoreRaw,
     StandaloneW,
     FixAutocomplete,
     QuitRivals,
@@ -74,7 +75,7 @@ pub enum Toggle {
 }
 
 impl Toggle {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Enabled,
         Self::SwitchSound,
         Self::ModernTone,
@@ -82,6 +83,7 @@ impl Toggle {
         Self::AutoCorrect,
         Self::AutoCapitalize,
         Self::QuickTyping,
+        Self::EscRestoreRaw,
         Self::StandaloneW,
         Self::FixAutocomplete,
         Self::QuitRivals,
@@ -106,6 +108,7 @@ impl Toggle {
             Self::QuickTyping => 2032,
             Self::MacroInEnglish => 2033,
             Self::LaunchAtLogin => 2034,
+            Self::EscRestoreRaw => 2035,
         }
     }
 
@@ -122,6 +125,7 @@ impl Toggle {
             Self::AutoCorrect => &mut cfg.engine.auto_correct,
             Self::AutoCapitalize => &mut cfg.engine.auto_capitalize,
             Self::QuickTyping => &mut cfg.engine.quick_typing,
+            Self::EscRestoreRaw => &mut cfg.engine.esc_restore_raw,
             Self::StandaloneW => &mut cfg.engine.w_standalone_u_horn,
             Self::FixAutocomplete => &mut cfg.fix_autocomplete,
             Self::QuitRivals => &mut cfg.quit_rivals,
@@ -140,6 +144,7 @@ impl Toggle {
             Self::AutoCorrect => cfg.engine.auto_correct,
             Self::AutoCapitalize => cfg.engine.auto_capitalize,
             Self::QuickTyping => cfg.engine.quick_typing,
+            Self::EscRestoreRaw => cfg.engine.esc_restore_raw,
             Self::StandaloneW => cfg.engine.w_standalone_u_horn,
             Self::FixAutocomplete => cfg.fix_autocomplete,
             Self::QuitRivals => cfg.quit_rivals,

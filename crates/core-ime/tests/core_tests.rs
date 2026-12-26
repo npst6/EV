@@ -377,6 +377,38 @@ fn smart_restore_and_revert_raw_block_retransform() {
 }
 
 #[test]
+fn esc_restore_raw_restores_transformed_word_once_then_passes_through() {
+    let focus = FocusContext {
+        focus_epoch: 1,
+        commit_mode: CommitMode::LegacyInject,
+        ..FocusContext::default()
+    };
+    let cfg = LayoutConfig {
+        esc_restore_raw: true,
+        ..LayoutConfig::default()
+    };
+    let mut eng = EnViEngine::new(cfg);
+
+    let mut seq = 1u64;
+    for ch in "vieetj".chars() {
+        let _ = eng.process_event(&focus, &make_event(1, seq, KeyCode::Char(ch), 5));
+        seq += 1;
+    }
+    assert_eq!(eng.current_rendered(), "việt");
+
+    // Bấm ESC lần 1 khi từ đang có dấu -> hoàn tác về chuỗi ASCII gốc `vieetj`.
+    let act1 = eng.process_event(&focus, &make_event(1, seq, KeyCode::Escape, 5));
+    seq += 1;
+    assert_eq!(eng.current_rendered(), "vieetj");
+    assert!(matches!(act1, ImeAction::LegacyReplace { ref text, .. } if text == "eetj"));
+
+    // Bấm ESC lần 2 (chữ đã là ASCII gốc) -> nhường thẳng cho ứng dụng đóng popup/Vim.
+    let act2 = eng.process_event(&focus, &make_event(1, seq, KeyCode::Escape, 5));
+    assert_eq!(act2, ImeAction::PassThrough);
+    assert!(eng.current_rendered().is_empty());
+}
+
+#[test]
 fn snapshot_backspace_and_epoch_and_backspace_cap_guards() {
     // 1. Exact snapshot backspace
     let comp_focus = FocusContext {

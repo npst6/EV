@@ -101,6 +101,7 @@ impl EnViRuntimeConfig {
         cfg.auto_correct = self.engine.auto_correct;
         cfg.auto_capitalize = self.engine.auto_capitalize;
         cfg.quick_typing = self.engine.quick_typing;
+        cfg.esc_restore_raw = self.engine.esc_restore_raw;
         cfg.remote_policy = self.engine.remote_policy;
         cfg.w_standalone_u_horn = self.engine.w_standalone_u_horn;
     }

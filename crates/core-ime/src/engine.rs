@@ -437,7 +437,25 @@ impl EnViEngine {
         match event.key {
             KeyCode::Backspace => self.handle_backspace(focus, event),
             KeyCode::Space | KeyCode::Enter | KeyCode::Tab => self.handle_boundary(focus, event),
-            KeyCode::Escape | KeyCode::Navigation | KeyCode::Other => {
+            KeyCode::Escape => {
+                if self.config.esc_restore_raw
+                    && !self.raw_ascii.is_empty()
+                    && self.rendered != self.raw_ascii
+                {
+                    return self.handle_revert_raw(focus, event);
+                }
+                let had_word = !self.rendered.is_empty();
+                self.reset_word();
+                if had_word && focus.commit_mode == CommitMode::Composition {
+                    ImeAction::ResetWord {
+                        reason: ResetReason::WordBoundary,
+                        epoch: event.epoch,
+                    }
+                } else {
+                    ImeAction::PassThrough
+                }
+            }
+            KeyCode::Navigation | KeyCode::Other => {
                 let had_word = !self.rendered.is_empty();
                 self.reset_word();
                 if had_word && focus.commit_mode == CommitMode::Composition {

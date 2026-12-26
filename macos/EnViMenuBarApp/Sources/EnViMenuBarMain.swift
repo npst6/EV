@@ -173,6 +173,7 @@ final class EnViMenuBarAppDelegate: NSObject, NSApplicationDelegate {
             envi_mac_set_auto_correct(h, config.autoCorrect ? 1 : 0)
             envi_mac_set_auto_capitalize(h, config.autoCapitalize ? 1 : 0)
             envi_mac_set_quick_typing(h, config.quickTyping ? 1 : 0)
+            envi_mac_set_esc_restore_raw(h, config.escRestoreRaw ? 1 : 0)
             envi_mac_set_w_standalone_u_horn(h, config.wStandaloneUHorn ? 1 : 0)
             envi_mac_set_remote_policy(h, config.remoteMode)
             self.handle = h
