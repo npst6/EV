@@ -19,6 +19,30 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  # 0. Xác định nhanh vùng thay đổi để PR chỉ sửa Windows/Linux không bị nghẽn hàng đợi runner macos-15.
+  # Khi push lên main luôn chạy đầy đủ cả 3 hệ điều hành.
+  changes:
+    name: Detect Changed Areas
+    runs-on: ubuntu-latest
+    outputs:
+      macos: ${{ steps.filter.outputs.macos }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: filter
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          DIFF="$(git diff --name-only origin/${{ github.base_ref }}...HEAD || true)"
+          if echo "$DIFF" | grep -qE '^(macos/|crates/(core-ime|envi-runtime|ime-protocol|adapter-mac|adapter-mobile)/|Cargo\.(toml|lock)$|\.github/workflows/ci\.yml$)'; then
+            echo "macos=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "macos=false" >> "$GITHUB_OUTPUT"
+          fi
+
   # 1. Cổng tĩnh, bảo mật, Python, bố cục, 14 khiên Autopilot & 31 luật chống tái diễn (~15s)
   static-and-shields:
     name: Static, Privacy & 14 Shields
@@ -156,7 +180,10 @@ jobs:
   # 8. macOS Adapter, 7 bộ Swift song song & EnVi.app (~40s)
   adapter-macos:
     name: macOS Adapter & EnVi.app
+    needs: changes
+    if: needs.changes.outputs.macos == 'true'
     runs-on: macos-15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
