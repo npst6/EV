@@ -62,13 +62,9 @@ extension EnViMenuBarAppDelegate {
     }
 
     func reportUpdate(_ text: String, isBusy: Bool, color: NSColor) {
+        // Không bao giờ bật NSAlert cướp tiêu điểm: chỉ hiện chữ trạng thái khi cửa sổ Cài đặt đang mở.
         if let window = prefsWindow {
             window.setUpdateStatus(text, isBusy: isBusy, color: color)
-        } else if updateNeedsAnswer, !isBusy {
-            let alert = NSAlert()
-            alert.messageText = text
-            NSApp.activate(ignoringOtherApps: true)
-            alert.runModal()
         }
         if !isBusy { updateNeedsAnswer = false }
     }

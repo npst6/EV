@@ -231,10 +231,10 @@ pub(crate) fn start() {
                 let mut mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
                 loop {
                     if mask & PROBE_FAST_SELECTION != 0 && mask & PROBE_FULL == 0 {
-                        // Kiểm 3 nhịp ngắn (4 ms, 12 ms, 22 ms; dừng ngay khi thấy bôi đen) để kịp
-                        // cả nhịp gõ nhanh lẫn độ trễ đồng bộ cây UIA đa tiến trình của Chrome/Edge.
+                        // Kiểm 4 nhịp ngắn (4, 12, 22, 38 ms; dừng ngay khi thấy bôi đen) để kịp cả
+                        // nhịp gõ nhanh lẫn lúc Chrome/Edge mới dựng cây UIA cho tab mới.
                         let mut interrupted = false;
-                        for wait in [4, 8, 10] {
+                        for wait in [4, 8, 10, 16] {
                             match receiver.recv_timeout(Duration::from_millis(wait)) {
                                 Ok(()) => {
                                     mask = PENDING_PROBE.swap(0, Ordering::AcqRel);
@@ -273,6 +273,13 @@ pub(crate) fn start() {
                                 Err(_) => {
                                     // SAFETY: automation là IUIAutomation còn sống suốt luồng này.
                                     unsafe { look_at_focus(automation) };
+                                    // Nếu nhịp đầu (30 ms) đã xác định rõ trạng thái ô của cửa sổ hiện tại
+                                    // thì dừng ngay, không ngủ thêm 150 ms tránh chặn `PROBE_FAST_SELECTION`.
+                                    let win = unsafe { GetForegroundWindow() } as u64 & 0xffff_ffff;
+                                    let cur = PAGE.load(Ordering::Relaxed);
+                                    if wait == 30 && cur != 0 && cur >> 32 == win {
+                                        break;
+                                    }
                                 }
                             }
                         }
@@ -477,7 +484,7 @@ unsafe fn probe_web_selection_fast(automation: *mut c_void) -> bool {
         return cur >> 32 == window && (cur & PAGE_MASK) == PAGE_WEB_INPUT_SELECTED;
     }
     let kind = prev & PAGE_MASK;
-    if kind != PAGE_WEB_INPUT && kind != PAGE_WEB_INPUT_SELECTED {
+    if kind == PAGE_REMOTE || kind == PAGE_ADDRESS_BAR {
         return true;
     }
     let mut raw = ptr::null_mut();
@@ -493,8 +500,13 @@ unsafe fn probe_web_selection_fast(automation: *mut c_void) -> bool {
         return true;
     }
     let ctrl_type = element.int(GET_CURRENT_CONTROL_TYPE);
-    let selected =
-        matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX) && element.has_nonempty_selection();
+    if !matches!(ctrl_type, CONTROL_EDIT | CONTROL_COMBOBOX) {
+        if kind != PAGE_LOCAL && GetForegroundWindow() as u64 & 0xffff_ffff == window {
+            PAGE.store(window << 32 | PAGE_LOCAL, Ordering::Relaxed);
+        }
+        return true;
+    }
+    let selected = element.has_nonempty_selection();
     let next = if selected {
         PAGE_WEB_INPUT_SELECTED
     } else {

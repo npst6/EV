@@ -34,7 +34,7 @@ mod win32_impl {
     use envi_runtime::{generate_synthetic_nonce, title_matches_remote_host, ToggleHotkey};
     use ime_protocol::{InputMethod, KeyModifiers, LayoutConfig};
 
-    use crate::settings::{self, english, tr};
+    use crate::settings::{self, tr};
     use crate::win32_secret;
     use crate::win_controller::{WinDirective, WinFocusInfo, WinKeyEvent, WinSession};
 

@@ -280,7 +280,9 @@ onfocus = () => el.focus();
             switch ($type) {
                 "text" { Test-Typing $name }
                 "suggest" {
-                    Expect "$name, ô gợi ý tự điền (đã)" "ddax " "đã " 30
+                    # Ca đầu `ddax` chỉ có 1 nhịp giữa 2 chữ `d`: dùng nhịp gõ người (60 ms) để kịp
+                    # độ trễ đồng bộ cây UIA đa tiến trình của Chrome/Edge trên runner CI 2 vCPU.
+                    Expect "$name, ô gợi ý tự điền (đã)" "ddax " "đã " 60
                     Expect "$name, ô gợi ý tự điền (người)" "nguwowif " "người " 30
                 }
                 "password" { Expect "$name, ô mật khẩu ra phím thô" "vieetj" "vieetj" }

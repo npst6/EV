@@ -78,14 +78,10 @@ fn convert_clipboard_charset(hwnd: *mut c_void, mode: u8) {
         }
         if too_large {
             let _ = CloseClipboard();
-            show_balloon(
-                hwnd,
-                "EnVi",
-                tr(
-                    "Văn bản trong Clipboard vượt quá 2 triệu ký tự, đã giữ nguyên.",
-                    "The copied text is over 2 million characters, so it was left unchanged.",
-                ),
-            );
+            tell(tr(
+                "Văn bản trong Clipboard vượt quá 2 triệu ký tự, đã giữ nguyên.",
+                "The copied text is over 2 million characters, so it was left unchanged.",
+            ));
             return;
         }
         let mut converted_ok = false;
@@ -155,61 +151,9 @@ fn convert_clipboard_charset(hwnd: *mut c_void, mode: u8) {
 // rights (no prompt when EnVi already runs elevated via `EnVi-AutoStart`).
 // ---------------------------------------------------------------------------------------
 
-const NIF_INFO: u32 = 0x0000_0010;
-const NIIF_INFO: u32 = 0x0000_0001;
-
 static TRAY_HWND_G: AtomicUsize = AtomicUsize::new(0);
 static UPDATE_TAG: Mutex<String> = Mutex::new(String::new());
 static UPDATE_BUSY: AtomicU32 = AtomicU32::new(0);
-#[repr(C)]
-struct NOTIFYICONDATAW_INFO {
-    cb_size: u32,
-    h_wnd: *mut c_void,
-    u_id: u32,
-    u_flags: u32,
-    u_callback_message: u32,
-    h_icon: *mut c_void,
-    sz_tip: [u16; 128],
-    dw_state: u32,
-    dw_state_mask: u32,
-    sz_info: [u16; 256],
-    u_version: u32,
-    sz_info_title: [u16; 64],
-    dw_info_flags: u32,
-}
-
-fn show_balloon(hwnd: *mut c_void, title: &str, text: &str) {
-    let mut nid = NOTIFYICONDATAW_INFO {
-        cb_size: size_of::<NOTIFYICONDATAW_INFO>() as u32,
-        h_wnd: hwnd,
-        u_id: 1,
-        u_flags: NIF_INFO,
-        u_callback_message: WM_TRAYICON,
-        h_icon: ptr::null_mut(),
-        sz_tip: [0; 128],
-        dw_state: 0,
-        dw_state_mask: 0,
-        sz_info: [0; 256],
-        u_version: 10_000,
-        sz_info_title: [0; 64],
-        dw_info_flags: NIIF_INFO,
-    };
-    for (dst, src) in nid.sz_info.iter_mut().take(255).zip(text.encode_utf16()) {
-        *dst = src;
-    }
-    for (dst, src) in nid
-        .sz_info_title
-        .iter_mut()
-        .take(63)
-        .zip(title.encode_utf16())
-    {
-        *dst = src;
-    }
-    // SAFETY: `nid` is a fully initialized NOTIFYICONDATAW (V2 layout) for our tray icon.
-    unsafe {
-        let _ = Shell_NotifyIconW(NIM_MODIFY, (&nid as *const NOTIFYICONDATAW_INFO).cast());
-    }
-}
 
 fn pending_update_tag() -> String {
     UPDATE_TAG.lock().map(|t| t.clone()).unwrap_or_default()
@@ -504,19 +448,14 @@ fn download_and_apply_portable_zip(
     Ok(cur_exe.to_string_lossy().into_owned())
 }
 
-/// Báo ở khay; gọi được từ luồng nền.
+/// Không bật thông báo Windows làm phiền: chỉ hiện chữ nhỏ trong Cài đặt nếu đang mở.
 fn notify(text: &str) {
-    let tray = TRAY_HWND_G.load(Ordering::Acquire) as *mut c_void;
-    if !tray.is_null() {
-        show_balloon(tray, "EnVi", text);
-    }
+    let _ = settings::show_status(text);
 }
 
-/// Trả lời thao tác của người dùng: cửa sổ Cài đặt đang mở thì hiện ngay ở đó.
+/// Trả lời thao tác của người dùng: chỉ hiện ngay trong cửa sổ Cài đặt khi đang mở (0 balloon).
 fn tell(text: &str) {
-    if !settings::show_status(text) {
-        notify(text);
-    }
+    let _ = settings::show_status(text);
 }
 
 fn spawn_manual_check() {

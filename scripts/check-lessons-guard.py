@@ -67,6 +67,7 @@ def main() -> int:
         ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "spawn_keep_warm", "Windows keeps core-ime & dictionaries warm in RAM"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "is_stale_key_event", "Windows drops stale >800ms key events during system freeze"),
         (".github/workflows/daily-maintenance.yml", "cron:", "Daily automated maintenance and GitHub reporting workflow"),
+        ("packaging/linux/ev_settings_data.py", "HOTKEY_VALUES", "Linux Settings exposes toggleHotkey matching Windows/macOS"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

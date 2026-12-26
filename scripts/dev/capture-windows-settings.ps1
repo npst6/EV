@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT OR Apache-2.0
+﻿# SPDX-License-Identifier: MIT OR Apache-2.0
 # Copyright (c) 2026 Nguyen Phuc Son Tung <npst66@gmail.com>
 # Chụp cửa sổ Cài đặt thật: 5 trang × Việt / Anh × Sáng / Tối, để người xem lại bằng mắt.
 #   pwsh scripts/dev/capture-windows-settings.ps1 -Exe target\release\EnVi.exe -Out dist\cai-dat-windows
@@ -115,6 +115,10 @@ foreach ($language in "vi", "en") {
             }
             if ($app.HasExited) { Fail "EnVi thoát giữa chừng ($language, $look)" }
         } finally {
+            # Gửi WM_CLOSE trước để tiến trình thoát sạch (flush profile llvm-cov nếu đang đo phủ).
+            $tray = [Shot]::Tray()
+            if ($tray -ne [IntPtr]::Zero) { Send $tray 0x10 0 }
+            if (-not $app.HasExited) { [void]$app.WaitForExit(2000) }
             if (-not $app.HasExited) { $app | Stop-Process -Force; [void]$app.WaitForExit(5000) }
         }
         [void](Wait-Until { [Shot]::Tray() -eq [IntPtr]::Zero })

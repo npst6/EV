@@ -112,6 +112,7 @@ jobs:
         with:
           name: EnVi-windows
           path: |
+            dist/EnVi-windows-x64/EnVi.exe
             dist/EnVi-Setup.exe
             dist/EnVi-windows-x64.zip
             dist/EnVi-windows-x86.zip
