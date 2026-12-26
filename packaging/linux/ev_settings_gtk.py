@@ -26,6 +26,7 @@ def stylesheet(dark: bool, motion: bool) -> str:
     hair = "rgba(255,255,255,0.08)" if dark else "rgba(0,0,0,0.06)"
     seg_bg = "#48484A" if dark else "#FFFFFF"
     seg_shadow = "0 1px 2px rgba(0,0,0,0.28)" if dark else "0 1px 2px rgba(0,0,0,0.12)"
+    card_shadow = "0 2px 8px rgba(0,0,0,0.28)" if dark else "0 1px 4px rgba(0,0,0,0.06)"
     move = "180ms" if motion else "0ms"
     tiles = "".join(
         f".tile.{n} {{ background-image: linear-gradient(to bottom, mix({c[n]}, #FFFFFF, 0.22), {c[n]}); }}\n"
@@ -41,7 +42,7 @@ window.envi {{ background: {c['window']}; color: {c['text']}; }}
 .envi label.second {{ color: {c['text2']}; }}
 .envi label.pill {{ color: {c['text2']}; font-size: 11px; font-weight: 600; padding: 2px 10px;
   border-radius: 99px; background: {c['button']}; border: 1px solid {hair}; }}
-.side {{ background: {c['side']}; border-radius: 16px; border: 1px solid {hair}; }}
+.side {{ background: {c['side']}; border-radius: 16px; border: 1px solid {hair}; box-shadow: {card_shadow}; }}
 .envi list, .envi list row {{ background: transparent; }}
 .envi .side list row {{ min-height: 32px; border-radius: 8px; margin-bottom: 2px; padding: 0 5px; }}
 .envi .side list row:hover {{ background: {c['hover']}; }}
@@ -53,7 +54,7 @@ window.envi {{ background: {c['window']}; color: {c['text']}; }}
 .tile.big {{ border-radius: 10px; min-width: 40px; min-height: 40px; }}
 .envi .tile image {{ color: #FFFFFF; }}
 {tiles}
-.card {{ background: {c['card']}; border-radius: 12px; border: 1px solid {hair}; }}
+.card {{ background: {c['card']}; border-radius: 12px; border: 1px solid {hair}; box-shadow: {card_shadow}; }}
 .hc .card, .hc .side {{ border: 1px solid {c['text']}; }}
 .envi .item:hover, .envi .card list row:hover {{ background: {c['hover']}; }}
 .item.first, .card list row:first-child {{ border-radius: 12px 12px 0 0; }}

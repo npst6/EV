@@ -8,21 +8,21 @@ use super::pages::{self, Block, Control, Line, View};
 use super::text::{text, Lang};
 
 pub const WINDOW_W: f32 = 776.0;
-pub const WINDOW_H: f32 = 520.0;
+pub const WINDOW_H: f32 = 568.0;
 const SIDE: Rect = Rect::new(8.0, 8.0, 184.0, WINDOW_H - 16.0);
-const NAV_TOP: f32 = 70.0;
+const NAV_TOP: f32 = 68.0;
 const NAV_H: f32 = 30.0;
 pub const CONTENT_X: f32 = SIDE.x + SIDE.w + 20.0;
 /// Thanh cuộn nằm trong lề phải nên thẻ rộng như nhau dù trang có cuộn hay không.
 pub const CONTENT_W: f32 = WINDOW_W - 20.0 - CONTENT_X;
-const TOP: f32 = 16.0;
-const TITLE_H: f32 = 28.0;
-const GAP: f32 = 14.0;
-const HEADING_H: f32 = 18.0;
-const HEADING_GAP: f32 = 6.0;
+const TOP: f32 = 14.0;
+const TITLE_H: f32 = 26.0;
+const GAP: f32 = 10.0;
+const HEADING_H: f32 = 17.0;
+const HEADING_GAP: f32 = 5.0;
 pub const PAD: f32 = 14.0;
-const ROW_TALL: f32 = 48.0;
-const ROW: f32 = 38.0;
+const ROW_TALL: f32 = 44.0;
+const ROW: f32 = 36.0;
 const BUTTON_H: f32 = 24.0;
 const FIELD_H: f32 = 26.0;
 
