@@ -57,6 +57,7 @@ def main() -> int:
         ("crates/adapter-win/src/win32_tray/updater.rs", "release_instance_lock();\n", "Portable updater frees the instance lock before relaunch"),
         ("packaging/linux/ibus-engine-ev", "if not self._surrounding_fresh:", "IBus never recalls another field's surrounding text"),
         (".github/workflows/ci.yml", "scripts/dev/test-linux-ibus.sh", "CI types through a real IBus session"),
+        ("macos/EnViMenuBarApp/Tests/SettingsLayoutTests.swift", "let deadline = Date().addingTimeInterval(3)", "macOS settings test waits for the page instead of a fixed sleep"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")

@@ -56,8 +56,14 @@ enum Runner {
                         charactersIgnoringModifiers: "\(tab)", isARepeat: false, keyCode: 0
                     ) { _ = window.performKeyEquivalent(with: key) }
                     RunLoop.current.run(until: Date().addingTimeInterval(shots == nil ? 0.15 : 0.6))
-                    let texts = labels(window)
                     let expected = SettingsPage.allCases[tab - 1].title(SettingsModel(state: state(lang, mode)))
+                    // Máy CI chậm (26/12): trang chưa vẽ xong sau nhịp chờ đầu nên chỉ thấy 2 nhãn.
+                    var texts = labels(window)
+                    let deadline = Date().addingTimeInterval(3)
+                    while !texts.contains(where: { $0.contains(expected) }), Date() < deadline {
+                        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+                        texts = labels(window)
+                    }
                     if !texts.contains(where: { $0.contains(expected) }) {
                         failures.insert("\(name) trang \(tab): không thấy '\(expected)' trong \(texts.count) nhãn")
                     }
