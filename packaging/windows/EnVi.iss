@@ -32,7 +32,7 @@ WizardResizable=no
 ShowLanguageDialog=no
 DisableStartupPrompt=yes
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=force
+CloseApplications=no
 RestartApplications=no
 
 [Languages]
@@ -86,6 +86,18 @@ Filename: "taskkill.exe"; Parameters: "/IM EnVi.exe /F"; Flags: runhidden; RunOn
 Filename: "schtasks.exe"; Parameters: "/delete /tn ""EnVi-AutoStart"" /f"; Flags: runhidden; RunOnceId: "DelEnViTask"
 
 [Code]
+function InitializeSetup: Boolean;
+var
+  ResultCode: Integer;
+begin
+  // Tắt ngay bản EnVi cũ trước khi Wizard/RestartManager khởi động để cài đè 1-click không bao giờ bị kẹt.
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM EnVi.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM VnKey.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM EV.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(250);
+  Result := True;
+end;
+
 procedure InitializeWizard;
 begin
   // Compact, sleek Apple-style progress card (380x144) instead of the oversized default wizard.
@@ -99,6 +111,8 @@ begin
   WizardForm.Bevel1.Visible := False;
   WizardForm.Bevel.Visible := False;
   WizardForm.CancelButton.Visible := False;
+  WizardForm.NextButton.SetBounds(ScaleX(280), ScaleY(108), ScaleX(80), ScaleY(26));
+  WizardForm.BackButton.Visible := False;
   WizardForm.PageNameLabel.SetBounds(ScaleX(20), ScaleY(12), ScaleX(340), ScaleY(20));
   WizardForm.PageDescriptionLabel.SetBounds(ScaleX(20), ScaleY(31), ScaleX(340), ScaleY(16));
   WizardForm.InnerNotebook.SetBounds(ScaleX(20), ScaleY(60), ScaleX(340), ScaleY(76));
