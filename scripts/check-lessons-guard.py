@@ -90,6 +90,9 @@ def main() -> int:
         ("crates/adapter-win/src/win32_tray/hook.rs", "VK_INSERT", "Windows hook resets composing word on Shift+Insert paste in terminals and remote apps"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "WM_LBUTTONUP", "Windows mouse hook resets word and caret cache on drag-select release before Backspace"),
         ("macos/EnViMenuBarApp/Sources/EnViEventTap.swift", "if isCmd || isCtrl {", "macOS EventTap passes all Cmd+* and Ctrl+* (including Ctrl+Shift+C/V) through immediately for 2-way remote copy/paste"),
+        ("macos/EnViMenuBarApp/Sources/EnViUpdaterAndActions.swift", "https://github.com/npst6/EnVi/releases/latest", "macOS auto-updater avoids api.github.com 60 req/h rate limit"),
+        ("scripts/install-macos.sh", 'if [ -z "${1:-}" ]; then', "macOS in-app auto-update skips launchctl bootout so launchd does not kill installer mid-update"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "/npst6/EnVi/releases/latest", "Windows auto-updater avoids api.github.com 60 req/h rate limit"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
