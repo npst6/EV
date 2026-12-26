@@ -68,6 +68,7 @@ def main() -> int:
         ("crates/adapter-win/src/win32_tray/hook.rs", "is_stale_key_event", "Windows drops stale >800ms key events during system freeze"),
         (".github/workflows/daily-maintenance.yml", "cron:", "Daily automated maintenance and GitHub reporting workflow"),
         ("packaging/linux/ev_settings_data.py", "HOTKEY_VALUES", "Linux Settings exposes toggleHotkey matching Windows/macOS"),
+        ("crates/adapter-win/src/win32_tray/updater.rs", "CanUploadToCloudClipboard", "Windows clipboard conversion keeps Remote Desktop clipboard listeners working"),
     ]
     for rel, needle, label in checks:
         txt = (ROOT / rel).read_text(encoding="utf-8")
@@ -116,6 +117,12 @@ def main() -> int:
         if not raw.startswith(b"\xef\xbb\xbf"):
             sys.stderr.write(f"FAIL: Missing UTF-8 BOM on {ps1} (breaks Vietnamese in Windows PowerShell 5.1)\n")
             return 1
+
+    # Cấm gắn ExcludeClipboardContentFromMonitorProcessing vì nó chặn Chrome Remote Desktop / RustDesk đồng bộ Clipboard ngược.
+    updater_txt = (ROOT / "crates/adapter-win/src/win32_tray/updater.rs").read_text(encoding="utf-8")
+    if '"ExcludeClipboardContentFromMonitorProcessing"' in updater_txt:
+        sys.stderr.write("FAIL: updater.rs must not set ExcludeClipboardContentFromMonitorProcessing (breaks remote clipboard sync)\n")
+        return 1
 
     print(f"LESSONS_GUARD_OK ({len(checks)} critical past-bug invariants verified)")
     return 0
