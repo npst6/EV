@@ -2,6 +2,11 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.48](https://github.com/npst6/EnVi/releases/tag/v1.0.48) — 2026-12-26
+
+- Thay menu chuột phải Windows bằng Bảng điều khiển nhanh Windows 11 và cài đặt 0-click 3 HĐH (v1.0.48) (`affaaa4`)
+- Sửa lệch khóa install-windows.ps1 và tự động hóa cài đặt 0-click trên cả 3 HĐH (`2cd9d97`)
+
 ## [v1.0.47](https://github.com/npst6/EnVi/releases/tag/v1.0.47) — 2026-12-26
 
 - Sửa CurPageChanged chỉ tự bấm Install khi mở tay (giữ exit 0 cho /VERYSILENT) (v1.0.47) (`397a06d`)
@@ -156,9 +161,6 @@
 ## [v1.0.29](https://github.com/npst6/EnVi/releases/tag/v1.0.29) — 2026-12-24
 
 - ui: add GDI+ vector icons, hover states & tactile depth on Win32 Settings + Sequoia material & breathing room on macOS Settings (v1.0.29) (`25519cb`)
-
-## [v1.0.28](https://github.com/npst6/EnVi/releases/tag/v1.0.28) — 2026-12-24
-
 - fix: eliminate web-typing English fallback (strict URL remote check, no title reset, VN-first Smart Restore, streak repeat guard & default autocomplete fix) (v1.0.28) (`bc5cfad`)
 - feat: redesign Win32 Settings 1:1 with macOS, always-on quiet auto-update, remove keylog code & shorten Update label (v1.0.27) (`1cdca56`)
 - ui: simplify Windows tray right-click menu to match clean macOS layout (v1.0.26) (`97b2ad7`)
@@ -170,4 +172,3 @@
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
-- fix: EV.iss upgrade lock, Shift release race, 49.7d tick wrap, 4MB clipboard, secure updater temp, tray method save, macOS Accessibility warning icon (v1.0.17) (`a333407`)
