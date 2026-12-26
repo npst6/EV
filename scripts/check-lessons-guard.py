@@ -42,7 +42,7 @@ def main() -> int:
         ("crates/adapter-win/src/win32_tray/tray_helpers.rs", "SetProcessDpiAwarenessContext", "Windows High-DPI awareness guard"),
         ("crates/adapter-win/src/settings/win/actions.rs", "win32_secret::save", "Windows Settings encrypted atomic config save"),
         ("crates/adapter-win/src/win32_secret.rs", "save_config_atomic", "Windows Settings atomic config save"),
-        ("crates/envi-runtime/src/lib.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
+        ("crates/envi-runtime/src/tests.rs", "disabled_macros_are_still_loaded_and_never_wiped_on_save", "Macros never wiped when disabled"),
         ("macos/EnViMenuBarApp/Sources/EnViFocusAndRemote.swift", "config.appInputStates[bundleId] ?? true", "macOS unknown app never inherits English"),
         ("crates/adapter-win/src/win32_tray/hook.rs", "envi_runtime::vietnamese_for_app", "Windows unknown app never inherits English"),
         ("docs/index.html", "envi_wasm.wasm?v=", "Website WASM cache-busting query string"),
