@@ -3,7 +3,7 @@
 ; True 1-Click Universal Windows Installer (64-bit + 32-bit, Admin + Auto-Start, 0 Next clicks) for EnVi
 
 #ifndef ENVI_VERSION
-  #define ENVI_VERSION "1.0.40"
+  #define ENVI_VERSION "1.0.41"
 #endif
 
 [Setup]

@@ -2,6 +2,21 @@
 
 > Tài liệu này được sinh tự động bởi `scripts/update-changelog.py` từ Git tags & commits.
 
+## [v1.0.40](https://github.com/npst6/EnVi/releases/tag/v1.0.40) — 2026-12-26
+
+- Phát hành bản mới để kiểm trọn vòng tự cập nhật; gia cố bài gõ thử Windows (v1.0.40) (`6a656b3`)
+- test(win-ci): chờ ô chữ thật sự nhận phím trước khi chấm, giành lại focus chắc hơn (#47) (`07c3d04`)
+- test(linux): thêm bộ mock unit test nâng độ phủ Linux Python lên ~80% và sửa MD056 (#46) (`95d77a3`)
+- fix(win-ci): chặn pwsh nuốt lỗi Clippy Windows, sửa mod.rs:336 và phủ 100% text.rs (#45) (`8141b56`)
+- chore(ci): khóa vĩnh viễn cổng chống tái diễn cảnh báo Markdown trên local và CI (#44) (`14d0ed6`)
+- chore(docs): xóa sạch 100% cảnh báo markdownlint trên toàn bộ 19 tệp .md (#43) (`33477dd`)
+- Thêm .markdownlint.json và dọn sạch MD031/MD029 trên README.md, CONTRIBUTING.md và toàn bộ .md (`051ec3d`)
+- Chuẩn hóa AGENTS.md sang tiếng Anh ngắn gọn để tiết kiệm token, giữ tiếng Việt cho trả lời/comment/commit (`bc45cee`)
+- Dọn sạch 100% cảnh báo vàng Markdownlint (MD022/MD032/MD034) trên AGENTS.md và toàn bộ 15 tệp .md (`fd6b1b8`)
+- Thêm bộ test Swift EnViConfigTests, đo phủ ibus-engine-ev và bật llvm-cov trên runner Windows CI (`f133b74`)
+- Đổi '6'|'7'|'8'|'9' thành '6'..='9' trong rush.rs đạt Clippy Rust 1.101 trên CI (`b1e42ca`)
+- Đẩy độ phủ kiểm thử toàn workspace Rust lên 93%+ (core-ime >= 96%, ime-protocol ~98%) (`a9496a0`)
+
 ## [v1.0.39](https://github.com/npst6/EnVi/releases/tag/v1.0.39) — 2026-12-26
 
 - Sửa cú pháp đóng ngoặc Inno Setup EnVi.iss cho mục tự khởi động Windows và tăng hạn chờ release.py (`3c2073d`)
@@ -128,9 +143,6 @@
 ## [v1.0.21](https://github.com/npst6/EnVi/releases/tag/v1.0.21) — 2026-12-24
 
 - style(win): Apple HIG airy spacing (48px rows, above-card headers, inset hairline dividers) (v1.0.21) (`7b84d13`)
-
-## [v1.0.20](https://github.com/npst6/EnVi/releases/tag/v1.0.20) — 2026-12-24
-
 - perf: 3x faster batched macOS injection & zero per-key Win32 syscalls, auto dual-V remote yield, Win11 icon badges (v1.0.20) (`42f06be`)
 - style(win): GDI+ anti-aliased Settings UI with compact macOS proportions & unified segmented controls (v1.0.19) (`e9b476c`)
 - fix: macOS .cgAnnotatedSessionEventTap for Chrome Remote Desktop + Win32 Settings theme-matched pill selectors (v1.0.18) (`e5faca9`)
@@ -142,4 +154,3 @@
 - chore(release): auto-attach locally signed macOS DMG immediately on release (`0c53835`)
 - feat: 1-click visible update dialog (Win+Mac), browser autocomplete fix, full Win/Mac settings parity (v1.0.14) (`8e226f1`)
 - feat: full cross-platform Clipboard Toolkit (VNI/TCVN3/strip/case), w-to-u option, and Settings Update button (v1.0.13) (`79e48c6`)
-- feat: visible one-click updater (Win balloon + Mac notification), stable Mac signing, release not blocked by macOS (v1.0.12) (`26ef779`)
